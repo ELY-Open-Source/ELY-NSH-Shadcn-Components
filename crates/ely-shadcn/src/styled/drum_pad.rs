@@ -10,7 +10,7 @@ use crate::{
     tokens::{color, motion, radius, space, stroke, text},
 };
 
-/// The look of a [`DrumPad`]; `rubber` is the zero value.
+/// The look of a [`DrumPad`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DrumPadVariant {
     /// Bone pads lighting in accent.

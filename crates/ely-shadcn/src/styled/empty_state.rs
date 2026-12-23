@@ -11,7 +11,7 @@ use crate::{
     tokens::{color, dot, motion, radius, space, stroke, text},
 };
 
-/// The look of an [`EmptyState`]; `plate` is the zero value.
+/// The look of an [`EmptyState`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum EmptyStateVariant {
     /// The plate above the words, centered.

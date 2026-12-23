@@ -10,7 +10,7 @@ use crate::{
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
-/// The look of a [`Lightbox`]; `ink` is the zero value.
+/// The look of a [`Lightbox`]; `dark` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LightboxVariant {
     /// An ink ground with bone type.

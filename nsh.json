@@ -5,6 +5,6 @@
   "build": 1,
   "rust": ["crates/ely-shadcn"],
   "theme": "crates/ely-shadcn/themes/neutral.json",
-  "capabilities": { "host": ["stage"] },
+  "capabilities": { "host": ["stage", "home"], "openUrl": { "schemes": ["https"] }, "clipboard": true, "picker": true },
   "web": { "host": "./gallery/host.js" }
 }

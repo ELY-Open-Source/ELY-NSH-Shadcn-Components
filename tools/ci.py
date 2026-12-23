@@ -122,6 +122,9 @@ def check_props(found):
             first = re.search(r"((?:\s*(?:///.*|#\[[^\]]*\]))*)\s*([A-Z]\w*),", body)
             if not first or "#[default]" not in first[1]:
                 failures.append(f"{c.path.name}: {enum} 的零值不是默认值")
+            said = re.search(rf"`(\w+)` is the zero value[^\n]*\n(?:#\[[^\n]*\n)*pub enum {enum} ", c.source)
+            if first and said and said[1] != manifests.camel(first[2]):
+                failures.append(f"{c.path.name}: {enum} 的文档写零值是 {said[1]}，代码是 {manifests.camel(first[2])}")
     return failures
 
 

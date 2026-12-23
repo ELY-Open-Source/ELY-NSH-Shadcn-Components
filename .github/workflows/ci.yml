@@ -22,3 +22,26 @@ jobs:
         run: python tools/ci.py
       - name: Headless component tests
         run: cargo test --workspace
+
+  gallery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: Swatinem/rust-cache@v2
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: "0.10.1"
+      - run: pnpm install --frozen-lockfile
+      - name: Reference tool tests
+        run: node --test tools/reference.test.mjs
+      - name: Types
+        run: nsh check .
+      - name: Example code and props are fresh
+        run: node tools/reference.mjs --check
+      - name: Gallery tests
+        run: nsh test App.test.tsx

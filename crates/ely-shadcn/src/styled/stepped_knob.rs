@@ -13,7 +13,7 @@ use crate::{
     tokens::{color, dial, radius, space, stroke, text},
 };
 
-/// The look of a [`SteppedKnob`]; `outline` is the zero value.
+/// The look of a [`SteppedKnob`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SteppedKnobVariant {
     /// Bone face, ink detents.

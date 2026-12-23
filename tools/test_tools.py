@@ -69,8 +69,8 @@ class Manifest(unittest.TestCase):
         records = [r | {"demo": "gallery/demos/Button.tsx"} for r in manifest.manifest(CATALOG, [parsed()])]
         self.assertEqual([r["description"] for r in records], [e["description"] for e in CATALOG])
         pages = manifest.pages(records)
-        self.assertIn(r'name: "Button", group: "buttons", description: "Runs a \"primary\" action.", load:', pages)
-        self.assertIn('name: "IconButton", group: "buttons", description: "A glyph only.", load:', pages)
+        self.assertIn(r'name: "Button", zh: "按钮", group: "buttons", description: "Runs a \"primary\" action.", source: "crates/ely-shadcn/src/styled/button.rs", aliasOf: null, load:', pages)
+        self.assertIn('description: "A glyph only.", source: "crates/ely-shadcn/src/styled/button.rs", aliasOf: {"number": "0001", "name": "Button", "variant": "iconOnly"}, load:', pages)
 
 
 class Color(unittest.TestCase):
@@ -100,6 +100,14 @@ class Tokens(unittest.TestCase):
             for mode in ("light", "dark"):
                 self.assertEqual(tokens.failures(source_tokens, tokens.theme_roles(source_tokens, themes, theme, mode)), [], f"{theme} {mode}")
 
+    def test_code_reads_on_every_surface_of_every_theme(self):
+        source_tokens, themes = tokens.load()
+        for theme in themes:
+            css = tokens.css_vars(source_tokens, themes, theme)
+            for mode in ("light", "dark"):
+                faint = [(kind, on) for kind, look in css[mode]["syntax"].items() for on in source_tokens["syntax"]["on"] if color.contrast(look["color"], css[mode][on]) < 4.5]
+                self.assertEqual(faint, [], f"{theme} {mode}")
+
 
 class Checks(unittest.TestCase):
     def test_literals_are_reported_and_comments_are_not(self):
@@ -120,6 +128,11 @@ class Checks(unittest.TestCase):
     def test_a_boolean_look_and_a_non_default_zero_value_are_reported(self):
         found = ci.check_props([parsed(BUTTON.replace("    #[default]\n", "").replace("pub label: Prop<SharedString>", "pub rounded: Prop<bool>"))])
         self.assertEqual(found, ["button.rs: Button.rounded 是布尔外观参数", "button.rs: ButtonVariant 的零值不是默认值"])
+
+    def test_a_documented_zero_value_that_is_not_the_default_is_reported(self):
+        documented = "/// The look of a [`Button`]; `{}` is the zero value.\npub enum ButtonVariant"
+        self.assertEqual(ci.check_props([parsed(BUTTON.replace("pub enum ButtonVariant", documented.format("default")))]), [])
+        self.assertEqual(ci.check_props([parsed(BUTTON.replace("pub enum ButtonVariant", documented.format("filled")))]), ["button.rs: ButtonVariant 的文档写零值是 filled，代码是 default"])
 
 
 if __name__ == "__main__":

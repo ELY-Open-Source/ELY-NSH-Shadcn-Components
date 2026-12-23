@@ -9,7 +9,7 @@ use crate::{
     tokens::{color, radius, size, space, stroke},
 };
 
-/// The look of a [`Fader`]; `outline` is the zero value.
+/// The look of a [`Fader`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FaderVariant {
     /// Ink cap (image 4 FADERBANK CH 01).

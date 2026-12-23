@@ -11,7 +11,7 @@ use crate::{
     tokens::{color, dial, radius, space, stroke},
 };
 
-/// The look of a [`Knob`]; `outline` is the zero value.
+/// The look of a [`Knob`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum KnobVariant {
     /// Bone face, accent pointer (image 4 01 / GAIN).

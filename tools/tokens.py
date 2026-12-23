@@ -39,10 +39,17 @@ def theme_roles(tokens, themes, theme, mode):
     return roles
 
 
+def syntax(tokens, roles, mode):
+    """The colors of code in `mode`, moved in lightness where the surfaces of `roles` leave them under the contrast of text; comments stay upright."""
+    on, minimum = [roles[name] for name in tokens["syntax"]["on"]], tokens["contrast"]["text"]["minimum"]
+    return {kind: {"color": color.fit(value, on, minimum), "font_style": "normal"} for kind, value in tokens["syntax"][mode].items()}
+
+
 def css_vars(tokens, themes, theme):
     font, radius = tokens["font"], tokens["radius"]["lg"]["value"]
+    roles = {mode: theme_roles(tokens, themes, theme, mode) for mode in ("light", "dark")}
     return {"theme": {"radius": f"{radius}px", **{f"font-{key}": font[key]["value"] for key in font}},
-            **{mode: theme_roles(tokens, themes, theme, mode) for mode in ("light", "dark")}}
+            **{mode: of | {"syntax": syntax(tokens, of, mode)} for mode, of in roles.items()}}
 
 
 def failures(tokens, roles):

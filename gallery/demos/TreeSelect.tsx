@@ -1,6 +1,6 @@
 import { View } from "nsh";
 import { TreeSelect } from "ely/shadcn";
-import { copy, fill } from "../copy/selection";
+import { copy } from "../copy/selection";
 import { Section } from "../section";
 
 const LEAVES = copy.tree.leaves.split(" | ");
@@ -8,7 +8,7 @@ const TREE = copy.tree.roots.split(" | ").map((root) => ({
   id: root,
   label: root,
   children: LEAVES.map((leaf) => {
-    const label = fill(leaf, { root });
+    const label = leaf.replace("{root}", root);
     return { id: label, label };
   }),
 }));

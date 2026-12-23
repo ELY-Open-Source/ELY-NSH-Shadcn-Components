@@ -8,7 +8,7 @@ use crate::{
     tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
-/// The look of an [`Avatar`]; `square` is the zero value.
+/// The look of an [`Avatar`]; `round` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AvatarVariant {
     /// Ruled square with a corner notch.

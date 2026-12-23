@@ -1,23 +1,28 @@
-//! 0064 CodeBlock: code in a framed panel with an ink header, numbered lines that scan in one after another, marked lines on a vermilion rail and a copy key (reference image 6 terminal panels, image 2 panel headers).
+//! 0064 CodeBlock: highlighted code with numbered lines under its file name, chosen lines shaded, and a button that copies it.
 
+use nsh_base::{
+    TextViewPart, TextViewParts, text_view,
+    text_view::{Block, Document},
+};
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
     styled::{
         copy_button::{CopyButtonVariant, copy_button},
-        text::{measure, typeset},
+        icon::{IconGlyph, IconVariant, icon},
+        text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The look of a [`CodeBlock`]; `panel` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CodeBlockVariant {
-    /// Ink header with the title and the copy key over a framed body (image 6 panels).
+    /// A bordered card, the file name and the copy button over the code.
     #[default]
     Panel,
-    /// Muted body only, the copy key at its top right.
+    /// The code alone on a quiet fill, the copy button at its top right.
     Bare,
 }
 
@@ -26,13 +31,13 @@ pub enum CodeBlockVariant {
 pub struct CodeBlockProps {
     /// The code; lines split at line breaks.
     pub code: Prop<SharedString>,
-    /// The file name in the header.
+    /// The file name over the code, not shown in the bare look; its extension picks the highlighting.
     #[prop(default)]
     pub title: Prop<SharedString>,
-    /// What screen readers call the copy key.
+    /// What screen readers call the copy button.
     #[prop(default)]
     pub copy: Prop<SharedString>,
-    /// Line numbers, from 1, set on the vermilion rail.
+    /// The numbers of the lines to shade, from 1; those the code does not have are left out.
     #[prop(default)]
     pub marked: Prop<Vec<u32>>,
     /// The look.
@@ -47,78 +52,72 @@ pub enum CodeBlockEvent {
     Copy,
 }
 
-/// A code panel that narrows to the space left in a row, long lines scrolling sideways; lines fade in `FAST / 2` apart when it mounts, and the copy key copies the whole code.
+/// The shade behind line `n` across the whole block, and its rail.
+fn band(n: u32, shade: impl Fn() -> AdaptiveColor + 'static) -> View {
+    view()
+        .absolute()
+        .left(space::S0)
+        .right(space::S0)
+        .top(space::S4 + text::CODE.line_height * (n - 1) as f32)
+        .h(text::CODE.line_height)
+        .bg(shade)
+        .child(view().w(stroke::LINE).h_full().bg(color::primary))
+}
+
+/// A block that narrows to the space left in a row: the numbers stay in place while long lines scroll sideways.
 #[component]
 pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoElement {
     let panel = move || props.variant.get() == CodeBlockVariant::Panel;
-    let wide = computed(move || {
-        let longest = props.code.with(|c| c.split('\n').map(|l| measure(l, text::BODY)).fold(0.0_f32, f32::max));
-        (longest + stroke::BORDER.0 + space::S8.0 + space::S2.0 + space::S3.0 + space::S2.0).ceil()
-    });
-    let line = move |row: ReadSignal<(usize, String)>, _: ReadSignal<usize>| {
-        let n = row.with_untracked(|r| r.0) + 1;
-        let lit = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
-        let mut timing = Timing::new(motion::FAST, motion::OUT);
-        timing.delay_ms = motion::FAST / 2.0 * n as f32;
-        lit.timing_with(1.0, timing);
-        let marked = move || props.marked.with(|m| m.contains(&(n as u32)));
+    let copier = move || copy_button().value(props.code).label(props.copy).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(move || cx.emit(CodeBlockEvent::Copy));
+    let document = move || {
+        let language = props.title.with(|t| t.rsplit_once('.').map(|(_, extension)| extension.to_string()));
+        Some(Document::new(vec![Block::CodeBlock(nsh_base::text_view::CodeBlock::new(language, props.code.get().to_string()))]))
+    };
+    let shade = move || if panel() { color::muted() } else { color::card() };
+    provide_context(
+        TextViewParts::new()
+            .part(TextViewPart::CodeBlock, |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT).text_size(text::CODE.size).line_height(text::CODE.line_height))
+            // In the bare look the end of the longest line scrolls clear of the copy button.
+            .part(TextViewPart::CodeBlockCode, move |s| s.p(space::S0).pr(move || if panel() { space::S4 } else { space::S12 })),
+    );
+    let count = computed(move || props.code.with(|c| c.split('\n').count()) as u32);
+    let numbers = move || SharedString::from((1..=count.get()).map(|n| n.to_string()).collect::<Vec<_>>().join("\n"));
+    let header = move || {
         view()
             .flex_row()
-            .bind_opacity(&lit)
-            .bg(move || if marked() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-            .child(view().w(stroke::BORDER).flex_shrink(0.0).bg(move || if marked() { color::primary() } else { AdaptiveColor::TRANSPARENT }))
-            .child(typeset(text(n.to_string()), text::BODY).w(space::S8).flex_shrink(0.0).pr(space::S2).text_right().text_color(color::muted_foreground))
-            .child(typeset(text(move || SharedString::from(row.get().1)), text::BODY).flex_shrink(0.0).pl(space::S2).pr(space::S3).border_l(stroke::BORDER).border_color(color::border).text_color(color::foreground))
-    };
-    let copier = move |quiet: bool| {
-        copy_button()
-            .value(props.code)
-            .label(props.copy)
-            .variant(if quiet { CopyButtonVariant::Ghost } else { CopyButtonVariant::Outline })
-            .size(Size::Small)
-            .on_copy(move || cx.emit(CodeBlockEvent::Copy))
+            .items_center()
+            .gap(space::S2)
+            .h(size::HEADER)
+            .pl(space::S4)
+            .pr(space::S2)
+            .border_b(stroke::BORDER)
+            .border_color(color::border)
+            .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
+            .child(typeset(text(props.title).number_of_lines(1), text::CODE).flex_1())
+            .child(copier())
     };
     view()
         .flex_shrink(1.0)
         .min_w(space::S0)
         .min_h(auto())
-        .rounded(radius::MD)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(move || if panel() { color::foreground() } else { color::border() })
+        .border_color(move || if panel() { color::border() } else { AdaptiveColor::TRANSPARENT })
+        .bg(move || if panel() { color::card() } else { color::muted() })
+        .text_color(color::card_foreground)
         .overflow_hidden()
-        .child(dynamic(move || {
-            panel().then(|| {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .h(size::HEADER)
-                    .px(space::S3)
-                    .bg(color::card)
-                    .child(
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .gap(space::S2)
-                            .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary))
-                            .child(typeset(text(props.title), text::LABEL).text_color(color::card_foreground)),
-                    )
-                    .child(copier(false))
-            })
-        }))
+        .child(dynamic(move || panel().then(header)))
         .child(
             view()
                 .relative()
                 .py(space::S4)
-                .bg(move || if panel() { color::card() } else { color::muted() })
+                .child(dynamic(move || props.marked.get().into_iter().filter(|n| (1..=count.get()).contains(n)).map(|n| band(n, shade)).collect::<Vec<_>>()))
                 .child(
-                    scroll().horizontal().w_full().child(
-                        view()
-                            .w_full()
-                            .min_w(move || px(wide.get()))
-                            .child(each(move || props.code.with(|c| c.split('\n').map(str::to_string).enumerate().collect::<Vec<_>>()), |row: &(usize, String)| row.clone(), line)),
-                    ),
+                    view()
+                        .flex_row()
+                        .child(typeset(text(numbers), text::CODE).flex_shrink(0.0).px(space::S4).text_right().accessibility_elements_hidden(true).text_color(color::muted_foreground))
+                        .child(text_view().document(document).selectable(true).flex_1().min_w(space::S0).text_color(color::card_foreground)),
                 )
-                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).child(copier(true))))),
+                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).rounded(radius::MD).bg(color::muted).child(copier())))),
         )
 }

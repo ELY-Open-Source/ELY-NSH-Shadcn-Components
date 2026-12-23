@@ -31,7 +31,7 @@ pub enum SelectVariant {
 /// The props of [`Select`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SelectProps {
-    /// The label above the box; screen readers name the select by it.
+    /// The label above the box, not shown in the ghost look; screen readers name the select by it.
     pub label: Prop<SharedString>,
     /// The choices, in order, each with its group heading if any.
     #[prop(default)]
@@ -80,7 +80,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
         let ghost = variant.get() == SelectVariant::Ghost;
         let trigger = field_box(view(), size, Prop::from(false), props.disabled)
             .h(touch_height(field_height(at)))
-            .when(ghost, |v| v.border_color(AdaptiveColor::TRANSPARENT).bg(AdaptiveColor::TRANSPARENT).shadow_none().hover(|s| s.bg(color::accent)))
+            .when(ghost, |v| v.border_color(|| AdaptiveColor::TRANSPARENT).bg(|| AdaptiveColor::TRANSPARENT).shadow_none().hover(|s| s.bg(color::accent)))
             .child(
                 typeset(text(move || title.get().unwrap_or_else(|| props.placeholder.get())).number_of_lines(1), entry_type(at))
                     .flex_grow(1.0)
@@ -131,5 +131,6 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 cx.emit(SelectEvent::Change(value.as_deref().unwrap_or_default().to_string()));
             })
     });
-    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(list)
+    let named = move || variant.get() != SelectVariant::Ghost;
+    view().gap(space::S2).child(dynamic(move || named().then(|| caption(text(props.label).number_of_lines(1))))).child(list)
 }

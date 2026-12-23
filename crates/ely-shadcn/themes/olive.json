@@ -35,7 +35,37 @@
    "chart-2": "#0d9488",
    "chart-3": "#d97706",
    "chart-4": "#7c3aed",
-   "chart-5": "#e11d48"
+   "chart-5": "#e11d48",
+   "syntax": {
+    "comment": {
+     "color": "#666666",
+     "font_style": "normal"
+    },
+    "keyword": {
+     "color": "#c41562",
+     "font_style": "normal"
+    },
+    "string": {
+     "color": "#107d32",
+     "font_style": "normal"
+    },
+    "number": {
+     "color": "#0059ec",
+     "font_style": "normal"
+    },
+    "title": {
+     "color": "#7d00cc",
+     "font_style": "normal"
+    },
+    "attribute": {
+     "color": "#aa4d00",
+     "font_style": "normal"
+    },
+    "type": {
+     "color": "#067a6e",
+     "font_style": "normal"
+    }
+   }
   },
   "dark": {
    "background": "#0c0c09",
@@ -67,7 +97,37 @@
    "chart-2": "#12a594",
    "chart-3": "#d4860a",
    "chart-4": "#8b5cf6",
-   "chart-5": "#f43f5e"
+   "chart-5": "#f43f5e",
+   "syntax": {
+    "comment": {
+     "color": "#a1a1a1",
+     "font_style": "normal"
+    },
+    "keyword": {
+     "color": "#f75f8f",
+     "font_style": "normal"
+    },
+    "string": {
+     "color": "#62c073",
+     "font_style": "normal"
+    },
+    "number": {
+     "color": "#52a8ff",
+     "font_style": "normal"
+    },
+    "title": {
+     "color": "#bf7af0",
+     "font_style": "normal"
+    },
+    "attribute": {
+     "color": "#f2a20d",
+     "font_style": "normal"
+    },
+    "type": {
+     "color": "#0ac7b4",
+     "font_style": "normal"
+    }
+   }
   }
  }
 }

@@ -20,6 +20,9 @@
 - A13 T02 探针结果（2026-12-23，本机 Chrome 159、Playwright 的 Firefox 与 WebKit）：1 个与 3 个实时 iframe（640×480@2x）滚动 5 秒，Chrome 帧间隔 p95 均为 16.8 ms，60 Hz 垂直同步上限；折线图、面积图、十万行表格都能进 WebGL 纹理，条件是给 iframe 内的 canvas 单独合成层；3D 中点击按钮成功。CSS `matrix3d` 叠放在 Chrome、Firefox 点击成功。Playwright 的 Windows WebKit 不做透视与 w 除法，叠放矩阵须先除以 m44，透视效果在该构建上无法验证。
 - A14 NSH 的 `describe` 构建固定非增量，改一个组件要重编整个 crate（本机约 90 秒）。并行换皮时，各 worktree 用 `.tmp` 里的脚本只编译自己那组组件与依赖，裁剪不提交。
 
+- A15 画廊 Props 表的说明取自 Rust 文档注释，属于代码注释，不经 writer；示例代码由 demo 源码生成，文案就位，去掉画廊自己的导入。
+- A16 测试框架检查每个可按视图的触控目标。尚未换皮而不达标的模块列在 `tests/ui/main.rs` 的 `UNSIZED`，随批次移出，T21 清空并删掉名单。
+
 ## §0 准备
 
 - [x] T00 仓库：git、`.gitignore`、LICENSE、`PRD.md`、`agents.md`、本文件；GitHub 公开仓库；首次 push。
@@ -32,7 +35,7 @@
 - [x] T04 样式原语与检查：排版、表面、焦点环、禁用态、浮层进出场、弹簧、Lucide 图标；`tools/ci.py` 加残留、文件长度、注释检查。
 - [x] T05 标杆组件：Button、IconButton、Badge、Card、TextField、Select、Checkbox、Switch、Tabs、Dialog、Tooltip、Kbd；共享变体改名；`docs/conventions.md`；截图工具（Playwright）。
 - [!] T06 说明文案：360 个组件各一句说明（writer）。第 3 轮审查仍拒 0194、0308 两条，已按审查依据改正，未复审；随 T17、T20 复审。
-- [ ] T07 画廊：外壳、搜索、主题、预览/代码/API 三个页签（数据由 demo 源码与 Rust props 生成）、供落地页嵌入的 stage 模式。
+- [x] T07 画廊：外壳、搜索、主题、预览/代码/API 三个页签（数据由 demo 源码与 Rust props 生成）、供落地页嵌入的 stage 模式。
 
 ## §2 组件换皮
 
@@ -66,7 +69,7 @@
 
 ## §4 交付
 
-- [ ] T40 端到端测试并入 GitHub Actions。
+- [ ] T40 端到端测试并入 GitHub Actions；含画廊文档加载失败后重试、启动期间到达的 `stage.set` 不被覆盖（两者 `nsh test` 测不到）。
 - [ ] T41 正式部署，线上端到端测试通过。
 - [ ] T42 README 中英文；核对 `agents.md`。
 - [ ] T43 终审：advisor 终审，按 PRD §6 输出核对表，单列 `[!]`。

@@ -9,7 +9,7 @@ use crate::{
     tokens::{color, motion, space, stroke, text},
 };
 
-/// The look of a [`ProgressBar`]; `fill` is the zero value.
+/// The look of a [`ProgressBar`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ProgressBarVariant {
     /// A vermilion fill that slides to the value, quarter ticks above it.
