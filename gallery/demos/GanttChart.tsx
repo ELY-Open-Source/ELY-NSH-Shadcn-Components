@@ -4,20 +4,26 @@ import { copy } from "../copy/data";
 import { Section } from "../section";
 
 const TASKS = copy.gantt.tasks.split(" | ");
-const STARTS = copy.gantt.starts.split(" | ").map(Number);
-const DURATIONS = copy.gantt.durations.split(" | ").map(Number);
+const STARTS = [1, 3, 8, 6, 12, 18];
+const DURATIONS = [5, 7, 4, 9, 6, 2];
 
-/** 0162 GanttChart: bars draw out one after another; the vermilion rule marks today. */
+/** 0162 GanttChart: tasks on a scale of days; press a bar to choose its task. */
 export function Demo() {
-  const chart = (variant?: "ruled") => (
-    <GanttChart label={copy.gantt.label} tasks={TASKS} starts={STARTS} durations={DURATIONS} today={11} marks={[copy.gantt.today, copy.gantt.day]} bar={copy.gantt.bar_a11y} variant={variant} />
-  );
+  const plan = {
+    label: copy.gantt.label,
+    tasks: TASKS,
+    starts: STARTS,
+    durations: DURATIONS,
+    today: 10,
+    marks: [copy.gantt.today, copy.gantt.day],
+    bar: copy.gantt.bar_a11y,
+  };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-6">
-          {chart()}
-          {chart("ruled")}
+          <GanttChart {...plan} />
+          <GanttChart {...plan} variant="outline" />
         </View>
       </Section>
     </View>

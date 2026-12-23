@@ -5,20 +5,30 @@ import { Section } from "../section";
 
 const GROUPS = copy.propgrid.groups.split(" | ");
 const PROPERTIES = copy.propgrid.properties.split(" | ");
-const VALUES = copy.propgrid.values.split(" | ");
-const MEMBERS = PROPERTIES.map((_, i) => (i < 3 ? 0 : 1));
+const MEMBERS = [0, 0, 0, 1, 1, 1];
+const VALUES = ["Next.js", "npm run build", ".next", "22.x", "iad1", "1024 MB"];
 
-/** 0149 PropertyGrid: a changed value gains a vermilion tick and a reset key. */
+/** 0149 PropertyGrid: type to filter the names, press a value to change it; a changed value gets a button that puts it back. */
 export function Demo() {
-  const grid = (variant?: "bare") => (
-    <PropertyGrid title={copy.propgrid.title} groups={GROUPS} members={MEMBERS} properties={PROPERTIES} values={VALUES} placeholder={copy.propgrid.search_placeholder} reset={copy.propgrid.reset_a11y} variant={variant} />
-  );
+  const settings = {
+    title: copy.propgrid.title,
+    groups: GROUPS,
+    members: MEMBERS,
+    properties: PROPERTIES,
+    values: VALUES,
+    placeholder: copy.propgrid.search_placeholder,
+    reset: copy.propgrid.reset_a11y,
+  };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {grid()}
-          {grid("bare")}
+        <View class="gap-10">
+          <View class="w-full max-w-lg">
+            <PropertyGrid {...settings} />
+          </View>
+          <View class="w-full max-w-80">
+            <PropertyGrid {...settings} variant="bare" />
+          </View>
         </View>
       </Section>
     </View>

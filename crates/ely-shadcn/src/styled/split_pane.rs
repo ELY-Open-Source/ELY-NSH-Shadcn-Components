@@ -1,31 +1,30 @@
-//! 0286 SplitPane: two titled panes with a handle between them that a drag or the arrow keys move, each pane reading out its share (reference image 3 split inspector, image 4 LCD readouts).
+//! 0286 SplitPane: two titled panes and the line between them, whose grip a drag or the arrow keys move.
 
-use nsh_base::{ResizeHandleContext, ResizeHandleState, h_resizable, resizable_panel, v_resizable};
+use nsh_base::{ResizeHandleContext, h_resizable, resizable_panel, v_resizable};
 use nsh_core::prelude::*;
 
 use crate::{
-    adaptive::touch_slop,
-    ProgressBarVariant, Size, progress_bar,
-    styled::text::typeset,
-    tokens::{color, radius, size, space, stroke, text},
+    adaptive::touch_min,
+    styled::{data_table::frame, text::typeset},
+    tokens::{color, motion, opacity, size, space, stroke, text},
 };
 
 /// The look of a [`SplitPane`]; `columns` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SplitPaneVariant {
-    /// Side by side on the desktops, stacked on phones.
+    /// Side by side on the desktops, one over the other on phones.
     #[default]
     Columns,
-    /// Stacked everywhere.
+    /// One over the other everywhere.
     Rows,
 }
 
 /// The props of [`SplitPane`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SplitPaneProps {
-    /// What screen readers call the handle.
+    /// What screen readers call the line between the panes.
     pub label: Prop<SharedString>,
-    /// The two panes' titles.
+    /// The two panes' titles; the share each pane takes stands across from it.
     #[prop(default)]
     pub panes: Prop<Vec<SharedString>>,
     /// The two panes' text.
@@ -39,75 +38,91 @@ pub struct SplitPaneProps {
 /// What a [`SplitPane`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum SplitPaneEvent {
-    /// A drag of the handle ended: the first pane's share, in percent.
+    /// The line was moved: the first pane's share, in percent.
     #[args(share)]
     Resize(u32),
 }
 
-/// A split: the handle's grip turns red and widens while it is held, and both panes' share readouts count with the drag.
+/// The height of both panes.
+const HEIGHT: Points = px(space::S16.0 * 4.0);
+
+/// The least of a pane.
+const LEAST: Points = px(size::CONTROL_LARGE.0 * 2.0);
+
+/// The width of the grip at rest, and how much thicker it gets under a pointer.
+const GRIP: (Points, f32) = (space::S1, 1.5);
+
+/// The colors of the line between panes by state; at rest it shows only while `drawn`, as panes with borders of their own need none.
+pub(crate) fn line_states(drawn: bool) -> SharedString {
+    let rest = if drawn { "bg-border" } else { "bg-transparent" };
+    format!("{rest} transition-colors motion-reduce:transition-none group-hover:bg-ring group-active:bg-ring group-focus-visible:bg-ring").into()
+}
+
+/// The grip on the line between panes: it thickens under a pointer, darkens while held and is ringed by the keyboard.
+pub(crate) fn grip_states() -> SharedString {
+    let (width, wider) = GRIP;
+    let ring = format!("group-focus-visible:ring-[{}px] group-focus-visible:ring-ring/{}", stroke::RING.0, opacity::RING * 100.0);
+    format!(
+        "h-[{}px] w-[{}px] rounded-full bg-muted-foreground transition motion-reduce:transition-none duration-[{}ms] group-hover:scale-x-[{wider}] group-hover:bg-foreground group-active:scale-x-[{wider}] group-active:bg-primary {ring}",
+        space::S6.0,
+        width.0,
+        motion::FAST,
+    )
+    .into()
+}
+
+/// What takes touches around the grip, as wide as a finger; nothing with a pointer, which the line's own band serves.
+pub(crate) fn grip_target(_: &ResizeHandleContext) -> View {
+    view().size_full().items_center().justify_center().child(view().absolute().size(touch_min()))
+}
+
+/// The share of `a` beside `b`, in percent.
+fn percent(a: f32, b: f32) -> u32 {
+    if a + b > 0.0 { (a / (a + b) * 100.0).round() as u32 } else { 0 }
+}
+
+/// Two panes that keep 80 pt each and read out their share as the line moves.
 #[component]
 pub fn SplitPane(props: SplitPaneProps, cx: Scope<SplitPaneEvent>) -> impl IntoElement {
     let across = move || props.variant.get() == SplitPaneVariant::Columns && is_desktop();
     let extent = (signal(0.0_f32), signal(0.0_f32));
-    let share = move |i: usize| {
-        let (a, b) = (extent.0.get(), extent.1.get());
-        let total = a + b;
-        if total <= 0.0 { 0 } else { ((if i == 0 { a } else { b }) / total * 100.0).round() as u32 }
-    };
+    // The first pane's share; the second has the rest, so that both add up to 100.
+    let share = move || percent(extent.0.get(), extent.1.get());
     let pane = move |i: usize| {
-        let title = move || props.panes.with(|p| p.get(i).cloned().unwrap_or_default());
-        let body = move || props.bodies.with(|p| p.get(i).cloned().unwrap_or_default());
+        let of = move |list: Prop<Vec<SharedString>>| list.with(|l| l.get(i).cloned().unwrap_or_default());
         let length = if i == 0 { extent.0 } else { extent.1 };
+        let reading = move || if extent.0.get() <= 0.0 { SharedString::default() } else { format!("{}%", if i == 0 { share() } else { 100 - share() }).into() };
         view()
             .size_full()
-            .bg(color::card)
+            .gap(space::S1)
+            .p(space::S4)
             .overflow_hidden()
-            .on_layout(move |frame: &Bounds<Points>| length.set(if across() { frame.size.width.0 } else { frame.size.height.0 }))
+            .on_layout(move |b: &Bounds<Points>| length.set(if across() { b.size.width.0 } else { b.size.height.0 }))
             .child(
                 view()
-                    .px(space::S3)
-                    .py(space::S2)
-                    .border_b(stroke::BORDER)
-                    .border_color(color::border)
-                    .child(progress_bar().label(title).value(move || f64::from(share(i))).format("{value}%").variant(ProgressBarVariant::Segments).size(Size::Small)),
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(space::S2)
+                    .child(typeset(text(move || of(props.panes)).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(color::card_foreground))
+                    .child(typeset(text(reading), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
             )
-            .child(typeset(text(body), text::BODY).p(space::S3).text_color(color::card_foreground))
+            .child(typeset(text(move || of(props.bodies)), text::BODY).text_color(color::muted_foreground))
     };
-    let grip = move |c: &ResizeHandleContext| {
-        let held = c.state.is_active();
-        let hot = held || c.state == ResizeHandleState::Hovered;
-        let row = across();
-        view()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .bg(if hot { color::primary() } else { color::foreground() })
-            .child(
-                view()
-                    .w(if row { space::S2 } else { space::S8 })
-                    .h(if row { space::S8 } else { space::S2 })
-                    .rounded(radius::SM)
-                    .border(stroke::BORDER)
-                    .border_color(if hot { color::primary() } else { color::foreground() })
-                    .bg(if held { color::primary() } else { color::card() })
-                    .hit_slop(touch_slop(if row { nsh_core::Size::new(space::S2, space::S8) } else { nsh_core::Size::new(space::S8, space::S2) })),
-            )
-    };
-    let report = move |_: &Vec<Points>| cx.emit(SplitPaneEvent::Resize(share(0)));
-    view()
-        .w_full()
-        .h(size::CONTROL_LARGE * 6.0)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .overflow_hidden()
-        .child(dynamic(move || {
-            let group = if across() { h_resizable() } else { v_resizable() };
-            group
-                .handle_accessibility_label(move || Some(props.label.get()))
-                .render_handle(grip)
-                .on_resize(report)
-                .child(resizable_panel().min_size(size::CONTROL_LARGE * 2.0).child(pane(0)))
-                .child(resizable_panel().min_size(size::CONTROL_LARGE * 2.0).child(pane(1)))
-                .into_element()
-        }))
+    let split = dynamic(move || {
+        let group = if across() { h_resizable() } else { v_resizable() };
+        group
+            .handle_accessibility_label(move || Some(props.label.get()))
+            .handle_class(Some(line_states(true)))
+            .handle_thumb_class(Some(grip_states()))
+            .render_handle(grip_target)
+            .on_resize(move |sizes: &Vec<Points>| {
+                if let [first, second, ..] = sizes[..] {
+                    cx.emit(SplitPaneEvent::Resize(percent(first.0, second.0)));
+                }
+            })
+            .child(resizable_panel().min_size(LEAST).child(pane(0)))
+            .child(resizable_panel().min_size(LEAST).child(pane(1)))
+    });
+    frame(view()).w_full().h(HEIGHT).child(split)
 }

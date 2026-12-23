@@ -1,29 +1,34 @@
-//! 0288 TabbedDocument: open files as tabs over the shown file, each with its unsaved mark and close key, and a key that reopens the last closed (reference image 3 file tabs, image 7 hazard red).
+//! 0288 TabbedDocument: open files as tabs over the shown one, a dot on those not saved, and a button that opens the last closed one again.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    IconGlyph, Size, icon,
+    IconButtonVariant, IconGlyph, Size,
     adaptive::touch_height,
-    motion::state_transition,
-    styled::text::typeset,
+    icon, icon_button,
+    motion::{animate, control_transition, spring, state_transition},
+    styled::{
+        data_table::{frame, ringed_inside},
+        look::appear,
+        text::typeset,
+    },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
-/// The look of a [`TabbedDocument`]; `folder` is the zero value.
+/// The look of a [`TabbedDocument`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TabbedDocumentVariant {
-    /// Card tabs in hairline frames; the shown one joins the page under a red top rule.
+    /// Tabs on a muted strip; the shown one is of a piece with its file.
     #[default]
-    Folder,
-    /// A flat strip; the shown tab is an ink block.
-    Strip,
+    Default,
+    /// Tabs on the file's own surface; the shown one is underlined.
+    Line,
 }
 
 /// The props of [`TabbedDocument`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TabbedDocumentProps {
-    /// What screen readers call the tab row.
+    /// What screen readers call the row of tabs.
     pub label: Prop<SharedString>,
     /// The files' names.
     #[prop(default)]
@@ -34,7 +39,7 @@ pub struct TabbedDocumentProps {
     /// The indexes of the files with unsaved changes.
     #[prop(default)]
     pub edited: Prop<Vec<u32>>,
-    /// The words: close {name}, new tab, {name} unsaved, no open files.
+    /// The words: what screen readers call a close button (`{name}` the file), the new tab button and an unsaved tab (`{name}`), and what shows with no file open.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,25 +56,78 @@ pub enum TabbedDocumentEvent {
     /// A file was closed: its index.
     #[args(index)]
     Close(u32),
-    /// The new tab key was pressed.
+    /// The new tab button was pressed; the file closed last, if any, is open again.
     New,
 }
 
-/// Document tabs: the shown tab's rule draws out from its middle, the page fades up under it, an unsaved mark turns into the close key under the pointer, and a reopened file rises into its tab.
+/// The least height of a file's text.
+const PAGE: Points = px(space::S16.0 * 2.0);
+
+/// The mark of a file with unsaved changes.
+fn dot() -> View {
+    view().size(space::S2).flex_shrink(0.0).rounded(radius::FULL).bg(color::foreground)
+}
+
+/// The button in a tab that closes it: 20 pt, 44 pt on touch screens, as the tabs around it abut; while `dotted` the dot stands in for its cross until the keyboard comes to it.
+pub(crate) fn close_button(label: impl Fn() -> SharedString + 'static, dotted: impl Fn() -> bool + Copy + 'static, press: impl Fn() + 'static) -> View {
+    let layer = move |marks: bool| {
+        let seen = |on: bool| if on { 1.0_f32 } else { 0.0 };
+        control_transition(view()).absolute().inset(space::S0).items_center().justify_center().opacity(move || seen(dotted() == marks)).group_focus_visible(move |s| s.opacity(move || seen(!marks)))
+    };
+    let button = nsh_base::button()
+        .accessibility_label(move || Some(label()))
+        .on_press(press)
+        .group()
+        .size(touch_height(space::S5))
+        .items_center()
+        .justify_center()
+        .rounded(radius::SM)
+        .text_color(color::muted_foreground)
+        .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
+        .focus_visible(ringed_inside)
+        .child(layer(true).child(dot()))
+        .child(layer(false).child(icon().glyph(IconGlyph::Close).size(Size::Small)));
+    view().child(state_transition(button))
+}
+
+/// The line under the shown tab, growing from its middle.
+pub(crate) fn underline(on: impl Fn() -> bool + 'static) -> View {
+    let grown = animated_value(if untracked(&on) { 1.0 } else { 0.0 });
+    effect(move || spring(&grown, if on() { 1.0 } else { 0.0 }, motion::SNAP));
+    view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::LINE).bg(color::foreground).bind_transform(TransformKind::ScaleX, &grown)
+}
+
+/// The arrow keys move between the tabs; closing the shown one shows its neighbor.
 #[component]
 pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let name = move |i: usize| props.names.with(|n| n.get(i).cloned().unwrap_or_default());
-    let strip = move || props.variant.get() == TabbedDocumentVariant::Strip;
-    let open = signal((0..props.names.with_untracked(Vec::len)).collect::<Vec<usize>>());
+    let line = move || props.variant.get() == TabbedDocumentVariant::Line;
+    let count = computed(move || props.names.with(Vec::len));
+    let known = signal(count.get_untracked());
+    let open = signal((0..count.get_untracked()).collect::<Vec<usize>>());
     let closed = signal(Vec::<usize>::new());
-    let shown = signal(0usize);
+    let shown = signal(0_usize);
+    // Files the app adds open at the end; those it takes away close.
+    effect(move || {
+        let (n, before) = (count.get(), known.get_untracked());
+        known.set(n);
+        open.update(|o| {
+            o.retain(|i| *i < n);
+            o.extend(before..n.max(before));
+        });
+        closed.update(|c| c.retain(|i| *i < n));
+        if let Some(first) = open.with_untracked(|o| (!o.contains(&shown.get_untracked())).then(|| o.first().copied()).flatten()) {
+            shown.set(first);
+        }
+    });
     let page = animated_value(1.0);
     let show = move |i: usize| {
-        shown.set(i);
-        if !reduce_motion() {
-            page.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+        if shown.get_untracked() != i {
+            page.set(0.0);
+            animate(&page, 1.0, motion::BASE, motion::OUT);
         }
+        shown.set(i);
         cx.emit(TabbedDocumentEvent::Select(i as u32));
     };
     let close = move |i: usize| {
@@ -85,122 +143,80 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         closed.update(|c| c.push(i));
         cx.emit(TabbedDocumentEvent::Close(i as u32));
     };
-    let tab = move |i: usize, fresh: bool| {
+    let reopen = move || {
+        if let Some(i) = closed.with_untracked(|c| c.last().copied()) {
+            closed.update(|c| {
+                c.pop();
+            });
+            open.update(|o| o.push(i));
+            show(i);
+        }
+        cx.emit(TabbedDocumentEvent::New);
+    };
+    let height = touch_height(size::CONTROL_LARGE);
+    let first = open.get_untracked();
+    let tab = move |i: usize| {
         let here = move || shown.get() == i;
         let dirty = move || props.edited.with(|e| e.contains(&(i as u32)));
         let hovered = signal(false);
-        let (draw, rise) = (animated_value(1.0), animated_value(0.0));
-        effect(move || {
-            if here() && !reduce_motion() {
-                draw.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+        // The dot gives way to the cross under a pointer; without one it stands before the name.
+        let closes = computed(move || hovered.get() || here());
+        let end = dynamic(move || {
+            if closes.get() {
+                close_button(move || word(0).replace("{name}", &name(i)).into(), move || dirty() && is_desktop() && !hovered.get(), move || close(i)).into_element()
+            } else {
+                view().size(touch_height(space::S5)).items_center().justify_center().children(dirty().then(dot)).into_element()
             }
         });
-        if fresh && !reduce_motion() {
-            rise.keyframes([Keyframe::new(space::S3.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
-        let ink = move || if here() && strip() { color::background() } else if here() { color::foreground() } else { color::muted_foreground() };
-        let key = move || {
-            state_transition(nsh_base::button())
-                .accessibility_label(move || Some(SharedString::from(word(0).replace("{name}", &name(i)))))
-                .on_press(move || close(i))
-                .size(size::CONTROL_SMALL)
-                .items_center()
-                .justify_center()
-                .rounded(radius::SM)
-                .text_color(move || if dirty() { color::primary() } else { ink() })
-                .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
-                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                .child(icon().glyph(IconGlyph::Close).size(Size::Small))
-        };
-        view()
+        let press = nsh_base::tab()
+            .selected(here)
+            .accessibility_label(move || Some(if dirty() { word(2).replace("{name}", &name(i)).into() } else { name(i) }))
+            .on_press(move || show(i))
+            .h(height)
             .flex_row()
             .items_center()
-            .bind_transform(TransformKind::TranslateY, &rise)
+            .gap(space::S2)
+            .pl(space::S3)
+            .pr(space::S1)
+            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed_inside)
+            .child(dynamic(move || (!is_desktop() && here() && dirty()).then(dot)))
+            .child(typeset(text(move || name(i)).number_of_lines(1), text::BODY));
+        let body = if first.contains(&i) { view() } else { appear(view()) };
+        body.relative()
+            .flex_row()
+            .items_center()
+            .pr(move || if is_desktop() { space::S2 } else { space::S0 })
             .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
             .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
-            .bg(move || if here() && strip() { color::foreground() } else if here() { color::card() } else { color::background() })
-            .border_r(stroke::BORDER)
-            .border_t(move || if strip() { space::S0 } else { stroke::BORDER })
+            .border_r(move || if line() { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(move || Some(if dirty() { SharedString::from(word(2).replace("{name}", &name(i))) } else { name(i) }))
-                    .selected(here)
-                    .on_press(move || show(i))
-                    .h(touch_height(size::CONTROL))
-                    .justify_center()
-                    .pl(space::S3)
-                    .pr(space::S1)
-                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                    .child(typeset(text(move || name(i)), text::INPUT).number_of_lines(1).text_color(ink)),
-            )
-            .child(view().w(size::CONTROL_SMALL).mr(space::S1).items_center().justify_center().child(dynamic(move || {
-                if hovered.get() || here() {
-                    key().into_element()
-                } else if dirty() {
-                    view().size(space::S2).bg(color::primary).into_element()
-                } else {
-                    view().into_element()
-                }
-            })))
-            .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(move || if here() && !strip() { color::primary() } else { AdaptiveColor::TRANSPARENT }).bind_transform(TransformKind::ScaleX, &draw))
+            .bg(move || if here() && !line() { color::card() } else { AdaptiveColor::TRANSPARENT })
+            .child(state_transition(press))
+            .child(end)
+            .child(dynamic(move || line().then(|| underline(here))))
     };
-    let reopen = move || {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(word(1)))
-            .on_press(move || {
-                if let Some(i) = closed.get_untracked().last().copied() {
-                    closed.update(|c| {
-                        c.pop();
-                    });
-                    open.update(|o| o.push(i));
-                    show(i);
-                }
-                cx.emit(TabbedDocumentEvent::New);
-            })
-            .size(touch_height(size::CONTROL))
-            .items_center()
-            .justify_center()
-            .text_color(color::foreground)
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(icon().glyph(IconGlyph::Plus).size(Size::Small))
-    };
-    let first = open.get_untracked();
-    view()
-        .w_full()
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
+    let strip = view()
+        .flex_row()
+        .items_center()
+        .min_h(height)
+        .bg(move || if line() { AdaptiveColor::TRANSPARENT } else { color::muted() })
         .child(
-            view()
-                .flex_row()
-                .items_end()
-                .bg(color::background)
-                .border_b(stroke::BORDER)
-                .border_color(color::border)
-                .child(
-                    scroll()
-                        .horizontal()
-                        .flex_1()
-                        .child(view().accessible(true).role(AccessibilityRole::Tablist).label(props.label).flex_row().child(each(move || open.get(), |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
-                            let i = i.get_untracked();
-                            tab(i, !first.contains(&i))
-                        }))),
-                )
-                .child(reopen()),
+            scroll().horizontal().flex_shrink(1.0).child(
+                nsh_base::tabs()
+                    .accessibility_label(move || Some(props.label.get()))
+                    .flex_row()
+                    .child(each(open, |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| tab(i.get_untracked()))),
+            ),
         )
-        .child(dynamic(move || {
-            if open.with(Vec::is_empty) {
-                typeset(text(move || word(3)), text::BODY).p(space::S6).text_center().text_color(color::muted_foreground).into_element()
-            } else {
-                typeset(text(move || props.bodies.with(|b| b.get(shown.get()).cloned().unwrap_or_default())), text::BODY)
-                    .role(AccessibilityRole::TabPanel)
-                    .min_h(size::CONTROL_LARGE * 3.0)
-                    .p(space::S4)
-                    .text_color(color::card_foreground)
-                    .bind_opacity(&page)
-                    .into_element()
-            }
-        }))
+        .child(view().px(space::S1).child(icon_button().glyph(IconGlyph::Plus).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(reopen)));
+    let body = dynamic(move || {
+        if open.with(Vec::is_empty) {
+            return view().min_h(PAGE).items_center().justify_center().child(typeset(text(move || word(3)), text::BODY).text_color(color::muted_foreground)).into_element();
+        }
+        let words = typeset(text(move || props.bodies.with(|b| b.get(shown.get()).cloned().unwrap_or_default())), text::BODY).text_color(color::card_foreground);
+        view().role(AccessibilityRole::TabPanel).label(move || name(shown.get())).min_h(PAGE).p(space::S6).bind_opacity(&page).child(words).into_element()
+    });
+    frame(view()).w_full().child(strip).child(view().h(stroke::BORDER).bg(color::border)).child(body)
 }

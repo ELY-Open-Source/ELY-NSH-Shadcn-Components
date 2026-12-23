@@ -1,43 +1,45 @@
-//! 0290 TrayMenu: the app's icon in the system tray with its readout and menu on the desktops, and the same strip and menu in the window everywhere (reference image 4 LCD readouts, image 3 DROPDOWN).
+//! 0290 TrayMenu: an app's live status in the system tray with a menu of actions, and the same button and menu in the window.
 
 use nsh_core::{
-    TransformKind,
     desktop::TrayTitleRun,
     element::desktop::{MenuItem as TrayItem, set_tray, tray},
     prelude::*,
 };
 
 use crate::{
-    IconGlyph, MenuItemVariant, Size, icon,
+    ButtonVariant, IconGlyph, IconVariant, Size,
     adaptive::touch_height,
-    menu_item,
-    motion::{animate, state_transition},
-    styled::{look::{popup, popup_away}, text::typeset},
+    icon, menu_item,
+    styled::{
+        button::face,
+        look::{popup, popup_away, turn},
+        text::typeset,
+    },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
-/// The look of a [`TrayMenu`]; `strip` is the zero value.
+/// The look of a [`TrayMenu`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TrayMenuVariant {
-    /// An ink strip with the lamp and the readout.
+    /// A button with the status in words.
     #[default]
-    Strip,
-    /// A square key with the lamp only; the readout heads the menu.
-    Key,
+    Default,
+    /// A square button with the live dot alone; the words head the menu.
+    Icon,
 }
 
 /// The props of [`TrayMenu`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TrayMenuProps {
-    /// What screen readers call the key.
+    /// What screen readers call the button.
     pub label: Prop<SharedString>,
-    /// The system tray icon's tooltip.
+    /// What the system shows over the tray icon under a pointer: the app's name.
     #[prop(default)]
     pub tooltip: Prop<SharedString>,
-    /// The readout beside the icon.
+    /// The status in a few words.
     #[prop(default)]
     pub title: Prop<SharedString>,
-    /// The menu's actions; the last one quits, set apart in red.
+    /// The menu's actions; the last one, which quits, stands apart.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
     /// The look.
@@ -53,83 +55,58 @@ pub enum TrayMenuEvent {
     Select(u32),
 }
 
-/// A tray menu: the lamp breathes while the menu is closed and holds lit while it is open, the strip's chevron turns, and the system tray carries the same readout and actions.
+/// The least width of the menu.
+const MENU: Points = px(space::S16.0 * 3.0);
+
+/// How far the live dot fades as it pulses.
+const FAINT: f32 = 0.3;
+
+/// The dot pulses while the menu is closed; the system tray, where there is one, carries the same words and actions.
 #[component]
 pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElement {
-    let key = move || props.variant.get() == TrayMenuVariant::Key;
+    let bare = move || props.variant.get() == TrayMenuVariant::Icon;
     effect(move || {
         let items = props.items.get();
         let last = items.len().saturating_sub(1);
-        set_tray(
-            tray()
-                .tooltip(props.tooltip.get().to_string())
-                .title([TrayTitleRun::new(props.title.get().to_string())])
-                .menu(items.iter().enumerate().flat_map(|(i, item)| {
-                    let entry = TrayItem::new(item.to_string()).destructive(i == last).on_select(move || cx.emit(TrayMenuEvent::Select(i as u32)));
-                    if i == last && i > 0 { vec![TrayItem::separator(), entry] } else { vec![entry] }
-                })),
-        );
+        let entries = items.iter().enumerate().flat_map(|(i, item)| {
+            let entry = TrayItem::new(item.to_string()).on_select(move || cx.emit(TrayMenuEvent::Select(i as u32)));
+            if i == last && i > 0 { vec![TrayItem::separator(), entry] } else { vec![entry] }
+        });
+        set_tray(tray().tooltip(props.tooltip.get().to_string()).title([TrayTitleRun::new(props.title.get().to_string())]).menu(entries));
     });
     let open = signal(false);
-    let (turn, lamp) = (animated_value(0.0), animated_value(1.0));
-    effect(move || animate(&turn, if open.get() { std::f32::consts::PI } else { 0.0 }, motion::BASE, motion::OUT));
+    let pulse = animated_value(1.0);
     effect(move || {
         if open.get() || reduce_motion() {
-            lamp.set(1.0);
+            pulse.set(1.0);
         } else {
-            lamp.keyframes([Keyframe::new(1.0), Keyframe::new(0.4), Keyframe::new(1.0)], KeyframeTiming::new(motion::HOLD * 2.0).easing(motion::LINEAR).infinite());
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(FAINT), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         }
     });
-    let trigger = move || {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(props.label.get()))
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .gap(space::S2)
-            .self_start()
-            .h(touch_height(size::CONTROL))
-            .min_w(touch_height(size::CONTROL))
-            .px(move || if key() { space::S0 } else { space::S3 })
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(move || if open.get() { color::primary() } else { color::foreground() })
-            .bg(color::card)
-            .focus_visible(|s| s.border_color(color::ring))
-            .child(view().size(space::S2).bg(color::success).bind_opacity(&lamp))
-            .child(when(move || !key(), move || typeset(text(props.title), text::BODY).text_color(color::card_foreground)))
-            .child(when(move || !key(), move || view().bind_transform(TransformKind::Rotate, &turn).text_color(color::card_foreground).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small))))
+    let dot = move || view().size(space::S2).flex_shrink(0.0).rounded(radius::FULL).bg(color::success).bind_opacity(&pulse);
+    let words = move || typeset(text(props.title).number_of_lines(1), text::LABEL);
+    let trigger = nsh_base::button()
+        .accessibility_label(move || Some(props.label.get()))
+        .accessibility_description(props.title)
+        .self_start()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(space::S2)
+        .h(touch_height(size::CONTROL_SMALL))
+        .min_w(touch_height(size::CONTROL_SMALL))
+        .px(move || if bare() { space::S0 } else { space::S3 });
+    let trigger = face(trigger, || ButtonVariant::Outline)
+        .child(dot())
+        .child(when(move || !bare(), words))
+        .child(when(move || !bare(), move || turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))));
+    let count = computed(move || props.items.with(Vec::len));
+    let rule = || view().h(stroke::BORDER).mx(-space::S1).my(space::S1).bg(color::border);
+    let row = move |i: usize| {
+        let item = menu_item().label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default())).on_select(move || cx.emit(TrayMenuEvent::Select(i as u32)));
+        view().children((i > 0 && i + 1 == count.get()).then(rule)).child(item)
     };
-    let rows = move || {
-        let count = props.items.with(Vec::len);
-        view()
-            .min_w(space::S16 * 3.0)
-            .py(space::S1)
-            .child(when(key, move || {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S2)
-                    .px(space::S3)
-                    .py(space::S2)
-                    .border_b(stroke::BORDER)
-                    .border_color(color::border)
-                    .child(view().size(space::S2).bg(color::primary))
-                    .child(typeset(text(props.title), text::INPUT).text_color(color::foreground))
-            }))
-            .children((0..count).map(move |i| {
-                let last = i + 1 == count && i > 0;
-                view()
-                    .border_t(if last { stroke::BORDER } else { space::S0 })
-                    .border_color(color::border)
-                    .child(
-                        menu_item()
-                            .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
-                            .variant(if last { MenuItemVariant::Destructive } else { MenuItemVariant::Default })
-                            .on_select(move || cx.emit(TrayMenuEvent::Select(i as u32))),
-                    )
-            }))
-    };
+    let head = when(bare, move || view().child(view().flex_row().items_center().gap(space::S2).px(space::S2).py(space::S1_5).child(dot()).child(words())).child(rule()));
     nsh_base::menu()
         .placement(Placement::Bottom)
         .align(Align::Start)
@@ -142,6 +119,6 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
                 open.set(*next);
             }
         })
-        .trigger(trigger())
-        .child(rows())
+        .trigger(trigger)
+        .child(view().min_w(MENU).child(head).child(dynamic(move || (0..count.get()).map(row).collect::<Vec<_>>())))
 }

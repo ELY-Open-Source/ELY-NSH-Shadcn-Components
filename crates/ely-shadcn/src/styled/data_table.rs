@@ -1,48 +1,51 @@
-//! 0141 DataTable: sortable columns over a virtualized list in the look of reference image 7 ORDERBOOKLADDER.
+//! 0141 DataTable: sortable columns over any number of rows, numbers set to the right, the chosen row shaded and marked.
 
-use std::{cmp::Ordering, rc::Rc};
+use std::{cmp::Ordering, collections::HashMap, rc::Rc};
 
-use nsh_core::prelude::*;
+use nsh_core::{TransformKind, element::StyleRefinement, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::state_transition,
-    styled::text::measure,
-    tokens::{color, radius, size, space, stroke, text},
+    motion::{control_transition, spring, state_transition},
+    styled::{
+        icon::{IconGlyph, icon, side},
+        text::{measure, typeset},
+    },
+    tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
 };
 
-/// The look of a [`DataTable`]; `outline` is the zero value.
+/// The look of a [`DataTable`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DataTableVariant {
-    /// Bone rows on hairlines (image 7 ORDERBOOKLADDER).
+    /// Rows on hairlines.
     #[default]
-    Outline,
-    /// Every other row in the muted fill.
+    Default,
+    /// Every other row shaded in place of the hairlines.
     Striped,
-    /// Alias 0142 VirtualTable: a row-number gutter before the cells, for long feeds.
+    /// Alias 0142 VirtualTable: each row's number before its cells, for long feeds.
     Ledger,
 }
 
 /// The props of [`DataTable`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DataTableProps {
-    /// The column titles, shown upper case; the first column reads left, the others right.
+    /// The column titles. A column of numbers, alone or all with one unit, is set to the right and sorts by value; any other reads left and sorts by its text.
     pub columns: Prop<Vec<SharedString>>,
-    /// The rows, one text per column.
+    /// The rows, one text per column; only those near the screen are made.
     pub rows: Prop<Vec<Vec<SharedString>>>,
     /// What screen readers call it.
     pub label: Prop<SharedString>,
     /// Shown in place of the rows while there are none.
     #[prop(default)]
     pub empty: Prop<SharedString>,
-    /// What screen readers hear on a column title; `{column}` is the title.
+    /// What screen readers hear on a column title, `{column}` the title; empty reads the title alone.
     #[prop(default)]
     pub sort: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<DataTableVariant>,
-    /// The row height: 24, 32 or 40 pt.
+    /// The row height: 40, 32 or 48 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -54,41 +57,112 @@ pub enum DataTableEvent {
     Select(u32),
 }
 
-/// A row's height, grown to 44 pt on touch idioms: rows abut, so slop would overlap.
-fn row_height(size: Size) -> Points {
+/// The type of a table's column titles.
+pub(crate) const TITLE: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+
+/// The room on either side of what a cell shows.
+pub(crate) const PAD: Points = space::S3;
+
+/// The strength of a stripe under the full shade of a hovered or chosen row.
+const STRIPE: f32 = opacity::DISABLED;
+
+/// The most rows shown at once.
+const VISIBLE: usize = 10;
+
+/// The height of the empty table, in rows.
+const EMPTY: f32 = 3.0;
+
+/// The turn of the sort mark, an arrow drawn pointing right, to point up: the least first.
+const UP: f32 = -90.0;
+
+/// The same to point down: the greatest first.
+const DOWN: f32 = 90.0;
+
+/// The height of a table's rows at `size`, 44 pt at least on touch screens, where they abut.
+pub(crate) fn row_height(size: Size) -> Points {
     touch_height(match size {
         Size::Small => size::CONTROL_SMALL,
-        Size::Default => size::CONTROL,
-        Size::Large => size::CONTROL_LARGE,
+        Size::Default => size::CONTROL_LARGE,
+        Size::Large => size::HEADER,
     })
 }
 
-/// Rows the table shows at once.
-const VISIBLE: f32 = 12.0;
-
-/// A cell's number, if it reads as one once group commas, signs and percent marks are left out.
-fn number(cell: &str) -> Option<f64> {
-    let digits: String = cell
-        .chars()
-        .filter(|c| !matches!(c, ',' | '+' | '%'))
-        .collect();
-    digits.parse().ok()
+/// The frame of a table: a card with small corners and no shadow, which clips its rows.
+pub(crate) fn frame<E: Styled>(element: E) -> E {
+    element.rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card).text_color(color::card_foreground).overflow_hidden()
 }
 
-/// The order of `rows` by `column`: numbers by value before texts, texts by their order.
+/// A row or title with the keyboard focus, ringed inside its edges, as what holds it clips the rest.
+pub(crate) fn ringed_inside(style: StyleRefinement) -> StyleRefinement {
+    style.inset_ring(stroke::LINE).inset_ring_color(color::ring)
+}
+
+/// The mark at the start of a chosen row.
+pub(crate) fn rail(on: impl Fn() -> bool + 'static) -> View {
+    control_transition(view()).absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::LINE).bg(color::primary).opacity(move || if on() { 1.0_f32 } else { 0.0 })
+}
+
+/// The mark of a title that sorts, inside a `group`: an arrow by `order` (`true` the least first) that turns as it does, two chevrons under a pointer while another title sorts.
+pub(crate) fn sort_mark(order: impl Fn() -> Option<bool> + Copy + 'static) -> View {
+    let angle = animated_value(UP);
+    let placed = signal(false);
+    effect(move || {
+        let Some(up) = order() else {
+            placed.set(false);
+            return;
+        };
+        let to = if up { UP } else { DOWN };
+        // The arrow turns only from one order to the other: it shows where it points at first.
+        if placed.get_untracked() { spring(&angle, to, motion::SNAP) } else { angle.set(to) }
+        placed.set(true);
+    });
+    let layer = || control_transition(view()).absolute().inset(space::S0);
+    let offered = move || if order().is_none() { 1.0 } else { 0.0 };
+    view()
+        .size(side(Size::Small))
+        .flex_shrink(0.0)
+        .child(
+            layer()
+                .opacity(move || if is_desktop() { 0.0_f32 } else { offered() })
+                .group_hover(move |s| s.opacity(offered))
+                .group_focus_visible(move |s| s.opacity(offered))
+                .child(icon().glyph(IconGlyph::ChevronsUpDown).size(Size::Small)),
+        )
+        .child(layer().opacity(move || 1.0 - offered()).child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ArrowRight).size(Size::Small))))
+}
+
+/// A cell's number and the unit after it (`42`, `-1,204.5`, `$20`, `84.2 GB`, `12%`), if it reads as one.
+pub(crate) fn figure(cell: &str) -> Option<(f64, &str)> {
+    let cell = cell.trim();
+    let end = cell.rfind(|c: char| c.is_ascii_digit())? + 1;
+    let unit = cell[end..].trim_start();
+    if !unit.chars().all(|c| c.is_alphabetic() || c == '%') {
+        return None;
+    }
+    let digits: String = cell[..end].chars().filter(|c| !matches!(c, '+' | ',' | '$' | '€' | '£' | '¥')).map(|c| if c == '−' { '-' } else { c }).collect();
+    digits.parse().ok().map(|value| (value, unit))
+}
+
+/// Whether `cells` all read as numbers of one unit, those without text aside.
+pub(crate) fn figures<'a>(cells: impl Iterator<Item = &'a str>) -> bool {
+    let mut unit = None;
+    for cell in cells.filter(|c| !c.is_empty()) {
+        match figure(cell) {
+            Some((_, of)) if *unit.get_or_insert(of) == of => {}
+            _ => return false,
+        }
+    }
+    unit.is_some()
+}
+
+/// The order of `rows` by `column`: numbers of the first one's unit by value before texts, texts by their order.
 fn sorted(rows: &[Vec<SharedString>], column: usize, ascending: bool) -> Vec<u32> {
-    let cells: Vec<&str> = rows
-        .iter()
-        .map(|row| row.get(column).map_or("", |s| s.as_ref()))
-        .collect();
-    let numbers: Vec<Option<f64>> = cells.iter().map(|c| number(c)).collect();
+    let cells: Vec<&str> = rows.iter().map(|row| row.get(column).map_or("", |s| s.as_ref())).collect();
+    let unit = cells.iter().find_map(|c| figure(c)).map(|(_, unit)| unit);
+    let numbers: Vec<Option<f64>> = cells.iter().map(|c| figure(c).filter(|(_, of)| Some(*of) == unit).map(|(value, _)| value)).collect();
     let mut order: Vec<u32> = (0..rows.len() as u32).collect();
     order.sort_by(|&a, &b| {
-        let (a, b) = if ascending {
-            (a as usize, b as usize)
-        } else {
-            (b as usize, a as usize)
-        };
+        let (a, b) = if ascending { (a as usize, b as usize) } else { (b as usize, a as usize) };
         match (numbers[a], numbers[b]) {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (Some(_), None) => Ordering::Less,
@@ -99,246 +173,174 @@ fn sorted(rows: &[Vec<SharedString>], column: usize, ascending: bool) -> Vec<u32
     order
 }
 
-/// A table whose header sorts by a column (press again to reverse) and whose rows are created only near the screen.
+/// The widths of the characters of a type, each measured once: a long table has too many cells to measure whole.
+struct Widths {
+    style: TypeStyle,
+    ascii: [Option<f32>; 128],
+    others: HashMap<char, f32>,
+}
+
+impl Widths {
+    fn new(style: TypeStyle) -> Self {
+        Self { style, ascii: [None; 128], others: HashMap::new() }
+    }
+
+    /// The width of `cell` on one line, its digits tabular: each as wide as a zero.
+    fn of(&mut self, cell: &str) -> f32 {
+        cell.chars().map(|c| self.one(if c.is_ascii_digit() { '0' } else { c })).sum()
+    }
+
+    fn one(&mut self, c: char) -> f32 {
+        let style = self.style;
+        let width = || measure(c.encode_utf8(&mut [0; 4]), style);
+        match self.ascii.get_mut(c as usize) {
+            Some(known) => *known.get_or_insert_with(width),
+            None => *self.others.entry(c).or_insert_with(width),
+        }
+    }
+}
+
+/// A column as its cells need it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Column {
+    /// The narrowest that cuts no cell.
+    width: f32,
+    /// Its cells are numbers.
+    figures: bool,
+}
+
+/// The type of the cells of column `at`; the first names the row.
+pub(crate) fn cell_type(at: usize) -> TypeStyle {
+    if at == 0 { text::LABEL } else { text::BODY }
+}
+
+/// The columns under `titles`, from every cell of `rows`.
+fn columns(titles: &[SharedString], rows: &[Vec<SharedString>]) -> Vec<Column> {
+    let of = |(at, title): (usize, &SharedString)| {
+        let cells = || rows.iter().filter_map(|row| row.get(at)).map(|s| s.as_ref());
+        let mut widths = Widths::new(cell_type(at));
+        let head = measure(title, TITLE) + space::S1.0 + side(Size::Small).0;
+        Column { width: (cells().map(|c| widths.of(c)).fold(head, f32::max) + PAD.0 * 2.0).ceil(), figures: figures(cells()) }
+    };
+    titles.iter().enumerate().map(of).collect()
+}
+
+/// A table whose titles sort by their column (press again to reverse); it scrolls sideways once its cells need more than the width given.
 #[component]
 pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoElement {
     let sort = signal(None::<(usize, bool)>);
     let selected = signal(None::<u32>);
+    let list_ref = element_ref();
     let order = computed(move || {
         Rc::new(props.rows.with(|rows| match sort.get() {
             Some((column, ascending)) => sorted(rows, column, ascending),
             None => (0..rows.len() as u32).collect(),
         }))
     });
-    let label = text::LABEL;
-    let body = text::BODY;
+    let count = move || props.rows.with(Vec::len);
+    let height = move || row_height(props.size.get());
     let ledger = move || props.variant.get() == DataTableVariant::Ledger;
-    let gutter = move || if ledger() { gutter_width() } else { space::S0 };
-    let need = computed(move || {
-        props.columns.with(|titles| {
-            props.rows.with(|rows| {
-                let mut by_chars = vec![((0_usize, 0_usize), ""); titles.len()];
-                let mut by_wide = vec![((0_usize, 0_usize), ""); titles.len()];
-                for row in rows {
-                    for (c, cell) in row.iter().take(titles.len()).enumerate() {
-                        let s = cell.as_ref();
-                        let (chars, wide) = if s.is_ascii() {
-                            (s.len(), s.len())
-                        } else {
-                            s.chars().fold((0_usize, 0_usize), |(n, w), ch| {
-                                (n + 1, w + if wide_char(ch) { 2 } else { 1 })
-                            })
-                        };
-                        if (chars, wide) > by_chars[c].0 {
-                            by_chars[c] = ((chars, wide), s);
-                        }
-                        if (wide, chars) > by_wide[c].0 {
-                            by_wide[c] = ((wide, chars), s);
-                        }
-                    }
-                }
-                titles
-                    .iter()
-                    .enumerate()
-                    .map(|(c, title)| {
-                        let mut widest = measure(&format!("{title} ▼"), label);
-                        if by_chars[c].0.0 > 0 {
-                            widest = widest.max(measure(by_chars[c].1, body));
-                        }
-                        if by_wide[c].0.0 > 0 && by_wide[c].1 != by_chars[c].1 {
-                            widest = widest.max(measure(by_wide[c].1, body));
-                        }
-                        column_min().max(widest + space::S2.0 * 2.0).ceil()
-                    })
-                    .collect::<Vec<f32>>()
-            })
-        })
-    });
-    let least = move |c: usize| px(need.with(|n| n.get(c).copied().unwrap_or(0.0)));
+    let gutter = computed(move || if ledger() { px((measure(&count().to_string(), text::MONO) + PAD.0 * 2.0).ceil()) } else { space::S0 });
+    let needs = computed(move || props.columns.with(|titles| props.rows.with(|rows| columns(titles, rows))));
+    let width = move |c: usize| px(needs.with(|n| n.get(c).map_or(0.0, |c| c.width)));
+    let right = move |c: usize| needs.with(|n| n.get(c).is_some_and(|c| c.figures));
+    let press = move |c: usize| {
+        sort.update(|s| {
+            *s = match *s {
+                Some((at, true)) if at == c => Some((c, false)),
+                _ => Some((c, true)),
+            }
+        });
+        list_ref.scroll_to_offset(space::S0, false);
+    };
+    let title = move |(c, title): (usize, &SharedString)| {
+        let by = move || sort.get().filter(|(at, _)| *at == c).map(|(_, up)| up);
+        let named = title.clone();
+        let button = nsh_base::button()
+            .accessibility_label(move || props.sort.with(|s| (!s.is_empty()).then(|| s.replace("{column}", &named).into())))
+            .selected(move || by().is_some())
+            .on_press(move || press(c))
+            .group()
+            .flex_grow(1.0)
+            .basis(move || width(c))
+            .flex_row()
+            .items_center()
+            .gap(space::S1)
+            .px(PAD)
+            // The mark stands on the inner side of a title over numbers, which ends where they do.
+            .style_when(move || right(c), |s| s.flex_row_reverse())
+            .text_color(move || if by().is_some() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed_inside)
+            .child(typeset(text(title.clone()).number_of_lines(1), TITLE))
+            .child(sort_mark(by));
+        state_transition(button)
+    };
     let head = view()
         .flex_row()
-        .h(move || row_height(props.size.get()))
+        .h(move || height() + stroke::BORDER)
+        .px(space::S1)
         .border_b(stroke::BORDER)
         .border_color(color::border)
-        .child(view().w(gutter).h_full().border_r(move || if ledger() { stroke::BORDER } else { space::S0 }).border_color(color::border))
-        .child(dynamic(move || {
-            props.columns.with(|columns| {
-                columns
-                    .iter()
-                    .enumerate()
-                    .map(|(c, title)| {
-                        let mark = move || match sort.get() {
-                            Some((s, true)) if s == c => " ▲",
-                            Some((s, false)) if s == c => " ▼",
-                            _ => "",
-                        };
-                        let title = title.clone();
-                        let named = title.clone();
-                        state_transition(
-                            nsh_base::button()
-                                .accessibility_label(move || Some(props.sort.with(|s| s.replace("{column}", &named)).into()))
-                                .flex_1()
-                                .min_w(move || least(c))
-                                .flex_row()
-                                .items_center()
-                                .px(space::S2)
-                                .map(|b| {
-                                    if c == 0 {
-                                        b.justify_start()
-                                    } else {
-                                        b.justify_end()
-                                    }
-                                })
-                                .hover(|s| s.bg(color::muted))
-                                .focus(|s| s.bg(color::muted))
-                                .on_press(move || {
-                                    sort.update(|s| {
-                                        *s = match *s {
-                                            Some((at, true)) if at == c => Some((c, false)),
-                                            _ => Some((c, true)),
-                                        }
-                                    })
-                                })
-                                .child(
-                                    text(move || format!("{title}{}", mark()))
-                                        .font_family(label.font)
-                                        .font_weight(FontWeight(label.weight))
-                                        .text_size(label.size)
-                                        .line_height(label.line_height)
-                                        .text_color(color::muted_foreground)
-                                        .number_of_lines(1),
-                                ),
-                        )
-                    })
-                    .collect::<Vec<_>>()
+        .child(view().w(move || gutter.get()))
+        .child(dynamic(move || props.columns.with(|c| c.iter().enumerate().map(title).collect::<Vec<_>>())));
+    let row = move |at: Position| {
+        let index = move || order.with(|o| o.get(at.index()).copied().unwrap_or_default());
+        let on = move || selected.get() == Some(index());
+        let cell = move |c: usize| props.rows.with(|rows| rows.get(index() as usize).and_then(|row| row.get(c)).cloned().unwrap_or_default());
+        let striped = move || props.variant.get() == DataTableVariant::Striped;
+        let fill = move || match on() {
+            true => color::muted(),
+            false if striped() && at.index() % 2 == 1 => color::muted().opacity(STRIPE),
+            false => AdaptiveColor::TRANSPARENT,
+        };
+        let number = typeset(text(move || (at.index() + 1).to_string()).number_of_lines(1), text::MONO).px(PAD).w(move || gutter.get()).text_right().tabular_nums().text_color(color::muted_foreground);
+        let button = nsh_base::button()
+            .selected(on)
+            .on_press(move || {
+                selected.set(Some(index()));
+                cx.emit(DataTableEvent::Select(index()));
             })
-        }));
-    let count = move || props.rows.with(Vec::len);
-    let list = list(count, move |at| {
-        let index = move || order.with(|o| o[at.index()]);
-        let fill = move || match (selected.get() == Some(index()), props.variant.get()) {
-            (true, _) => color::primary(),
-            (false, DataTableVariant::Striped) if at.index() % 2 == 1 => color::muted(),
-            _ => color::card(),
-        };
-        let ink = move || {
-            if selected.get() == Some(index()) {
-                color::primary_foreground()
-            } else {
-                color::card_foreground()
-            }
-        };
-        state_transition(
-            nsh_base::button()
-                .flex_row()
-                .items_center()
-                .h(move || row_height(props.size.get()))
-                .border_b(stroke::BORDER)
-                .border_color(color::border)
-                .bg(fill)
-                .hover(move |s| s.bg(move || if selected.get() == Some(index()) { color::primary() } else { color::muted() }))
-                .on_press(move || {
-                    selected.set(Some(index()));
-                    cx.emit(DataTableEvent::Select(index()));
-                })
-                .child(
-                    text(move || format!("{:06}", at.index() + 1))
-                        .w(gutter)
-                        .h_full()
-                        .pr(move || if ledger() { space::S2 } else { space::S0 })
-                        .text_right()
-                        .border_r(move || if ledger() { stroke::BORDER } else { space::S0 })
-                        .border_color(color::border)
-                        .font_family(body.font)
-                        .font_weight(FontWeight(body.weight))
-                        .text_size(body.size)
-                        .line_height(row_height(Size::Small))
-                        .text_color(color::muted_foreground)
-                        .number_of_lines(1)
-                        .style_when(move || !ledger(), |s| s.hidden()),
-                )
-                .child(dynamic(move || {
-                    (0..props.columns.with(Vec::len))
-                        .map(|c| {
-                            text(move || {
-                                props.rows.with(|rows| {
-                                    rows[index() as usize].get(c).cloned().unwrap_or_default()
-                                })
-                            })
-                            .flex_1()
-                            .min_w(move || least(c))
-                            .px(space::S2)
-                            .map(|t| {
-                                if c == 0 {
-                                    t.text_left()
-                                } else {
-                                    t.text_right()
-                                }
-                            })
-                            .font_family(body.font)
-                            .font_weight(FontWeight(body.weight))
-                            .text_size(body.size)
-                            .line_height(body.line_height)
-                            .text_color(ink)
-                            .number_of_lines(1)
-                        })
-                        .collect::<Vec<_>>()
-                })),
-        )
-    })
-    .estimated_item_size(move || row_height(props.size.get()))
-    .empty(
-        text(props.empty)
-            .p(space::S4)
-            .font_family(label.font)
-            .font_weight(FontWeight(label.weight))
-            .text_size(label.size)
-            .text_color(color::muted_foreground),
-    )
-    .flex_1()
-    .accessible(false)
-    .role(AccessibilityRole::List)
-    .label(props.label);
+            .relative()
+            .flex_row()
+            .items_center()
+            .h(height)
+            .px(space::S1)
+            .border_b(move || if striped() || at.index() + 1 == count() { space::S0 } else { stroke::BORDER })
+            .border_color(color::border)
+            .bg(fill)
+            .hover(|s| s.bg(color::muted))
+            .focus_visible(ringed_inside)
+            .child(rail(on))
+            .child(number.style_when(move || !ledger(), |s| s.hidden()))
+            .child(dynamic(move || {
+                let cells = (0..props.columns.with(Vec::len)).map(|c| {
+                    typeset(text(move || cell(c)).number_of_lines(1), cell_type(c))
+                        .flex_grow(1.0)
+                        .basis(move || width(c))
+                        .px(PAD)
+                        .tabular_nums()
+                        .style_when(move || right(c), |s| s.text_right())
+                });
+                cells.collect::<Vec<_>>()
+            }));
+        state_transition(button)
+    };
     let viewport = signal(0.0_f32);
-    let width = move || px(viewport.get().max(need.with(|n| n.iter().sum::<f32>()) + gutter().0));
-    let table = view().w(width).child(head).child(list);
-    let pan = scroll()
-        .horizontal()
-        .flex_1()
-        .on_layout(move |frame: &Bounds<Points>| viewport.set(frame.size.width.0))
-        .child(table);
-    view()
-        .h(move || px(row_height(props.size.get()).0 * (VISIBLE + 1.0)))
-        .max_w(relative(1.0))
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::border)
-        .bg(color::card)
-        .overflow_hidden()
-        .child(pan)
-}
-
-/// Whether `ch` takes two mono cells (East Asian wide, fullwidth, or emoji).
-fn wide_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{1100}'..='\u{115F}'
-            | '\u{2E80}'..='\u{A4CF}'
-            | '\u{AC00}'..='\u{D7A3}'
-            | '\u{F900}'..='\u{FAFF}'
-            | '\u{FE10}'..='\u{FE6F}'
-            | '\u{FF00}'..='\u{FF60}'
-            | '\u{FFE0}'..='\u{FFE6}'
-            | '\u{1F000}'..='\u{3FFFF}'
-    )
-}
-
-/// The narrowest a column gets, about 12 characters of body type; narrower tables scroll sideways.
-fn column_min() -> f32 {
-    3.0 * size::CONTROL.0
-}
-
-/// The ledger gutter: six digits of body type and their padding.
-fn gutter_width() -> Points {
-    size::CONTROL * 2.0
+    let list = list(count, row)
+        .element_ref(&list_ref)
+        .estimated_item_size(height)
+        // As wide as what is seen of the table, however far its columns reach.
+        .empty(view().w(move || px(viewport.get())).h(move || height() * EMPTY).items_center().justify_center().child(typeset(text(props.empty), text::BODY).text_color(color::muted_foreground)))
+        .h(move || match count() {
+            0 => height() * EMPTY,
+            rows if rows <= VISIBLE => height() * rows as f32,
+            // The hairline of the last row in view falls outside, where the frame's own line stands.
+            _ => height() * VISIBLE as f32 - stroke::BORDER,
+        })
+        .accessible(false)
+        .role(AccessibilityRole::List)
+        .label(props.label);
+    let whole = move || px(viewport.get().max(needs.with(|n| n.iter().map(|c| c.width).sum::<f32>()) + gutter.get().0 + space::S1.0 * 2.0));
+    frame(view()).w_full().child(scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(view().w(whole).child(head).child(list)))
 }

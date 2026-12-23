@@ -1,7 +1,8 @@
-//! 0141 DataTable: 100 000 rows, created only near the screen; header presses sort, row presses select; the chosen row keeps its ink under the pointer.
+//! 0141 DataTable: 100 000 rows, created only near the screen; titles sort, rows choose; numbers read right and by value.
 
 use ely_nsh_shadcn::{DataTableVariant, data_table};
 use nsh_core::prelude::*;
+use nsh_testing::Headless;
 
 use crate::{Seen, broken_words, start, start_desktop};
 
@@ -28,6 +29,17 @@ fn texts(seen: &Seen) -> usize {
     seen.lock().unwrap().iter().filter(|i| matches!(i, nsh_core::MountItem::Create { kind: nsh_core::ViewKind::Text, .. })).count()
 }
 
+/// Whether the title or row showing `label` says it is chosen.
+fn chosen(app: &Headless, label: &str) -> bool {
+    app.screen().selected(&format!("view:{}", app.screen().press_target(label).unwrap().unwrap())).unwrap()
+}
+
+/// Presses the title `name` and lets the table settle.
+fn sort_by(app: &mut Headless, name: &str) {
+    app.press(name).unwrap();
+    assert!(app.settle(), "the app never settled");
+}
+
 #[test]
 fn only_rows_near_the_screen_exist() {
     let (app, seen) = start::<Probe>();
@@ -38,12 +50,14 @@ fn only_rows_near_the_screen_exist() {
 #[test]
 fn a_header_press_sorts_and_a_second_reverses() {
     let (mut app, _) = start::<Probe>();
-    app.press("qty").unwrap();
-    assert!(app.settle(), "the app never settled");
-    assert!(app.shows("R000000") && app.shows("qty ▲"), "{:?}", app.screen().texts());
-    app.press("qty ▲").unwrap();
-    assert!(app.settle());
+    assert!(!chosen(&app, "qty"), "a title says it sorts before it does");
+    sort_by(&mut app, "qty");
+    assert!(app.shows("R000000") && app.shows("1"), "{:?}", app.screen().texts());
+    assert!(chosen(&app, "qty"), "the title that sorts does not say so");
+    sort_by(&mut app, "qty");
     assert!(app.shows("99999") && !app.shows("R000000"), "{:?}", app.screen().texts());
+    sort_by(&mut app, "id");
+    assert!(app.shows("R000000") && !chosen(&app, "qty"), "{:?}", app.screen().texts());
 }
 
 #[test]
@@ -52,35 +66,40 @@ fn a_row_press_selects_its_index() {
     app.press("R000003").unwrap();
     assert!(app.settle());
     assert!(app.shows("selected:Some(3)"));
+    assert!(chosen(&app, "R000003") && !chosen(&app, "R000002"));
 }
-
 
 #[component]
 fn Ledger() -> impl IntoElement {
     view()
         .child(data_table().columns(vec!["id".into()]).label("none").empty("no rows"))
-        .child(data_table().columns(vec!["id".into()]).rows(vec![vec!["R1".into()]]).label("feed").variant(DataTableVariant::Ledger))
+        .child(data_table().columns(vec!["id".into()]).rows(vec![vec!["R1".into()], vec!["R2".into()]]).label("feed").variant(DataTableVariant::Ledger))
 }
 
 #[test]
 fn the_ledger_numbers_rows_and_no_rows_says_so() {
     let (app, _) = start::<Ledger>();
     assert!(app.shows("no rows"), "{:?}", app.screen().texts());
-    assert!(app.shows("000001") && app.shows("R1"), "{:?}", app.screen().texts());
+    assert!(app.shows("1") && app.shows("R1") && app.shows("2") && app.shows("R2"), "{:?}", app.screen().texts());
+}
+
+/// The background of the row showing `label`.
+fn fill(app: &Headless, label: &str) -> String {
+    let row = format!("view:{}", app.screen().press_target(label).unwrap().unwrap());
+    format!("{:?}", app.screen().view_style(&row).unwrap().unwrap().background_color)
 }
 
 #[test]
-fn a_chosen_row_keeps_its_ink_under_the_pointer() {
+fn a_chosen_row_keeps_its_shade_under_the_pointer() {
     let mut app = start_desktop::<Probe>();
     app.press("R000003").unwrap();
     assert!(app.settle());
     app.hover("R000001").unwrap();
     assert!(app.settle());
-    let row = format!("view:{}", app.screen().press_target("R000003").unwrap().unwrap());
-    let resting = app.screen().view_style(&row).unwrap().unwrap().background_color;
+    let resting = fill(&app, "R000003");
     app.hover("R000003").unwrap();
     assert!(app.settle());
-    assert_eq!(app.screen().view_style(&row).unwrap().unwrap().background_color, resting, "the chosen row turns gray under the pointer, under its paper text");
+    assert_eq!(fill(&app, "R000003"), resting, "the chosen row changes under the pointer");
 }
 
 #[component]
@@ -100,11 +119,66 @@ fn LateWide() -> impl IntoElement {
 #[test]
 fn columns_size_to_rows_past_the_first_256() {
     let (mut app, _) = start::<LateWide>();
-    app.press("qty").unwrap();
-    assert!(app.settle());
-    app.press("qty ▲").unwrap();
-    assert!(app.settle());
+    sort_by(&mut app, "qty");
+    sort_by(&mut app, "qty");
     assert!(app.shows("Z-ORDER-IDENTIFIER-PAST-256-000001") && app.shows("999999999999999"), "{:?}", app.screen().texts());
     let broken = broken_words(&app);
     assert!(broken.is_empty(), "row 256 clipped or wrapped: {broken:?}");
+}
+
+#[component]
+fn Mixed() -> impl IntoElement {
+    let row = |cells: [&str; 4]| cells.map(|c| SharedString::from(c.to_string())).to_vec();
+    data_table()
+        .columns(vec!["name".into(), "size".into(), "cost".into(), "seen".into()])
+        .rows(vec![row(["a", "9 ms", "$1,204", "2 days ago"]), row(["b", "120 ms", "$20", "14 days ago"]), row(["c", "", "$305.5", "never"])])
+        .label("mixed")
+}
+
+/// Where the text `words` starts and ends across the screen.
+fn span(app: &Headless, words: &str) -> (f32, f32) {
+    let bounds = app.screen().layout_nodes().into_iter().find_map(|n| n.text.filter(|t| t.text.text == words).map(|_| n.bounds)).unwrap();
+    (bounds.origin.x.0, bounds.origin.x.0 + bounds.size.width.0)
+}
+
+/// The names from top to bottom.
+fn names(app: &Headless) -> Vec<String> {
+    app.screen().texts().iter().filter(|t| ["a", "b", "c"].contains(t)).map(|t| t.to_string()).collect()
+}
+
+#[test]
+fn numbers_of_one_unit_sort_by_value_and_end_under_their_title() {
+    let (mut app, _) = start::<Mixed>();
+    for name in ["size", "cost"] {
+        let title = span(&app, name).1;
+        let cell = span(&app, if name == "size" { "120 ms" } else { "$305.5" }).1;
+        assert!((title - (cell - ely_nsh_shadcn::tokens::space::S3.0)).abs() < 1.0, "{name} ends at {title}, its numbers at {cell}");
+    }
+    sort_by(&mut app, "size");
+    assert_eq!(names(&app), ["a", "b", "c"], "9 ms comes before 120 ms, a cell without a number last");
+    sort_by(&mut app, "cost");
+    assert_eq!(names(&app), ["b", "c", "a"]);
+}
+
+#[component]
+fn Shrinking() -> impl IntoElement {
+    let short = signal(false);
+    let rows = move || (0..if short.get() { 2 } else { 40 }).map(|i| vec![SharedString::from(format!("R{i:03}"))]).collect::<Vec<_>>();
+    view().child(ely_nsh_shadcn::button().label("shorten").on_press(move || short.set(true))).child(data_table().columns(vec!["id".into()]).rows(rows).label("feed"))
+}
+
+#[test]
+fn rows_that_go_while_one_of_them_is_chosen_leave_the_rest() {
+    let (mut app, _) = start::<Shrinking>();
+    app.press("R007").unwrap();
+    app.press("shorten").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("R000") && app.shows("R001") && !app.shows("R007"), "{:?}", app.screen().texts());
+    assert!(!chosen(&app, "R000") && !chosen(&app, "R001"));
+}
+
+/// The width of the line under the row that holds the text `words`.
+pub(crate) fn line_under(app: &Headless, words: &str) -> f32 {
+    let row = app.screen().layout_nodes().into_iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == words)).unwrap().parent;
+    app.screen().view_style(&format!("view:{row}")).unwrap().unwrap().border_widths[2].0
 }

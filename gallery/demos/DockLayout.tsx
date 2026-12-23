@@ -3,17 +3,18 @@ import { DockLayout } from "ely/shadcn";
 import { copy } from "../copy/desktop";
 import { Section } from "../section";
 
-const d = copy.dock;
-const LABELS = [d.close_a11y, d.drop];
+const PANELS = copy.dock.panels.split(" | ");
+const BODIES = copy.dock.bodies.split(" | ");
+const LABELS = [copy.dock.close_a11y, copy.dock.drop];
 
-/** 0287 DockLayout: drag a tab onto another group, a group's edge or the bottom dock; the dashed red target shows where it lands. */
+/** 0287 DockLayout: drag a tab onto another group, onto a group's edge or into the dock at the bottom. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-6">
-          <DockLayout label={d.label} panels={d.panels.split(" | ")} bodies={d.bodies.split(" | ")} labels={LABELS} />
-          <DockLayout label={d.label} panels={d.panels.split(" | ")} bodies={d.bodies.split(" | ")} labels={LABELS} variant="flush" />
+          <DockLayout label={copy.dock.label} panels={PANELS} bodies={BODIES} labels={LABELS} />
+          <DockLayout label={copy.dock.label} panels={PANELS} bodies={BODIES} labels={LABELS} variant="flush" />
         </View>
       </Section>
     </View>

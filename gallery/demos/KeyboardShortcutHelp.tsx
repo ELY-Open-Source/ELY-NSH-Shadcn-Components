@@ -4,19 +4,28 @@ import { copy } from "../copy/desktop";
 import { Section } from "../section";
 
 const s = copy.shortcuts;
-const LABELS = [s.title, s.search_placeholder, s.empty, s.close_a11y];
-const MEMBERS = [0, 0, 1, 1, 1, 1, 2, 2, 2];
+const SHORTCUTS = {
+  groups: s.groups.split(" | "),
+  members: [0, 0, 0, 1, 1, 1, 2, 2, 2],
+  actions: s.actions.split(" | "),
+  keys: ["Ctrl+K", "Ctrl+P", "Ctrl+,", "Ctrl+Shift+D", "Ctrl+Shift+R", "Ctrl+Shift+Z", "Ctrl+B", "Ctrl+J", "Ctrl+Shift+L"],
+  labels: [s.title, s.search_placeholder, s.empty, s.close_a11y, s.clear_a11y],
+};
 
-/** 0291 KeyboardShortcutHelp: the filter narrows the rows; pressing a listed shortcut turns its keys to ink for a moment. */
+/** 0291 KeyboardShortcutHelp: search by action or by key; press a listed shortcut to see it light up. */
 export function Demo() {
   const open = signal(false);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <KeyboardShortcutHelp groups={s.groups.split(" | ")} members={MEMBERS} actions={s.actions.split(" | ")} keys={s.keys.split(" | ")} labels={LABELS} variant="card" />
-          <Button label={s.title} variant="default" onPress={() => open.set(true)} />
-          <KeyboardShortcutHelp groups={s.groups.split(" | ")} members={MEMBERS} actions={s.actions.split(" | ")} keys={s.keys.split(" | ")} labels={LABELS} open={open()} onClose={() => open.set(false)} />
+        <View class="gap-6">
+          <View class="flex-row">
+            <Button label={s.open} variant="outline" onPress={() => open.set(true)} />
+          </View>
+          <KeyboardShortcutHelp {...SHORTCUTS} open={open()} onClose={() => open.set(false)} />
+          <View class="w-full max-w-lg">
+            <KeyboardShortcutHelp {...SHORTCUTS} variant="card" />
+          </View>
         </View>
       </Section>
     </View>
