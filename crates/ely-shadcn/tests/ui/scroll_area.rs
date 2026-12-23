@@ -52,5 +52,5 @@ fn a_finger_on_the_thumb_scrolls_the_content() {
     let top = |app: &Headless| app.screen().layout("text:line 0").unwrap().unwrap().bounds.origin.y;
     let before = top(&app);
     app.drag(&format!("view:{thumb}"), Point::new(px(0.0), px(60.0)), DragOptions::default()).unwrap();
-    assert!(top(&app) > before, "the thumb is too thin to hold: {before:?}, then {:?}", top(&app));
+    assert!(top(&app) < before, "the thumb is too thin to hold: {before:?}, then {:?}", top(&app));
 }

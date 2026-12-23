@@ -62,18 +62,6 @@ pub enum LightboxEvent {
     Close,
 }
 
-/// White in light and dark: what is drawn on a picture or on black.
-pub(crate) fn bright() -> AdaptiveColor {
-    let white = color::background().light;
-    AdaptiveColor { light: white, dark: white }
-}
-
-/// The theme's black in light and dark.
-pub(crate) fn black() -> AdaptiveColor {
-    let black = color::background().dark;
-    AdaptiveColor { light: black, dark: black }
-}
-
 /// A round button in the color `ink` that takes a tint of it under a pointer, for a ground of its own.
 pub(crate) fn round_button(glyph: impl Fn() -> IconGlyph + 'static, label: Prop<SharedString>, ink: impl Fn() -> AdaptiveColor + Copy + 'static) -> nsh_base::ButtonElement {
     let button = nsh_base::button()
@@ -98,7 +86,7 @@ const RATIO: f32 = 1.5;
 #[component]
 pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElement {
     let blur = move || props.variant.get() == LightboxVariant::Blur;
-    let ink = move || if blur() { color::foreground() } else { bright() };
+    let ink = move || if blur() { color::foreground() } else { color::stage_foreground() };
     let passage = Passage::new(props.open);
     let asked = linked_signal(move || props.current.get() as usize);
     let from = signal(0.0_f32);
@@ -136,7 +124,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
         let ground = view()
             .absolute()
             .inset(space::S0)
-            .bg(move || if blur() { color::background().opacity(opacity::HOVER) } else { black() })
+            .bg(move || if blur() { color::background().opacity(opacity::HOVER) } else { color::stage() })
             .style_when(blur, |s| s.backdrop_blur(space::S4))
             .focusable(false)
             .accessibility_elements_hidden(true)

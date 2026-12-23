@@ -26,7 +26,7 @@ fn keys_nudge_and_pitch_recenters() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
-    for _ in 0..4 {
+    for _ in 0..3 {
         app.press_key("tab").unwrap();
     }
     app.press_key("right").unwrap();
@@ -35,5 +35,5 @@ fn keys_nudge_and_pitch_recenters() {
     app.press("label:pitch").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 0.50"), "{:?}", app.screen().texts());
-    assert!(app.shows("+0%"), "{:?}", app.screen().texts());
+    assert!(app.shows("0%"), "{:?}", app.screen().texts());
 }

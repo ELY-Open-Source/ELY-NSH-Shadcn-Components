@@ -391,6 +391,16 @@ pub mod color {
         role("overlay")
     }
 
+    /// The ground under pictures and video, black in light and dark.
+    pub fn stage() -> AdaptiveColor {
+        role("stage")
+    }
+
+    /// What is drawn on a picture or on its ground.
+    pub fn stage_foreground() -> AdaptiveColor {
+        role("stage-foreground")
+    }
+
     /// Series 1.
     pub fn chart_1() -> AdaptiveColor {
         role("chart-1")

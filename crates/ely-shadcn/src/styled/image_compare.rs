@@ -9,7 +9,6 @@ use crate::{
     styled::{
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        lightbox::bright,
         look::ringed,
         text::typeset,
     },
@@ -93,7 +92,7 @@ pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> i
                     .py(space::S1)
                     .rounded(radius::MD)
                     .bg(color::overlay)
-                    .text_color(bright)
+                    .text_color(color::stage_foreground)
                     .pointer_events(PointerEvents::None)
                     .accessibility_elements_hidden(true)
                     .bind_opacity(&shown)
@@ -120,7 +119,7 @@ pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> i
             .size_full()
             .items_center()
             .justify_center()
-            .child(view().absolute().top(space::S0).bottom(space::S0).w(stroke::LINE).bg(bright).shadow(shadow::MD).style_when(fade, |s| s.hidden()))
+            .child(view().absolute().top(space::S0).bottom(space::S0).w(stroke::LINE).bg(color::stage_foreground).shadow(shadow::MD).style_when(fade, |s| s.hidden()))
             .child(control_transition(knob))
     };
     let divider = nsh_base::slider()

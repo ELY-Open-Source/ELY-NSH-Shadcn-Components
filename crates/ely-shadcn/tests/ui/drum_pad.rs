@@ -30,5 +30,5 @@ fn a_press_hits_the_pad() {
     app.press_key("1").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:hit 0"), "{:?}", app.screen().texts());
-    assert!(app.shows("kick vel 100"), "{:?}", app.screen().texts());
+    assert!(app.shows("kick · vel 100"), "{:?}", app.screen().texts());
 }

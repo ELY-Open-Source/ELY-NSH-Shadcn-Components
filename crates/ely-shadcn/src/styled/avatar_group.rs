@@ -76,13 +76,19 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
     let wanted = move || most() + usize::from(count() > most());
     let room = signal(None::<Points>);
     let shown = computed(move || match room.get() {
-        Some(room) => most().min(((room.0 - side().0) / step().0).max(0.0) as usize),
-        None => most(),
+        // Layout rounds to pixels, so a point less is still the width asked for.
+        Some(room) if room + stroke::BORDER < width(wanted()) => most().min(((room.0 - side().0) / step().0).max(0.0) as usize),
+        _ => most(),
     });
     let rest = move || count() - shown.get();
-    let (hovered, pinned, leftward) = (signal(false), signal(false), signal(false));
+    let (hovered, pinned, edges) = (signal(false), signal(false), signal((0.0_f32, 0.0_f32)));
+    let gaps = move || (shown.get() + usize::from(rest() > 0)).saturating_sub(1).max(1) as f32;
+    let apart = move || (overlap() + GAP).0;
+    let free = move || (edges.get().0, window().width.0 - edges.get().1);
+    let leftward = computed(move || free().1 < apart() * gaps() && free().0 > free().1);
+    let spread = move || apart().min((if leftward.get() { free().0 } else { free().1 }).max(0.0) / gaps());
     let fan = animated_value(0.0);
-    effect(move || spring(&fan, if stacked() && (hovered.get() || pinned.get()) { 1.0 } else { 0.0 }, motion::SNAP));
+    effect(move || spring(&fan, if stacked() && (hovered.get() || pinned.get()) { spread() } else { 0.0 }, motion::SNAP));
     let numbered = move |template: Prop<SharedString>| template.with(|t| t.replace("{n}", &rest().to_string()));
     let announce = move || {
         let mut people = props.names.with(|n| n[..shown.get()].iter().map(ToString::to_string).collect::<Vec<_>>());
@@ -92,7 +98,6 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
     };
     let circles = dynamic(move || {
         let (faces, n) = (shown.get(), shown.get() + usize::from(rest() > 0));
-        let apart = if stacked() { overlap() + GAP } else { space::S0 };
         let circle = move |i: usize| {
             let from_home = if leftward.get() { i as f32 - (n - 1) as f32 } else { i as f32 };
             let face = if i < faces {
@@ -116,30 +121,32 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                 })
                 .rounded(radius::FULL)
                 .style_when(stacked, |s| s.ring(stroke::LINE).ring_color(color::background))
-                .bind_transform(TransformKind::TranslateX, &fan.interpolate(&[0.0, 1.0], &[0.0, apart.0 * from_home]))
+                .bind_transform(TransformKind::TranslateX, &fan.mul(from_home))
                 .child(face)
         };
         view().flex_row().children((0..n).map(circle).collect::<Vec<_>>())
     });
     let place = element_ref();
     let look_around = move || {
-        let spread = (overlap() + GAP).0 * shown.get_untracked() as f32;
         spawn(async move {
             if let Some(at) = place.measure().await {
-                leftward.set(at.page.x.0 + at.frame.size.width.0 + spread > window().width.0);
+                edges.set((at.page.x.0, (at.page.x + at.frame.size.width).0));
             }
         });
     };
     let group = nsh_base::button()
         .accessibility_label(move || Some(announce()))
         .on_press(move || {
+            look_around();
             pinned.update(|p| *p = !*p);
             cx.emit(AvatarGroupEvent::Press);
         })
-        .on_mouse_enter(move |_: &MouseEvent| hovered.set(is_desktop()))
+        .on_mouse_enter(move |_: &MouseEvent| {
+            look_around();
+            hovered.set(is_desktop());
+        })
         .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
         .on_layout(move |frame: &Bounds<Points>| {
-            // Layout rounds to pixels, so a point less is still the width asked for.
             room.set((frame.size.width + stroke::BORDER < width(wanted())).then_some(frame.size.width));
             look_around();
         })
