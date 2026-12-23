@@ -1,0 +1,20 @@
+# agents.md
+
+定位：shadcn/ui 与 Vercel 风格的 NSH 组件库。360 个组件 = 320 个主组件 + 40 个别名，编号、名称、行为对齐上游 `ELY-NSH-Components` 的 0001–0360。MIT 许可。
+
+## 技术栈
+
+- NSH 0.10.1（钉死），crates.io 依赖。Rust stable（`rust-toolchain.toml`），cargo 用 https://huacnlee.github.io/cargo/。
+- `crates/ely-shadcn`（包名 `ely-nsh-shadcn`）：全部组件。`behavior/` 放行为，`styled/` 放外观，`#[native_module("ely/shadcn")]` 导出给 TSX。
+- `gallery/`：NSH 应用（`App.tsx`），每个主组件一个 demo。`ely/aliases.tsx` 导出 40 个别名。
+- `tools/`：Python 生成器与检查。`tools/ci.py` 对应 `PRD.md` §6。
+- 上游仓库只读，路径 `../ELY-NSH-Components`。
+
+## 规则
+
+- 组件只读 `tokens.rs`，不写颜色、尺寸、时长字面量。
+- 每个组件 props ≤ 8；外观只由自身 `Variant` 枚举控制。
+- 用户可见文案由 writer 提供，原样写入。
+- 单文件 ≤ 1000 行；注释 ≤ 1 行；不留无用代码。
+- 提交信息不写署名行。
+- 临时文件放 `.tmp/`，不入库。

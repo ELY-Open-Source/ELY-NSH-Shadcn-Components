@@ -1,0 +1,9 @@
+.claude/
+.nsh/
+.tmp/
+.wrangler/
+__pycache__/
+dist/
+node_modules/
+target/
+*.local
