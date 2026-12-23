@@ -9,7 +9,7 @@ use crate::{
     styled::{
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        look::ringed,
+        look::{ringed, says},
         qr_code::{dark, light},
         text::typeset,
     },
@@ -78,7 +78,7 @@ fn metrics(size: Size) -> (Points, TypeStyle) {
 pub fn Thumbnail(props: ThumbnailProps, cx: Scope<ThumbnailEvent>) -> impl IntoElement {
     let (size, selected) = (props.size, props.selected);
     let over = move || props.variant.get() == ThumbnailVariant::Overlay;
-    let timed = move || props.duration.with(|d| !d.is_empty());
+    let timed = move || props.duration.with(|d| says(d));
     let chosen = animated_value(if selected.get_untracked() { 1.0 } else { 0.0 });
     effect(move || spring(&chosen, if selected.get() { 1.0 } else { 0.0 }, motion::SNAP));
     let name = move || dynamic(move || typeset(text(props.label).number_of_lines(1), if over() { CAPTION } else { metrics(size.get()).1 }));
@@ -139,7 +139,7 @@ pub fn Thumbnail(props: ThumbnailProps, cx: Scope<ThumbnailEvent>) -> impl IntoE
     nsh_base::button()
         .selected(selected)
         .accessibility_label(move || {
-            let announced = selected.get() && props.announce.with(|a| !a.is_empty());
+            let announced = selected.get() && props.announce.with(|a| says(a));
             Some(if announced { SharedString::from(props.announce.with(|a| a.replace("{label}", &props.label.get()))) } else { props.label.get() })
         })
         .on_press(move || cx.emit(ThumbnailEvent::Press))

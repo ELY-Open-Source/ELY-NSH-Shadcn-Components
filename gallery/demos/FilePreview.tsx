@@ -1,8 +1,9 @@
-import { View } from "nsh";
-import { FilePreview } from "ely/shadcn";
+import { signal, Text, View } from "nsh";
+import { FilePreview, type FilePreviewProps } from "ely/shadcn";
 import panel from "../assets/site-launch.webp?url";
 import scope from "../assets/film.mp4";
 import { copy } from "../copy/files";
+import { fill } from "../copy/shared";
 import { Section } from "../section";
 
 const p = copy.filepreview;
@@ -18,16 +19,21 @@ memory_mb = 1024`;
 
 /** 0251 FilePreview: text beside its line numbers, a picture, a clip, and a file that has no preview. */
 export function Demo() {
+  const done = signal("");
+  const preview = (name: string, look: Partial<FilePreviewProps>) => (
+    <FilePreview label={p.label} name={name} labels={LABELS} {...look} onDownload={() => done.set(fill(copy.filecard.download_a11y, { name }))} />
+  );
   return (
     <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="w-full max-w-xl gap-8">
-          <FilePreview label={p.label} name="deploy.toml" text={CONFIG} labels={LABELS} />
-          <FilePreview label={p.label} name="product-tour.mp4" src={scope} labels={LABELS} />
-          <FilePreview label={p.label} name="fonts.zip" labels={LABELS} />
-          <FilePreview label={p.label} name="hero-image.png" src={panel} labels={LABELS} variant="plain" />
+          {preview("deploy.toml", { text: CONFIG })}
+          {preview("product-tour.mp4", { src: scope })}
+          {preview("fonts.zip", {})}
+          {preview("hero-image.png", { src: panel, variant: "plain" })}
         </View>
       </Section>
+      {done() ? <Text class="text-sm text-muted-foreground">{done()}</Text> : null}
     </View>
   );
 }

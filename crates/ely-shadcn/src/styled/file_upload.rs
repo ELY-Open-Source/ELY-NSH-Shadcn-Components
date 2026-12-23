@@ -11,7 +11,7 @@ use crate::{
         file_list::{boxed, file_name, glyph},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::named,
+        look::{named, says},
         text::{fill, typeset},
         text_field::{caption, hint_line},
     },
@@ -71,7 +71,12 @@ const MOST: f64 = 9_007_199_254_740_992.0;
 
 /// Text `at` of a component's `labels`; empty when it is not given.
 pub(crate) fn word(labels: Prop<Vec<SharedString>>, at: usize) -> SharedString {
-    labels.with(|l| l.get(at).cloned().unwrap_or_default())
+    labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default())
+}
+
+/// Part `at` of a text split on `" | "`; empty when it says nothing.
+pub(crate) fn piece(joined: &str, at: usize) -> SharedString {
+    joined.split(" | ").nth(at).filter(|part| says(part)).unwrap_or_default().to_string().into()
 }
 
 /// `n` as a size in bytes; none for what is no number, under 0 or past [`MOST`].
@@ -84,11 +89,10 @@ pub(crate) fn total(sizes: &[f64], count: usize) -> Option<f64> {
     sizes.iter().take(count).filter_map(|n| sized(*n)).reduce(|a, b| (a + b).min(MOST))
 }
 
-/// `n` bytes in the largest of `units` that keeps it at or over 1, one decimal past bytes; the units go up from bytes, split on `" | "`; empty for what is no size and without units.
+/// `n` bytes in the largest of `units` that keeps it at or over 1, one decimal past bytes; the units go up from bytes, split on `" | "`, to the first that says nothing; empty for what is no size and without units.
 pub(crate) fn bytes(n: f64, units: &str) -> String {
-    let Some(mut left) = sized(n).filter(|_| !units.is_empty()) else { return String::new() };
-    let mut names = units.split(" | ").peekable();
-    let mut unit = names.next().unwrap_or_default();
+    let mut names = units.split(" | ").take_while(|unit| says(unit)).peekable();
+    let (Some(mut left), Some(mut unit)) = (sized(n), names.next()) else { return String::new() };
     let (mut shown, mut places) = (left.round(), 0);
     // The unit changes after rounding: what reads as 1024 of one is 1.0 of the next.
     while shown >= KILO && names.peek().is_some() {
@@ -114,6 +118,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
     let count = move || props.files.with(Vec::len);
     let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).and_then(sized);
     let shown = move |n: f64| bytes(n, &word(6));
+    let has = move |at: usize| !word(at).is_empty();
     let over = move |i: usize| props.limit.get() > 0.0 && size_of(i).is_some_and(|n| n > props.limit.get());
     let fault = move |file: &str| fill(&word(4), &[("name", file), ("limit", &shown(props.limit.get()))]);
     let chosen = move || SharedString::from(word(5).replace("{n}", &count().to_string()));
@@ -121,6 +126,8 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
     let quiet = |e: Text| typeset(e, text::BODY).tabular_nums().text_color(color::muted_foreground);
     let row = move |file: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let wrong = move || over(index.get());
+        let remover = move || SharedString::from(word(3).replace("{name}", &file.get()));
+        let size = move || SharedString::from(size_of(index.get()).map(shown).unwrap_or_default());
         let line = view()
             .flex_row()
             .items_center()
@@ -135,13 +142,13 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                     .size(Size::Small),
             )
             .child(file_name(file, text::BODY).flex_1())
-            .child(quiet(text(move || SharedString::from(size_of(index.get()).map(shown).unwrap_or_default())).number_of_lines(1)))
+            .child(when(move || !size().is_empty(), move || quiet(text(size).number_of_lines(1)).max_w(relative(0.4))))
             .child(named(
-                move || word(3),
+                remover,
                 move || {
                     icon_button()
                         .glyph(IconGlyph::Close)
-                        .label(Prop::bind(move || SharedString::from(word(3).replace("{name}", &file.get()))))
+                        .label(Prop::bind(remover))
                         .variant(IconButtonVariant::Ghost)
                         .size(Size::Small)
                         .on_press(move || cx.emit(FileUploadEvent::Remove(index.get_untracked() as u32)))
@@ -159,17 +166,18 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
             .border_b(move || if index.get() + 1 < count() { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .child(line)
-            .child(when(wrong, message))
+            .child(when(move || wrong() && says(&fault(&file.get())), message))
     };
     let full = move || {
-        let target = named(
+        let target = move || named(
             move || word(0),
             move || button().label(Prop::bind(move || word(0))).icon(IconGlyph::Upload).variant(ButtonVariant::Outline).size(props.size).on_press(choose),
         );
-        let hint = quiet(text(move || word(2))).max_w(relative(1.0));
+        let hint = move || quiet(text(move || word(2))).max_w(relative(1.0));
+        let asks = move || view().flex_row().flex_wrap().items_center().gap(space::S3).child(target()).child(when(move || has(2), hint));
         view()
             .gap(space::S3)
-            .child(view().flex_row().flex_wrap().items_center().gap(space::S3).child(target).child(hint))
+            .child(when(move || has(0) || has(2), asks))
             .child(when(move || count() > 0, move || boxed(each(props.files, SharedString::clone, row)).role(AccessibilityRole::List).label(props.label)))
     };
     let field = move || {
@@ -188,15 +196,15 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                 .px(space::S3);
             face(field, || ButtonVariant::Outline)
                 .child(icon().glyph(IconGlyph::Upload).size(Size::Small))
-                .child(text(move || word(0)).number_of_lines(1))
+                .child(text(move || word(0)).number_of_lines(1).max_w(relative(0.5)))
                 .child(file_name(summary, text::BODY).flex_1().text_color(color::muted_foreground))
         };
         view()
             .gap(space::S2)
-            .child(when(move || !word(0).is_empty(), target).otherwise(move || file_name(summary, text::BODY)))
+            .child(when(move || has(0), target).otherwise(move || file_name(summary, text::BODY)))
             .child(dynamic(move || {
                 let line = |(_, file): (usize, &SharedString)| hint_line(text(fault(file)), Prop::from(true)).role(AccessibilityRole::Alert);
-                props.files.with(|f| f.iter().enumerate().filter(|(i, _)| over(*i)).map(line).collect::<Vec<_>>())
+                props.files.with(|f| f.iter().enumerate().filter(|(i, file)| over(*i) && says(&fault(file))).map(line).collect::<Vec<_>>())
             }))
     };
     let head = view()
@@ -205,6 +213,6 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
         .justify_between()
         .gap(space::S4)
         .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
-        .child(when(move || !compact() && count() > 0, move || quiet(text(chosen).number_of_lines(1))));
+        .child(when(move || !compact() && count() > 0 && has(5), move || quiet(text(chosen).number_of_lines(1)).max_w(relative(0.5))));
     view().gap(space::S2).child(head).child(when(compact, field).otherwise(full))
 }

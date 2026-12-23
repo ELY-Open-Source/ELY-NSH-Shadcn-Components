@@ -1062,7 +1062,7 @@
   "name": "Logo",
   "zh": "标志位",
   "group": "media",
-  "description": "Brand mark and wordmark lockup with optional tagline and stamp variants.",
+  "description": "Brand logo with icon, wordmark, and tagline, plus icon-only and primary square variants.",
   "source": "crates/ely-shadcn/src/styled/logo.rs",
   "demo": "gallery/demos/Logo.tsx",
   "test": "crates/ely-shadcn/tests/ui/logo.rs",

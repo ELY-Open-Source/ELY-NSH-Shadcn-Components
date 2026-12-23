@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ely_nsh_shadcn::{Size, avatar_group};
 use nsh_core::{
-    MountItem, NodeId,
+    MountItem, NodeId, ViewKind,
     animation::{AnimationOp, AnimationProp, Driver, MathOp, Operand, Output},
     prelude::*,
 };
@@ -141,5 +141,34 @@ fn a_group_that_spreads_stays_on_screen() {
         let (first, last) = (drawn[first], drawn[last]);
         assert!(first.0 >= 0.0 && last.1 <= 320.0, "{side}: {first:?} to {last:?}");
         assert!(last.0 - first.0 > 6.0 * 42.0, "{side}: it spreads into the room there is, {first:?} to {last:?}");
+    }
+}
+
+#[component]
+fn Uncounted() -> impl IntoElement {
+    view().child(avatar_group().names(names()).max(2).label("ops"))
+}
+
+#[test]
+fn a_count_without_its_text_shows_a_figure() {
+    let (app, _) = start::<Uncounted>();
+    assert_eq!(app.screen().texts(), ["AL", "BC"]);
+    assert_eq!(app.screen().layout_nodes().iter().filter(|n| n.kind == ViewKind::Canvas).count(), 1);
+    assert!(app.screen().matches("label:ops: ada lin, bo chen, cy dee, di eve").unwrap(), "the ones not shown are heard by name");
+}
+
+#[component]
+fn Untold() -> impl IntoElement {
+    view()
+        .child(avatar_group().names(vec!["ada lin".into()]).max(0))
+        .child(avatar_group().names(names()).max(2).more(" "))
+        .child(avatar_group().names(vec![" ".into(), " ".into()]).label(" "))
+}
+
+#[test]
+fn without_a_text_for_the_rest_every_name_is_heard() {
+    let (app, _) = start::<Untold>();
+    for heard in ["ada lin", "ada lin, bo chen, cy dee, di eve", "2"] {
+        assert_eq!(app.screen().count(&format!("role:button[{heard}]")), Ok(1), "{heard}");
     }
 }

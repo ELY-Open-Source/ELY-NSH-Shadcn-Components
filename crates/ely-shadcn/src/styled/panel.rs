@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::{look, text::typeset},
+    styled::{look::{self, says}, text::typeset},
     tokens::{color, size, space, stroke, text},
 };
 
@@ -39,7 +39,7 @@ pub struct PanelProps {
 pub fn Panel(props: PanelProps) -> impl IntoElement {
     let muted = move || props.variant.get() == PanelVariant::Muted;
     let filled = move || props.variant.get() == PanelVariant::Filled;
-    let meta = move || typeset(text(props.meta).number_of_lines(1), text::BODY).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground);
+    let meta = move || typeset(text(props.meta).number_of_lines(1), text::BODY).max_w(relative(0.5)).tabular_nums().text_color(color::muted_foreground);
     let head = view()
         .flex_row()
         .items_center()
@@ -51,7 +51,7 @@ pub fn Panel(props: PanelProps) -> impl IntoElement {
         .border_color(move || if muted() { AdaptiveColor::TRANSPARENT } else { color::border() })
         .bg(move || if filled() { color::muted() } else { AdaptiveColor::TRANSPARENT })
         .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header))
-        .child(when(move || props.meta.with(|m| !m.is_empty()), meta));
+        .child(when(move || props.meta.with(|m| says(m)), meta));
     look::card(view())
         .role(AccessibilityRole::Group)
         .label(props.title)

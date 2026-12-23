@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileBrowserVariant, file_browser};
 use nsh_core::{Size, prelude::*};
 
-use crate::{start, start_desktop};
+use crate::{blanks, start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -91,7 +91,7 @@ fn tiles_are_the_cells_of_a_grid_and_rows_a_list() {
 
 #[component]
 fn Wordless() -> impl IntoElement {
-    let browser = move || file_browser().path(names("root,sub")).folders(names("a")).rows(vec![names("b.txt,2048"), vec![]]);
+    let browser = move || file_browser().path(names("root,,sub")).folders(names("a")).rows(vec![names("b.txt,2048"), vec![]]);
     view().child(browser().label("rows")).child(browser().label("tiles").variant(FileBrowserVariant::Grid))
 }
 
@@ -99,4 +99,19 @@ fn Wordless() -> impl IntoElement {
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().count("role:radio"), Ok(0), "views without names cannot be told apart");
+    assert_eq!(app.screen().count("role:link"), Ok(4), "a folder of the path without a name is no way to it");
+    assert_eq!(blanks(&app), 0, "a text that is not given leaves no blank line");
+}
+
+#[component]
+fn Headless() -> impl IntoElement {
+    view().w(px(700.0)).child(file_browser().label("disk").folders(names("a"))).child(file_browser().label("none"))
+}
+
+#[test]
+fn columns_without_names_have_no_head() {
+    let mut app = start_desktop::<Headless>();
+    app.set_viewport(Size::new(px(900.0), px(844.0))).unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert_eq!(app.screen().texts().iter().filter(|t| t.is_empty()).count(), 0, "a column without a name or a cell is not there: {:?}", app.screen().texts());
 }

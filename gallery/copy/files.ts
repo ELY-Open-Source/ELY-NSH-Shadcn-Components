@@ -10,6 +10,7 @@ export const copy = {
     hint: "CSV, JSON, or ZIP up to 25 MB each.",
     remove_a11y: "Remove {name}",
     too_large: "{name} exceeds the {limit} limit.",
+    wrong_type: "{name} must be a CSV, JSON, or ZIP file.",
     count: "{n} selected",
   },
   dropzone: {
@@ -77,6 +78,7 @@ export const copy = {
     thumbs_a11y: "Page thumbnails",
   },
   imageuploader: {
+    wrong_type: "{name} must be a PNG or JPEG image.",
     label: "Team avatar",
     choose: "Upload image",
     replace: "Replace",

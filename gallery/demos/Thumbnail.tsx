@@ -15,6 +15,7 @@ const SIZES = ["small", "default", "large"] as const;
 /** 0093 Thumbnail: press one to choose it. */
 export function Demo() {
   const chosen = signal(0);
+  const sized = signal(1);
   const choices = (variant?: "overlay") =>
     NAMES.map((name, i) => (
       <Thumbnail
@@ -39,7 +40,7 @@ export function Demo() {
       <Section title={copy.sections.sizes}>
         <View class="flex-row flex-wrap items-end gap-4">
           {SIZES.map((size, i) => (
-            <Thumbnail src={PICTURES[i]} label={NAMES[i]} size={size} />
+            <Thumbnail src={PICTURES[i]} label={NAMES[i]} selected={sized() === i} announce={copy.thumb.selected} size={size} onPress={() => sized.set(i)} />
           ))}
         </View>
       </Section>

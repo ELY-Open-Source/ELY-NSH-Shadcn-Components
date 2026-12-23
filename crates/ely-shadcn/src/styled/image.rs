@@ -5,6 +5,7 @@ use nsh_core::{ResizeMode, prelude::*};
 use crate::{
     motion::duration,
     styled::{
+        look::says,
         icon::{IconGlyph, IconVariant, icon},
         text::typeset,
     },
@@ -65,8 +66,8 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
         props.src.with(|_| ());
         failed.set(false);
     });
-    let shown = move || !failed.get() && props.src.with(|s| !s.is_empty());
-    let named = move || props.alt.with(|a| !a.is_empty());
+    let shown = move || !failed.get() && props.src.with(|s| says(s));
+    let named = move || props.alt.with(|a| says(a));
     let bitmap = move || {
         nsh_core::element::image(move || nsh_core::element::ImageSrc::from(props.src.get()))
             .absolute()
@@ -88,7 +89,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
             .p(space::S2)
             .child(icon().glyph(IconGlyph::Image).variant(IconVariant::Muted))
             .child(when(
-                move || props.fallback.with(|f| !f.is_empty()),
+                move || props.fallback.with(|f| says(f)),
                 move || typeset(text(props.fallback).number_of_lines(1), text::BODY).max_w(relative(1.0)).text_color(color::muted_foreground),
             ))
     };
@@ -104,7 +105,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
         .bg(color::muted)
         .child(when(shown, bitmap).otherwise(fallback));
     view().w_full().gap(space::S2).child(picture).child(when(
-        move || props.caption.with(|c| !c.is_empty()),
+        move || props.caption.with(|c| says(c)),
         move || typeset(text(props.caption), text::BODY).text_color(color::muted_foreground),
     ))
 }

@@ -12,7 +12,7 @@ use crate::{
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
-        look::{dimmed, named},
+        look::{dimmed, named, says},
         text::typeset,
         text_field::caption,
         upload_progress::{heard, held, meter, percent},
@@ -71,7 +71,7 @@ fn disc(glyph: IconGlyph, ground: impl Fn() -> AdaptiveColor + 'static) -> View 
 pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -> impl IntoElement {
     let word = move |at: usize| word(props.labels, at);
     let ratio = move || if props.variant.get() == ImageUploaderVariant::Wide { 16.0 / 9.0 } else { 1.0 };
-    let filled = move || props.src.with(|s| !s.is_empty());
+    let filled = move || props.src.with(|s| says(s));
     let busy = move || props.progress.get().is_some_and(|p| held(p) < 1.0);
     let share = move || held(props.progress.get().unwrap_or_default());
     let over = signal(false);
@@ -86,7 +86,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .p(space::S3)
             .child(disc(IconGlyph::Image, color::muted))
             .child(named(move || word(0), move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(Size::Small).on_press(choose)))
-            .child(typeset(text(move || word(3)), text::CAPTION).text_center().text_color(color::muted_foreground))
+            .child(when(move || !word(3).is_empty(), move || typeset(text(move || word(3)), text::CAPTION).text_center().text_color(color::muted_foreground)))
     };
     let progress = move || {
         let quiet = |e: Text| typeset(e.number_of_lines(1), text::CAPTION).tabular_nums();
@@ -97,7 +97,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .bottom(space::S2)
             .accessible(true)
             .role(AccessibilityRole::Progressbar)
-            .label(Prop::bind(move || word(5)))
+            .label(Prop::bind(move || if word(5).is_empty() { props.label.get() } else { word(5) }))
             .accessibility_value(move || heard(share()))
             .gap(space::S1_5)
             .p(space::S2)
@@ -110,7 +110,8 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
                     .flex_row()
                     .justify_between()
                     .gap(space::S2)
-                    .child(quiet(text(move || word(5))).flex_shrink(1.0))
+                    .style_when(move || word(5).is_empty(), |s| s.justify_end())
+                    .child(when(move || !word(5).is_empty(), move || quiet(text(move || word(5))).flex_shrink(1.0)))
                     .child(quiet(text(move || SharedString::from(format!("{}%", percent(share()))))).text_color(color::muted_foreground)),
             )
             .child(meter(share, color::primary))

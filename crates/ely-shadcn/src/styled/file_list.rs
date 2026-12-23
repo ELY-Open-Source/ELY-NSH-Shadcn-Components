@@ -4,14 +4,14 @@ use nsh_core::{EllipsizeMode, element::StyleRefinement, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_slop},
     motion::state_transition,
     styled::{
         empty_state::empty_state,
         file_upload::{bytes, total, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::named,
+        look::{named, says},
         text::typeset,
     },
     tokens::{TypeStyle, color, opacity, radius, size, space, stroke, text},
@@ -116,9 +116,9 @@ pub(crate) fn file_name(name: impl IntoReactive<SharedString>, style: TypeStyle)
     typeset(text(name).number_of_lines(1).text_overflow(EllipsizeMode::Middle), style).flex_shrink(1.0).min_w(space::S0)
 }
 
-/// The parts that are not empty, with a dot between them.
+/// The parts that say something, with a dot between them.
 pub(crate) fn dotted(parts: impl IntoIterator<Item = String>) -> SharedString {
-    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ").into()
+    parts.into_iter().filter(|p| says(p)).collect::<Vec<_>>().join(" · ").into()
 }
 
 /// Rows of files in one border.
@@ -129,6 +129,11 @@ pub(crate) fn boxed(rows: impl IntoElement) -> View {
 /// The gap between small icon buttons side by side: on touch screens each reaches 44 pt without the other.
 pub(crate) fn button_gap() -> Points {
     if is_desktop() { space::S1 } else { size::TOUCH_MIN - size::CONTROL_SMALL }
+}
+
+/// A small icon button at the left edge of its container, moved in on touch screens so that all it reaches is on the screen.
+pub(crate) fn at_edge(button: impl IntoElement) -> View {
+    view().pl(touch_slop(nsh_core::Size::new(size::CONTROL_SMALL, size::CONTROL_SMALL)).left).child(button)
 }
 
 /// A row under a pointer, light enough for its buttons to shade on it.
@@ -154,7 +159,10 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
     let count = move || props.files.with(Vec::len);
     let shown = move |n: f64| bytes(n, &word(5));
     let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).map(shown).unwrap_or_default();
-    let changed = move |i: usize| props.modified.with(|m| m.get(i).map(ToString::to_string).unwrap_or_default());
+    let changed = move |i: usize| props.modified.with(|m| m.get(i).filter(|w| says(w)).map(ToString::to_string).unwrap_or_default());
+    let sum = computed(move || SharedString::from(props.sizes.with(|s| total(s, count())).map(shown).unwrap_or_default()));
+    let weighed = move || sum.with(|s| !s.is_empty());
+    let dated = computed(move || props.modified.with(|m| m.iter().take(count()).any(|w| says(w))));
     let width = signal(if is_desktop() { f32::MAX } else { 0.0 });
     let stacked = computed(move || props.variant.get() == FileListVariant::Compact || width.get() < COLUMNS);
     let quiet = |e: Text, style: TypeStyle| typeset(e.number_of_lines(1), style).tabular_nums().text_color(color::muted_foreground);
@@ -168,8 +176,8 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
                 .items_center()
                 .gap(space::S4)
                 .child(file_name(file, text::BODY).flex_1())
-                .child(quiet(text(move || SharedString::from(size_of(index.get()))), text::BODY).w(space::S16).text_right())
-                .child(when(move || props.modified.with(|m| !m.is_empty()), date))
+                .child(when(weighed, move || quiet(text(move || SharedString::from(size_of(index.get()))), text::BODY).w(space::S16).text_right()))
+                .child(when(dated, date))
         };
         let lines = move || {
             view()
@@ -205,20 +213,21 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
             .border_b(move || if index.get() + 1 < count() { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .hover(shaded)
-            .child(when(move || !word(0).is_empty(), open).otherwise(closed))
-            .child(named(move || word(1), delete))
+            .child(when(move || says(&of(0, file)), open).otherwise(closed))
+            .child(named(move || of(1, file), delete))
     };
     let full = move || {
-        let counted = text(move || SharedString::from(word(4).replace("{n}", &count().to_string())));
-        let sum = move || props.sizes.with(|s| total(s, count()));
-        let whole = move || quiet(text(move || SharedString::from(sum().map(shown).unwrap_or_default())), text::BODY);
-        let head = view()
-            .flex_row()
-            .justify_between()
-            .gap(space::S4)
-            .child(typeset(counted.number_of_lines(1), text::LABEL).tabular_nums())
-            .child(when(move || sum().is_some(), whole));
-        view().gap(space::S3).child(head).child(boxed(each(props.files, SharedString::clone, row)))
+        let counted = move || text(move || SharedString::from(word(4).replace("{n}", &count().to_string())));
+        let head = move || {
+            view()
+                .flex_row()
+                .justify_between()
+                .gap(space::S4)
+                .style_when(move || word(4).is_empty(), |s| s.justify_end())
+                .child(when(move || !word(4).is_empty(), move || typeset(counted().number_of_lines(1), text::LABEL).flex_shrink(1.0).tabular_nums()))
+                .child(when(weighed, move || quiet(text(sum), text::BODY).flex_shrink(1.0).max_w(relative(0.5))))
+        };
+        view().gap(space::S3).child(when(move || !word(4).is_empty() || weighed(), head)).child(boxed(each(props.files, SharedString::clone, row)))
     };
     let empty = move || empty_state().title(Prop::bind(move || word(2))).body(Prop::bind(move || word(3)));
     view()

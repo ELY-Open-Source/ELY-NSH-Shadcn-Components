@@ -7,11 +7,11 @@ use crate::{
     adaptive::{touch_height, touch_min},
     motion::{animate, state_transition},
     styled::{
-        file_list::{boxed, dotted, extension, file_name, glyph, ringed_inside, shaded},
-        file_upload::{bytes, word},
+        file_list::{at_edge, boxed, dotted, extension, file_name, glyph, ringed_inside, shaded},
+        file_upload::{bytes, piece, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::icon_button,
-        look::{named, raised, ringed},
+        look::{named, raised, ringed, says},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -82,12 +82,12 @@ impl Entry {
 
     /// The `index`th file from its cells, its size in `units`.
     fn file(index: usize, cells: &[SharedString], units: &str) -> Self {
-        let cell = |at: usize| cells.get(at).cloned().unwrap_or_default();
+        let cell = |at: usize| cells.get(at).filter(|c| says(c)).cloned().unwrap_or_default();
         Self {
             folder: false,
             index: index as u32,
             name: cell(0),
-            size: cell(1).parse::<f64>().map(|n| bytes(n, units)).unwrap_or_default(),
+            size: Some(cell(1)).filter(|c| c.bytes().all(|b| b.is_ascii_digit() || b == b'.')).and_then(|c| c.parse().ok()).map(|n| bytes(n, units)).unwrap_or_default(),
             modified: cell(2).to_string(),
             kind: cell(3).to_string(),
         }
@@ -142,31 +142,45 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         let units = word(5);
         let folders = props.folders.with(|f| f.iter().enumerate().map(|(i, name)| Entry::folder(i, name)).collect::<Vec<_>>());
         let files = props.rows.with(|rows| rows.iter().enumerate().map(|(i, cells)| Entry::file(i, cells, &units)).collect::<Vec<_>>());
-        [folders, files].concat().into_iter().filter(|e| !e.name.is_empty()).collect::<Vec<_>>()
+        [folders, files].concat().into_iter().filter(|e| says(&e.name)).collect::<Vec<_>>()
     });
     let count = computed(move || entries.with(Vec::len));
+    let title = move |at: usize| piece(&word(0), at);
+    let headed = computed(move || (0..=WIDTHS.len()).any(|at| !title(at).is_empty()));
+    // A column without a name or a cell is not there.
+    let kept = computed(move || {
+        let cells: [fn(&Entry) -> &String; 3] = [|e| &e.size, |e| &e.modified, |e| &e.kind];
+        let filled = entries.with(|all| cells.map(|of| all.iter().any(|e| !of(e).is_empty())));
+        [0, 1, 2].map(|at| filled[at] || !title(at + 1).is_empty())
+    });
+    let keeps = move |at: usize| move || kept.with(|k| k[at]);
     let quiet = |e: Text, style: TypeStyle| typeset(e.number_of_lines(1), style).tabular_nums().text_color(color::muted_foreground);
     let crumb = move |part: ReadSignal<SharedString>, at: ReadSignal<usize>| {
         let here = move || at.get() + 1 == depth();
-        let link = nsh_base::link()
-            .current(here)
-            .disabled(Prop::bind(here))
-            .accessibility_label(move || Some(part.get()))
-            .on_press(move || cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1)))
-            .min_w(touch_min())
-            .min_h(touch_min())
-            .justify_center()
-            .rounded(radius::SM)
-            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
-            .hover(|s| s.text_color(color::foreground))
-            .focus_visible(ringed)
-            .child(typeset(text(part).number_of_lines(1), text::BODY).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))));
-        view()
-            .flex_row()
-            .items_center()
-            .gap(space::S1_5)
-            .child(when(move || at.get() > 0, || icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)))
-            .child(state_transition(link))
+        let link = move || {
+            nsh_base::link()
+                .current(here)
+                .disabled(Prop::bind(here))
+                .accessibility_label(move || Some(part.get()))
+                .on_press(move || cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1)))
+                .min_w(touch_min())
+                .min_h(touch_min())
+                .justify_center()
+                .rounded(radius::SM)
+                .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed)
+                .child(typeset(text(part).number_of_lines(1), text::BODY).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))))
+        };
+        let step = move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap(space::S1_5)
+                .child(when(move || at.get() > 0, || icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)))
+                .child(state_transition(link()))
+        };
+        named(move || part.get(), step)
     };
     let choice = move |as_grid: bool| {
         let on = move || grid.get() == as_grid;
@@ -230,7 +244,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(named(move || word(1), up))
+        .child(named(move || word(1), move || at_edge(up())))
         .child(path)
         .child(when(move || !word(2).is_empty() && !word(3).is_empty(), switch));
     let press = move |entry: ReadSignal<Entry>| {
@@ -257,9 +271,9 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                 .items_center()
                 .gap(space::S4)
                 .child(name(entry).flex_1())
-                .child(quiet(part(entry, |e| e.size.clone()), text::BODY).w(WIDTHS[0]).text_right())
-                .child(quiet(part(entry, |e| e.modified.clone()), text::BODY).w(WIDTHS[1]))
-                .child(quiet(part(entry, |e| e.kind.clone()), text::BODY).w(WIDTHS[2]))
+                .child(when(keeps(0), move || quiet(part(entry, |e| e.size.clone()), text::BODY).w(WIDTHS[0]).text_right()))
+                .child(when(keeps(1), move || quiet(part(entry, |e| e.modified.clone()), text::BODY).w(WIDTHS[1])))
+                .child(when(keeps(2), move || quiet(part(entry, |e| e.kind.clone()), text::BODY).w(WIDTHS[2])))
         };
         let lines = move || {
             let details = move || entry.with(Entry::details);
@@ -311,10 +325,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
     let key = |e: &Entry| (e.folder, e.name.clone());
     let rows = move || {
         let head = move || {
-            let title = move |at: usize| {
-                let name = move || SharedString::from(word(0).split(" | ").nth(at).unwrap_or_default().to_string());
-                quiet(text(name), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION })
-            };
+            let name = move |at: usize| quiet(text(move || title(at)), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION });
             view()
                 .flex_row()
                 .items_center()
@@ -325,12 +336,12 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                 .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .style_with(shaded)
-                .child(title(0).flex_1())
-                .child(title(1).w(WIDTHS[0]).text_right())
-                .child(title(2).w(WIDTHS[1]))
-                .child(title(3).w(WIDTHS[2]))
+                .child(name(0).flex_1())
+                .child(when(keeps(0), move || name(1).w(WIDTHS[0]).text_right()))
+                .child(when(keeps(1), move || name(2).w(WIDTHS[1])))
+                .child(when(keeps(2), move || name(3).w(WIDTHS[2])))
         };
-        boxed(view().child(when(wide, head)).child(view().role(AccessibilityRole::List).label(props.label).child(each(entries, key, row))))
+        boxed(view().child(when(move || wide.get() && headed.get(), head)).child(view().role(AccessibilityRole::List).label(props.label).child(each(entries, key, row))))
     };
     let lines = computed(move || entries.with(|e| e.chunks(across.get()).map(<[Entry]>::to_vec).collect::<Vec<_>>()));
     let line = move |line: ReadSignal<Vec<Entry>>, _: ReadSignal<usize>| {
@@ -345,7 +356,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                 .px(space::S4)
                 .py(space::S12)
                 .child(icon().glyph(IconGlyph::Folder).variant(IconVariant::Muted).size(Size::Large))
-                .child(typeset(text(move || word(4)), text::BODY).text_center().text_color(color::muted_foreground)),
+                .child(when(move || !word(4).is_empty(), move || typeset(text(move || word(4)), text::BODY).text_center().text_color(color::muted_foreground))),
         )
     };
     let listing = dynamic(move || match (count.get() == 0, grid.get()) {

@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileCardVariant, file_card, tokens::size::TOUCH_MIN};
 use nsh_core::{ViewKind, prelude::*};
 
-use crate::{start};
+use crate::{start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -60,4 +60,20 @@ fn Wordless() -> impl IntoElement {
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().texts(), ["TXT", "a.txt", "TXT", "b.txt"]);
+}
+
+#[component]
+fn Alone() -> impl IntoElement {
+    let height = signal(0.0_f32);
+    view()
+        .child(view().on_layout(move |b: &Bounds<Points>| height.set(b.size.height.0)).child(file_card().name("a.txt").kind("text")))
+        .child(text(move || format!("tall:{}", height.get())))
+}
+
+#[test]
+fn a_card_without_a_foot_keeps_its_padding() {
+    let app = start_desktop::<Alone>();
+    let words = app.screen().layout("text:text").unwrap().unwrap().bounds;
+    let bottom = (words.origin.y + words.size.height).0;
+    assert!(app.shows(&format!("tall:{}", bottom + 13.0)), "12 pt and the border under {bottom}: {:?}", app.screen().texts());
 }

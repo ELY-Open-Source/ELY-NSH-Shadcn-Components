@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FilePreviewVariant, file_preview};
 use nsh_core::{ViewKind, prelude::*};
 
-use crate::{start};
+use crate::{blanks, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -61,4 +61,5 @@ fn Wordless() -> impl IntoElement {
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().count("role:button"), Ok(0));
+    assert_eq!(blanks(&app), 0, "a text that is not given leaves no blank line");
 }

@@ -85,11 +85,13 @@ fn a_name_like_a_placeholder_stays_as_it_is() {
 
 #[component]
 fn Wordless() -> impl IntoElement {
-    view().child(file_upload().label("a").files(names("a.csv"))).child(file_upload().label("b").files(names("b.csv")).variant(FileUploadVariant::Compact))
+    let over = || file_upload().sizes(vec![9.0]).limit(1.0);
+    view().child(over().label("a").files(names("a.csv"))).child(over().label("b").files(names("b.csv")).variant(FileUploadVariant::Compact))
 }
 
 #[test]
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
-    assert!(app.shows("a.csv") && app.shows("b.csv"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().texts(), ["a", "a.csv", "b", "b.csv"]);
+    assert_eq!(app.screen().count("role:alert"), Ok(0), "an alert without words says nothing");
 }

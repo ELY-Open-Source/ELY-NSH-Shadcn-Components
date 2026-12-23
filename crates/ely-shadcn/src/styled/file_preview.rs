@@ -8,12 +8,12 @@ use crate::{
         badge::{BadgeVariant, badge},
         button::{ButtonVariant, button},
         file_list::{FileKind, extension, file_name, glyph, kind},
-        file_upload::word,
+        file_upload::{piece, word},
         icon::{IconElement, IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
         look,
-        look::named,
+        look::{named, says},
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -68,15 +68,15 @@ const SPELLED: f32 = space::S16.0 * 5.0;
 const RATIO: f32 = 16.0 / 9.0;
 
 /// A glyph over a title and a line, in the middle of its container.
-pub(crate) fn notice(mark: IconElement, title: impl Fn() -> SharedString + 'static, line: impl Fn() -> SharedString + 'static) -> View {
+pub(crate) fn notice(mark: IconElement, title: impl Fn() -> SharedString + Copy + 'static, line: impl Fn() -> SharedString + Copy + 'static) -> View {
     view()
         .items_center()
         .justify_center()
         .gap(space::S1)
         .p(space::S4)
         .child(view().pb(space::S2).child(mark.size(Size::Large)))
-        .child(typeset(text(title), text::LABEL).text_center())
-        .child(typeset(text(line), text::BODY).text_center().text_color(color::muted_foreground))
+        .child(when(move || !title().is_empty(), move || typeset(text(title), text::LABEL).text_center()))
+        .child(when(move || !line().is_empty(), move || typeset(text(line), text::BODY).text_center().text_color(color::muted_foreground)))
 }
 
 /// A preview as wide as its container; long lines of text scroll sideways beside their numbers.
@@ -87,11 +87,11 @@ pub fn FilePreview(props: FilePreviewProps, cx: Scope<FilePreviewEvent>) -> impl
     let holds = computed(move || props.name.with(|n| kind(n)));
     let shows = computed(move || match holds.get() {
         Some(FileKind::Text) => Some(FileKind::Text),
-        Some(at @ (FileKind::Image | FileKind::Video)) if props.src.with(|s| !s.is_empty()) => Some(at),
+        Some(at @ (FileKind::Image | FileKind::Video)) if props.src.with(|s| says(s)) => Some(at),
         _ => None,
     });
     let kind_name = move || match holds.get() {
-        Some(kind) => SharedString::from(word(0).split(" | ").nth(kind as usize).unwrap_or_default().to_string()),
+        Some(kind) => piece(&word(0), kind as usize),
         None => SharedString::from(props.name.with(|n| extension(n))),
     };
     let mark = move || icon().glyph(Prop::bind(move || props.name.with(|n| glyph(n)))).variant(IconVariant::Muted);
@@ -108,8 +108,8 @@ pub fn FilePreview(props: FilePreviewProps, cx: Scope<FilePreviewEvent>) -> impl
         .style_when(move || !plain(), |s| s.pl(space::S4).pr(space::S2).border_b(stroke::BORDER).border_color(color::border))
         .child(mark().size(Size::Small))
         .child(file_name(props.name, text::LABEL).flex_1())
-        .child(when(move || !kind_name().is_empty(), move || badge().label(Prop::bind(kind_name)).variant(BadgeVariant::Secondary).self_center()))
-        .child(named(move || word(3), move || when(spelled, spelled_out).otherwise(glyph_alone)));
+        .child(when(move || !kind_name().is_empty(), move || view().max_w(relative(0.3)).child(badge().label(Prop::bind(kind_name)).variant(BadgeVariant::Secondary).self_center())))
+        .child(view().max_w(relative(0.4)).child(named(move || word(3), move || when(spelled, spelled_out).otherwise(glyph_alone))));
     let lines = move || {
         let count = move || props.text.with(|t| t.lines().count().max(1));
         let numbers = move || SharedString::from((1..=count()).map(|n| n.to_string()).collect::<Vec<_>>().join("\n"));

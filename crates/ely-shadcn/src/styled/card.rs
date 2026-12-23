@@ -6,7 +6,7 @@ use crate::{
     motion::state_transition,
     styled::{
         button::{ButtonVariant, button},
-        look,
+        look::{self, says},
         text::typeset,
     },
     tokens::{color, space, text},
@@ -83,13 +83,13 @@ pub fn Card(props: CardProps, cx: Scope<CardEvent>) -> impl IntoElement {
                         .justify_between()
                         .gap(space::S4)
                         .child(typeset(text(props.title), text::TITLE).line_height(text::TITLE.size).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(move || colors(variant.get()).1))
-                        .child(dynamic(move || (!props.meta.with(|m| m.is_empty())).then(|| typeset(text(props.meta).number_of_lines(1), text::CAPTION).tabular_nums().text_color(quiet)))),
+                        .child(dynamic(move || (props.meta.with(|m| says(m))).then(|| typeset(text(props.meta).number_of_lines(1), text::CAPTION).max_w(relative(0.5)).tabular_nums().text_color(quiet)))),
                 )
-                .child(dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(quiet)))),
+                .child(dynamic(move || (props.body.with(|b| says(b))).then(|| typeset(text(props.body), text::BODY).text_color(quiet)))),
         )
         .child(props.children)
         .child(dynamic(move || {
-            (!props.action.with(|a| a.is_empty())).then(|| {
+            (props.action.with(|a| says(a))).then(|| {
                 view().flex_row().child(
                     button()
                         .label(props.action)

@@ -23,6 +23,7 @@ mod barcode;
 mod bare;
 mod battery_gauge;
 mod blank;
+mod blank_media;
 mod blockquote;
 mod box_plot;
 mod bpm_display;
@@ -343,7 +344,6 @@ const UNSIZED: &[&str] = &[
     "dock_layout",
     "editable_table",
     "emoji_picker",
-    "file_browser",
     "filter_panel",
     "find_replace",
     "gantt_chart",
@@ -531,17 +531,27 @@ fn broken_words(app: &Headless) -> Vec<String> {
     broken
 }
 
-/// The side of the column [`past_column`] looks at.
+/// The width of a narrow column.
 const COLUMN: Points = Points(160.0);
 
 /// More words than a [`COLUMN`] holds on a line.
 const LONG_LABEL: &str = "An unusually long line of words that never fits";
 
-/// The texts shown past the right edge of a [`COLUMN`] at the left of the screen.
-fn past_column(app: &Headless) -> Vec<String> {
+/// The texts shown past the right edge of a column `wide` at the left of the screen.
+fn past(app: &Headless, wide: Points) -> Vec<String> {
     let nodes = app.screen().layout_nodes().into_iter().filter(|n| !n.hidden);
-    let past = nodes.filter(|n| n.bounds.origin.x + n.bounds.size.width > COLUMN + px(0.5));
+    let past = nodes.filter(|n| n.bounds.origin.x + n.bounds.size.width > wide + px(0.5));
     past.filter_map(|n| n.text.map(|t| format!("{:?} in {:?}", t.text.text, n.bounds))).collect()
+}
+
+/// [`past`] a [`COLUMN`].
+fn past_column(app: &Headless) -> Vec<String> {
+    past(app, COLUMN)
+}
+
+/// How many texts on screen say nothing yet take a line.
+fn blanks(app: &Headless) -> usize {
+    app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.is_empty())).count()
 }
 
 /// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.

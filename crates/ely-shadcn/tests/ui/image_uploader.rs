@@ -92,11 +92,12 @@ fn files_held_over_the_frame_change_more_than_its_color() {
 
 #[component]
 fn Wordless() -> impl IntoElement {
-    view().w(px(200.0)).child(image_uploader().label("empty")).child(image_uploader().label("full").src("b.png"))
+    view().w(px(200.0)).child(image_uploader().label("empty")).child(image_uploader().label("full").src("b.png")).child(image_uploader().label("busy").progress(Some(0.4)))
 }
 
 #[test]
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().count("role:button"), Ok(0));
+    assert!(app.screen().matches("role:progressbar[busy]").unwrap(), "progress goes by the frame's name without one of its own");
 }

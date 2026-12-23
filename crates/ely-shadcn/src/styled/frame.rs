@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::text::typeset,
+    styled::{look::says, text::typeset},
     tokens::{color, radius, space, stroke, text},
 };
 
@@ -43,7 +43,7 @@ pub fn Frame(props: FrameProps) -> impl IntoElement {
         .border_color(move || if muted() { AdaptiveColor::TRANSPARENT } else { color::border() })
         .bg(move || if muted() { color::muted() } else { AdaptiveColor::TRANSPARENT })
         .child(when(
-            move || props.tag.with(|t| !t.is_empty()),
+            move || props.tag.with(|t| says(t)),
             move || typeset(text(props.tag).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground),
         ))
         .child(props.children)

@@ -8,7 +8,8 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         avatar::{avatar, metrics},
-        look::ringed,
+        icon::{IconGlyph, icon},
+        look::{ringed, says},
         text::typeset,
     },
     tokens::{color, motion, radius, space, stroke},
@@ -35,10 +36,10 @@ pub struct AvatarGroupProps {
     /// The most avatars before the count; fewer show where they do not fit.
     #[prop(default = 4)]
     pub max: Prop<u32>,
-    /// The count's text: `{n}` is how many more.
+    /// The count's text: `{n}` is how many more; empty shows a figure.
     #[prop(default)]
     pub overflow: Prop<SharedString>,
-    /// What screen readers hear for the count: `{n}` is how many more.
+    /// What screen readers hear for the count: `{n}` is how many more; without it they hear every name.
     #[prop(default)]
     pub more: Prop<SharedString>,
     /// The look.
@@ -91,10 +92,12 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
     effect(move || spring(&fan, if stacked() && (hovered.get() || pinned.get()) { spread() } else { 0.0 }, motion::SNAP));
     let numbered = move |template: Prop<SharedString>| template.with(|t| t.replace("{n}", &rest().to_string()));
     let announce = move || {
-        let mut people = props.names.with(|n| n[..shown.get()].iter().map(ToString::to_string).collect::<Vec<_>>());
-        people.extend((rest() > 0).then(|| numbered(props.more)));
-        let said = [props.label.get().to_string(), people.join(", ")].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
-        SharedString::from(said.join(": "))
+        let counted = rest() > 0 && props.more.with(|m| says(m));
+        let told = if counted { shown.get() } else { count() };
+        let mut people = props.names.with(|n| n[..told].iter().filter(|name| says(name)).map(ToString::to_string).collect::<Vec<_>>());
+        people.extend(counted.then(|| numbered(props.more)));
+        let said = [props.label.get().to_string(), people.join(", ")].into_iter().filter(|part| says(part)).collect::<Vec<_>>();
+        SharedString::from(if said.is_empty() { count().to_string() } else { said.join(": ") })
     };
     let circles = dynamic(move || {
         let (faces, n) = (shown.get(), shown.get() + usize::from(rest() > 0));
@@ -110,7 +113,12 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                     .rounded(radius::FULL)
                     .bg(color::muted)
                     .text_color(color::muted_foreground)
-                    .child(typeset(text(move || SharedString::from(numbered(props.overflow))).number_of_lines(1), metrics(size.get()).1).tabular_nums())
+                    .child(
+                        when(move || props.overflow.with(|o| says(o)), move || {
+                            typeset(text(move || SharedString::from(numbered(props.overflow))).number_of_lines(1), metrics(size.get()).1).tabular_nums()
+                        })
+                        .otherwise(|| icon().glyph(IconGlyph::Users).size(Size::Small)),
+                    )
                     .into_element()
             };
             view()

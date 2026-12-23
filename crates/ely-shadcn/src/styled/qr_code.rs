@@ -6,6 +6,7 @@ use qrcode::{Color as Module, QrCode as Code};
 use crate::{
     Size,
     styled::{
+        look::says,
         icon::{IconGlyph, icon},
         text::typeset,
     },
@@ -149,7 +150,7 @@ pub fn QrCode(props: QrCodeProps) -> impl IntoElement {
     let tile = view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || if props.label.with(|l| l.is_empty()) { props.value.get() } else { props.label.get() })
+        .label(move || if !props.label.with(|l| says(l)) { props.value.get() } else { props.label.get() })
         .size(move || side(size.get()))
         .overflow_hidden()
         .rounded(radius::LG)
@@ -160,8 +161,8 @@ pub fn QrCode(props: QrCodeProps) -> impl IntoElement {
             || view().absolute().inset(space::S0).items_center().justify_center().text_color(dark).child(icon().glyph(IconGlyph::Alert)),
         ))
         .child(view().absolute().inset(space::S0).rounded(radius::LG).border(stroke::BORDER).border_color(color::border));
-    view().self_start().gap(space::S2).child(tile).child(when(
-        move || props.caption.with(|c| !c.is_empty()),
+    view().self_start().max_w(relative(1.0)).gap(space::S2).child(tile).child(when(
+        move || props.caption.with(|c| says(c)),
         move || typeset(text(props.caption), text::BODY).w(move || side(size.get())).text_center().text_color(color::muted_foreground),
     ))
 }

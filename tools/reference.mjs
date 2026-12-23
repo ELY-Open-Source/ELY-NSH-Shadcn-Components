@@ -46,8 +46,8 @@ function template(parts) {
   return `\`${parts.map((part) => (typeof part === "string" ? part.replace(/[\\`]|\$(?=\{)/g, "\\$&") : `\${${part.code}}`)).join("")}\``;
 }
 
-/** A demo as an app would write it: the copy in place, no import from the gallery, each section a comment. */
-export function standalone(source, copy) {
+/** A demo as an app would write it: the copies in place, each under the name it is imported by, no import from the gallery, each section a comment. */
+export function standalone(source, copies) {
   const slice = (node) => source.slice(...node.range);
 
   const value = (node, names) => {
@@ -74,7 +74,10 @@ export function standalone(source, copy) {
   };
   const aliased = (statement, names) => {
     if (statement.type !== "VariableDeclaration") return [];
-    return statement.declarations.filter((d) => d.init && isGroup(value(d.init, names))).map((d) => [d.id.name, value(d.init, names)]);
+    return statement.declarations.filter((d) => d.init && isGroup(value(d.init, names))).flatMap(({ id, init }) => {
+      const group = value(init, names);
+      return id.type === "ObjectPattern" ? id.properties.map((p) => [p.value.name, group[p.key.name]]) : [[id.name, group]];
+    });
   };
   const scoped = (body, names) => {
     const inner = new Map(names);
@@ -96,7 +99,7 @@ export function standalone(source, copy) {
   };
   const render = (node, names) => {
     const found = node.type === "Literal" ? undefined : value(node, names);
-    if (found === copy) throw new Error("the whole copy is read, by a key that is not fixed");
+    if (found !== undefined && Object.values(copies).includes(found)) throw new Error("the whole copy is read, by a key that is not fixed");
     if (found !== undefined) return JSON.stringify(found);
     if (FUNCTIONS.has(node.type)) {
       const inner = new Map(names);
@@ -147,13 +150,16 @@ export function standalone(source, copy) {
     }
   };
   const tree = typescript.parsers.typescript.parse(source, { filepath: "Example.tsx" });
-  return render(tree, new Map([["copy", copy]])).replace(/^\/\*\* \d{4} [^\n]*\*\/\n/m, "");
+  return render(tree, new Map(Object.entries(copies))).replace(/^\/\*\* \d{4} [^\n]*\*\/\n/m, "");
 }
 
 async function example(name) {
   const source = read(`gallery/demos/${name}.tsx`);
-  const { copy } = await import(new URL(`gallery/copy/${source.match(/"\.\.\/copy\/(\w+)"/)[1]}.ts`, ROOT));
-  return (await prettier.format(standalone(source, copy), { filepath: "Example.tsx", printWidth: WIDTH })).trimEnd();
+  const copies = {};
+  for (const [, local = "copy", file] of source.matchAll(/^import \{ copy(?: as (\w+))?(?:, \w+)* \} from "\.\.\/copy\/(\w+)";/gm)) {
+    copies[local] = (await import(new URL(`gallery/copy/${file}.ts`, ROOT))).copy;
+  }
+  return (await prettier.format(standalone(source, copies), { filepath: "Example.tsx", printWidth: WIDTH })).trimEnd();
 }
 
 const camel = (name) => name.replace(/_(\w)/g, (_, letter) => letter.toUpperCase());

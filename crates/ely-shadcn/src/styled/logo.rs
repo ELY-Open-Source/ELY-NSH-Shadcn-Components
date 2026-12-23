@@ -4,7 +4,7 @@ use nsh_core::{SvgPaint, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    styled::text::typeset,
+    styled::{look::says, text::typeset},
     tokens::{TypeStyle, color, icon, motion, radius, size, space, text},
 };
 
@@ -106,8 +106,8 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
         view()
             .flex_shrink(1.0)
             .min_w(space::S0)
-            .child(dynamic(move || (!props.mark.with(|m| m.is_empty())).then(|| typeset(text(props.mark).number_of_lines(1), metrics(size.get()).2))))
-            .child(dynamic(move || (!props.tagline.with(|t| t.is_empty())).then(|| typeset(text(props.tagline).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
+            .child(dynamic(move || (props.mark.with(|m| says(m))).then(|| typeset(text(props.mark).number_of_lines(1), metrics(size.get()).2))))
+            .child(dynamic(move || (props.tagline.with(|t| says(t))).then(|| typeset(text(props.tagline).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
     };
     view()
         .accessible(true)
@@ -121,5 +121,5 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
         .gap(space::S2)
         .text_color(color::foreground)
         .child(mark)
-        .child(when(move || variant.get() != LogoVariant::Mark, words))
+        .child(when(move || variant.get() != LogoVariant::Mark && !(!props.mark.with(|m| says(m)) && !props.tagline.with(|t| says(t))), words))
 }

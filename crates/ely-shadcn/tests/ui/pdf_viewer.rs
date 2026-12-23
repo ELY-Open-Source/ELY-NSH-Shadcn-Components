@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{PdfViewerVariant, pdf_viewer};
 use nsh_core::{Command, MountItem, platform::Os, prelude::*};
 
-use crate::{Seen, start, start_desktop};
+use crate::{Seen, blanks, start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -224,7 +224,27 @@ fn Wordless() -> impl IntoElement {
 
 #[test]
 fn what_has_no_name_is_not_there() {
-    start::<Wordless>();
+    let (app, _) = start::<Wordless>();
+    assert_eq!(app.screen().count("role:toolbar"), Ok(0), "a toolbar without a button or a counter");
+    assert_eq!(blanks(&app), 0, "a text that is not given leaves no blank line");
     let app = start_desktop::<Wordless>();
     assert_eq!(app.screen().count("role:button"), Ok(2), "the thumbnails keep the numbers they show: {:?}", app.screen().texts());
+}
+
+#[component]
+fn Toolless() -> impl IntoElement {
+    let said = signal(Vec::<u32>::new());
+    view()
+        .child(text(move || format!("said:{:?}", said.get())))
+        .child(pdf_viewer().label("doc").pages(names("p1.png,p2.png,p3.png")).variant(PdfViewerVariant::Single).on_page(move |p: &u32| said.update(|s| s.push(*p))))
+}
+
+#[test]
+fn page_keys_turn_without_a_toolbar() {
+    let mut app = start_desktop::<Toolless>();
+    app.set_environment("linux", |e| e.os = Os::Linux).unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("pagedown").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("said:[1]"), "{:?}", app.screen().texts());
 }

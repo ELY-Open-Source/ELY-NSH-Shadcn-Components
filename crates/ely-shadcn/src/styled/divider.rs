@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::text::typeset,
+    styled::{look::says, text::typeset},
     tokens::{color, space, stroke, text},
 };
 
@@ -32,7 +32,7 @@ pub struct DividerProps {
 #[component]
 pub fn Divider(props: DividerProps) -> impl IntoElement {
     let down = move || props.variant.get() == DividerVariant::Vertical;
-    let named = computed(move || !down() && props.label.with(|l| !l.is_empty()));
+    let named = computed(move || !down() && props.label.with(|l| says(l)));
     let rule = || view().flex_1().min_w(space::S4).h(stroke::BORDER).bg(color::border);
     let label = move || typeset(text(props.label).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground);
     view()

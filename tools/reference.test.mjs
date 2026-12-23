@@ -27,17 +27,24 @@ export function Demo() {
 `;
 
 test("a demo stands alone: its copy in place, its sections as comments, no import from the gallery", () => {
-  const code = standalone(demo, copy);
+  const code = standalone(demo, { copy });
   for (const part of ['const NAMES = ["Save","Cancel"];', 'label="Save"', "tooltip={`Pressed ${n()} times`}", "{/* Variants */}", 'from "./ely/aliases"', 'from "./gallery/assets/take.png?url"']) assert.ok(code.includes(part), `${part}\n${code}`);
   for (const part of ["../copy", "Section", "fill(", "const b =", "0001"]) assert.ok(!code.includes(part), `${part}\n${code}`);
 });
 
 test("a name that hides the copy is left alone", () => {
-  assert.ok(standalone(demo, copy).includes("NAMES.map((copy) => <Button label={copy} />)"));
+  assert.ok(standalone(demo, { copy }).includes("NAMES.map((copy) => <Button label={copy} />)"));
+});
+
+test("a second copy is in place too, whole or taken apart", () => {
+  const source = 'import { copy } from "../copy/buttons";\nimport { copy as other } from "../copy/other";\nconst { looks } = other;\nexport const all = [copy.button.save, other.busy, looks.round];\n';
+  const code = standalone(source, { copy, other: { busy: "Saving", looks: { round: "Round" } } });
+  assert.ok(code.includes('["Save", "Saving", "Round"]'), code);
+  assert.ok(!/looks|other/.test(code), code);
 });
 
 test("copy read by a key that is not fixed is an error", () => {
-  assert.throws(() => standalone('import { copy } from "../copy/buttons";\nexport const text = (key: string) => copy[key];\n', copy), /not fixed/);
+  assert.throws(() => standalone('import { copy } from "../copy/buttons";\nexport const text = (key: string) => copy[key];\n', { copy }), /not fixed/);
 });
 
 const types = `/** The look of a \`Knob\`; \`dial\` is the zero value. */

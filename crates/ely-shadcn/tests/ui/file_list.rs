@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileListVariant, file_list};
 use nsh_core::{EllipsizeMode, Size, prelude::*};
 
-use crate::{start, start_desktop};
+use crate::{blanks, start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -92,6 +92,7 @@ fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert!(app.shows("a.wav") && app.screen().matches("role:button[open b.wav]").unwrap(), "{:?}", app.screen().texts());
     assert_eq!(app.screen().count("role:button"), Ok(1), "a list without words opens and deletes nothing");
+    assert_eq!(blanks(&app), 0, "a text that is not given leaves no blank line");
 }
 
 #[test]
@@ -100,4 +101,18 @@ fn columns_need_their_room() {
     assert!(app.shows("1.0 KB · mon"), "a list narrower than its columns stacks them: {:?}", app.screen().texts());
     let name = app.screen().layout_nodes().into_iter().find_map(|n| n.text.filter(|t| t.text.text == "a.wav")).unwrap();
     assert_eq!((name.text.max_lines, name.text.ellipsize), (1, EllipsizeMode::Middle));
+}
+
+#[component]
+fn Sizeless() -> impl IntoElement {
+    view().w(px(700.0)).child(file_list().label("files").files(names("a.wav")).labels(names("open {name}")))
+}
+
+#[test]
+fn a_list_without_sizes_has_no_column_for_them() {
+    let mut app = start_desktop::<Sizeless>();
+    app.set_viewport(Size::new(px(900.0), px(844.0))).unwrap();
+    assert!(app.settle(), "the app never settled");
+    let name = app.screen().layout("text:a.wav").unwrap().unwrap().bounds;
+    assert!(name.origin.x + name.size.width > px(660.0), "the name has the whole row: {name:?}");
 }

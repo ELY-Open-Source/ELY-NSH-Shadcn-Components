@@ -9,7 +9,7 @@ use crate::{
         button::{ButtonVariant, button},
         file_upload::word,
         icon::{IconGlyph, IconVariant, icon},
-        look::named,
+        look::{named, says},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
@@ -71,15 +71,21 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
     let width = signal(f32::MAX);
     let lift = animated_value(0.0);
     effect(move || spring(&lift, if over.get() { -space::S1.0 } else { 0.0 }, motion::SNAP));
+    // The extensions that say something, without the dot and the spaces around them.
+    let accepted = computed(move || {
+        let bare = props.accept.with(|a| a.iter().map(|x| SharedString::from(x.trim().trim_start_matches('.').to_lowercase())).collect::<Vec<_>>());
+        bare.into_iter().filter(|x| says(x)).collect::<Vec<_>>()
+    });
     let taken = move |file: &str| {
-        let extension = file.rsplit_once('.').map(|(_, e)| e.to_lowercase());
-        props.accept.with(|a| a.is_empty() || extension.is_some_and(|e| a.iter().any(|x| x.trim_start_matches('.').to_lowercase() == e)))
+        let file = file.to_lowercase();
+        accepted.with(|a| a.is_empty() || a.iter().any(|x| file.ends_with(&format!(".{x}"))))
     };
     let quiet = move |at: usize| {
         when(move || !word(at).is_empty(), move || {
-            typeset(text(move || word(at)), text::BODY).text_color(color::muted_foreground).style_when(move || !row(), |s| s.text_center())
+            typeset(text(move || word(at)), text::BODY).max_w(relative(1.0)).text_color(color::muted_foreground).style_when(move || !row(), |s| s.text_center())
         })
     };
+    let title = move || word(if over.get() && !word(2).is_empty() { 2 } else { 0 });
     let mark = state_transition(view())
         .size(size::CONTROL_LARGE)
         .flex_shrink_0()
@@ -94,11 +100,12 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
             .flex_row()
             .flex_wrap()
             .items_center()
+            .max_w(relative(1.0))
             .gap(space::S1_5)
             .pt(space::S2)
             .style_when(move || !row(), |s| s.justify_center())
-            .child(each(props.accept, SharedString::clone, |extension: ReadSignal<SharedString>, _| {
-                badge().label(Prop::bind(move || SharedString::from(extension.with(|e| e.trim_start_matches('.').to_uppercase())))).variant(BadgeVariant::Outline)
+            .child(each(accepted, SharedString::clone, |extension: ReadSignal<SharedString>, _| {
+                badge().label(Prop::bind(move || SharedString::from(extension.with(|e| e.to_uppercase())))).variant(BadgeVariant::Outline)
             }))
             .child(quiet(5))
     };
@@ -117,10 +124,10 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
         .gap(space::S1)
         .style_when(row, |s| s.flex_1())
         .style_when(move || !row(), |s| s.items_center())
-        .child(typeset(text(move || word(if over.get() { 2 } else { 0 })), text::LABEL))
+        .child(when(move || !title().is_empty(), move || typeset(text(title), text::LABEL)))
         .child(quiet(1))
-        .child(when(move || !word(5).is_empty() || props.accept.with(|a| !a.is_empty()), formats))
-        .child(when(move || refused.get() > 0, refusal));
+        .child(when(move || !word(5).is_empty() || accepted.with(|a| !a.is_empty()), formats))
+        .child(when(move || refused.get() > 0 && !word(4).is_empty(), refusal));
     let browse = move || {
         button()
             .label(Prop::bind(move || word(3)))

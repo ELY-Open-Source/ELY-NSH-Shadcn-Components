@@ -6,7 +6,7 @@ use crate::{
     Size,
     motion::{animate, duration, state_transition},
     styled::{
-        file_list::button_gap,
+        file_list::{button_gap, ringed_inside},
         file_preview::notice,
         file_upload::word,
         icon::{IconGlyph, IconVariant, icon},
@@ -102,7 +102,7 @@ fn drawn(src: impl Fn() -> SharedString + 'static) -> nsh_core::element::Image {
     nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src())).object_fit(ResizeMode::Contain)
 }
 
-/// The buttons, Page Up and Page Down, the rail and a scroll turn pages; the page in view stays while the zoom or the width changes.
+/// The buttons, Page Up and Page Down, the rail and a scroll turn pages; the pages take the keyboard focus; the page in view stays while the zoom or the width changes.
 #[component]
 pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoElement {
     let labels = props.labels;
@@ -172,33 +172,39 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
     let counter = move |n: usize| fill(&word(labels, 0), &[("n", &n.to_string()), ("total", &total.get().to_string())]);
     let set_zoom = move |to: u32| zoom.set(to.clamp(ZOOM.0, ZOOM.1));
     let readout = |e: Text| typeset(e.number_of_lines(1), text::BODY).tabular_nums().text_center();
-    let group = || view().flex_row().items_center().gap(button_gap());
+    let group = || view().flex_row().items_center().max_w(relative(1.0)).gap(button_gap());
     let here = move || if empty() { SharedString::default() } else { counter(page.get() as usize + 1) };
-    let turner = group()
-        .child(tool(IconGlyph::ChevronLeft, labels, 1, move || page.get() == 0, move || go(page.get_untracked().saturating_sub(1))))
-        .child(readout(text(here)).min_w(space::S16))
-        .child(tool(IconGlyph::ChevronRight, labels, 2, move || page.get() as usize + 1 >= total.get(), move || go(page.get_untracked() + 1)));
+    let turner = move || {
+        group()
+            .child(tool(IconGlyph::ChevronLeft, labels, 1, move || page.get() == 0, move || go(page.get_untracked().saturating_sub(1))))
+            .child(when(move || !word(labels, 0).is_empty(), move || readout(text(here)).flex_shrink(1.0).min_w(space::S16)))
+            .child(tool(IconGlyph::ChevronRight, labels, 2, move || page.get() as usize + 1 >= total.get(), move || go(page.get_untracked() + 1)))
+    };
     let zooms = move || (3..=5).any(|at| !word(labels, at).is_empty());
-    let zoomer = group()
-        .child(tool(IconGlyph::Minus, labels, 4, move || empty() || zoom.get() <= ZOOM.0, move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
-        .child(when(zooms, move || readout(text(move || SharedString::from(format!("{}%", zoom.get())))).min_w(space::S10)))
-        .child(tool(IconGlyph::Plus, labels, 3, move || empty() || zoom.get() >= ZOOM.1, move || set_zoom(zoom.get_untracked() + ZOOM.2)))
-        .child(tool(IconGlyph::Expand, labels, 5, move || empty() || zoom.get() == FIT, move || set_zoom(FIT)));
-    let toolbar = view()
-        .role(AccessibilityRole::Toolbar)
-        .label(props.label)
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(button_gap())
-        .min_h(size::HEADER)
-        .px(space::S2)
-        .py(space::S1_5)
-        .border_b(stroke::BORDER)
-        .border_color(color::border)
-        .child(turner)
-        .child(zoomer);
+    let zoomer = move || {
+        group()
+            .child(tool(IconGlyph::Minus, labels, 4, move || empty() || zoom.get() <= ZOOM.0, move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
+            .child(when(zooms, move || readout(text(move || SharedString::from(format!("{}%", zoom.get())))).min_w(space::S10)))
+            .child(tool(IconGlyph::Plus, labels, 3, move || empty() || zoom.get() >= ZOOM.1, move || set_zoom(zoom.get_untracked() + ZOOM.2)))
+            .child(tool(IconGlyph::Expand, labels, 5, move || empty() || zoom.get() == FIT, move || set_zoom(FIT)))
+    };
+    let toolbar = move || {
+        view()
+            .role(AccessibilityRole::Toolbar)
+            .label(props.label)
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(button_gap())
+            .min_h(size::HEADER)
+            .px(space::S2)
+            .py(space::S1_5)
+            .border_b(stroke::BORDER)
+            .border_color(color::border)
+            .child(turner())
+            .child(zoomer())
+    };
     let sheet = move |src: SharedString, i: usize| {
         let failed = signal(false);
         let picture = move || {
@@ -254,6 +260,10 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
     };
     let window = scroll()
         .element_ref(&pane)
+        .role(AccessibilityRole::Region)
+        .label(props.label)
+        .focusable(true)
+        .focus_visible(ringed_inside)
         .size_full()
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .on_scroll(scrolled)
@@ -319,7 +329,7 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
             .justify_center()
             .gap(space::S3)
             .child(view().when(!reduce_motion(), |v| v.animate_spin()).child(icon().glyph(IconGlyph::Loader).variant(IconVariant::Muted)))
-            .child(typeset(text(move || word(labels, 6)), text::BODY).text_color(color::muted_foreground))
+            .child(when(move || !word(labels, 6).is_empty(), move || typeset(text(move || word(labels, 6)), text::BODY).text_color(color::muted_foreground)))
     };
     look::card(view())
         .role(AccessibilityRole::Group)
@@ -332,7 +342,7 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
             "PageUp" => go(page.get_untracked().saturating_sub(1)),
             _ => {}
         })
-        .child(toolbar)
+        .child(when(move || (0..=5).any(|at| !word(labels, at).is_empty()), toolbar))
         .child(
             view()
                 .flex_row()
