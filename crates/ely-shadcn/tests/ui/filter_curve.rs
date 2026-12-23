@@ -13,9 +13,9 @@ fn Probe() -> impl IntoElement {
         .child(
             filter_curve()
                 .label("filter")
-                .types(vec!["LP".into(), "HP".into(), "BP".into(), "NTCH".into()])
+                .types(vec!["Low pass".into(), "High pass".into(), "Band pass".into(), "Notch".into()])
                 .values(vec![0.5, 0.2])
-                .labels(vec!["CUTOFF".into(), "RESO".into(), "{freq} HZ // Q {q}".into()])
+                .labels(vec!["Cutoff".into(), "Resonance".into(), "{freq} Hz · Q {q}".into()])
                 .on_type(move |i: &u32| said.set(format!("type {i}"))),
         )
 }
@@ -24,7 +24,7 @@ fn Probe() -> impl IntoElement {
 fn readout_and_type() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("632 HZ // Q 2.57"), "{:?}", app.screen().texts());
-    app.press("text:HP").unwrap();
+    assert!(app.shows("632 Hz · Q 2.57"), "{:?}", app.screen().texts());
+    app.press("text:High pass").unwrap();
     assert!(app.shows("said:type 1"), "{:?}", app.screen().texts());
 }

@@ -13,9 +13,9 @@ fn Probe() -> impl IntoElement {
         .child(
             eq_curve()
                 .label("eq")
-                .bands(vec!["LOW".into(), "LO-MID".into(), "HI-MID".into(), "HIGH".into()])
+                .bands(vec!["Low".into(), "Low mid".into(), "High mid".into(), "High".into()])
                 .values(vec![0.15, 0.5, 0.4, 0.0, 0.65, 0.0, 0.9, -0.5])
-                .labels(vec!["{band} {freq} HZ {gain} DB".into(), "BYPASS".into(), "{band} EQ band".into()])
+                .labels(vec!["{band} · {freq} Hz · {gain} dB".into(), "Bypass".into(), "{band} EQ band".into()])
                 .on_bypass(move |on: &bool| said.set(format!("bypass {on}"))),
         )
 }
@@ -24,8 +24,8 @@ fn Probe() -> impl IntoElement {
 fn readout_and_bypass() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("LOW 56 HZ +9.0 DB"), "{:?}", app.screen().texts());
-    assert!(app.screen().matches("label:HIGH EQ band").unwrap());
-    app.press("text:BYPASS").unwrap();
+    assert!(app.shows("Low · 56 Hz · +9.0 dB"), "{:?}", app.screen().texts());
+    assert!(app.screen().matches("label:High EQ band").unwrap());
+    app.press("text:Bypass").unwrap();
     assert!(app.shows("said:bypass true"), "{:?}", app.screen().texts());
 }

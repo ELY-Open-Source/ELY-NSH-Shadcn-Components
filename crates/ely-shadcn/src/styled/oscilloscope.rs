@@ -1,20 +1,21 @@
-//! 0344 Oscilloscope: a running trace over a graticule in the look of reference image 5, scrolled on the UI thread.
+//! 0344 Oscilloscope: two periods of a signal running over a grid.
 
 use nsh_core::{canvas::LineJoin, prelude::*};
 
 use crate::{
     Size,
-    tokens::{color, radius, scope, space, stroke},
+    styled::{knob::paint, look::card},
+    tokens::{color, motion, scope, space, stroke},
 };
 
-/// The look of an [`Oscilloscope`]; `inverse` is the zero value.
+/// The look of an [`Oscilloscope`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum OscilloscopeVariant {
-    /// Ink screen, accent trace (image 5 0344 OSCILLOSCOPE).
+    /// In a card.
     #[default]
-    Inverse,
-    /// Bone screen, accent trace (image 5 0346 ENVELOPE grid).
-    Outline,
+    Default,
+    /// On a quiet fill, without a border.
+    Secondary,
 }
 
 /// The props of [`Oscilloscope`].
@@ -35,6 +36,7 @@ pub struct OscilloscopeProps {
     pub size: Prop<Size>,
 }
 
+/// The side of a grid cell at `size`.
 fn cell(size: Size) -> f32 {
     match size {
         Size::Small => space::S4.0,
@@ -43,10 +45,10 @@ fn cell(size: Size) -> f32 {
     }
 }
 
-/// Minor ticks per division on the center axes (image 5).
-const MINOR: u32 = 5;
+/// Points of the trace per division, at least.
+const FINE: u32 = 5;
 
-/// A graticule of 10 by 8 divisions with dashed trigger and cursor lines and a trace of `samples` moving at `rate`.
+/// The trace runs on the render thread, so that a busy app never holds it up.
 #[component]
 pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
     let phase = animated_value(0.0);
@@ -62,115 +64,39 @@ pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
         let ms = 1000.0 / rate;
         phase.keyframes(
             [Keyframe::new(0.0), Keyframe::new(period)],
-            KeyframeTiming::new(ms).easing(Easing::Linear).infinite(),
+            KeyframeTiming::new(ms).easing(motion::LINEAR).infinite(),
         );
     });
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
+    let secondary = move || props.variant.get() == OscilloscopeVariant::Secondary;
     let screen = canvas(move || {
         let (c, w, h) = (cell(props.size.get()), width(), height());
-        let inverse = props.variant.get() == OscilloscopeVariant::Inverse;
-        let (grid, axis) = if inverse {
-            (color::border(), color::card_foreground())
-        } else {
-            (color::border(), color::foreground())
-        };
-        let trace = if inverse {
-            color::primary()
-        } else {
-            color::primary()
-        };
-        let mut p = Painter::new()
-            .line_width(stroke::BORDER.0)
-            .stroke_color(paint(grid))
-            .begin_path();
-        for i in 0..=scope::COLUMNS {
-            p = p.move_to(i as f32 * c, 0.0).line_to(i as f32 * c, h);
-        }
-        for j in 0..=scope::ROWS {
-            p = p.move_to(0.0, j as f32 * c).line_to(w, j as f32 * c);
-        }
-        p = p.stroke().stroke_color(paint(axis)).begin_path();
-        let tick = space::S1.0 / 2.0;
-        for i in 0..=scope::COLUMNS * MINOR {
-            let x = i as f32 * c / MINOR as f32;
-            p = p.move_to(x, h / 2.0 - tick).line_to(x, h / 2.0 + tick);
-        }
-        for j in 0..=scope::ROWS * MINOR {
-            let y = j as f32 * c / MINOR as f32;
-            p = p.move_to(w / 2.0 - tick, y).line_to(w / 2.0 + tick, y);
-        }
-        p = p
-            .stroke()
-            .line_dash(&[space::S1, space::S1])
-            .begin_path()
-            .move_to(0.0, h / 2.0)
-            .line_to(w, h / 2.0)
-            .move_to(w * 0.6, 0.0)
-            .line_to(w * 0.6, h)
-            .stroke()
-            .line_dash(&[])
-            .fill_color(paint(if inverse {
-                color::card()
-            } else {
-                color::card()
-            }))
-            .fill_rect(
-                w * 0.6 - space::S1.0,
-                h / 2.0 - space::S1.0,
-                space::S2.0,
-                space::S2.0,
-            )
-            .stroke_rect(bounds(
-                point(px(w * 0.6 - space::S1.0), px(h / 2.0 - space::S1.0)),
-                size(px(space::S2.0), px(space::S2.0)),
-            ));
+        let grid = Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::border())).begin_path();
+        let grid = (1..scope::COLUMNS).fold(grid, |p, i| p.move_to(i as f32 * c, 0.0).line_to(i as f32 * c, h));
+        let grid = (1..scope::ROWS).fold(grid, |p, j| p.move_to(0.0, j as f32 * c).line_to(w, j as f32 * c));
+        let p = grid.stroke();
         let samples = props.samples.get();
         if samples.len() < 2 {
             return p;
         }
         let period = period();
-        let amplitude = h / 2.0 - c / 2.0;
+        let amplitude = h / 2.0 - c;
         let at = |x: f32| {
             let t = (x.rem_euclid(period) / period) * samples.len() as f32;
             let (i, f) = (t.floor() as usize % samples.len(), t.fract());
             let next = samples[(i + 1) % samples.len()];
             h / 2.0 - (samples[i] * (1.0 - f) + next * f) * amplitude
         };
-        let steps = samples.len().max(scope::COLUMNS as usize * MINOR as usize) * 3;
+        let steps = samples.len().max((scope::COLUMNS * FINE) as usize) * 3;
         let dx = (w + period) / steps as f32;
-        p = p
-            .save()
-            .begin_path()
-            .rect(bounds(point(px(0.0), px(0.0)), size(px(w), px(h))))
-            .clip()
-            .translate(&phase.mul(-1.0), 0.0);
-        p = p
-            .stroke_color(paint(trace))
-            .line_width(stroke::LINE.0)
-            .line_join(LineJoin::Round)
-            .begin_path()
-            .move_to(0.0, at(0.0));
-        for i in 1..=steps {
-            let x = i as f32 * dx;
-            p = p.line_to(x, at(x));
-        }
-        p.stroke().restore()
+        let trace = p.save().translate(&phase.mul(-1.0), 0.0).stroke_color(paint(color::primary())).line_width(stroke::LINE.0).line_join(LineJoin::Round);
+        (1..=steps).fold(trace.begin_path().move_to(0.0, at(0.0)), |p, i| p.line_to(i as f32 * dx, at(i as f32 * dx))).stroke().restore()
     })
     .w(move || px(width()))
     .h(move || px(height()));
-    view()
+    card(view())
         .self_start()
-        .p(space::S3)
-        .rounded(radius::MD)
-        .bg(move || {
-            if props.variant.get() == OscilloscopeVariant::Inverse {
-                color::card()
-            } else {
-                color::card()
-            }
-        })
-        .border(stroke::BORDER)
-        .border_color(color::border)
+        .overflow_hidden()
+        .style_when(secondary, |s| s.border_color(AdaptiveColor::TRANSPARENT).bg(color::muted).shadow_none())
         .accessible(true)
         .role(AccessibilityRole::Image)
         .label(props.label)

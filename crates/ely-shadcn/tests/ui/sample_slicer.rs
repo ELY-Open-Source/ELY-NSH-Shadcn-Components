@@ -16,8 +16,8 @@ fn Probe() -> impl IntoElement {
                 .label("slicer")
                 .peaks(peaks)
                 .values(vec![0.25, 0.5, 0.75])
-                .modes(vec!["GRID".into(), "TRANS".into()])
-                .labels(vec!["Audition slice {n}".into(), "Move slice {n} marker".into(), "{n} SLICES".into()])
+                .modes(vec!["Grid".into(), "Transient".into()])
+                .labels(vec!["Audition slice {n}".into(), "Move slice {n} marker".into(), "Slices: {n}".into()])
                 .on_play(move |i: &u32| said.set(format!("play {i}")))
                 .on_mode(move |i: &u32| said.set(format!("mode {i}"))),
         )
@@ -27,9 +27,9 @@ fn Probe() -> impl IntoElement {
 fn slices_audition_and_mode() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("4 SLICES"), "{:?}", app.screen().texts());
+    assert!(app.shows("Slices: 4"), "{:?}", app.screen().texts());
     app.press("label:Audition slice 2").unwrap();
     assert!(app.shows("said:play 1"), "{:?}", app.screen().texts());
-    app.press("text:TRANS").unwrap();
+    app.press("text:Transient").unwrap();
     assert!(app.shows("said:mode 1"), "{:?}", app.screen().texts());
 }
