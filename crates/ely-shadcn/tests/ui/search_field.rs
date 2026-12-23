@@ -54,3 +54,26 @@ fn the_row_look_submits_and_clears() {
     assert!(app.settle());
     assert_eq!(app.screen().input_text("label:find").unwrap(), Some(""));
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    view().child(search_field().label("find").value("dac").clear(""))
+}
+
+#[test]
+fn without_a_name_there_is_no_clear_button() {
+    let (app, _) = start::<Nameless>();
+    assert_eq!(app.screen().count("role:button").unwrap(), 0, "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Off() -> impl IntoElement {
+    view().child(search_field().label("find").value("dac").clear("clear find").disabled(true))
+}
+
+#[test]
+fn a_disabled_field_fades_as_one() {
+    let (app, _) = start::<Off>();
+    let shown = app.screen().view_style("label:clear find").unwrap().unwrap().effective_opacity;
+    assert_eq!(shown, ely_nsh_shadcn::tokens::opacity::DISABLED, "the clear button fades twice");
+}

@@ -1,10 +1,12 @@
 //! 0029 Combobox: the box opens a searched list; typing narrows it and reports the query; a row chooses its value; on the desktop the keys do it all.
 
+use std::time::{Duration, SystemTime};
+
 use ely_nsh_shadcn::combobox;
 use ely_nsh_shadcn::SelectItem;
-use nsh_core::prelude::*;
+use nsh_core::{prelude::*, time::Clock};
 
-use crate::{start, start_desktop};
+use crate::{start, start_desktop, start_on};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -86,4 +88,38 @@ fn escape_closes_the_list_with_a_query_in_it() {
     assert!(app.settle());
     assert_eq!(app.screen().count("label:find").unwrap(), 0, "{:?}", app.screen().texts());
     assert!(app.shows("value:none query:al changes:0"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Plain() -> impl IntoElement {
+    view().child(combobox().label("source").items(vec![SelectItem::new("a", "alpha")]))
+}
+
+#[test]
+fn a_search_row_without_words_is_named_by_the_box() {
+    let mut app = start_desktop::<Plain>();
+    app.press("label:source").unwrap();
+    assert!(app.settle());
+    let nodes = app.screen().layout_nodes();
+    let input = nodes.iter().find(|n| n.kind == nsh_core::ViewKind::Input).unwrap().id;
+    let node = app.screen().accessibility(Some(&format!("view:{input}"))).unwrap().unwrap();
+    assert_eq!(node.label.as_deref(), Some("source"));
+}
+
+#[component]
+fn Closing() -> impl IntoElement {
+    let off = signal(false);
+    set_interval(Duration::from_secs(1), move || off.set(true));
+    view().child(combobox().label("source").items(vec![SelectItem::new("a", "alpha")]).search("find").disabled(off))
+}
+
+#[test]
+fn a_box_disabled_while_open_closes_its_sheet() {
+    let (mut app, _) = start_on::<Closing>(Clock::manual(SystemTime::UNIX_EPOCH));
+    app.press("label:source").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("label:find").unwrap(), 1);
+    app.run_for(Duration::from_secs(2)).unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("label:find").unwrap(), 0, "{:?}", app.screen().texts());
 }

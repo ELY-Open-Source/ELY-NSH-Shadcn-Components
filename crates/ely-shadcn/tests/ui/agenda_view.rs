@@ -1,9 +1,11 @@
 //! 0208 AgendaView: events group by day in date order; today's heading is marked; a press reports one; the compact look leaves out the detail; no events shows the empty line.
 
-use ely_nsh_shadcn::{AgendaViewVariant, agenda_view};
-use nsh_core::prelude::*;
+use std::time::{Duration, SystemTime};
 
-use crate::start;
+use ely_nsh_shadcn::{AgendaViewVariant, agenda_view};
+use nsh_core::{prelude::*, time::Clock};
+
+use crate::{start, start_on};
 
 fn names(words: &str) -> Vec<SharedString> {
     words.split(' ').map(|w| SharedString::from(w.to_string())).collect()
@@ -50,4 +52,27 @@ fn Today() -> impl IntoElement {
 fn todays_heading_is_marked_and_the_compact_look_has_no_detail() {
     let (app, _) = start::<Today>();
     assert!(app.shows("now") && app.shows("drums") && !app.shows("room a"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Nights() -> impl IntoElement {
+    let day = |ahead: i64| SharedString::from((chrono::Local::now() + chrono::Duration::days(ahead)).format("%Y-%m-%d").to_string());
+    let event = |ahead: i64, name: &str| vec![day(ahead), "09:00".into(), "10:00".into(), SharedString::from(name.to_string())];
+    view().child(agenda_view().label("agenda").events(vec![event(0, "drums"), event(1, "vocals")]).today("now"))
+}
+
+#[test]
+fn the_mark_moves_on_at_midnight() {
+    let late = chrono::Local::now().date_naive().and_hms_opt(23, 59, 0).unwrap().and_local_timezone(chrono::Local).unwrap();
+    let (mut app, _) = start_on::<Nights>(Clock::manual(SystemTime::from(late)));
+    let marked = |app: &nsh_testing::Headless| {
+        let texts = app.screen().texts().join("|");
+        (texts.find("drums"), texts.find("now"), texts.find("vocals"))
+    };
+    let (drums, now, _) = marked(&app);
+    assert!(now < drums);
+    app.run_for(Duration::from_secs(120)).unwrap();
+    assert!(app.settle());
+    let (drums, now, vocals) = marked(&app);
+    assert!(drums < now && now < vocals, "yesterday is still marked: {:?}", app.screen().texts());
 }

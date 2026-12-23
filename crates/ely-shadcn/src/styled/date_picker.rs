@@ -9,7 +9,7 @@ use crate::{
     adaptive::touch_height,
     motion::state_transition,
     styled::{
-        calendar::{band, cell, day, item, month_width, rows},
+        calendar::{band, cell, day, item, month_width, ordered, rows},
         icon::{IconGlyph, IconVariant, icon},
         look::{popup, popup_away, raised, scrim_style},
         text::typeset,
@@ -80,7 +80,10 @@ fn moment(text: &str) -> Option<NaiveDateTime> {
 /// `value` as a picker value: `start/end` is a range.
 fn parse(value: &str) -> DateTime {
     match value.split_once('/') {
-        Some((a, b)) => DateTime::Range(moment(a), moment(b)),
+        Some((a, b)) => {
+            let (from, to) = ordered(moment(a), moment(b));
+            DateTime::Range(from, to)
+        }
         None => DateTime::Single(moment(value)),
     }
 }
@@ -227,5 +230,6 @@ mod tests {
         }
         assert_eq!(format(&parse("2026-12-09T09:30"), true), "2026-12-09T09:30");
         assert_eq!(format(&parse("/"), false), "");
+        assert_eq!(format(&parse("2026-12-03/2026-12-01"), false), "2026-12-01/2026-12-03");
     }
 }

@@ -11,7 +11,7 @@ use crate::{
         look::appear,
         text::{measure, typeset},
     },
-    tokens::{TypeStyle, color, motion, space, text},
+    tokens::{TypeStyle, color, motion, space, stroke, text},
 };
 
 /// The look of a [`Countdown`]; `default` is the zero value.
@@ -29,7 +29,7 @@ pub enum CountdownVariant {
 pub struct CountdownProps {
     /// The line above it; screen readers name it by it.
     pub label: Prop<SharedString>,
-    /// The moment it counts to, in milliseconds since the Unix epoch.
+    /// The moment it counts to, in milliseconds since the Unix epoch; 0, or one no date holds, is none yet.
     #[prop(default)]
     pub target: Prop<f64>,
     /// The four unit names: days, hours, minutes, seconds.
@@ -48,6 +48,9 @@ pub struct CountdownProps {
 
 /// Seconds in each unit, days first.
 const UNITS: [i64; 4] = [86_400, 3600, 60, 1];
+
+/// The furthest moment from the Unix epoch a date in JavaScript holds, in milliseconds.
+const FURTHEST: f64 = 8.64e15;
 
 /// The room between two columns.
 const GAP: Points = space::S5;
@@ -97,14 +100,15 @@ fn digit(value: impl Fn() -> char + Copy + 'static, style: TypeStyle) -> View {
 pub fn Countdown(props: CountdownProps) -> impl IntoElement {
     let now = signal(nsh_core::time::unix_ms());
     set_interval(Duration::from_millis(motion::TICK as u64), move || now.set(nsh_core::time::unix_ms()));
-    let left = computed(move || ((props.target.get() - now.get()) / 1000.0).ceil().max(0.0) as i64);
-    let over = computed(move || left.get() == 0 && props.target.get() > 0.0);
+    let moment = computed(move || Some(props.target.get()).filter(|t| *t != 0.0 && t.abs() <= FURTHEST));
+    let left = computed(move || moment.get().map_or(0, |t| ((t - now.get()) / 1000.0).ceil().max(0.0) as i64));
+    let over = computed(move || left.get() == 0 && moment.get().is_some());
     let part = move |i: usize| if i == 0 { left.get() / UNITS[0] } else { left.get() % UNITS[i - 1] / UNITS[i] };
     let unit = move |i: usize| props.units.with(|u| u.get(i).cloned().unwrap_or_default());
     let number = move |i: usize, style: TypeStyle| {
         let figures = computed(move || format!("{:02}", part(i)));
         let places = computed(move || figures.with(String::len));
-        view().flex_row().text_color(move || if i == 3 && left.get() < UNITS[2] { color::destructive() } else { color::foreground() }).child(dynamic(move || {
+        view().flex_row().text_color(move || if i == 3 && moment.get().is_some() && left.get() < UNITS[2] { color::destructive() } else { color::foreground() }).child(dynamic(move || {
             let places = places.get();
             // Counted from the right, so that a digit keeps its place as the number gets shorter.
             (0..places).map(move |at| digit(move || figures.with(|f| f.chars().rev().nth(places - 1 - at).unwrap_or('0')), style)).collect::<Vec<_>>()
@@ -116,17 +120,21 @@ pub fn Countdown(props: CountdownProps) -> impl IntoElement {
     };
     // The columns are all as wide as two digits and the longest unit need, so that the numbers stand evenly apart.
     let column = move |style: TypeStyle| (0..UNITS.len()).map(|i| measure(&unit(i), text::CAPTION)).fold(measure("00", style), f32::max).ceil();
+    let places = computed(move || format!("{:02}", part(0)).len());
+    let row = move |size: Size| {
+        let style = numbers(CountdownVariant::Default, size);
+        column(style) * (UNITS.len() - 1) as f32 + measure(&"0".repeat(places.get()), style).ceil().max(column(style)) + GAP.0 * (UNITS.len() - 1) as f32
+    };
     let room = signal(f32::INFINITY);
     // Numbers too large for the width given step down, so that the four stay in a row.
     let fitting = computed(move || {
-        let row = |size: Size| column(numbers(CountdownVariant::Default, size)) * UNITS.len() as f32 + GAP.0 * (UNITS.len() - 1) as f32;
         let sizes: &[Size] = match (props.variant.get(), props.size.get()) {
             (CountdownVariant::Inline, size) => return size,
             (_, Size::Large) => &[Size::Large, Size::Default],
             (_, Size::Default) => &[Size::Default],
             (_, Size::Small) => &[],
         };
-        sizes.iter().copied().find(|size| row(*size) <= room.get()).unwrap_or(Size::Small)
+        sizes.iter().copied().find(|size| row(*size) <= room.get() + stroke::BORDER.0).unwrap_or(Size::Small)
     });
     let body = dynamic(move || {
         let variant = props.variant.get();
@@ -149,8 +157,10 @@ pub fn Countdown(props: CountdownProps) -> impl IntoElement {
         .gap(space::S2)
         .flex_shrink(1.0)
         .min_h(auto())
+        .min_w(space::S0)
         .max_w(relative(1.0))
         .on_layout(move |b: &Bounds<Points>| room.set(b.size.width.0))
         .child(typeset(text(props.label), text::BODY).text_color(color::muted_foreground))
-        .child(body)
+        // Asks for the width of the size set, so that numbers stepped down grow again with the room.
+        .child(view().child(when(move || props.variant.get() == CountdownVariant::Default && !over.get(), move || view().h(space::S0).w(move || px(row(props.size.get()))).max_w(relative(1.0)))).child(body))
 }

@@ -1,6 +1,8 @@
 //! 0199 Calendar: a month of days to pick one or a range from, by a press or the arrows.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use std::time::Duration;
+
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use nsh_base::{CalendarEntry, CalendarItemKind, CalendarValue, Date};
 use nsh_core::{element::StyleRefinement, prelude::*};
 
@@ -13,7 +15,7 @@ use crate::{
         look::{faded, ringed},
         text::{measure, typeset},
     },
-    tokens::{TypeStyle, color, radius, shadow, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`Calendar`]; `default` is the zero value.
@@ -55,19 +57,34 @@ pub enum CalendarEvent {
     Change(String),
 }
 
+/// The last year an ISO date has room for.
+pub(crate) const LAST_YEAR: i32 = 9999;
+
+/// A range's ends in order, however they are given.
+pub(crate) fn ordered<T: PartialOrd>(a: Option<T>, b: Option<T>) -> (Option<T>, Option<T>) {
+    if a.is_some() && b.is_some() && a > b { (b, a) } else { (a, b) }
+}
+
 /// An ISO date, or none when empty; a malformed one is logged.
 pub(crate) fn day(text: &str) -> Option<NaiveDate> {
     let text = text.trim();
     if text.is_empty() {
         return None;
     }
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").inspect_err(|e| log::error!("calendar: `{text}` is not an ISO date: {e}")).ok()
+    let read = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|d| (0..=LAST_YEAR).contains(&d.year()));
+    if read.is_none() {
+        log::error!("calendar: `{text}` is not an ISO date");
+    }
+    read
 }
 
 /// `value` as a calendar value: `start/end` is a range.
 fn parse(value: &str) -> Date {
     match value.split_once('/') {
-        Some((a, b)) => Date::Range(day(a), day(b)),
+        Some((a, b)) => {
+            let (from, to) = ordered(day(a), day(b));
+            Date::Range(from, to)
+        }
         None => Date::Single(day(value)),
     }
 }
@@ -102,9 +119,21 @@ pub(crate) fn local_now() -> NaiveDateTime {
     }
 }
 
-/// The side of a day's cell: 36 pt, 44 pt on touch screens.
+/// [`local_now`] to the minute, following the clock.
+pub(crate) fn clock() -> Signal<NaiveDateTime> {
+    let now = signal(local_now());
+    set_interval(Duration::from_millis(motion::TICK as u64), move || {
+        let (next, before) = (local_now(), now.get_untracked());
+        if (next.date(), next.hour(), next.minute()) != (before.date(), before.hour(), before.minute()) {
+            now.set(next);
+        }
+    });
+    now
+}
+
+/// The side of a day's cell: 32 pt, 44 pt on touch screens.
 pub(crate) fn side() -> Points {
-    touch_height(size::CONTROL)
+    touch_height(size::CONTROL_SMALL)
 }
 
 /// The width of a month of days.
@@ -155,9 +184,9 @@ pub(crate) fn cell(style: StyleRefinement) -> StyleRefinement {
     style.flex_1()
 }
 
-/// The rows of a calendar stand 4 pt apart.
+/// The rows of a calendar stand 8 pt apart.
 pub(crate) fn rows(style: StyleRefinement) -> StyleRefinement {
-    style.gap(space::S1)
+    style.gap(space::S2)
 }
 
 /// The box of what an item shows, as tall as a cell, shaded under a pointer.
@@ -226,4 +255,18 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
         })
         .on_change_start(move |value: &Date| chosen.set(*value));
     panel(month_width(), move || props.variant.get() == CalendarVariant::Ghost).role(AccessibilityRole::Group).label(props.label).child(grid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_runs_forward_however_it_is_given() {
+        assert_eq!(format(&parse("2026-12-18/2026-12-08")), "2026-12-08/2026-12-18");
+        for value in ["2026-12-08/2026-12-18", "2026-12-08/", "/2026-12-08", "/", "2026-12-08", ""] {
+            assert_eq!(format(&parse(value)), value);
+        }
+        assert_eq!(day("+12026-01-01"), None);
+    }
 }

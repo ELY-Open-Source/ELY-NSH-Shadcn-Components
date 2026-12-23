@@ -90,6 +90,23 @@ fn typed_in(mask: &str, text: &str) -> String {
     digits
 }
 
+/// How many characters `a` and `b` share from their start.
+fn shared(a: impl Iterator<Item = char>, b: impl Iterator<Item = char>) -> usize {
+    a.zip(b).take_while(|(a, b)| a == b).count()
+}
+
+/// Whether `text` is `shown` with a piece taken out; text typed faster than the pattern is written into it is shorter too.
+fn taken_out(shown: &str, text: &str) -> bool {
+    let left = text.chars().count();
+    left < shown.chars().count() && shared(shown.chars(), text.chars()) + shared(shown.chars().rev(), text.chars().rev()) >= left
+}
+
+/// `digits` without the one before the fixed characters that were deleted from `shown`, which left `text`.
+fn without(mask: &str, shown: &str, text: &str, digits: &str) -> String {
+    let gone = places(&mask.chars().take(shared(shown.chars(), text.chars())).collect::<String>()).checked_sub(1);
+    digits.chars().enumerate().filter(|(at, _)| Some(*at) != gone).map(|(_, d)| d).collect()
+}
+
 /// What the character of `mask` at `at` shows over the text `shown`, and whether it is a typed digit.
 fn cell(mask: &str, shown: &str, at: usize) -> (char, bool) {
     let fixed = mask.chars().nth(at).unwrap_or_default();
@@ -122,12 +139,13 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
         .on_change(move |text: &str| {
             let m = mask.get();
             let mut next = typed_in(&m, text);
-            if next == digits.get_untracked() && text.chars().count() < shown.get_untracked().chars().count() {
-                next.pop();
+            let before = shown.get_untracked();
+            if next == digits.get_untracked() && taken_out(&before, text) {
+                next = without(&m, &before, text, &next);
             }
             digits.set(next.clone());
             cx.emit(MaskedInputEvent::Change(next.clone()));
-            if next.len() == places(&m) {
+            if !next.is_empty() && next.len() == places(&m) {
                 let filled = format(&m, &next);
                 let rest = m.chars().skip(filled.chars().count());
                 cx.emit(MaskedInputEvent::Complete(filled.chars().chain(rest).collect()));
@@ -181,6 +199,36 @@ mod tests {
         assert_eq!(typed_in("+1 (###) ###-####", "+1 555 014 8920"), "5550148920");
         assert_eq!(typed_in("+1 (###) ###-####", "1"), "1");
         assert_eq!(typed_in("+1 (###) ###-####", "+1 ("), "");
+    }
+
+    #[test]
+    fn a_fixed_character_taken_out_takes_the_digit_before_it() {
+        for mask in ["##/##", "+1 (###) ###-####", "(##)", "#--#"] {
+            for count in 1..=places(mask) {
+                let digits: String = "9876543210".chars().take(count).collect();
+                let shown = format(mask, &digits);
+                for (at, fixed) in mask.chars().enumerate().take(shown.chars().count()) {
+                    let left: String = shown.chars().enumerate().filter(|(i, _)| *i != at).map(|(_, c)| c).collect();
+                    if fixed == SLOT || typed_in(mask, &left) != digits {
+                        continue;
+                    }
+                    assert!(taken_out(&shown, &left));
+                    let before = places(&mask.chars().take(at).collect::<String>());
+                    let mut want = digits.clone();
+                    if before > 0 {
+                        want.remove(before - 1);
+                    }
+                    assert_eq!(without(mask, &shown, &left, &digits), want, "{shown:?} less the character at {at}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn digits_typed_fast_take_nothing_out() {
+        assert!(!taken_out("2026-12-09", "202612095"));
+        assert!(!taken_out("2026-12", "2026-120"));
+        assert!(taken_out("2026-12", "202612"));
     }
 
     #[test]

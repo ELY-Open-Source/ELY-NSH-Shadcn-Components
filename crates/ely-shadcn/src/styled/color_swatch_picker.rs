@@ -97,15 +97,18 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
         let pop = animated_value(if untracked(on) { 1.0 } else { 0.0 });
         effect(move || spring(&pop, if on() { 1.0 } else { 0.0 }, motion::SNAP));
         let paint = SWATCHES[index];
-        let halo = view()
-            .absolute()
-            .size(move || across() + RIM * 2.0)
-            .rounded(radius::FULL)
-            .border(stroke::LINE)
-            .border_color(paint)
-            .bind_opacity(&pop)
-            .bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[across().0 / (across() + RIM * 2.0).0, 1.0]))
-            .style_when(strip, |s| s.hidden());
+        // Made again with the size, which sets how far it grows.
+        let halo = dynamic(move || {
+            view()
+                .absolute()
+                .size(move || across() + RIM * 2.0)
+                .rounded(radius::FULL)
+                .border(stroke::LINE)
+                .border_color(paint)
+                .bind_opacity(&pop)
+                .bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[across().0 / (across() + RIM * 2.0).0, 1.0]))
+                .style_when(strip, |s| s.hidden())
+        });
         let dot = view()
             .items_center()
             .justify_center()
@@ -134,6 +137,8 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
             .child(dot);
         state_transition(button)
     };
+    // A swatch without a name is not there.
+    let named = move || props.names.with(|names| (0..SWATCHES.len()).filter(|at| names.get(*at).is_some_and(|n| !n.is_empty())).collect::<Vec<_>>());
     view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
         nsh_base::radio_group()
             .accessibility_label(move || Some(props.label.get()))
@@ -145,6 +150,6 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
             .style_when(strip, |s| s.self_start().max_w(relative(1.0)).rounded(radius::MD).overflow_hidden())
             .style_when(move || strip() && !is_desktop(), |s| s.w(size::TOUCH_MIN * COLUMNS))
             .style_when(move || disabled.get(), dimmed)
-            .children((0..SWATCHES.len()).map(swatch)),
+            .child(each(named, |at: &usize| *at, move |at: ReadSignal<usize>, _: ReadSignal<usize>| swatch(at.get_untracked()))),
     )
 }

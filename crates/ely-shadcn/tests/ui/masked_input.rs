@@ -35,3 +35,25 @@ fn a_digit_of_the_pattern_is_not_a_typed_one() {
     assert!(app.settle());
     assert!(app.shows("digits:42 done:(42)"), "a pattern's end is missing: {:?}", app.screen().texts());
 }
+
+#[component]
+fn Fixed() -> impl IntoElement {
+    let done = signal(0);
+    view().child(masked_input().label("fixed").mask("--").on_complete(move |_: &String| done.update(|n| *n += 1))).child(text(move || format!("done:{}", done.get())))
+}
+
+#[test]
+fn a_pattern_without_places_is_never_complete() {
+    let (mut app, _) = start::<Fixed>();
+    app.type_text("label:fixed", "12").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("done:0"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn a_full_pattern_takes_no_more_digits() {
+    let (mut app, _) = start::<Probe>();
+    app.type_text("label:date", "202612095").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().input_text("label:date").unwrap(), Some("2026-12-09"));
+}

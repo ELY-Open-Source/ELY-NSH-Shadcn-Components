@@ -4,7 +4,7 @@ use ely_nsh_shadcn::select;
 use ely_nsh_shadcn::SelectItem;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{slop, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -56,4 +56,10 @@ fn the_focused_row_is_highlighted_until_the_focus_moves_on() {
     app.press_key("up").unwrap();
     assert!(app.settle());
     assert_eq!(app.screen().view_style(&row).unwrap().unwrap().background_color, resting, "a row stays highlighted after the focus left it");
+}
+
+#[test]
+fn a_box_takes_no_touches_meant_for_what_is_around_it() {
+    let (app, seen) = start::<Chosen>();
+    assert_eq!(slop(&app, &seen, "label:output"), nsh_core::EdgeInsets::default());
 }

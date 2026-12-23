@@ -90,3 +90,11 @@ fn the_picked_day_looks_picked_under_the_pointer() {
     assert!(app.settle());
     assert_eq!(fills(&app, "9").0, resting, "the picked day loses its fill under the pointer, under its light number");
 }
+
+#[test]
+fn a_day_is_as_large_as_in_shadcn() {
+    let app = start_desktop::<Probe>();
+    let day = app.screen().press_target("text:15").unwrap().unwrap();
+    let frame = app.screen().layout_nodes().iter().find(|n| n.id == day).unwrap().bounds.size;
+    assert_eq!((frame.width, frame.height), (px(32.0), px(32.0)));
+}
