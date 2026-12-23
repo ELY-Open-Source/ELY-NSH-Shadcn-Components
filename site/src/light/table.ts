@@ -17,6 +17,9 @@ const FEATHER = 170;
 const QUIETS = 8;
 /** The frames light gathers for once nothing changes any more: by then each looks like the last, and everything rests. */
 const GATHER = 240;
+/** Where frames are slow, as without a graphics card, it rests after so many milliseconds, once there were a few. */
+const LONGEST = 10_000;
+const FEW = 8;
 
 const same = (a: Float32Array, b: Float32Array) => a.length === b.length && a.every((number, i) => number === b[i]);
 
@@ -159,6 +162,7 @@ export class LightTable {
   private quiets = 0;
   private readonly sent: Record<"shapes" | "beams", Float32Array> = { shapes: new Float32Array(), beams: new Float32Array() };
   private unchanged = 0;
+  private changed = 0;
   private shown = true;
   private working = true;
 
@@ -258,7 +262,7 @@ export class LightTable {
   /** Draws the light found since the last frame; at rest the picture stays as it is. */
   frame() {
     const { gl, sheets } = this;
-    if (!sheets || this.unchanged > GATHER) return;
+    if (!sheets || this.rested) return;
     const batches = this.ready.splice(0, BATCHES);
     // Light that is still on its way is waited for.
     if (batches.length > 0 || this.sent.beams.length === 0) this.unchanged++;
@@ -342,12 +346,18 @@ export class LightTable {
   /** The picture changes: there is light to gather. */
   private wake() {
     this.unchanged = 0;
+    this.changed = performance.now();
     this.direct();
+  }
+
+  /** Whether the picture is as good as it gets. */
+  private get rested() {
+    return this.unchanged > GATHER || (this.unchanged > FEW && performance.now() - this.changed > LONGEST);
   }
 
   /** Lets the tracers work while the picture changes and is seen, and rest otherwise. */
   private direct() {
-    const working = this.shown && this.unchanged <= GATHER;
+    const working = this.shown && !this.rested;
     if (working === this.working) return;
     this.working = working;
     for (const worker of this.workers) this.tell(worker, { kind: "run", on: working });

@@ -15,7 +15,7 @@ for (const scheme of schemes) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && !m.text().includes("404") && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(`${url}?bare#${list.split(",")[0]}`, { waitUntil: "load" });
   await page.waitForFunction(() => window.stage, null, { timeout: 60000 });
   if (value("--theme")) await page.evaluate((theme) => window.stage.set({ theme }), value("--theme"));

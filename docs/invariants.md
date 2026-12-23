@@ -53,7 +53,7 @@
 | P2 | 记录完整，数都有限，玻璃编号有效，路径不空且首尾相接，边长不为负 | 入口：`numbers::shapes`、`numbers::beams` 报错，测试 `numbers_that_make_no_scene_are_refused` |
 | P3 | 页面运行的 wasm 出自这份源码 | wasm 与配色表不入库：检查类型、开发、构建时由 `tools/light.mjs` 现编。SIMD 版与普通版逐位相同：`crates/spectra/golden.txt` 的场景由 `cargo test` 与 `tools/light.test.mjs` 各算一遍，哈希相同。光束都是水平的：斜光束要用各平台不同的 `sin`、`cos` |
 | P4 | 任何一个追踪器停下，或画布丢失，页面就熄灯并换成没有光的版本；画布恢复后重新点亮。2.5 秒还没有追踪器就绪，先用没有光的版本，光到了再点亮 | 端到端 `without its tracer…`、`one tracer that fails…`、`a lost canvas…`、`light that comes late…` |
-| P5 | 画面没有变化时追踪器停工，有变化就继续。只数画过光的帧 | 端到端 `the light rests once nothing changes…`、`light that comes late…` |
+| P5 | 画面没有变化时，画过 240 帧或过了 10 秒，追踪器就停工；有变化就继续。只数画过光的帧，至少 8 帧 | 端到端 `the light rests once nothing changes…`、`light that comes late…` |
 | P6 | 文字先画出来，再准备绘制 | 端到端 `the words are painted before anything is set up to draw` |
 | P7 | 终章相邻的光束相隔 1° | 端到端 `the beams of the finale stand a degree apart…`，手机与桌面两种比例 |
 | P8 | 组件在网页上需要的数据都在 | 端到端 `every component opens…`（任何请求失败都算错误，预览服务对不存在的文件返回 404）、`the emoji picker has its emoji`。组件自带的表情与框架的一致：`the_web_has_the_emoji_of_the_framework` |
