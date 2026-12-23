@@ -10,6 +10,7 @@ export type Stage = { href?: string; bare?: boolean; clear?: boolean; specimen?:
 /** What the website shows that is not a component of its own, by name. */
 const stages: Record<string, Page["load"]> = {
   light: () => import("./stages/light"),
+  card: () => import("./stages/card"),
 };
 
 export const themes = Themes.list();

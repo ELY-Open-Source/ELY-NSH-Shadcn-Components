@@ -15,12 +15,11 @@
     <link rel="stylesheet" href="/src/styles/base.css" />
     <link rel="stylesheet" href="/src/styles/hero.css" />
     <link rel="stylesheet" href="/src/styles/spectrum.css" />
+    <link rel="stylesheet" href="/src/styles/card.css" />
   </head>
   <body>
     <a class="skip" href="#content">{{skip}}</a>
     <canvas id="light" aria-hidden="true"></canvas>
-    <canvas id="space" content="drawable"></canvas>
-    <div id="over"></div>
     <header class="bar">
       <a class="home" href="/" aria-label="{{home_a11y}}">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4.5 4.5h15v3h-15zM4.5 10.5h9v3h-9zM4.5 16.5h15v3h-15z" /></svg>
@@ -74,8 +73,59 @@
           </div>
         </div>
       </section>
-      <section id="themes" class="wrap" style="height: 100vh"></section>
+      <div class="bench">
+        <div class="still"></div>
+        <section id="anatomy" aria-labelledby="anatomy-title">
+          <div class="still">
+            <svg class="leaders" aria-hidden="true"></svg>
+            <div class="wrap">
+              <div class="words">
+                <h2 id="anatomy-title">{{anatomy_title}}</h2>
+                <p class="lead">{{anatomy_body}}</p>
+                <p class="note"><span class="mouse">{{anatomy_hint}}</span><span class="touch">{{anatomy_hint_touch}}</span></p>
+              </div>
+              <ol class="layers">
+                <li>
+                  <h3>{{anatomy_pixels}}</h3>
+                  <p>{{anatomy_pixels_body}}</p>
+                </li>
+                <li>
+                  <h3>{{anatomy_layout}}</h3>
+                  <p>{{anatomy_layout_body}}</p>
+                </li>
+                <li>
+                  <h3>{{anatomy_meaning}}</h3>
+                  <p>{{anatomy_meaning_body}}</p>
+                </li>
+                <li>
+                  <h3>{{anatomy_touch}}</h3>
+                  <p>{{anatomy_touch_body}}</p>
+                </li>
+              </ol>
+              <div class="slot"></div>
+            </div>
+          </div>
+        </section>
+        <section id="themes" aria-labelledby="themes-title">
+          <div class="still">
+            <div class="wrap">
+              <div class="words">
+                <h2 id="themes-title">{{themes_title}}</h2>
+                <p class="lead">{{themes_body}}</p>
+              </div>
+              <div class="reading">
+                <p class="nm"><span data-angle>0</span><span class="degree">°</span></p>
+                <h3 data-name></h3>
+                <p class="note">{{themes_hint}}</p>
+              </div>
+              <div class="wheel" role="slider" tabindex="0" aria-label="{{themes_a11y}}" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
+    <div id="over"></div>
+    <canvas id="space" content="drawable"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

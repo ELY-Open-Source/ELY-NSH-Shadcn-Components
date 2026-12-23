@@ -42,8 +42,8 @@ export class Surface {
   shown = false;
   private asked: Asked;
 
-  /** Shows `page` in `place`: a component whole, or only the first part of its demo as a `specimen`. */
-  constructor(place: HTMLElement, page: string, title: string, heard?: Heard, form = "clear") {
+  /** Shows `page` in `place`: whole, or only the first part of a demo as a `specimen`. */
+  constructor(place: HTMLElement, page: string, title: string, form: "clear" | "specimen", heard?: Heard) {
     this.asked = { page, theme, scheme };
     this.frame.title = title;
     this.frame.src = `/gallery/?bare&clear&${form}&theme=${theme}&scheme=${scheme}#${page}`;

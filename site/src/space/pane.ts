@@ -18,17 +18,19 @@ export class Pane {
   height = 1;
   /** Its picture with premultiplied alpha, empty where it lies over the canvas. */
   readonly picture = new ExternalTexture();
+  /** The picture held when its colors last changed, to fade from. */
+  readonly past = new ExternalTexture();
   /** Counts the pictures taken. */
   pictures = 0;
   private points: [number, number] = [0, 0];
   private open = false;
 
-  constructor(page: string, title: string, heard?: Heard) {
-    this.surface = new Surface(drawable ? canvas : over, page, title, heard, "specimen");
+  constructor(page: string, title: string, form: "clear" | "specimen", heard?: Heard) {
+    this.surface = new Surface(drawable ? canvas : over, page, title, form, heard);
     const { frame } = this.surface;
     if (drawable) frame.setAttribute("drawable", "");
+    frame.inert = true;
     panes.set(frame, this);
-    this.away();
   }
 
   /** Gives the app `width` by `height` points to lay itself out in. */
@@ -38,25 +40,20 @@ export class Pane {
     const { style } = this.surface.frame;
     [style.width, style.height] = [`${width}px`, `${height}px`];
     if (!drawable || !gl || !renderer) return;
-    gl.deleteTexture(this.picture.sourceTexture as WebGLTexture | null);
-    const texture = gl.createTexture();
-    renderer.state.activeTexture(gl.TEXTURE0);
-    renderer.state.bindTexture(gl.TEXTURE_2D, texture);
-    const [wide, tall] = [Math.ceil(width * FINE), Math.ceil(height * FINE)];
-    gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(wide, tall))) + 1, gl.RGBA8, wide, tall);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-    this.picture.sourceTexture = texture;
+    for (const { sourceTexture } of [this.picture, this.past]) gl.deleteTexture(sourceTexture as WebGLTexture | null);
+    this.picture.sourceTexture = empty(...this.pixels());
+    this.past.sourceTexture = null;
     canvas.requestPaint();
+  }
+
+  private pixels() {
+    return this.points.map((points) => Math.ceil(points * FINE)) as [number, number];
   }
 
   /** Takes its picture as it is now. */
   copy() {
     if (!gl || !renderer || !this.picture.sourceTexture) return;
-    const [width, height] = this.points.map((points) => Math.ceil(points * FINE));
+    const [width, height] = this.pixels();
     renderer.state.activeTexture(gl.TEXTURE0);
     renderer.state.bindTexture(gl.TEXTURE_2D, this.picture.sourceTexture as WebGLTexture);
     renderer.state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -66,12 +63,27 @@ export class Pane {
     this.pictures++;
   }
 
+  /** Keeps its picture as the past one. */
+  hold() {
+    if (!gl || !renderer || !this.picture.sourceTexture) return;
+    this.past.sourceTexture ??= empty(...this.pixels());
+    const from = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, from);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.picture.sourceTexture as WebGLTexture, 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.past.sourceTexture as WebGLTexture);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, ...this.pixels());
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.deleteFramebuffer(from);
+    renderer.resetState();
+  }
+
   /** Whether it takes the pointer. */
   set live(live: boolean) {
     if (live === this.open) return;
     this.open = live;
     const { frame } = this.surface;
     frame.style.pointerEvents = live ? "auto" : "none";
+    frame.inert = !live;
     if (!drawable) frame.style.opacity = live ? "1" : "0";
   }
 
@@ -93,3 +105,17 @@ export class Pane {
 }
 
 const [PLACE, FROM] = [new Matrix4(), new Matrix4()];
+
+/** A texture of `width` by `height` pixels that stays sharp on a slant and far away. */
+function empty(width: number, height: number) {
+  const texture = gl!.createTexture();
+  renderer!.state.activeTexture(gl!.TEXTURE0);
+  renderer!.state.bindTexture(gl!.TEXTURE_2D, texture);
+  gl!.texStorage2D(gl!.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, gl!.RGBA8, width, height);
+  gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.LINEAR_MIPMAP_LINEAR);
+  gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.CLAMP_TO_EDGE);
+  gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE);
+  const sharp = gl!.getExtension("EXT_texture_filter_anisotropic");
+  if (sharp) gl!.texParameteri(gl!.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  return texture;
+}

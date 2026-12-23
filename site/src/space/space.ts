@@ -11,8 +11,8 @@ export interface Show {
   scene: Scene;
   /** The live surfaces that stand in it. */
   panes: Pane[];
-  /** Moves the scene on, before it is drawn. */
-  frame(now: number, delta: number, size: DOMRect): void;
+  /** Moves the scene on, before `camera` draws it into its place on screen, `box`. */
+  frame(now: number, delta: number, box: DOMRect, camera: PerspectiveCamera): void;
 }
 
 /** What browsers with HTML-in-Canvas add to a canvas and its context. */
@@ -84,7 +84,7 @@ if (renderer) {
     renderer.clear();
     for (const { show, box } of seen) {
       aim(box, width, height);
-      show.frame(now, delta, box);
+      show.frame(now, delta, box, camera);
       show.scene.updateMatrixWorld();
       for (const pane of show.panes) pane.settle(onto, camera);
       renderer.render(show.scene, camera);

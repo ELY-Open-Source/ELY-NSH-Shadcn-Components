@@ -42,5 +42,7 @@
  "footer_license": "MIT License",
  "footer_credits": "Built for NSH. Inspired by shadcn/ui, with typography by Geist and icons from Lucide.",
  "footer_disclaimer": "Independent open-source project, not affiliated with Vercel or shadcn.",
- "hero_panel_a11y": "Light controls"
+ "hero_panel_a11y": "Light controls",
+ "anatomy_hint": "Hover any control to highlight it across all four layers.",
+ "anatomy_hint_touch": "Tap any control to highlight it across all four layers."
 }

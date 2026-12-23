@@ -27,7 +27,7 @@ let started = performance.now();
 let pulse: number | null = null;
 
 // The controls are the library's own, live; `pulse` sends one short flash through the glass instead of the steady beam.
-const panel = new Surface(hero.querySelector(".panel")!, "light", copy.hero_panel_a11y, ({ angle, width, glass, pulse: fired }) => {
+const panel = new Surface(hero.querySelector(".panel")!, "light", copy.hero_panel_a11y, "clear", ({ angle, width, glass, pulse: fired }) => {
   if (typeof angle === "number") settings.angle.target = angle;
   if (typeof width === "number") settings.width.target = width;
   if (typeof glass === "number") settings.glass = glass;

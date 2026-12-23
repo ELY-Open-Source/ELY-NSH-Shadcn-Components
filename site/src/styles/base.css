@@ -27,12 +27,14 @@ body { overflow-x: clip; }
 /* Scenes lie over the light and under the words; only the live surfaces in them take the pointer. */
 #space, #over { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #over { overflow: clip; }
+#over > iframe { background: var(--card); }
 #space > iframe, #over > iframe { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
 #space > iframe { opacity: 1; transition: none; }
 main { position: relative; z-index: 1; pointer-events: none; }
 .hero { pointer-events: auto; }
-.spectrum :is(a, [role="slider"]) { pointer-events: auto; }
+main a, .scale { pointer-events: auto; }
 html { touch-action: pan-y pinch-zoom; }
+.grab { cursor: grab; }
 .grabbing { cursor: grabbing; user-select: none; }
 
 .wrap { width: 100%; max-width: 1280px; margin-inline: auto; padding-inline: var(--edge); }

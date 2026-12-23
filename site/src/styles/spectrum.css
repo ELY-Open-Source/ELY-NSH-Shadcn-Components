@@ -1,7 +1,7 @@
 /* One component every 14 points; sections/spectrum.ts counts with it. */
 .spectrum { height: calc(100svh + 359 * 14px); }
 .still { position: sticky; top: 0; height: 100svh; overflow: clip; }
-.still > .wrap { height: 100%; display: grid; grid-template: "words slot" auto "reading slot" 1fr "scale scale" auto / minmax(280px, 380px) minmax(0, 1fr); gap: 24px 72px; padding-block: calc(var(--bar) + clamp(16px, 6vh, 64px)) clamp(20px, 4vh, 40px); }
+.still > .wrap { height: 100%; display: grid; grid-template: "words slot" auto "reading slot" 1fr "scale scale" auto / minmax(280px, 430px) minmax(0, 1fr); gap: 24px 48px; padding-block: calc(var(--bar) + clamp(16px, 6vh, 64px)) clamp(20px, 4vh, 40px); }
 
 .spectrum .words { grid-area: words; display: grid; gap: 16px; }
 .spectrum .slot { grid-area: slot; align-self: center; justify-self: center; width: min(100%, 640px, 88svh); aspect-ratio: 1.6; }

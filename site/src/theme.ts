@@ -54,5 +54,16 @@ export function linear(name: string): [number, number, number] {
   return [part(1), part(3), part(5)];
 }
 
-/** The ids of the themes, by file name. */
-export const names = [...themes.keys()];
+/** The color theme `id` gives `role` on the side shown. */
+export const colorOf = (id: string, role: string) => themes.get(id)!.cssVars[scheme][role] as string;
+
+/** The ids of the themes around the color wheel: the default, the others without a color of their own, then by hue. */
+export const around = [...themes.keys()].sort((a, b) => place(a) - place(b));
+
+function place(id: string) {
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt((themes.get(id)!.cssVars.light.primary as string).slice(at, at + 2), 16));
+  const [most, least] = [Math.max(red, green, blue), Math.min(red, green, blue)];
+  if (most - least < 24) return id === "neutral" ? -2 : -1;
+  const hue = most === red ? (green - blue) / (most - least) : most === green ? 2 + (blue - red) / (most - least) : 4 + (red - green) / (most - least);
+  return (hue + 6) % 6;
+}

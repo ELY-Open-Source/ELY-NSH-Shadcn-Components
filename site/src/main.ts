@@ -1,6 +1,7 @@
 import { onFrame } from "./clock.ts";
 import "./sections/hero.ts";
 import "./sections/spectrum.ts";
+import "./sections/card.ts";
 import { toggleScheme } from "./theme.ts";
 
 document.querySelector("#scheme")!.addEventListener("click", toggleScheme);

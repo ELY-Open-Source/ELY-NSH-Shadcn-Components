@@ -2,6 +2,7 @@ import { Scene } from "three";
 import components from "../../../manifest.json";
 import { calm, clamp, lenis, onFrame, Spring } from "../clock.ts";
 import copy from "../copy.json";
+import { grip } from "../grip.ts";
 import colors from "../light/spectrum.json";
 import { need, WIDE } from "../space/fit.ts";
 import { Pane } from "../space/pane.ts";
@@ -14,6 +15,8 @@ import { COUNT, Ring, STRIP } from "./ring.ts";
 /** The points of scrolling and of dragging from one component to the next; the stylesheet gives the section its height by the first. */
 const STEP = 14;
 const PULL = 9;
+/** How long the ring rolls on at the speed it is let go with, in milliseconds. */
+const ROLL = 260;
 /** How long the ring rests before the plate in front comes alive, and how long that takes, in milliseconds. */
 const REST = 130;
 const DEVELOP = 620;
@@ -143,28 +146,24 @@ scale.addEventListener("pointerdown", (event) => {
 scale.addEventListener("pointermove", (event) => scale.hasPointerCapture(event.pointerId) && along(event));
 
 // The ring itself is dragged anywhere around the plate in front, and rolls on when let go.
-let grabbed: { x: number; index: number; speed: number; time: number } | null = null;
-addEventListener("pointerdown", (event) => {
-  const { top, bottom } = place.getBoundingClientRect();
-  const free = event.target === document.documentElement || event.target === document.body;
-  if (!free || event.button !== 0 || event.clientY < top || event.clientY > bottom || section.getBoundingClientRect().bottom < innerHeight) return;
-  grabbed = { x: event.clientX, index: wanted(), speed: 0, time: event.timeStamp };
-  document.documentElement.classList.add("grabbing");
-});
-addEventListener("pointermove", (event) => {
-  if (!grabbed) return;
-  const index = grabbed.index - (event.clientX - grabbed.x) / PULL;
-  const passed = Math.max(1, event.timeStamp - grabbed.time);
-  grabbed = { x: event.clientX, index, speed: grabbed.speed * 0.6 + ((index - grabbed.index) / passed) * 0.4, time: event.timeStamp };
-  go(index, true);
-});
-for (const end of ["pointerup", "pointercancel"] as const)
-  addEventListener(end, () => {
-    if (!grabbed) return;
-    go(Math.round(grabbed.index + grabbed.speed * 260));
+let grabbed: { x: number; index: number } | null = null;
+grip({
+  holds(_, y) {
+    const { top, bottom } = place.getBoundingClientRect();
+    return y > top && y < bottom && section.getBoundingClientRect().bottom >= innerHeight;
+  },
+  start: (x) => (grabbed = { x, index: wanted() }),
+  move(x) {
+    const by = (grabbed!.x - x) / PULL;
+    grabbed = { x, index: grabbed!.index + by };
+    go(grabbed.index, true);
+    return by;
+  },
+  end(speed) {
+    go(Math.round(grabbed!.index + speed * ROLL));
     grabbed = null;
-    document.documentElement.classList.remove("grabbing");
-  });
+  },
+});
 
 new ResizeObserver(rule).observe(ruler);
 
@@ -180,7 +179,7 @@ if (renderer) {
   });
   const part: Show = { place, scene, panes: [], frame: () => {} };
   near(section, () => {
-    pane = new Pane(components[0].number, copy.spectrum_title, heard);
+    pane = new Pane(components[0].number, copy.spectrum_title, "specimen", heard);
     surface = pane.surface;
     part.panes.push(pane);
     room(1);
@@ -205,7 +204,7 @@ if (renderer) {
   show(part);
 } else {
   near(section, () => {
-    surface = new Surface(slot, components[0].number, copy.spectrum_title, heard, "specimen");
+    surface = new Surface(slot, components[0].number, copy.spectrum_title, "specimen", heard);
     onFrame((now, delta) => {
       const { top, bottom } = place.getBoundingClientRect();
       if (bottom > 0 && top < innerHeight) advance(now, delta);

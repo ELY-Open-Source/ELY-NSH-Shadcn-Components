@@ -1,6 +1,7 @@
-import { CanvasTexture, CustomBlending, DoubleSide, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, RedFormat, ShaderMaterial, Shape, Texture, Vector2, Vector3, Vector4 } from "three";
+import { CanvasTexture, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, type Mesh, PlaneGeometry, RedFormat, Shape, Texture, Vector2, Vector3, Vector4 } from "three";
 import colors from "../light/spectrum.json";
-import { gl } from "../space/space.ts";
+import { aura, pane, rgb } from "../space/glass.ts";
+import { drawable, gl } from "../space/space.ts";
 
 export const COUNT = colors.length;
 /** The tiles of the engravings, across and down. */
@@ -60,7 +61,7 @@ const FRAGMENT = `
 uniform sampler2D engravings, picture, labels;
 uniform vec3 ground, low, high;
 uniform vec4 quiet[2];
-uniform float dark, developed, shown, blur, mirrored, feather;
+uniform float dark, developed, shown, blur, mirrored, feather, through;
 varying vec2 vAt, vSize;
 varying vec3 vTint;
 varying float vNear, vFace, vFar, vSlot, vDeep, vLoose;
@@ -91,7 +92,8 @@ void main() {
   for (int i = 0; i < 2; i++) fade *= mix(mix(0.09, 1.0, smoothstep(0.0, 1.0, length(max(abs(gl_FragCoord.xy - quiet[i].xy) - quiet[i].zw, 0.0)) / feather)), 1.0, vNear * (1.0 - mirrored));
   // The rim of the chosen plate splits the light: a little bluer at one end, redder at the other.
   vec3 tint = mix(vTint, mix(low, high, vAt.x), vNear * 0.75);
-  float body = vNear * vNear * 0.94;
+  // Where the surface lies under the canvas the plate is open over it.
+  float body = vNear * vNear * 0.94 * (1.0 - live * through * step(0.0, inner.y));
   vec3 light = tint * mix(0.9, 0.006 + glow * mix(0.05, 0.1, vNear) + rim * mix(0.5, 0.85, vNear), vFace);
   light += mix(vTint, vec3(1.0), vNear * 0.55) * cut * mix(0.07 + 0.38 * vLoose, 0.62, vNear) * (1.0 - live) * vFace;
   light += mix(vTint, vec3(1.0), 0.6) * scan;
@@ -108,23 +110,6 @@ void main() {
   vec4 page = inner.y >= 0.0 ? texture2D(picture, vec2(inner.x, 1.0 - inner.y), -0.5) * live * vFace * fade * smoothstep(0.0, 0.07, inner.y) : vec4(0.0);
   gl_FragColor = plate * (1.0 - page.a) + page;
 }`;
-
-/** The light the chosen plate throws around it. */
-const AURA = `
-uniform vec3 hue;
-uniform vec2 large;
-uniform float dark, strength;
-varying vec2 from;
-void main() {
-  vec2 past = max(abs(from) - large * 0.5, 0.0);
-  float light = exp(-length(past) / (large.x * 0.16)) * strength;
-  gl_FragColor = mix(vec4(hue * light * 0.2, light * 0.2), vec4(hue * light * 0.34, 0.0), dark);
-}`;
-const AROUND = `
-varying vec2 from;
-void main() { from = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
-export const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
 
 /** A slab with round corners, one by one by one. */
 function slab() {
@@ -158,6 +143,7 @@ export class Ring {
     developed: { value: 0 },
     shown: { value: -1 },
     blur: { value: 0 },
+    through: { value: drawable ? 0 : 1 },
     hue: { value: new Vector3() },
     strength: { value: 1 },
   };
@@ -174,8 +160,8 @@ export class Ring {
     this.uniforms.picture.value = picture;
     this.uniforms.labels.value = this.labels;
     this.labels.flipY = false;
-    const plate = (geometry: InstancedBufferGeometry, front: number, mirrored: number) => this.mesh(geometry, new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { ...this.uniforms, front: { value: front }, mirrored: { value: mirrored } } }));
-    this.group.add(plate(all, 0, 1), plate(all, 0, 0), plate(this.pair, 1, 1), this.mesh(new PlaneGeometry(1, 1), new ShaderMaterial({ vertexShader: AROUND, fragmentShader: AURA, uniforms: this.uniforms })), plate(this.pair, 1, 0));
+    const plate = (geometry: InstancedBufferGeometry, front: number, mirrored: number) => pane(geometry, VERTEX, FRAGMENT, { ...this.uniforms, front: { value: front }, mirrored: { value: mirrored } });
+    this.group.add(plate(all, 0, 1), plate(all, 0, 0), plate(this.pair, 1, 1), aura(this.uniforms), plate(this.pair, 1, 0));
     this.group.children.forEach((mesh, order) => (mesh.renderOrder = order));
   }
 
@@ -199,9 +185,9 @@ export class Ring {
     large.value.set(width, height);
     small.value.set(width * SMALL, height * SMALL);
     [radius.value, pull.value, thick.value] = [width * 2.35, width * 0.42, Math.max(2, width * 0.008)];
-    const aura = this.group.children[3] as Mesh;
-    aura.geometry.dispose();
-    aura.geometry = new PlaneGeometry(width * 2.4, width * 2.1);
+    const around = this.group.children[3] as Mesh;
+    around.geometry.dispose();
+    around.geometry = new PlaneGeometry(width * 2.4, width * 2.1);
     this.written = "";
   }
 
@@ -276,12 +262,5 @@ export class Ring {
     geometry.setAttribute("tint", new InstancedBufferAttribute(Float32Array.from([...slots].flatMap((slot) => rgb(colors[slot]))), 3));
     geometry.instanceCount = slots.length;
     return geometry;
-  }
-
-  private mesh(geometry: InstancedBufferGeometry | PlaneGeometry, material: ShaderMaterial) {
-    Object.assign(material, { transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
-    const mesh = new Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    return mesh;
   }
 }
