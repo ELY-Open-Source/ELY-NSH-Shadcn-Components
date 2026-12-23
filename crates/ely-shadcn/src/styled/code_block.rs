@@ -32,7 +32,7 @@ pub enum CodeBlockVariant {
 pub struct CodeBlockProps {
     /// The code; lines split at line breaks.
     pub code: Prop<SharedString>,
-    /// The file name over the code, not shown in the bare look; its extension picks the highlighting.
+    /// The file name over the code, not shown in the bare look; empty shows none; its extension picks the highlighting.
     #[prop(default)]
     pub title: Prop<SharedString>,
     /// What screen readers call the copy button.
@@ -78,11 +78,21 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
     provide_context(
         TextViewParts::new()
             .part(TextViewPart::CodeBlock, |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT).text_size(text::CODE.size).line_height(text::CODE.line_height))
-            // In the bare look the end of the longest line scrolls clear of the copy button.
-            .part(TextViewPart::CodeBlockCode, move |s| s.p(space::S0).pr(move || if panel() { space::S4 } else { space::S12 })),
+            .part(TextViewPart::CodeBlockCode, |s| s.p(space::S0).pr(space::S4)),
     );
+    // In the bare look long lines end before the copy button.
+    let beside = move || if panel() || props.copy.with(|c| c.is_empty()) { space::S0 } else { space::S12 };
     let count = computed(move || props.code.with(|c| c.split('\n').count()) as u32);
     let numbers = move || SharedString::from((1..=count.get()).map(|n| n.to_string()).collect::<Vec<_>>().join("\n"));
+    let name = move || {
+        view()
+            .flex_row()
+            .items_center()
+            .gap(space::S2)
+            .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
+            .child(typeset(text(props.title).number_of_lines(1), text::CODE).flex_1())
+    };
+    let headed = computed(move || panel() && !(props.title.with(|t| t.is_empty()) && props.copy.with(|c| c.is_empty())));
     let header = move || {
         view()
             .flex_row()
@@ -93,8 +103,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
             .pr(space::S2)
             .border_b(stroke::BORDER)
             .border_color(color::border)
-            .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
-            .child(typeset(text(props.title).number_of_lines(1), text::CODE).flex_1())
+            .child(view().flex_1().min_w(space::S0).child(named(move || props.title.get(), name)))
             .child(named(move || props.copy.get(), copier))
     };
     view()
@@ -107,7 +116,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
         .bg(move || if panel() { color::card() } else { color::muted() })
         .text_color(color::card_foreground)
         .overflow_hidden()
-        .child(dynamic(move || panel().then(header)))
+        .child(dynamic(move || headed.get().then(header)))
         .child(
             view()
                 .relative()
@@ -117,8 +126,8 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
                     view()
                         .flex_row()
                         .child(typeset(text(numbers), text::CODE).flex_shrink(0.0).px(space::S4).text_right().accessibility_elements_hidden(true).text_color(color::muted_foreground))
-                        .child(text_view().document(document).selectable(true).flex_1().min_w(space::S0).text_color(color::card_foreground)),
+                        .child(text_view().document(document).selectable(true).flex_1().min_w(space::S0).mr(beside).text_color(color::card_foreground)),
                 )
-                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).rounded(radius::MD).bg(color::muted).child(named(move || props.copy.get(), copier))))),
+                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).child(named(move || props.copy.get(), copier))))),
         )
 }

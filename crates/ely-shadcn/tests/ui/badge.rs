@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::badge;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{COLUMN, LONG_LABEL, past_column, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -29,4 +29,15 @@ fn it_hugs_its_word_in_a_column_and_centers_in_a_row() {
     let (row, pill) = (bounds("new"), bounds("middle"));
     let above = pill.origin.y.0 - (row.origin.y.0 + row.size.height.0);
     assert!((above - (60.0 - pill.size.height.0) / 2.0).abs() < 1.0, "{pill:?} is off the middle of its row");
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(badge().label(LONG_LABEL))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
 }

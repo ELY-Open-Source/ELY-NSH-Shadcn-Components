@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{IndicatorVariant, indicator};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{COLUMN, LONG_LABEL, past_column, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -53,4 +53,15 @@ fn without_words_for_it_the_count_itself_follows_the_label() {
         assert!(app.settle(), "the app never settled");
         assert!(app.screen().matches(&format!("role:button[{name}]")).unwrap(), "{name}: {:?}", app.screen().accessibility(None));
     }
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(indicator().label(LONG_LABEL)).child(view().flex_row().child(indicator().label(LONG_LABEL)))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
 }

@@ -21,7 +21,7 @@ pub enum KbdVariant {
 /// The props of [`Kbd`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct KbdProps {
-    /// The key legends in order.
+    /// The key legends in order; an empty one shows no cap.
     pub keys: Prop<Vec<SharedString>>,
     /// What the combination does, after it; empty shows nothing.
     #[prop(default)]
@@ -29,7 +29,7 @@ pub struct KbdProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<KbdVariant>,
-    /// The cap height: 20, 16 or 24 pt.
+    /// The cap height: 16, 20 or 24 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -49,6 +49,7 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
     let outline = move || variant.get() == KbdVariant::Outline;
     let legend = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+    let keys = computed(move || props.keys.with(|k| k.iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>()));
     let key = move |words: SharedString| {
         typeset(text(words), legend)
             .line_height(move || cap(size.get()) - stroke::BORDER * 2.0)
@@ -66,8 +67,13 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(space::S2)
+        .flex_shrink(1.0)
+        .min_h(auto())
         .accessible(true)
-        .label(move || SharedString::from(format!("{} {}", props.keys.with(|k| k.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(" ")), props.action.get()).trim().to_string()))
-        .child(view().flex_row().items_center().gap(space::S1).child(dynamic(move || props.keys.get().into_iter().map(key).collect::<Vec<_>>())))
-        .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| typeset(text(props.action), text::BODY).text_color(color::muted_foreground))))
+        .label(move || SharedString::from(format!("{} {}", keys.with(|k| k.join(" ")), props.action.get()).trim().to_string()))
+        .child(dynamic(move || {
+            let caps = keys.get().into_iter().map(key).collect::<Vec<_>>();
+            (!caps.is_empty()).then(|| view().flex_row().items_center().gap(space::S1).children(caps))
+        }))
+        .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| typeset(text(props.action), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))))
 }

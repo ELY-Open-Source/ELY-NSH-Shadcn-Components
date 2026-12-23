@@ -533,6 +533,19 @@ fn broken_words(app: &Headless) -> Vec<String> {
     broken
 }
 
+/// The side of the column [`past_column`] looks at.
+const COLUMN: Points = Points(160.0);
+
+/// More words than a [`COLUMN`] holds on a line.
+const LONG_LABEL: &str = "An unusually long line of words that never fits";
+
+/// The texts shown past the right edge of a [`COLUMN`] at the left of the screen.
+fn past_column(app: &Headless) -> Vec<String> {
+    let nodes = app.screen().layout_nodes().into_iter().filter(|n| !n.hidden);
+    let past = nodes.filter(|n| n.bounds.origin.x + n.bounds.size.width > COLUMN + px(0.5));
+    past.filter_map(|n| n.text.map(|t| format!("{:?} in {:?}", t.text.text, n.bounds))).collect()
+}
+
 /// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.
 fn closed_controls(app: &Headless, items: &[MountItem]) -> Vec<String> {
     let nodes = app.screen().layout_nodes();

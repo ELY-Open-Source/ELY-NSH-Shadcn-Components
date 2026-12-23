@@ -63,6 +63,8 @@ pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl In
     };
     dynamic(move || match props.variant.get() {
         EmptyStateVariant::Default => view()
+            .flex_shrink(1.0)
+            .min_h(auto())
             .items_center()
             .gap(space::S6)
             .px(space::S6)
@@ -77,7 +79,7 @@ pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl In
                     .child(dynamic(move || body().map(|b| b.text_center()))),
             )
             .child(dynamic(move || action(ButtonVariant::Default, Size::Default))),
-        EmptyStateVariant::Inline => view().flex_row().items_start().gap(space::S4).p(space::S4).child(tile()).child(
+        EmptyStateVariant::Inline => view().flex_shrink(1.0).min_h(auto()).flex_row().items_start().gap(space::S4).p(space::S4).child(tile()).child(
             view()
                 .flex_1()
                 .min_w(space::S0)

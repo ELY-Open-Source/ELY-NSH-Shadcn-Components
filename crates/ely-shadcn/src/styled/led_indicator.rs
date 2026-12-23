@@ -83,12 +83,15 @@ pub fn LedIndicator(props: LedIndicatorProps) -> impl IntoElement {
         .border_color(color::input)
         .bg(color::muted)
         .child(view().absolute().inset(-stroke::BORDER).rounded(radius::FULL).bg(tone).bind_opacity(&light));
-    let legend = typeset(text(props.label).number_of_lines(1), text::CAPTION).text_color(move || if lit.get() { color::foreground() } else { color::muted_foreground() });
+    let legend = typeset(text(props.label).number_of_lines(1), text::CAPTION).max_w(relative(1.0)).text_color(move || if lit.get() { color::foreground() } else { color::muted_foreground() });
     view()
         .accessible(true)
         .label(move || SharedString::from(format!("{} {}", props.label.get(), if lit.get() { props.on.get() } else { props.off.get() }).trim().to_string()))
         .items_center()
         .gap(space::S2)
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .min_h(auto())
         .child(view().relative().child(glow).child(body))
         .child(state_transition(legend))
 }

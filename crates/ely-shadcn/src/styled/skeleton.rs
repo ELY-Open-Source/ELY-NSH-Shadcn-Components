@@ -34,16 +34,20 @@ const LINES: u32 = 100;
 
 /// A bar of text, `share` of the width long.
 fn line(share: f32) -> View {
-    view().w(relative(share)).h(space::S4).rounded(radius::SM).bg(color::muted)
+    view().w(relative(share)).h(space::S4).rounded(radius::MD).bg(color::muted)
 }
 
 /// A placeholder as wide as its parent; all of it pulses together over `PULSE`, and not while motion is reduced.
 #[component]
 pub fn Skeleton(props: SkeletonProps) -> impl IntoElement {
     let pulse = animated_value(1.0);
-    if !reduce_motion() {
-        pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::DISABLED), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-    }
+    effect(move || {
+        if reduce_motion() {
+            pulse.set(1.0);
+        } else {
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::DISABLED), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+        }
+    });
     let shape = dynamic(move || match props.variant.get() {
         SkeletonVariant::Lines => {
             let count = props.lines.get().clamp(1, LINES);

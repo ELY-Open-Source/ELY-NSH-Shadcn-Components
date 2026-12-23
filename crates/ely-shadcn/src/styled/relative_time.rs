@@ -22,7 +22,7 @@ pub enum RelativeTimeVariant {
 /// The props of [`RelativeTime`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct RelativeTimeProps {
-    /// The moment, in milliseconds since the Unix epoch; one still to come reads as now.
+    /// The moment, in milliseconds since the Unix epoch; one still to come reads as now, one that is not finite as a dash.
     #[prop(default)]
     pub time: Prop<f64>,
     /// What happened then, before the age; empty shows none.
@@ -54,6 +54,9 @@ pub fn RelativeTime(props: RelativeTimeProps) -> impl IntoElement {
     let now = signal(unix_ms());
     set_interval(Duration::from_millis(motion::TICK as u64), move || now.set(unix_ms()));
     let words = computed(move || {
+        if !props.time.get().is_finite() {
+            return SharedString::from("–");
+        }
         let (unit, n) = age(now.get() - props.time.get());
         SharedString::from(props.units.with(|u| u.get(unit).map(|t| t.replace("{n}", &n.to_string())).unwrap_or_default()))
     });
@@ -65,6 +68,6 @@ pub fn RelativeTime(props: RelativeTimeProps) -> impl IntoElement {
         .min_h(auto())
         .gap(space::S1)
         .style_when(move || !stamp(), |s| s.flex_row().flex_wrap().items_baseline())
-        .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| around(text(props.label)))))
+        .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| around(text(props.label)).flex_shrink(1.0).min_w(auto()))))
         .child(typeset(text(words), text::LABEL).tabular_nums().text_color(color::foreground))
 }

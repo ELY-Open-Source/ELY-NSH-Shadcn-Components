@@ -41,6 +41,12 @@ fn face(variant: HeadingVariant) -> (TypeStyle, u32) {
     }
 }
 
+/// The parts of `words` that no line may break: words, or single characters of the scripts written without spaces.
+fn unbroken(words: &str) -> impl Iterator<Item = &str> {
+    let spaceless = |c: char| matches!(c, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3FFFF}');
+    words.split_whitespace().flat_map(move |word| word.split_inclusive(spaceless))
+}
+
 /// How much narrower than a word a line may be before the word counts as cut: layout rounds to device pixels.
 const ROUNDING: f32 = 0.5;
 
@@ -50,7 +56,7 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
     let face = move || face(props.variant.get());
     let room = signal(f32::INFINITY);
     let need = computed(move || {
-        let widest = |words: &SharedString| words.split_whitespace().map(|w| measure(w, face().0)).fold(0.0, f32::max);
+        let widest = |words: &SharedString| unbroken(words).map(|w| measure(w, face().0)).fold(0.0, f32::max);
         props.text.with(widest).max(props.index.with(widest))
     });
     let fit = computed(move || if room.get() + ROUNDING >= need.get() { 1.0 } else { room.get() / (need.get() + ROUNDING) });

@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{ProgressBarVariant, progress_bar};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{COLUMN, LONG_LABEL, past_column, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -46,4 +46,15 @@ fn a_wait_of_unknown_length_shows_no_number() {
     let (app, _) = crate::start_on::<Endless>(nsh_core::time::Clock::manual(std::time::SystemTime::UNIX_EPOCH));
     assert!(app.screen().matches("role:progressbar[waiting]").unwrap());
     assert!(!app.shows("30%"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(progress_bar().label(LONG_LABEL).value(20.0).format("{value}%")).child(view().flex_row().child(progress_bar().label(LONG_LABEL).value(20.0).format("{value}%")))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
 }
