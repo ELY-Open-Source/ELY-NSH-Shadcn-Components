@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{CarouselVariant, carousel};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{SCREEN, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(' ').map(|w| SharedString::from(w.to_string())).collect()
@@ -26,8 +26,20 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_next_key_moves_on() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("01 / 03"), "{:?}", app.screen().texts());
+    assert!(app.shows("1 / 3"), "{:?}", app.screen().texts());
     app.press("label:next").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:slide 1") && app.shows("02 / 03"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:slide 1") && app.shows("2 / 3"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Hugged() -> impl IntoElement {
+    view().flex_row().child(view().flex_shrink_0().child(carousel().label("views").images(names("a.png b.png"))))
+}
+
+#[test]
+fn a_parent_as_wide_as_its_content_stays_on_the_screen() {
+    let (app, _) = start::<Hugged>();
+    let wide = app.screen().layout("label:views").unwrap().unwrap().bounds.size.width;
+    assert!(wide > px(0.0) && wide <= SCREEN.width, "{wide:?}");
 }

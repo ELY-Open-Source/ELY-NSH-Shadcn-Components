@@ -1,8 +1,8 @@
-//! 0265 WhiteboardCanvas: a drag draws a shape, undo takes it back, and the tool in hand names itself.
+//! 0265 WhiteboardCanvas: a drag draws a shape, undo takes it back, and the tool in hand is the one pressed.
 
 use ely_nsh_shadcn::whiteboard_canvas;
-use nsh_core::prelude::*;
-use nsh_testing::DragOptions;
+use nsh_core::{Checked, prelude::*};
+use nsh_testing::{DragOptions, Headless};
 
 use crate::start;
 
@@ -20,13 +20,18 @@ fn Probe() -> impl IntoElement {
         )
 }
 
+/// Whether the button of the tool `name` is pressed in.
+fn held(app: &Headless, name: &str) -> bool {
+    app.screen().accessibility_state(&format!("label:{name}")).unwrap().pressed == Some(Checked::True)
+}
+
 #[test]
 fn a_drag_draws_and_undo_takes_it_back() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("pen"), "{:?}", app.screen().texts());
+    assert!(held(&app, "pen") && !held(&app, "rect"));
     app.press("label:rect").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("rect"));
+    assert!(held(&app, "rect") && !held(&app, "pen"));
     app.drag("role:image[board]", point(px(64.0), px(48.0)), DragOptions::default()).unwrap();
     assert!(app.settle());
     assert!(app.shows("said:1 shapes"), "{:?}", app.screen().texts());

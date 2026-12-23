@@ -17,9 +17,9 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_key_mutes_and_restores() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("050") && app.shows("090"), "{:?}", app.screen().texts());
+    assert!(app.shows("50%") && app.shows("90%"), "{:?}", app.screen().texts());
     app.press("label:mute").unwrap();
-    assert!(app.shows("said:mute true") && app.shows("000"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:mute true") && app.shows("0%"), "{:?}", app.screen().texts());
     app.press("label:unmute").unwrap();
-    assert!(app.shows("said:mute false") && app.shows("050"));
+    assert!(app.shows("said:mute false") && app.shows("50%"));
 }

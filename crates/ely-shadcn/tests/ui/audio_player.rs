@@ -22,7 +22,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn keys_report_and_the_play_key_flips() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("take 04") && app.shows("00:00") && app.shows("-00:00"), "{:?}", app.screen().texts());
+    assert!(app.shows("take 04") && app.shows("00:00") && app.shows("-01:00"), "{:?}", app.screen().texts());
     app.press("label:play >> nth=0").unwrap();
     assert!(app.shows("said:play true"), "{:?}", app.screen().texts());
     app.press("label:next").unwrap();
