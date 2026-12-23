@@ -21,13 +21,16 @@ pub enum SkeletonVariant {
 pub struct SkeletonProps {
     /// What screen readers say while it stands in: what is loading.
     pub label: Prop<SharedString>,
-    /// How many lines the lines shape has, at least 1.
+    /// How many lines the lines shape has, 1 to 100.
     #[prop(default = 3)]
     pub lines: Prop<u32>,
     /// The shape.
     #[prop(default)]
     pub variant: Prop<SkeletonVariant>,
 }
+
+/// The most lines of the lines shape: more than a screen has.
+const LINES: u32 = 100;
 
 /// A bar of text, `share` of the width long.
 fn line(share: f32) -> View {
@@ -43,7 +46,7 @@ pub fn Skeleton(props: SkeletonProps) -> impl IntoElement {
     }
     let shape = dynamic(move || match props.variant.get() {
         SkeletonVariant::Lines => {
-            let count = props.lines.get().max(1);
+            let count = props.lines.get().clamp(1, LINES);
             view().gap(space::S2).children((1..=count).map(|n| line(if n == count && n > 1 { 0.6 } else { 1.0 })).collect::<Vec<_>>())
         }
         SkeletonVariant::Card => view()

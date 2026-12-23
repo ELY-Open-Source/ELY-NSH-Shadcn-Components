@@ -5,8 +5,8 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     styled::{
-        number_display::{around, figure, rolling},
-        text::{measure, resized},
+        number_display::{around, figure, fitted, rolling, unit_after},
+        text::resized,
     },
     tokens::{TypeStyle, color, radius, space, stroke, text},
 };
@@ -32,7 +32,7 @@ pub struct MonoReadoutProps {
     /// The unit after the reading; empty shows none.
     #[prop(default)]
     pub unit: Prop<SharedString>,
-    /// How many digits the window has room for, points aside; a longer reading widens it.
+    /// How many digits the window keeps room for, points aside, at most 20; a longer reading widens it.
     #[prop(default = 6)]
     pub places: Prop<u32>,
     /// The look.
@@ -48,44 +48,21 @@ fn face(size: Size) -> TypeStyle {
     TypeStyle { font: text::MONO.font, weight: text::MONO.weight, tracking: text::MONO.tracking, ..figure(size) }
 }
 
-/// As many digits as the window holds for `value`: its `places` and points, or all of a longer one.
-fn window(value: &str, places: usize) -> String {
-    let points = value.chars().filter(|c| matches!(c, '.' | ':')).count();
-    "0".repeat(places.max(value.chars().count() - points) + points)
-}
+/// The most digits a window keeps room for.
+const PLACES: u32 = 20;
 
-/// How much wider than its window a reading may be before it shrinks: layout rounds to device pixels.
-const ROUNDING: f32 = 0.5;
-
-/// A readout that shrinks its digits where there is less room than the window takes; screen readers hear the label, reading and unit.
+/// A readout that shrinks where there is less room than its window takes; screen readers hear the label, reading and unit.
 #[component]
 pub fn MonoReadout(props: MonoReadoutProps) -> impl IntoElement {
     let outline = move || props.variant.get() == MonoReadoutVariant::Outline;
     let style = move || face(props.size.get());
-    let held = computed(move || SharedString::from(props.value.with(|v| window(v, props.places.get() as usize))));
-    let room = signal(f32::INFINITY);
-    let fit = computed(move || {
-        let need = held.with(|digits| measure(digits, style()));
-        if room.get() + ROUNDING >= need { 1.0 } else { room.get() / need }
-    });
-    let fitted = move || TypeStyle { size: style().size * fit.get(), line_height: style().line_height * fit.get(), ..style() };
+    let points = move || props.value.with(|v| v.chars().filter(|c| matches!(c, '.' | ':')).count());
+    let held = computed(move || props.places.get().min(PLACES) as usize + points());
     let digits = view()
-        .relative()
-        .flex_shrink(1.0)
-        .min_w(space::S0)
-        .overflow_hidden()
-        .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0))
-        // Unseen digits at full size keep the window's width.
-        .child(resized(text(held), style).whitespace_nowrap().invisible())
-        .child(
-            view()
-                .absolute()
-                .top(space::S0)
-                .bottom(space::S0)
-                .right(space::S0)
-                .justify_center()
-                .child(rolling(move || props.value.get().to_string(), fitted, |_| color::foreground(), |digit| digit)),
-        );
+        .items_end()
+        .child(rolling(move || props.value.get().to_string(), style, |_| color::foreground(), |digit| digit))
+        // Unseen zeros, each as wide as a digit, keep the window's width.
+        .child(dynamic(move || view().flex_row().h(space::S0).invisible().children((0..held.get()).map(|_| resized(text("0"), style)).collect::<Vec<_>>())));
     view()
         .gap(space::S1_5)
         .items_start()
@@ -108,7 +85,7 @@ pub fn MonoReadout(props: MonoReadoutProps) -> impl IntoElement {
                 .border_color(move || if outline() { color::border() } else { AdaptiveColor::TRANSPARENT })
                 .bg(move || if outline() { AdaptiveColor::TRANSPARENT } else { color::muted() })
                 .accessibility_elements_hidden(true)
-                .child(digits)
-                .child(dynamic(move || (!props.unit.with(|u| u.is_empty())).then(|| around(text(props.unit).number_of_lines(1)).flex_shrink(0.0)))),
+                .child(fitted(digits))
+                .child(unit_after(props.unit)),
         )
 }

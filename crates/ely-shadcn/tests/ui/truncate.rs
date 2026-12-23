@@ -1,7 +1,7 @@
-//! 0068 Truncate: the button opens and closes a text that is cut, and its word follows; a text that fits has no button.
+//! 0068 Truncate: the button opens and closes a text that is cut, and its word follows; a text that fits has no button; both words are asked for.
 
-use ely_nsh_shadcn::truncate;
-use nsh_core::prelude::*;
+use ely_nsh_shadcn::{TruncateProps, truncate};
+use nsh_core::{element::TsTypes, prelude::*};
 
 use crate::start;
 
@@ -53,4 +53,11 @@ fn the_button_is_there_only_while_text_is_cut() {
 fn no_lines_read_as_one() {
     let (app, _) = start::<Fits>();
     assert!(app.shows("unfold"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn its_button_cannot_be_left_without_a_name() {
+    let spec = <TruncateProps as nsh_core::element::Props>::spec(&mut TsTypes::default());
+    let optional: Vec<_> = spec.iter().filter(|p| p.optional).map(|p| p.name).collect();
+    assert_eq!(optional, ["lines"]);
 }

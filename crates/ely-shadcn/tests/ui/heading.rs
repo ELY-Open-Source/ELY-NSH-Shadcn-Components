@@ -1,7 +1,7 @@
-//! 0060 Heading: screen readers hear the title as a heading of its level; the count stands after it; a title keeps its words whole on a phone.
+//! 0060 Heading: screen readers hear the title as a heading of its level; the count stands after it; a title keeps its words whole on a phone and grows back with its column.
 
 use ely_nsh_shadcn::{HeadingVariant, heading, tokens::text};
-use nsh_core::prelude::*;
+use nsh_core::{MountItem, prelude::*};
 
 use crate::{start, start_desktop};
 
@@ -45,4 +45,31 @@ fn a_word_wider_than_its_column_shrinks_the_title() {
     // Headless, a character is 0.55 of its font size wide, and the title's tracking pulls each closer.
     let width = size.0 * (0.55 + text::H1.tracking) * "Internationalization".len() as f32;
     assert!(size < text::H1.size && (155.0..=160.5).contains(&width), "{width} at {size:?}");
+}
+
+/// A heading as wide as its word, in a column whose width the test changes.
+#[component]
+fn Column() -> impl IntoElement {
+    let room = signal(370.0_f32);
+    view()
+        .child(view().w(move || px(room.get())).items_start().child(heading().text("Observability").variant(HeadingVariant::Title)))
+        .child(ely_nsh_shadcn::button().label("squeeze").on_press(move || room.set(120.0)))
+        .child(ely_nsh_shadcn::button().label("widen").on_press(move || room.set(370.0)))
+}
+
+#[test]
+fn a_title_shrinks_with_its_column_and_grows_back_in_one_step() {
+    let (mut app, seen) = start::<Column>();
+    let word = "text:Observability";
+    let size = |app: &nsh_testing::Headless| app.screen().span_style(word).unwrap().font_size;
+    app.press("squeeze").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(size(&app) < text::H1.size);
+    let id = app.screen().id(word).unwrap();
+    seen.lock().unwrap().clear();
+    app.press("widen").unwrap();
+    assert!(app.settle());
+    assert_eq!(size(&app), text::H1.size);
+    let steps = seen.lock().unwrap().iter().filter(|item| matches!(item, MountItem::Text { id: of, .. } if *of == id)).count();
+    assert_eq!(steps, 1, "its size follows the width it measures, which follows its size");
 }

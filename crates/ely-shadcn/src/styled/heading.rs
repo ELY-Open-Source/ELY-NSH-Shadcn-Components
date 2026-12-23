@@ -49,11 +49,11 @@ const ROUNDING: f32 = 0.5;
 pub fn Heading(props: HeadingProps) -> impl IntoElement {
     let face = move || face(props.variant.get());
     let room = signal(f32::INFINITY);
-    let fit = computed(move || {
+    let need = computed(move || {
         let widest = |words: &SharedString| words.split_whitespace().map(|w| measure(w, face().0)).fold(0.0, f32::max);
-        let need = props.text.with(widest).max(props.index.with(widest));
-        if room.get() + ROUNDING >= need { 1.0 } else { room.get() / need }
+        props.text.with(widest).max(props.index.with(widest))
     });
+    let fit = computed(move || if room.get() + ROUNDING >= need.get() { 1.0 } else { room.get() / (need.get() + ROUNDING) });
     let line = move |words: Prop<SharedString>| {
         let style = move || {
             let style = face().0;
@@ -66,14 +66,19 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
         .role(AccessibilityRole::Header)
         .accessibility_level(move || face().1)
         .label(props.text)
-        .flex_row()
-        .flex_wrap()
-        .items_start()
-        .gap(space::S2)
         .max_w(relative(1.0))
         .flex_shrink(1.0)
         .min_h(auto())
         .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0))
-        .child(line(props.text).text_color(color::foreground))
-        .child(dynamic(move || (!props.index.with(|i| i.is_empty())).then(|| line(props.index).tabular_nums().text_color(color::muted_foreground))))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_start()
+                .gap(space::S2)
+                .child(line(props.text).text_color(color::foreground))
+                .child(dynamic(move || (!props.index.with(|i| i.is_empty())).then(|| line(props.index).tabular_nums().text_color(color::muted_foreground)))),
+        )
+        // As wide as the longest word at full size, so that the room measured does not follow the size chosen for it.
+        .child(view().h(space::S0).w(move || px(need.get())).max_w(relative(1.0)))
 }

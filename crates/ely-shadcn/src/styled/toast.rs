@@ -29,7 +29,7 @@ pub enum ToastVariant {
     Warning,
     /// Something that failed: an error icon.
     Destructive,
-    /// Alias 0193 Snackbar: one line at the bottom center: the message in `title` and its action, without a dismiss button.
+    /// Alias 0193 Snackbar: one line at the bottom center: the message in `title` and its action, without a dismiss button. Where it would cover a toast, the two share one stack.
     Snack,
 }
 
@@ -64,7 +64,7 @@ pub enum ToastEvent {
     Close,
 }
 
-/// How long a toast stays while no pointer is on it, in milliseconds.
+/// How long a toast stays while nothing holds it, in milliseconds.
 const LIFE: f32 = motion::HOLD * 4.0;
 
 /// The widest a toast and a snackbar get.
@@ -83,38 +83,63 @@ const NARROWER: f32 = 0.05;
 /// The toasts of a folded stack that show.
 const VISIBLE: usize = 3;
 
-/// A toast on screen, as the others of its edge see it.
+/// A toast on screen, as the others see it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Layer {
     id: u32,
-    center: bool,
+    snack: bool,
     height: f32,
     held: bool,
 }
 
-/// The toasts on screen, oldest first, and the id of the next one.
+/// The toasts on screen, oldest first, the id of the next one, and whether a stack that toasts and snackbars share stands in the middle.
 #[derive(Debug, Clone, Default)]
 struct Shelf {
     layers: Vec<Layer>,
     next: u32,
+    center: bool,
 }
 
-/// Where a toast stands: how many are in front of it, how high they are together, how high the first one is, and whether the stack is fanned out.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Where a toast stands: in the middle or at the right, among snackbars alone, how many are in front of it, how high they are together, how high the first one is, and whether the stack is fanned out.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Spot {
+    center: bool,
+    snacks: bool,
     behind: usize,
     over: f32,
     front: f32,
     fanned: bool,
 }
 
+impl Spot {
+    /// Whether only its edge shows, over the one in front.
+    fn tucked(&self) -> bool {
+        self.behind > 0 && !self.fanned
+    }
+}
+
 impl Shelf {
-    /// Where toast `id` stands among those of its edge, or among all of them where the screen has room for one stack only.
-    fn spot(&self, id: u32, single: bool) -> Option<Spot> {
+    /// Puts `layer` on the shelf or in place of its former self; the first one there decides where a shared stack stands.
+    fn put(&mut self, layer: Layer) {
+        let former = self.layers.iter().position(|l| l.id == layer.id);
+        let arrives = former.is_none_or(|at| self.layers[at].snack != layer.snack);
+        match former {
+            Some(at) => self.layers[at] = layer,
+            None => self.layers.push(layer),
+        }
+        if arrives && self.layers.len() == 1 {
+            self.center = layer.snack;
+        }
+    }
+
+    /// Where toast `id` stands among its kind, or among all of them while they share one stack.
+    fn spot(&self, id: u32, shared: bool) -> Option<Spot> {
         let own = self.layers.iter().find(|l| l.id == id)?;
-        let stack: Vec<&Layer> = self.layers.iter().filter(|l| single || l.center == own.center).collect();
+        let stack: Vec<&Layer> = self.layers.iter().filter(|l| shared || l.snack == own.snack).collect();
         let newer = stack.iter().filter(|l| l.id > id);
         Some(Spot {
+            center: if shared { self.center } else { own.snack },
+            snacks: stack.iter().all(|l| l.snack),
             behind: newer.clone().count(),
             over: newer.map(|l| l.height + GAP).sum(),
             front: stack.last().map_or(0.0, |l| l.height),
@@ -123,15 +148,13 @@ impl Shelf {
     }
 }
 
-/// Changes toast `id` on the shelf, if it stands there.
-fn on_shelf(id: u32, change: impl FnOnce(&mut Layer)) {
-    let shelf = global::<Shelf>();
-    if let Some(at) = shelf.with_untracked(|s| s.layers.iter().position(|l| l.id == id)) {
-        shelf.update(|s| change(&mut s.layers[at]));
-    }
+/// Whether the screen is too narrow for a snackbar in the middle beside a toast at the right.
+fn shared() -> bool {
+    let room = window().width - safe_area().left - safe_area().right - space::S4 * 2.0;
+    room.0 / 2.0 < SNACK_WIDTH / 2.0 + GAP + WIDTH
 }
 
-/// A notice read out as it shows; a pointer or a finger on a stack fans it out and stops its clocks, a swipe to the right sends a toast away.
+/// A notice read out as it shows; a pointer, a finger or the keyboard focus on a stack fans it out and stops its clocks, a swipe to the right sends a toast away.
 #[component]
 pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
     let snack = move || props.variant.get() == ToastVariant::Snack;
@@ -139,6 +162,10 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
     let (shelf, own) = (global::<Shelf>(), Owner::current());
     let (id, leaving, again) = (signal(None::<u32>), signal(false), stored(false));
     let left = stored(LIFE);
+    let (height, pointed, focused, folded) = (signal(0.0), signal(false), signal(false), signal(false));
+    let area = element_ref();
+    area.on_focus_in(move || focused.set(true));
+    area.on_focus_out(move || focused.set(false));
     let (sunk, seen) = (animated_value(1.0), animated_value(0.0));
     let (lift, stretch, legible) = (animated_value(0.0), animated_value(1.0), animated_value(1.0));
     let raise = move || {
@@ -148,6 +175,8 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
         lift.set(0.0);
         stretch.set(1.0);
         legible.set(1.0);
+        pointed.set(false);
+        focused.set(false);
         leaving.set(false);
         id.set(Some(this));
         spring(&sunk, 0.0, motion::GENTLE);
@@ -190,7 +219,6 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
     let place = computed(move || id.get().filter(|_| !leaving.get()));
     effect(move || {
         let Some(this) = place.get() else { return };
-        shelf.update(|s| s.layers.push(Layer { id: this, center: untracked(snack), height: 0.0, held: false }));
         cleanup(move || {
             // Nothing is left to make room once the app itself goes.
             if let Some(shelf) = try_global::<Shelf>() {
@@ -198,14 +226,32 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
             }
         });
     });
-    let spot = computed(move || place.get().and_then(|this| shelf.with(|s| s.spot(this, compact()))));
+    effect(move || {
+        let Some(this) = place.get() else { return };
+        let layer = Layer { id: this, snack: snack(), height: height.get(), held: pointed.get() || focused.get() };
+        shelf.update(|s| s.put(layer));
+    });
+    let spot = computed(move || place.get().and_then(|this| shelf.with(|s| s.spot(this, shared()))));
+    // Where it stands, or stood last while it goes.
+    let stood = signal(Spot::default());
     effect(move || {
         let Some(spot) = spot.get() else { return };
-        let depth = if spot.fanned { 0 } else { spot.behind };
+        stood.set(spot);
+        // One too many to show stands right behind the last that does.
+        let depth = if spot.fanned { 0 } else { spot.behind.min(VISIBLE - 1) };
         spring(&lift, if spot.fanned { -spot.over } else { -GAP * depth as f32 }, motion::GENTLE);
-        spring(&stretch, 1.0 - NARROWER * depth.min(VISIBLE - 1) as f32, motion::GENTLE);
-        animate(&seen, if depth < VISIBLE { 1.0 } else { 0.0 }, motion::BASE, motion::OUT);
-        animate(&legible, if depth == 0 { 1.0 } else { 0.0 }, motion::BASE, motion::OUT);
+        spring(&stretch, 1.0 - NARROWER * depth as f32, motion::GENTLE);
+        animate(&seen, if spot.fanned || spot.behind < VISIBLE { 1.0 } else { 0.0 }, motion::BASE, motion::OUT);
+        animate(&legible, if spot.tucked() { 0.0 } else { 1.0 }, motion::BASE, motion::OUT);
+    });
+    let tucked = computed(move || stood.with(Spot::tucked));
+    effect(move || {
+        if !tucked.get() {
+            folded.set(false);
+            return;
+        }
+        let fade = set_timeout(Duration::from_millis(duration(motion::BASE)() as u64), move || folded.set(true));
+        cleanup(move || fade.cancel());
     });
     let ticking = computed(move || spot.get().is_some_and(|s| !s.fanned));
     effect(move || {
@@ -219,12 +265,6 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
             left.try_with(|left| *left = (*left - now().saturating_duration_since(from).as_secs_f32() * 1000.0).max(0.0));
         });
     });
-    let hold = move |held: bool| {
-        if let Some(this) = id.get_untracked() {
-            on_shelf(this, |layer| layer.held = held);
-        }
-    };
-    let tucked = move || spot.get().filter(|s| !s.fanned && s.behind > 0).map(|s| px(s.front));
     let severity = move || match props.variant.get() {
         ToastVariant::Default | ToastVariant::Snack => None,
         ToastVariant::Info => Some(AlertVariant::Info),
@@ -241,13 +281,11 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
             .px(space::S4)
             .py(space::S1_5)
             .bind_opacity(&legible)
-            .on_layout(move |frame: &Bounds<Points>| {
-                if let Some(this) = id.get_untracked() {
-                    on_shelf(this, |layer| layer.height = (frame.size.height + stroke::BORDER * 2.0).0);
-                }
-            })
+            // Faded out, it also leaves the pointer, the keyboard and screen readers.
+            .style_when(folded, |s| s.invisible())
+            .on_layout(move |frame: &Bounds<Points>| height.set((frame.size.height + stroke::BORDER * 2.0).0))
             .child(dynamic(move || severity().is_some().then(|| severity_mark(move || severity().unwrap_or_default()))))
-            .child(words(props.title, props.body).flex_shrink(1.0).style_when(move || compact() || !snack(), |s| s.flex_1()))
+            .child(words(props.title, props.body).flex_shrink(1.0).style_when(move || compact() || !stood.get().snacks, |s| s.flex_1()))
             .child(dynamic(move || {
                 (!props.action.with(|a| a.is_empty())).then(|| {
                     let last = snack() || props.dismiss.with(|d| d.is_empty());
@@ -273,10 +311,7 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
             .text_color(color::popover_foreground)
             .shadow(shadow::LG)
             // A toast behind another is as high as the one in front, so that only its empty edge shows.
-            .style_with(move |s| match tucked() {
-                Some(height) => s.h(height).overflow_hidden(),
-                None => s,
-            })
+            .style_with(move |s| if tucked.get() { s.h(px(stood.get().front)).overflow_hidden() } else { s })
             .child(content())
     };
     let layer = move || {
@@ -288,30 +323,30 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
             .pl_safe_area_plus(space::S4)
             .pr_safe_area_plus(space::S4)
             .pb_safe_area_plus(space::S4)
-            .style_with(move |s| if snack() { s.items_center() } else { s.items_end() })
+            .style_with(move |s| if stood.get().center { s.items_center() } else { s.items_end() })
             .pointer_events(PointerEvents::BoxNone)
             .escape_only(true)
             .closing(leaving)
             .on_cancel(move || go(true, true))
             .child(
                 view()
-                    .max_w(relative(1.0))
-                    .w(move || match (compact(), snack()) {
-                        (true, _) => Length::from(relative(1.0)),
-                        (_, true) => Length::Auto,
-                        _ => Length::from(px(WIDTH)),
+                    .element_ref(&area)
+                    .accessibility_elements_hidden(folded)
+                    .style_with(move |s| match stood.get() {
+                        _ if compact() => s.w_full(),
+                        spot if spot.snacks => s.max_w(px(SNACK_WIDTH)),
+                        _ => s.w(px(WIDTH)),
                     })
-                    .style_when(snack, |s| s.max_w(px(SNACK_WIDTH)))
                     // The gap over it belongs to it, so that a pointer moves up the stack without leaving it.
                     .pt(px(GAP))
                     .bind_opacity(&seen)
                     .bind_transform(TransformKind::TranslateY, &lift.add(&sunk.mul(BELOW)))
                     .bind_transform(TransformKind::ScaleX, &stretch)
-                    .on_mouse_enter(move |_: &MouseEvent| hold(true))
-                    .on_mouse_leave(move |_: &MouseEvent| hold(false))
+                    .on_mouse_enter(move |_: &MouseEvent| pointed.set(true))
+                    .on_mouse_leave(move |_: &MouseEvent| pointed.set(false))
                     .on_touch(move |e: &TouchEvent| match e.phase {
-                        TouchPhase::Start => hold(true),
-                        TouchPhase::End | TouchPhase::Cancel => hold(false),
+                        TouchPhase::Start => pointed.set(true),
+                        TouchPhase::End | TouchPhase::Cancel => pointed.set(false),
                         TouchPhase::Move => {}
                     })
                     .child(surface()),
