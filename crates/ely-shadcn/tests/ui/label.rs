@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{label, tokens::opacity};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{COLUMN, LONG_LABEL, past_column, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -42,4 +42,15 @@ fn a_long_name_wraps_beside_its_tag() {
     let tag = bounds("Required");
     assert!(tag.origin.x.0 + tag.size.width.0 <= 180.5, "{tag:?}");
     assert!(bounds("Maximum number of concurrent builds").size.height.0 > 30.0);
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(label().text("Builds").note(LONG_LABEL).required("Required"))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
 }

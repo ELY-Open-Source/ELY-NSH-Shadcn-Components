@@ -75,6 +75,8 @@ pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(space::S2)
+        .flex_shrink(1.0)
+        .min_h(auto())
         .child(mark)
         .child(dynamic(move || {
             typeset(text(props.label).number_of_lines(1), metrics(size.get()).1)

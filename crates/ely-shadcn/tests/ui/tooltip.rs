@@ -1,9 +1,9 @@
 //! 0080 Tooltip: a press pins the hint, a second press lets it go.
 
-use ely_nsh_shadcn::tooltip;
+use ely_nsh_shadcn::{tokens::size, tooltip};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{COLUMN, LONG_LABEL, past_column, start, start_desktop, touch_target};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -20,4 +20,52 @@ fn press_pins_the_hint() {
     app.press("label:pad").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("pinned:false"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(tooltip().label(LONG_LABEL)).child(view().flex_row().child(tooltip().label(LONG_LABEL)))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
+}
+
+#[component]
+fn Short() -> impl IntoElement {
+    let locked = signal(false);
+    view()
+        .items_start()
+        .child(tooltip().label("A").text("the first").disabled(locked))
+        .child(tooltip().label("silent"))
+        .child(ely_nsh_shadcn::button().label("lock").on_press(move || locked.update(|l| *l = !*l)))
+}
+
+#[test]
+fn a_short_label_is_wide_enough_to_touch() {
+    let (app, seen) = start::<Short>();
+    assert!(touch_target(&app, &seen, "label:A").width >= size::TOUCH_MIN);
+}
+
+#[test]
+fn a_button_without_a_hint_opens_no_bubble() {
+    let (mut app, _) = start::<Short>();
+    app.press("label:silent").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.screen().texts().iter().all(|t| !t.is_empty()), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn a_hint_pinned_before_its_button_was_disabled_does_not_come_back_with_it() {
+    let (mut app, _) = start::<Short>();
+    app.press("label:A").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("the first"), "{:?}", app.screen().texts());
+    for step in ["disabled", "enabled again"] {
+        app.press("lock").unwrap();
+        app.wait(std::time::Duration::from_millis(400)).unwrap();
+        assert!(!app.shows("the first"), "{step}: {:?}", app.screen().texts());
+    }
 }

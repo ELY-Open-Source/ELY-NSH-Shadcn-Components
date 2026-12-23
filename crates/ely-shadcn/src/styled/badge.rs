@@ -79,6 +79,7 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
         .label(move || if props.announce.with(|a| a.is_empty()) { props.label.get() } else { props.announce.get() })
         .flex_row()
         .items_center()
+        .max_w(relative(1.0))
         .gap(space::S1_5)
         .py(move || metrics(size.get()).0)
         .px(move || metrics(size.get()).1)
@@ -87,7 +88,7 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
         .border_color(move || colors(variant.get()).1)
         .bg(move || colors(variant.get()).0)
         .child(dynamic(move || live().then(|| view().size(space::S1_5).rounded(radius::FULL).bg(color::success).bind_opacity(&pulse))))
-        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).2).text_color(move || colors(variant.get()).2)));
+        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).2).flex_shrink(1.0).text_color(move || colors(variant.get()).2)));
     // Hugs its words in a column without leaving the middle of a row.
-    view().items_start().child(pill)
+    view().items_start().max_w(relative(1.0)).child(pill)
 }

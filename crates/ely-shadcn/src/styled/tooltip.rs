@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::duration,
     styled::{
         button::{ButtonVariant, face, height},
@@ -28,7 +28,7 @@ pub enum TooltipVariant {
 pub struct TooltipProps {
     /// The button's label.
     pub label: Prop<SharedString>,
-    /// The hint.
+    /// The hint; empty shows none.
     #[prop(default)]
     pub text: Prop<SharedString>,
     /// The bubble's look.
@@ -81,10 +81,17 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let pinned = signal(false);
     let outline = move || variant.get() == TooltipVariant::Outline;
-    let bubble = bubble(props.text, outline).open(move || pinned.get().then_some(true)).disabled(disabled);
+    // A hint pinned before the button was disabled does not come back with it.
+    effect(move || {
+        if disabled.get() {
+            pinned.set(false);
+        }
+    });
+    let silent = move || props.text.with(|t| t.is_empty());
+    let bubble = bubble(props.text, outline).open(move || pinned.get().then_some(true)).disabled(move || disabled.get() || silent());
     let button = nsh_base::button()
         .accessibility_label(move || Some(props.label.get()))
-        .accessibility_hint(move || Some(props.text.get()))
+        .accessibility_hint(move || (!silent()).then(|| props.text.get()))
         .disabled(disabled)
         .on_press(move || {
             let next = !pinned.get_untracked();
@@ -95,6 +102,9 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
         .h(move || touch_height(height(size.get())))
         .items_center()
         .justify_center()
+        .min_w(touch_min())
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
         .px(space::S4);
-    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1))
+    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1).max_w(relative(1.0)))
 }

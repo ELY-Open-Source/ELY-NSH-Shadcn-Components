@@ -103,6 +103,8 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
         .accessibility_label(move || Some(props.label.get()))
         .track_style(|s| s.hidden())
         .gap(space::S2)
+        .flex_shrink(1.0)
+        .min_h(auto())
         .child(
             view()
                 .flex_row()

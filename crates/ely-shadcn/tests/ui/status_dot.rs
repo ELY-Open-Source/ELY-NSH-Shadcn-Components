@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use nsh_core::{prelude::*, time::Clock};
 
-use crate::start_on;
+use crate::{COLUMN, LONG_LABEL, past_column, start_desktop, start_on};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -40,4 +40,15 @@ fn no_two_states_differ_by_color_alone() {
     for (i, one) in shapes.iter().enumerate() {
         assert!(shapes[i + 1..].iter().all(|other| other != one), "{shapes:?}");
     }
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(status_dot().label(LONG_LABEL).variant(StatusDotVariant::Busy)).child(view().flex_row().child(status_dot().label(LONG_LABEL).variant(StatusDotVariant::Busy)))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
 }
