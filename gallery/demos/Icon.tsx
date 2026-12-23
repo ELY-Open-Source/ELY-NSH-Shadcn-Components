@@ -1,61 +1,39 @@
-import { Text, View } from "nsh";
+import { type JSX, Text, View } from "nsh";
 import { Icon } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
+const COLORS = ["current", "muted", "primary", "destructive"] as const;
+const SIZES = ["small", "default", "large"] as const;
 const GLYPHS = [
-  ["plus", copy.icon.plus],
-  ["arrowRight", copy.icon.arrowRight],
-  ["arrowUpRight", copy.icon.arrowUpRight],
-  ["chevronDown", copy.icon.chevronDown],
-  ["chevronUp", copy.icon.chevronUp],
-  ["check", copy.icon.check],
-  ["close", copy.icon.close],
-  ["copy", copy.icon.copy],
-  ["power", copy.icon.power],
-  ["play", copy.icon.play],
-  ["stop", copy.icon.stop],
-  ["shift", copy.icon.shift],
-  ["command", copy.icon.command],
-  ["option", copy.icon.option],
-  ["enter", copy.icon.enter],
-  ["menu", copy.icon.menu],
+  "plus", "minus", "close", "check", "search", "more", "menu", "home", "settings", "sliders", "edit", "copy", "trash", "undo", "redo",
+  "arrowLeft", "arrowRight", "arrowUpRight", "chevronUp", "chevronDown", "chevronLeft", "chevronRight", "chevronsUpDown", "expand", "collapse",
+  "info", "success", "warning", "alert", "loader", "bell", "eye", "eyeOff", "lock", "star", "heart", "bookmark", "tag", "pin",
+  "user", "users", "mail", "chat", "reply", "send", "smile", "calendar", "clock", "globe", "link", "branch", "activity", "terminal", "code",
+  "file", "folder", "image", "attach", "upload", "download", "print", "creditCard", "logOut", "sun", "moon", "panelLeft", "grid", "screen",
+  "play", "pause", "stop", "record", "previous", "next", "loop", "turn", "turnBack", "volume", "volumeOff", "mic", "micOff", "captions",
+  "camera", "cameraOff", "flash", "hangup", "pointer", "pen", "eraser", "line", "rect", "ellipse", "type", "eyedropper", "case", "word", "regex",
+  "maximize", "restore", "power", "keyboard", "command", "option", "shift", "enter",
 ] as const;
 
-/** 0090 Icon: the glyph set on the 24 pt grid, its colors and sizes. */
+/** 0090 Icon: its colors and sizes, and every glyph with the name `glyph` takes. */
 export function Demo() {
+  const named = (icon: JSX.Element, name: string) => (
+    <View class="flex-row items-center gap-2">
+      {icon}
+      <Text class="text-sm text-muted-foreground">{name}</Text>
+    </View>
+  );
   return (
-    <View class="gap-6">
-      <Section title={copy.icon.glyphs}>
-        <View class="flex-row flex-wrap gap-4">
-          {GLYPHS.map(([glyph, name]) => (
-            <View class="items-center gap-1 w-20">
-              <Icon glyph={glyph} label={name} />
-              <Text class="text-sm text-muted-foreground">{name}</Text>
-            </View>
-          ))}
-        </View>
-      </Section>
-      <Section title={copy.icon.colors}>
-        <HStack>
-          <Icon glyph="power" label={copy.icon.power} />
-          <Icon glyph="power" label={copy.icon.power} variant="muted" />
-          <Icon glyph="power" label={copy.icon.power} variant="primary" />
-        </HStack>
+    <View class="gap-8">
+      <Section title={copy.sections.variants}>
+        <View class="flex-row flex-wrap gap-6">{COLORS.map((variant) => named(<Icon glyph="activity" variant={variant} />, variant))}</View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <Icon glyph="arrowUpRight" label={copy.icon.arrowUpRight} size="small" />
-          <Icon glyph="arrowUpRight" label={copy.icon.arrowUpRight} />
-          <Icon glyph="arrowUpRight" label={copy.icon.arrowUpRight} size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-center gap-6">{SIZES.map((size) => named(<Icon glyph="activity" size={size} />, size))}</View>
       </Section>
-      <Section title={copy.icon.indicator}>
-        <HStack>
-          <Icon glyph="record" label={copy.icon.record} />
-          <Text class="text-sm text-foreground">{copy.icon.record}</Text>
-        </HStack>
+      <Section title={copy.icon.glyphs}>
+        <View class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-4 gap-y-5">{GLYPHS.map((glyph) => named(<Icon glyph={glyph} />, glyph))}</View>
       </Section>
     </View>
   );

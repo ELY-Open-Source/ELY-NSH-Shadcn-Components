@@ -1,37 +1,40 @@
-//! 0087 Image: a picture in a ruled frame with registration marks; a hatched plate with a scanning rule stands in while it loads, a crossed plate with the fallback word when it fails (reference image 1 frame corners, image 7 SECTORHEATMAP hatch).
+//! 0087 Image: a picture at a fixed ratio that fades in over a muted ground; an icon and a few words take its place when it fails.
 
-use nsh_core::{ResizeMode, TransformKind, prelude::*};
+use nsh_core::{ResizeMode, prelude::*};
 
 use crate::{
-    motion::animate,
-    styled::{text::typeset, text_field::caption},
-    tokens::{color, motion, radius, space, stroke, text},
+    motion::duration,
+    styled::{
+        icon::{IconGlyph, IconVariant, icon},
+        text::typeset,
+    },
+    tokens::{color, motion, radius, space, text},
 };
 
-/// The look of an [`Image`]; `frame` is the zero value.
+/// The look of an [`Image`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ImageVariant {
-    /// Hairline frame, crosshair marks off its corners, caption under it.
+    /// Rounded corners, the picture cropped to fill them.
     #[default]
-    Frame,
-    /// Ink plate around it, caption on the plate beside a vermilion index tick.
+    Default,
+    /// The whole picture on a muted ground, nothing cropped.
     Contain,
-    /// The picture alone, edge to edge.
+    /// Square corners, for a container that rounds its own.
     Bleed,
 }
 
 /// The props of [`Image`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ImageProps {
-    /// A URL, a file path or an `asset:/` URI; empty loads nothing and shows the crossed plate.
+    /// A URL, a file path or an `asset:/` URI; empty loads nothing and shows the fallback.
     pub src: Prop<SharedString>,
-    /// What screen readers say for it.
+    /// What screen readers say for the picture; empty hides it from them.
     #[prop(default)]
     pub alt: Prop<SharedString>,
-    /// The line under it; empty shows none.
+    /// The line under the picture; empty shows none.
     #[prop(default)]
     pub caption: Prop<SharedString>,
-    /// The word on the plate when it fails to load or `src` is empty.
+    /// The words in place of a picture that fails to load, or when `src` is empty.
     #[prop(default)]
     pub fallback: Prop<SharedString>,
     /// Width over height.
@@ -42,248 +45,55 @@ pub struct ImageProps {
     pub variant: Prop<ImageVariant>,
 }
 
-/// Where loading stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Load {
-    Waiting,
-    Shown,
-    Failed,
-}
-
-/// `e` centered on a corner of its parent.
-fn corner<E: Styled>(e: E, top: bool, left: bool) -> E {
-    let off = -space::S3 / 2.0;
-    let e = if top { e.top(off) } else { e.bottom(off) };
-    if left { e.left(off) } else { e.right(off) }
-}
-
-/// A picture; it fades in over `SLOW` once loaded and the plate leaves, the scanning rule crosses the plate every `PULSE` until then.
+/// A picture as wide as its container; it fades in over `SLOW` once loaded.
 #[component]
 pub fn Image(props: ImageProps) -> impl IntoElement {
     let variant = props.variant;
-    let load = signal(Load::Waiting);
+    let failed = signal(false);
     effect(move || {
-        load.set(if props.src.with(|s| s.is_empty()) {
-            Load::Failed
-        } else {
-            Load::Waiting
-        });
+        props.src.with(|_| ());
+        failed.set(false);
     });
-    let (plate, scan) = (animated_value(1.0), animated_value(0.0));
-    effect(move || {
-        if load.get() == Load::Waiting && !reduce_motion() {
-            scan.keyframes(
-                [Keyframe::new(0.0), Keyframe::new(1.0)],
-                KeyframeTiming::new(motion::PULSE).infinite(),
-            );
-        } else {
-            scan.stop();
-        }
-    });
-    let gone = signal(false);
-    effect(move || {
-        if load.get() != Load::Shown {
-            gone.set(false);
-            animate(&plate, 1.0, motion::SLOW, motion::OUT);
-        } else if reduce_motion() {
-            plate.set(0.0);
-            gone.set(true);
-        } else {
-            let end = plate.timing(0.0, motion::SLOW, motion::OUT);
-            spawn(async move {
-                if end.await {
-                    gone.set(true);
-                }
-            });
-        }
-    });
-    let area = signal((0.0_f32, 0.0_f32));
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let lines = move || {
-        canvas(move || {
-            let (w, h) = area.get();
-            let failed = load.get() == Load::Failed;
-            let mut p = Painter::new()
-                .line_width(stroke::BORDER.0)
-                .stroke_color(paint(if failed {
-                    color::destructive()
-                } else {
-                    color::border()
-                }));
-            let pitch = space::S2.0;
-            let mut x = -h;
-            while x < w {
-                p = p.begin_path().move_to(x, h).line_to(x + h, 0.0).stroke();
-                x += pitch;
-            }
-            if failed {
-                p = p
-                    .line_width(stroke::BORDER.0)
-                    .stroke_color(paint(color::foreground()))
-                    .begin_path()
-                    .move_to(0.0, 0.0)
-                    .line_to(w, h)
-                    .move_to(w, 0.0)
-                    .line_to(0.0, h)
-                    .stroke();
-            }
-            p
-        })
-        .absolute()
-        .inset(space::S0)
+    let shown = move || !failed.get() && props.src.with(|s| !s.is_empty());
+    let named = move || props.alt.with(|a| !a.is_empty());
+    let bitmap = move || {
+        nsh_core::element::image(move || nsh_core::element::ImageSrc::from(props.src.get()))
+            .absolute()
+            .inset(space::S0)
+            .object_fit(move || if variant.get() == ImageVariant::Contain { ResizeMode::Contain } else { ResizeMode::Cover })
+            .fade_duration(duration(motion::SLOW))
+            .on_error(move |message: &str| {
+                log::error!("image {} failed: {message}", props.src.get_untracked());
+                failed.set(true);
+            })
     };
-    let mark = move |top: bool, left: bool| {
-        corner(view().absolute().size(space::S3), top, left)
+    let fallback = move || {
+        view()
+            .absolute()
+            .inset(space::S0)
             .items_center()
             .justify_center()
-            .child(
-                view()
-                    .absolute()
-                    .w_full()
-                    .h(stroke::BORDER)
-                    .bg(color::foreground),
-            )
-            .child(
-                view()
-                    .absolute()
-                    .h_full()
-                    .w(stroke::BORDER)
-                    .bg(color::foreground),
-            )
+            .gap(space::S2)
+            .p(space::S2)
+            .child(icon().glyph(IconGlyph::Image).variant(IconVariant::Muted))
+            .child(when(
+                move || props.fallback.with(|f| !f.is_empty()),
+                move || typeset(text(props.fallback).number_of_lines(1), text::BODY).max_w(relative(1.0)).text_color(color::muted_foreground),
+            ))
     };
     let picture = view()
+        .accessible(named)
+        .role(move || if named() { AccessibilityRole::Image } else { AccessibilityRole::None })
+        .label(props.alt)
         .relative()
         .w_full()
         .aspect_ratio(props.ratio)
         .overflow_hidden()
-        .rounded(move || {
-            if variant.get() == ImageVariant::Bleed {
-                radius::MD
-            } else {
-                radius::NONE
-            }
-        })
-        .border(move || {
-            if variant.get() == ImageVariant::Frame {
-                stroke::BORDER
-            } else {
-                space::S0
-            }
-        })
-        .border_color(color::foreground)
+        .rounded(move || if variant.get() == ImageVariant::Bleed { radius::NONE } else { radius::LG })
         .bg(color::muted)
-        .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
-        .child(when(
-            move || props.src.with(|s| !s.is_empty()),
-            move || {
-                nsh_core::element::image(move || nsh_core::element::ImageSrc::from(props.src.get()))
-                    .absolute()
-                    .inset(space::S0)
-                    .object_fit(ResizeMode::Cover)
-                    .fade_duration(motion::SLOW)
-                    .on_load(move |_: &nsh_core::Size<DevicePixels>| load.set(Load::Shown))
-                    .on_error(move |message: &str| {
-                        log::error!("image {} failed: {message}", props.src.get_untracked());
-                        load.set(Load::Failed);
-                    })
-            },
-        ))
-        .child(dynamic(move || {
-            (!gone.get()).then(|| {
-                view()
-                    .absolute()
-                    .inset(space::S0)
-                    .items_center()
-                    .justify_center()
-                    .bind_opacity(&plate)
-                    .child(lines())
-                    .child(dynamic(move || {
-                        (load.get() == Load::Waiting).then(|| {
-                            view()
-                                .absolute()
-                                .top(space::S0)
-                                .bottom(space::S0)
-                                .w(stroke::BORDER)
-                                .bg(color::primary)
-                                .bind_transform(
-                                    TransformKind::TranslateX,
-                                    &scan.interpolate(&[0.0, 1.0], &[0.0, area.get_untracked().0]),
-                                )
-                        })
-                    }))
-                    .child(dynamic(move || {
-                        (load.get() == Load::Failed).then(|| {
-                            typeset(text(props.fallback), text::LABEL)
-                                .px(space::S2)
-                                .bg(color::card)
-                                .text_color(color::destructive)
-                        })
-                    }))
-            })
-        }))
-        .child(dynamic(move || {
-            (variant.get() == ImageVariant::Frame).then(|| {
-                view()
-                    .absolute()
-                    .inset(space::S0)
-                    .child(mark(true, true))
-                    .child(mark(true, false))
-                    .child(mark(false, true))
-                    .child(mark(false, false))
-            })
-        }));
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Image)
-        .label(props.alt)
-        .w_full()
-        .gap(space::S2)
-        .p(move || {
-            if variant.get() == ImageVariant::Contain {
-                space::S2
-            } else {
-                space::S0
-            }
-        })
-        .rounded(move || {
-            if variant.get() == ImageVariant::Contain {
-                radius::MD
-            } else {
-                radius::NONE
-            }
-        })
-        .bg(move || {
-            if variant.get() == ImageVariant::Contain {
-                color::card()
-            } else {
-                AdaptiveColor::TRANSPARENT
-            }
-        })
-        .child(picture)
-        .child(dynamic(move || {
-            (!props.caption.with(|c| c.is_empty())).then(|| {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S2)
-                    .child(dynamic(move || {
-                        (variant.get() == ImageVariant::Contain).then(|| {
-                            view()
-                                .w(space::S2)
-                                .h(stroke::BORDER)
-                                .bg(color::primary)
-                        })
-                    }))
-                    .child(dynamic(move || {
-                        if variant.get() == ImageVariant::Contain {
-                            typeset(text(props.caption), text::BODY)
-                                .flex_shrink(1.0)
-                                .text_color(color::card_foreground)
-                                .into_element()
-                        } else {
-                            caption(text(props.caption)).flex_shrink(1.0).into_element()
-                        }
-                    }))
-            })
-        }))
+        .child(when(shown, bitmap).otherwise(fallback));
+    view().w_full().gap(space::S2).child(picture).child(when(
+        move || props.caption.with(|c| !c.is_empty()),
+        move || typeset(text(props.caption), text::BODY).text_color(color::muted_foreground),
+    ))
 }

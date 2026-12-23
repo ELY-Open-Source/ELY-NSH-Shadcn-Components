@@ -1,13 +1,14 @@
-//! 0089 AvatarGroup: overlapping avatars and a count of the rest; hover, focus or a press fans the stack out along its rail (reference image 6 agent roster, image 3 chip rows).
+//! 0089 AvatarGroup: overlapping avatars ringed in the page color, the ones past the most counted in a last circle.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::{touch_min, touch_slop},
-    motion::{animate, state_transition},
+    motion::{spring, state_transition},
     styled::{
-        avatar::{AvatarVariant, avatar, metrics},
+        avatar::{avatar, metrics},
+        look::ringed,
         text::typeset,
     },
     tokens::{color, motion, radius, space, stroke},
@@ -16,10 +17,10 @@ use crate::{
 /// The look of an [`AvatarGroup`]; `stack` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AvatarGroupVariant {
-    /// Avatars overlap by half; hover, focus or a press fans them out.
+    /// Avatars that overlap, and spread apart under a pointer or after a press.
     #[default]
     Stack,
-    /// Avatars side by side on a hairline rail.
+    /// Avatars side by side.
     Row,
 }
 
@@ -28,10 +29,10 @@ pub enum AvatarGroupVariant {
 pub struct AvatarGroupProps {
     /// The people's names.
     pub names: Prop<Vec<SharedString>>,
-    /// What screen readers call the group.
+    /// What screen readers call the group, before the names.
     #[prop(default)]
     pub label: Prop<SharedString>,
-    /// How many avatars show before the count.
+    /// The most avatars before the count; fewer show where they do not fit.
     #[prop(default = 4)]
     pub max: Prop<u32>,
     /// The count's text: `{n}` is how many more.
@@ -43,7 +44,7 @@ pub struct AvatarGroupProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<AvatarGroupVariant>,
-    /// The avatar side: 32, 24 or 48 pt.
+    /// The avatar side: 24, 32 or 48 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -55,67 +56,102 @@ pub enum AvatarGroupEvent {
     Press,
 }
 
-/// A group; the stack fans out or closes over `BASE`, each avatar `FAST / 4` after the one before.
+/// The part of an avatar that lies under the next, small enough to keep its initials clear.
+const OVERLAP: f32 = 0.125;
+
+/// The room between avatars that do not overlap.
+const GAP: Points = space::S1;
+
+/// A group, one button to screen readers; its avatars spring apart over what stands beside it, to the side that has the room.
 #[component]
 pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
-    let (hovered, pinned) = (signal(false), signal(false));
-    let fan = animated_value(0.0);
-    effect(move || {
-        let open = variant.get() == AvatarGroupVariant::Row || hovered.get() || pinned.get();
-        animate(&fan, if open { 1.0 } else { 0.0 }, motion::BASE, motion::OUT);
-    });
-    let shown = move || props.names.with(|n| n.len().min(props.max.get() as usize));
-    let rest = move || props.names.with(|n| n.len()) - shown();
+    let stacked = move || variant.get() == AvatarGroupVariant::Stack;
     let side = move || metrics(size.get()).0;
-    let announce = move || {
-        let names = props.names.with(|n| n[..shown()].join(", "));
-        let more = if rest() > 0 { format!(", {}", props.more.with(|m| m.replace("{n}", &rest().to_string()))) } else { String::new() };
-        SharedString::from(format!("{}: {names}{more}", props.label.get()))
-    };
-    let row = dynamic(move || {
-        let (n, pitch) = (shown() + usize::from(rest() > 0), side() + space::S1);
-        view()
-            .relative()
-            .flex_row()
-            .h(side)
-            .w(pitch * n as f32 - space::S1)
-            .child(view().absolute().left(space::S0).right(space::S0).top(side() / 2.0).h(stroke::BORDER).bg(color::border).bind_opacity(&fan))
-            .children(
-                (0..n)
-                    .map(|i| {
-                        let shift = fan.interpolate(&[0.0, 1.0], &[-(i as f32) * pitch.0 / 2.0, 0.0]);
-                        let face = if i < shown() {
-                            avatar().name(props.names.with(|names| names[i].clone())).variant(AvatarVariant::Round).size(size.get()).into_element()
-                        } else {
-                            typeset(text(move || SharedString::from(props.overflow.with(|o| o.replace("{n}", &rest().to_string())))), metrics(size.get()).1)
-                                .size(side())
-                                .text_center()
-                                .pt((side() - metrics(size.get()).1.line_height) / 2.0)
-                                .rounded(radius::SM)
-                                .bg(color::foreground)
-                                .text_color(color::background)
-                                .into_element()
-                        };
-                        view().absolute().left(pitch * i as f32).p(stroke::BORDER).m(-stroke::BORDER).bg(color::background).rounded(radius::SM).bind_transform(TransformKind::TranslateX, &shift).child(face)
-                    })
-                    .collect::<Vec<_>>(),
-            )
+    let overlap = move || side() * OVERLAP;
+    let step = move || if stacked() { side() - overlap() } else { side() + GAP };
+    let count = move || props.names.with(Vec::len);
+    let most = move || count().min(props.max.get() as usize);
+    let width = move |circles: usize| if circles == 0 { space::S0 } else { step() * (circles - 1) as f32 + side() };
+    let wanted = move || most() + usize::from(count() > most());
+    let room = signal(None::<Points>);
+    let shown = computed(move || match room.get() {
+        Some(room) => most().min(((room.0 - side().0) / step().0).max(0.0) as usize),
+        None => most(),
     });
-    state_transition(nsh_base::button())
+    let rest = move || count() - shown.get();
+    let (hovered, pinned, leftward) = (signal(false), signal(false), signal(false));
+    let fan = animated_value(0.0);
+    effect(move || spring(&fan, if stacked() && (hovered.get() || pinned.get()) { 1.0 } else { 0.0 }, motion::SNAP));
+    let numbered = move |template: Prop<SharedString>| template.with(|t| t.replace("{n}", &rest().to_string()));
+    let announce = move || {
+        let mut people = props.names.with(|n| n[..shown.get()].iter().map(ToString::to_string).collect::<Vec<_>>());
+        people.extend((rest() > 0).then(|| numbered(props.more)));
+        let said = [props.label.get().to_string(), people.join(", ")].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
+        SharedString::from(said.join(": "))
+    };
+    let circles = dynamic(move || {
+        let (faces, n) = (shown.get(), shown.get() + usize::from(rest() > 0));
+        let apart = if stacked() { overlap() + GAP } else { space::S0 };
+        let circle = move |i: usize| {
+            let from_home = if leftward.get() { i as f32 - (n - 1) as f32 } else { i as f32 };
+            let face = if i < faces {
+                avatar().name(move || props.names.with(|names| names.get(i).cloned().unwrap_or_default())).size(size).into_element()
+            } else {
+                view()
+                    .size(side)
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::FULL)
+                    .bg(color::muted)
+                    .text_color(color::muted_foreground)
+                    .child(typeset(text(move || SharedString::from(numbered(props.overflow))).number_of_lines(1), metrics(size.get()).1).tabular_nums())
+                    .into_element()
+            };
+            view()
+                .ml(match i {
+                    0 => space::S0,
+                    _ if stacked() => -overlap(),
+                    _ => GAP,
+                })
+                .rounded(radius::FULL)
+                .style_when(stacked, |s| s.ring(stroke::LINE).ring_color(color::background))
+                .bind_transform(TransformKind::TranslateX, &fan.interpolate(&[0.0, 1.0], &[0.0, apart.0 * from_home]))
+                .child(face)
+        };
+        view().flex_row().children((0..n).map(circle).collect::<Vec<_>>())
+    });
+    let place = element_ref();
+    let look_around = move || {
+        let spread = (overlap() + GAP).0 * shown.get_untracked() as f32;
+        spawn(async move {
+            if let Some(at) = place.measure().await {
+                leftward.set(at.page.x.0 + at.frame.size.width.0 + spread > window().width.0);
+            }
+        });
+    };
+    let group = nsh_base::button()
         .accessibility_label(move || Some(announce()))
         .on_press(move || {
             pinned.update(|p| *p = !*p);
             cx.emit(AvatarGroupEvent::Press);
         })
-        .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
+        .on_mouse_enter(move |_: &MouseEvent| hovered.set(is_desktop()))
         .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
+        .on_layout(move |frame: &Bounds<Points>| {
+            // Layout rounds to pixels, so a point less is still the width asked for.
+            room.set((frame.size.width + stroke::BORDER < width(wanted())).then_some(frame.size.width));
+            look_around();
+        })
         .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
-        .min_w(touch_min())
         .self_start()
-        .rounded(radius::SM)
-        .focus_visible(|s| s.border_color(color::ring))
-        .border(stroke::BORDER)
-        .border_color(AdaptiveColor::TRANSPARENT)
-        .child(row)
+        .w(move || width(wanted()))
+        .min_w(touch_min())
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .z_index(move || i32::from(hovered.get() || pinned.get()))
+        .rounded(radius::FULL)
+        .focus_visible(ringed)
+        .child(view().element_ref(&place).child(circles));
+    state_transition(group)
 }

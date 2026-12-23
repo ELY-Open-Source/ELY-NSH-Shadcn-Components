@@ -1,7 +1,7 @@
-//! 0091 Logo: the mark look hides the wordmark; screen readers hear the label.
+//! 0091 Logo: the mark is three bars, the middle one shorter; its variant hides the words; screen readers hear the label.
 
 use ely_nsh_shadcn::{LogoVariant, logo};
-use nsh_core::prelude::*;
+use nsh_core::{ViewKind, prelude::*};
 
 use crate::start;
 
@@ -14,5 +14,13 @@ fn Probe() -> impl IntoElement {
 fn mark_look_hides_the_words() {
     let (app, _) = start::<Probe>();
     assert!(app.shows("ELY-01") && app.shows("instrument") && !app.shows("HIDDEN"), "{:?}", app.screen().texts());
-    assert!(app.screen().matches("label:ely console").unwrap());
+    assert!(app.screen().matches("role:image[ely console]").unwrap());
+}
+
+#[test]
+fn the_mark_is_three_bars() {
+    let (app, _) = start::<Probe>();
+    let nodes = app.screen().layout_nodes();
+    let widths: Vec<f32> = nodes.iter().filter(|n| n.kind == ViewKind::Canvas).map(|n| n.bounds.size.width.0).collect();
+    assert_eq!(widths, [16.0, 10.0, 16.0, 16.0, 10.0, 16.0]);
 }

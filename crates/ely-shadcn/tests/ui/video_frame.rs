@@ -1,4 +1,4 @@
-//! 0096 VideoFrame: the key pauses and resumes; the state tag and the key's name follow.
+//! 0096 VideoFrame: the button pauses and resumes; the badge and the button's name follow; the parts without a text do not show.
 
 use std::time::SystemTime;
 
@@ -16,11 +16,24 @@ fn Probe() -> impl IntoElement {
 }
 
 #[test]
-fn key_pauses() {
+fn button_pauses_and_resumes() {
     let (mut app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
-    assert!(app.shows("live") && app.shows("tc 00:00:00"), "{:?}", app.screen().texts());
+    assert!(app.shows("live") && app.shows("bench") && app.shows("tc 00:00:00"), "{:?}", app.screen().texts());
     app.press("label:pause").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("paused:true") && app.shows("paused"), "{:?}", app.screen().texts());
-    assert!(app.screen().matches("label:play").unwrap());
+    assert!(app.shows("paused:true") && app.shows("paused") && !app.shows("live"), "{:?}", app.screen().texts());
+    app.press("label:play").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("paused:false") && app.shows("live"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(video_frame().src("asset:/feed.mp4").pause("pause"))
+}
+
+#[test]
+fn missing_texts_leave_nothing() {
+    let (app, _) = start_on::<Bare>(Clock::manual(SystemTime::UNIX_EPOCH));
+    assert!(app.screen().texts().iter().all(|t| t.is_empty()), "{:?}", app.screen().texts());
 }

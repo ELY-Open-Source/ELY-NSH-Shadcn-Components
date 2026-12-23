@@ -1,18 +1,20 @@
-//! 0106 ScrollArea: a scrolling region whose bar is a ruled rail with a vermilion carriage; the carriage follows the scroll on the compositor (reference image 4 fader slots, image 7 order book scroll).
+//! 0106 ScrollArea: a scrolling region with a thin rounded thumb that shows under a pointer or while it scrolls.
 
-use nsh_core::{ScrollbarSetting, TransformKind, prelude::*};
+use nsh_base::{ScrollbarMode, ScrollbarMotion};
+use nsh_core::{PointerEvents, ScrollbarSetting, prelude::*};
 
 use crate::{
     Size,
-    tokens::{color, radius, space, stroke},
+    motion::control_transition,
+    tokens::{color, motion, opacity, radius, space, stroke},
 };
 
-/// The look of a [`ScrollArea`]; `rail` is the zero value.
+/// The look of a [`ScrollArea`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ScrollAreaVariant {
-    /// A ruled rail at the right with a vermilion carriage the length of the view.
+    /// A thin rounded thumb over the right edge, there while a pointer or the keyboard focus is in the region; dragging it scrolls.
     #[default]
-    Rail,
+    Default,
     /// The platform's own scroll indicator.
     Native,
 }
@@ -26,7 +28,7 @@ pub struct ScrollAreaProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<ScrollAreaVariant>,
-    /// The height: 320, 192 or 512 pt.
+    /// The height: 192, 320 or 512 pt.
     #[prop(default)]
     pub size: Prop<Size>,
     /// What scrolls.
@@ -42,44 +44,52 @@ fn height(size: Size) -> Points {
     }
 }
 
-/// A scroll region; the carriage moves with the offset, no engine work per frame.
+/// How the thumb comes and goes on touch screens: it stays for `TICK` after the last scroll.
+fn fades() -> ScrollbarMotion {
+    let mut fades = ScrollbarMotion::default();
+    (fades.idle, fades.enter, fades.exit) = (motion::TICK.into(), motion::FAST.into(), motion::BASE.into());
+    fades
+}
+
+/// A region of a fixed height that takes the keyboard focus, so that keys scroll it too.
 #[component]
 pub fn ScrollArea(props: ScrollAreaProps) -> impl IntoElement {
-    let rail = move || props.variant.get() == ScrollAreaVariant::Rail;
-    let offset = animated_value(0.0);
-    let (seen, whole) = (signal(0.0_f32), signal(0.0_f32));
-    let carriage = dynamic(move || {
-        let (seen, whole) = (seen.get(), whole.get());
-        (rail() && whole > seen && seen > 0.0).then(|| {
-            let length = (seen * seen / whole).max(space::S6.0);
-            let travel = offset.interpolate(&[0.0, whole - seen], &[0.0, seen - length]);
-            view()
-                .absolute()
-                .top(space::S0)
-                .right(space::S0)
-                .bottom(space::S0)
-                .w(space::S2)
-                .items_center()
-                .border_l(stroke::BORDER)
-                .border_color(color::border)
-                .child(view().absolute().top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::border))
-                .child(view().absolute().top(space::S0).w(space::S1).h(px(length)).rounded(radius::SM).bg(color::primary).bind_transform(TransformKind::TranslateY, &travel))
-        })
-    });
+    let thumb = move || props.variant.get() == ScrollAreaVariant::Default;
+    let content = element_ref();
+    let bar = move || {
+        let rail = nsh_base::scrollbar()
+            .scroll(content)
+            .mode(if is_desktop() { ScrollbarMode::Always } else { ScrollbarMode::Scrolling })
+            .motion(fades())
+            .min_thumb_length(space::S8)
+            .thumb_style(|s| s.rounded(radius::FULL).bg(|| color::muted_foreground().opacity(opacity::RING)))
+            .size_full()
+            .p(stroke::BORDER);
+        control_transition(view())
+            .absolute()
+            .top(space::S0)
+            .right(space::S0)
+            .bottom(space::S0)
+            .w(space::S2)
+            .pointer_events(PointerEvents::BoxNone)
+            .when(is_desktop(), |v| v.opacity(0.0).group_hover(|s| s.opacity(1.0)).group_focus_within(|s| s.opacity(1.0)))
+            .child(rail)
+    };
     view()
+        .group()
         .relative()
         .h(move || height(props.size.get()))
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
+        .overflow_hidden()
         .child(
             scroll()
-                .accessible(true)
+                .element_ref(&content)
+                .role(AccessibilityRole::Region)
                 .label(props.label)
+                .focusable(true)
+                .focus_visible(|s| s.inset_ring(stroke::LINE).inset_ring_color(color::ring))
                 .size_full()
-                .scrollbar(move || if rail() { ScrollbarSetting::Hidden } else { ScrollbarSetting::Shown })
-                .scroll_value(&offset)
-                .on_layout(move |b: &Bounds<Points>| seen.set(b.size.height.0))
-                .child(view().pr(move || if rail() { space::S3 } else { space::S0 }).on_layout(move |b: &Bounds<Points>| whole.set(b.size.height.0)).child(props.children)),
+                .scrollbar(move || ScrollbarSetting::from(!thumb()))
+                .child(view().child(props.children)),
         )
-        .child(carriage)
+        .child(when(thumb, bar))
 }

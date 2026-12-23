@@ -1,95 +1,49 @@
-//! 0103 Divider: a rule between sections, drawn out from its middle on mount; a label sits in a gap at its center and reads as a section header (reference image 7 panel rules, image 1 dot grid).
+//! 0103 Divider: a rule between sections, across or down, with an optional label in its middle.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    motion::animate,
     styled::text::typeset,
-    tokens::{color, dot, motion, space, stroke, text},
+    tokens::{color, space, stroke, text},
 };
 
-/// The look of a [`Divider`]; `rule` is the zero value.
+/// The direction of a [`Divider`]; `horizontal` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DividerVariant {
-    /// A hairline across.
+    /// A rule across, between sections one over the other.
     #[default]
-    Rule,
-    /// A 2 pt ink rule, a heavy section break.
-    Heavy,
-    /// A row of dots on the 8 pt pitch (image 1 dot grid).
-    Dotted,
-    /// A hairline down, between items in a row.
+    Horizontal,
+    /// A rule down, between items in a row.
     Vertical,
 }
 
 /// The props of [`Divider`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DividerProps {
-    /// The label in the middle, upper case; empty shows none.
+    /// The label in the middle of a horizontal rule; empty shows none, screen readers hear it as a heading.
     #[prop(default)]
     pub label: Prop<SharedString>,
-    /// The look.
+    /// The direction.
     #[prop(default)]
     pub variant: Prop<DividerVariant>,
 }
 
-/// `e` growing from the divider's middle: a left half from its right end, a right half from its left.
-fn from_middle<E: Styled>(e: E, left: bool) -> E {
-    if left { e.origin_right() } else { e.origin_left() }
-}
-
-/// A rule; each half draws out from the middle over `SLOW` on mount.
+/// A rule; one without a label is hidden from screen readers.
 #[component]
 pub fn Divider(props: DividerProps) -> impl IntoElement {
-    let variant = props.variant;
-    let draw = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
-    animate(&draw, 1.0, motion::SLOW, motion::OUT);
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let half = move |left: bool| {
-        let width = signal(0.0_f32);
-        from_middle(
-            canvas(move || {
-                let (w, mid) = (width.get(), stroke::BORDER.0);
-                match variant.get() {
-                    DividerVariant::Dotted => {
-                        let mut p = Painter::new().fill_color(paint(color::muted_foreground()));
-                        let mut x = if left { w - stroke::BORDER.0 } else { 0.0 };
-                        while (0.0..=w).contains(&x) {
-                            p = p.fill_rect(x, mid - stroke::BORDER.0, stroke::BORDER.0, stroke::BORDER.0);
-                            x += if left { -dot::PITCH.0 } else { dot::PITCH.0 };
-                        }
-                        p
-                    }
-                    look => {
-                        let (weight, tone) = if look == DividerVariant::Heavy { (stroke::BORDER.0, color::foreground()) } else { (stroke::BORDER.0, color::border()) };
-                        Painter::new().line_width(weight).stroke_color(paint(tone)).begin_path().move_to(0.0, mid).line_to(w, mid).stroke()
-                    }
-                }
-            }),
-            left,
-        )
-        .flex_grow(1.0)
-        .basis(space::S0)
-        .h(stroke::BORDER * 2.0)
-        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
-        .bind_transform(TransformKind::ScaleX, &draw)
-    };
-    dynamic(move || {
-        if variant.get() == DividerVariant::Vertical {
-            view().w(stroke::BORDER).self_stretch().min_h(space::S4).bg(color::border).origin_top().bind_transform(TransformKind::ScaleY, &draw).into_element()
-        } else {
-            view()
-                .accessible(move || !props.label.with(|l| l.is_empty()))
-                .role(AccessibilityRole::Header)
-                .label(props.label)
-                .w_full()
-                .flex_row()
-                .items_center()
-                .gap(move || if props.label.with(|l| l.is_empty()) { space::S0 } else { space::S2 })
-                .child(half(true))
-                .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| typeset(text(props.label), text::CAPTION).text_color(color::muted_foreground))))
-                .child(half(false))
-                .into_element()
-        }
-    })
+    let down = move || props.variant.get() == DividerVariant::Vertical;
+    let named = computed(move || !down() && props.label.with(|l| !l.is_empty()));
+    let rule = || view().flex_1().min_w(space::S4).h(stroke::BORDER).bg(color::border);
+    let label = move || typeset(text(props.label).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground);
+    view()
+        .accessible(named)
+        .role(move || if named.get() { AccessibilityRole::Header } else { AccessibilityRole::None })
+        .label(props.label)
+        .flex_row()
+        .items_center()
+        .gap(space::S3)
+        .style_when(move || !down(), |s| s.w_full())
+        .style_when(down, |s| s.w(stroke::BORDER).flex_shrink_0().self_stretch().min_h(space::S4).bg(color::border))
+        .child(when(move || !down(), rule))
+        .child(when(named, move || vec![label().into_element(), rule().into_element()]))
 }

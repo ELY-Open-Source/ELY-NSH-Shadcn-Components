@@ -1,24 +1,27 @@
-//! 0252 PdfViewer: a document's pages, drawn by the app as pictures; paging slides the sheet across or scrolls the stack, zoom snaps the width and eases the scale, the thumbnail rail marks the page in view (reference image 1 drawing sheets, image 2 key rows, image 5 page counter).
+//! 0252 PdfViewer: a document's pages, drawn by the app as pictures, under one toolbar that turns pages and zooms, with a rail of thumbnails.
 
 use nsh_core::{ResizeMode, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::{animate, duration, state_transition},
     styled::{
-        button::{ButtonVariant, button},
-        icon::IconGlyph,
-        icon_button::{IconButtonVariant, icon_button},
+        file_list::button_gap,
+        file_preview::notice,
+        file_upload::word,
+        icon::{IconGlyph, IconVariant, icon},
+        icon_button::{IconButtonElement, IconButtonVariant, icon_button},
+        look::{self, ringed},
+        qr_code::light,
         text::typeset,
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`PdfViewer`]; `scroll` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PdfViewerVariant {
-    /// Pages stacked in a scroll, with a thumbnail rail on desktop.
+    /// Every page in one scroll, a rail of thumbnails beside it on desktop.
     #[default]
     Scroll,
     /// One page at a time.
@@ -30,16 +33,16 @@ pub enum PdfViewerVariant {
 pub struct PdfViewerProps {
     /// What screen readers call the document.
     pub label: Prop<SharedString>,
-    /// Each page as a picture.
+    /// Each page as a picture; while there are none, the viewer says that it loads.
     #[prop(default)]
     pub pages: Prop<Vec<SharedString>>,
-    /// The page shown, from 0.
+    /// The page in view, from 0; the viewer keeps where the user went until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// A page's width over its height.
     #[prop(default = 0.707)]
     pub ratio: Prop<f32>,
-    /// The counter (`{n}`, `{total}`), previous, next, zoom in, zoom out, fit width, loading, the error title, the error body and the thumbnail rail, in that order.
+    /// The texts, in order: the counter (`{n}`, `{total}`), previous page, next page, zoom in, zoom out, fit to width, loading, the title and the line of a page that fails, the thumbnails.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -50,149 +53,277 @@ pub struct PdfViewerProps {
 /// What a [`PdfViewer`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PdfViewerEvent {
-    /// The page in view changed.
+    /// Another page came into view: its index.
     #[args(page)]
     Page(u32),
 }
 
-/// Zoom steps in percent; 100 fits the width.
+/// The least, the most and the step of the zoom in percent; 100 fits the width.
 const ZOOM: (u32, u32, u32) = (50, 200, 25);
 
-/// Pages the keys, the rail or a scroll bring into view; zoom from half to twice the width.
+/// The zoom that fits the width.
+const FIT: u32 = 100;
+
+/// The height of the pages' window.
+const HEIGHT: Points = px(space::S16.0 * 8.0);
+
+/// The room beside the pages.
+const EDGE: Points = space::S6;
+
+/// The room over, between and under the pages.
+const GAP: Points = space::S4;
+
+/// The width of the rail's thumbnails.
+const THUMB: Points = space::S16;
+
+/// The least a page's width is over its height.
+const NARROWEST: f32 = 0.1;
+
+/// A quiet button of the toolbar, named by text `at` of `labels`, that takes no presses while `off`.
+fn tool(glyph: IconGlyph, labels: Prop<Vec<SharedString>>, at: usize, off: impl Fn() -> bool + 'static) -> IconButtonElement {
+    icon_button()
+        .glyph(glyph)
+        .label(Prop::bind(move || word(labels, at)))
+        .variant(IconButtonVariant::Ghost)
+        .size(Size::Small)
+        .disabled(Prop::bind(off))
+}
+
+/// Page `src`, whole.
+fn drawn(src: impl Fn() -> SharedString + 'static) -> nsh_core::element::Image {
+    nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src())).object_fit(ResizeMode::Contain)
+}
+
+/// The buttons, Page Up and Page Down, the rail and a scroll turn pages; the page in view stays while the zoom or the width changes.
 #[component]
 pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoElement {
-    let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let labels = props.labels;
     let single = move || props.variant.get() == PdfViewerVariant::Single;
-    let total = move || props.pages.with(Vec::len);
-    let page = signal(props.value.get_untracked());
-    effect(move || page.set(props.value.get()));
-    let zoom = signal(100_u32);
+    let total = computed(move || props.pages.with(Vec::len));
+    let empty = move || total.get() == 0;
+    let ratio = move || props.ratio.get().max(NARROWEST);
+    let turned = signal(props.value.get_untracked());
+    let page = computed(move || turned.get().min(total.get().saturating_sub(1) as u32));
+    let zoom = signal(FIT);
     let width = signal(0.0_f32);
-    let failed = signal(false);
-    let pane = element_ref();
-    let (swing, swell) = (animated_value(0.0), animated_value(1.0));
-    let sheet_w = move || width.get() * zoom.get() as f32 / 100.0;
-    let pitch = move || sheet_w() / props.ratio.get().max(0.1) + space::S4.0;
-    let go = move |to: u32| {
-        let last = total().saturating_sub(1) as u32;
-        let next = to.min(last);
-        let from = page.get_untracked();
-        if next == from {
-            return;
+    let sheet_width = move || (width.get() - EDGE.0 * 2.0).max(0.0) * zoom.get() as f32 / FIT as f32;
+    let pitch = move || sheet_width() / ratio() + GAP.0;
+    let (pane, across) = (element_ref(), element_ref());
+    // Where the window's top lies, in pages; the last offset; the offset the viewer scrolls itself to.
+    let (place, last, aim) = (stored(turned.get_untracked() as f32), stored(0.0_f32), stored(None::<f32>));
+    let steer = move |animated: bool| {
+        let to = place.get() * untracked(pitch);
+        aim.replace(Some(to));
+        pane.scroll_to(Point::new(px(0.0), px(to)), animated && !reduce_motion());
+    };
+    let (swing, shown) = (animated_value(0.0), animated_value(1.0));
+    let turn = move |to: u32, animated: bool| {
+        let before = page.get_untracked();
+        turned.set(to);
+        place.replace(to as f32);
+        if !untracked(single) {
+            return steer(animated);
         }
-        page.set(next);
-        cx.emit(PdfViewerEvent::Page(next));
-        if single() {
-            swing.set(if next > from { space::S8.0 } else { -space::S8.0 });
+        pane.scroll_to(Point::default(), false);
+        if animated {
+            swing.set(if to > before { space::S6.0 } else { -space::S6.0 });
+            shown.set(0.0);
             animate(&swing, 0.0, motion::BASE, motion::OUT);
-        } else {
-            pane.scroll_to(Point::new(px(0.0), px(pitch() * next as f32)), !reduce_motion());
+            animate(&shown, 1.0, motion::BASE, motion::OUT);
         }
     };
-    let set_zoom = move |to: u32| {
-        let before = zoom.get_untracked();
-        let after = to.clamp(ZOOM.0, ZOOM.1);
-        zoom.set(after);
-        swell.set(before as f32 / after as f32);
-        animate(&swell, 1.0, motion::BASE, motion::OUT);
+    let go = move |to: u32| {
+        let to = to.min(total.get_untracked().saturating_sub(1) as u32);
+        if to != page.get_untracked() {
+            turn(to, true);
+            cx.emit(PdfViewerEvent::Page(to));
+        }
     };
-    let sheet = move |i: usize| {
-        let src = props.pages.with(|p| p.get(i).cloned().unwrap_or_default());
-        view()
-            .relative()
-            .w(move || px(sheet_w()))
-            .aspect_ratio(props.ratio)
-            .bg(color::background)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .child(nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src.clone())).absolute().inset(space::S0).object_fit(ResizeMode::Contain).fade_duration(motion::SLOW).on_error(move |message: &str| {
-                log::error!("pdf page {i} failed: {message}");
-                failed.set(true);
-            }))
-            .child(view().absolute().right(space::S0).bottom(space::S0).px(space::S1).bg(color::card).child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(color::card_foreground)))
-    };
-    let counter = move || SharedString::from(name(0).replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &total().to_string()));
-    let tools = view()
+    // An app that sets the page it was told of leaves the scroll alone.
+    effect(move || {
+        let to = props.value.get();
+        if to != turned.get_untracked() {
+            untracked(|| turn(to, false));
+        }
+    });
+    // The place stays as the pages come, as they grow and as they start to scroll.
+    effect(move || {
+        if !empty() && width.get() > 0.0 && pitch() > 0.0 && !single() {
+            steer(false);
+        }
+    });
+    // A page wider than the window shows its middle.
+    effect(move || {
+        let hidden = sheet_width() + EDGE.0 * 2.0 - width.get();
+        across.scroll_to(Point::new(px(hidden.max(0.0) / 2.0), px(0.0)), false);
+    });
+    let counter = move |n: usize| SharedString::from(word(labels, 0).replace("{n}", &n.to_string()).replace("{total}", &total.get().to_string()));
+    let set_zoom = move |to: u32| zoom.set(to.clamp(ZOOM.0, ZOOM.1));
+    let readout = |e: Text| typeset(e.number_of_lines(1), text::BODY).tabular_nums().text_center();
+    let group = || view().flex_row().items_center().gap(button_gap());
+    let here = move || if empty() { SharedString::default() } else { counter(page.get() as usize + 1) };
+    let turner = group()
+        .child(tool(IconGlyph::ChevronLeft, labels, 1, move || page.get() == 0).on_press(move || go(page.get_untracked().saturating_sub(1))))
+        .child(readout(text(here)).min_w(space::S16))
+        .child(tool(IconGlyph::ChevronRight, labels, 2, move || page.get() as usize + 1 >= total.get()).on_press(move || go(page.get_untracked() + 1)));
+    let zoomer = group()
+        .child(tool(IconGlyph::Minus, labels, 4, move || empty() || zoom.get() <= ZOOM.0).on_press(move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
+        .child(readout(text(move || SharedString::from(format!("{}%", zoom.get())))).min_w(space::S10))
+        .child(tool(IconGlyph::Plus, labels, 3, move || empty() || zoom.get() >= ZOOM.1).on_press(move || set_zoom(zoom.get_untracked() + ZOOM.2)))
+        .child(tool(IconGlyph::Expand, labels, 5, move || empty() || zoom.get() == FIT).on_press(move || set_zoom(FIT)));
+    let toolbar = view()
+        .role(AccessibilityRole::Toolbar)
+        .label(props.label)
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap(space::S2)
-        .pb(space::S2)
+        .justify_between()
+        .gap(button_gap())
+        .min_h(size::HEADER)
+        .px(space::S2)
+        .py(space::S1_5)
         .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(icon_button().glyph(IconGlyph::Previous).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || page.get() == 0)).on_press(move || go(page.get_untracked().saturating_sub(1))))
-        .child(typeset(text(counter), text::LABEL).text_color(color::foreground).min_w(space::S16))
-        .child(icon_button().glyph(IconGlyph::Next).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || page.get() as usize + 1 >= total())).on_press(move || go(page.get_untracked() + 1)))
-        .child(view().flex_1())
-        .child(icon_button().glyph(IconGlyph::Minus).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || zoom.get() <= ZOOM.0)).on_press(move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
-        .child(typeset(text(move || SharedString::from(format!("{:03}%", zoom.get()))), text::LABEL).text_color(color::foreground))
-        .child(icon_button().glyph(IconGlyph::Plus).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || zoom.get() >= ZOOM.1)).on_press(move || set_zoom(zoom.get_untracked() + ZOOM.2)))
-        .child(button().label(Prop::bind(move || name(5))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || set_zoom(100)));
-    let rail = dynamic(move || {
-        scroll().w(space::S16).children((0..total()).map(move |i| {
-            let src = props.pages.with(|p| p.get(i).cloned().unwrap_or_default());
-            state_transition(nsh_base::button())
-                .accessibility_label(Some(SharedString::from(format!("{:02}", i + 1))))
-                .on_press(move || go(i as u32))
-                .p(space::S1)
-                .min_h(touch_height(space::S8))
-                .border_l(stroke::BORDER * 2.0)
-                .border_color(move || if page.get() as usize == i { color::primary() } else { AdaptiveColor::TRANSPARENT })
-                .focus_visible(|s| s.bg(color::muted))
-                .child(view().w_full().aspect_ratio(props.ratio).bg(color::background).border(stroke::BORDER).border_color(color::border).child(nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src.clone())).size_full().object_fit(ResizeMode::Contain)))
-                .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(color::muted_foreground))
-        }).collect::<Vec<_>>())
-    });
-    let stack = dynamic(move || view().items_center().gap(space::S4).py(space::S4).children((0..total()).map(sheet).collect::<Vec<_>>()));
-    let one = dynamic(move || {
-        let at = page.get() as usize;
-        view().items_center().py(space::S4).bind_transform(TransformKind::TranslateX, &swing).children((at..total().min(at + 1)).map(sheet).collect::<Vec<_>>())
-    });
-    let document = scroll()
+        .border_color(color::border)
+        .child(turner)
+        .child(zoomer);
+    let sheet = move |src: SharedString, i: usize| {
+        let failed = signal(false);
+        let picture = move || {
+            let src = src.clone();
+            drawn(move || src.clone()).absolute().inset(space::S0).fade_duration(duration(motion::BASE)).on_error(move |message: &str| {
+                log::error!("page {} failed: {message}", i + 1);
+                failed.set(true);
+            })
+        };
+        let fault = move || {
+            let mark = icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive);
+            notice(mark, move || word(labels, 7), move || word(labels, 8)).absolute().inset(space::S0).bg(color::card)
+        };
+        view()
+            .accessible(move || !failed.get())
+            .role(move || if failed.get() { AccessibilityRole::None } else { AccessibilityRole::Image })
+            .label(move || counter(i + 1))
+            .relative()
+            .w(move || px(sheet_width()))
+            .aspect_ratio(ratio)
+            .overflow_hidden()
+            .rounded(radius::SM)
+            .bg(light)
+            .shadow(shadow::SM)
+            .child(when(failed, fault).otherwise(picture))
+    };
+    let sideways = move |sheets: View| scroll().horizontal().element_ref(&across).scrollbar(false).child(sheets.items_center().min_w(relative(1.0)).gap(GAP).px(EDGE).py(GAP));
+    let stack = move || sideways(view().child(each(props.pages, SharedString::clone, move |src, i| dynamic(move || sheet(src.get(), i.get())))));
+    let one = move || {
+        let current = dynamic(move || {
+            let i = page.get() as usize;
+            sheet(props.pages.with(|p| p.get(i).cloned().unwrap_or_default()), i)
+        });
+        view().min_h(HEIGHT).justify_center().bind_opacity(&shown).bind_transform(TransformKind::TranslateX, &swing).child(sideways(view().child(current)))
+    };
+    let scrolled = move |e: &ScrollEvent| {
+        let (now, before, each) = (e.offset.y.0, last.replace(e.offset.y.0), untracked(pitch));
+        if untracked(single) {
+            return;
+        }
+        // On the way to where the viewer scrolls itself, no page counts.
+        if aim.get().is_some_and(|to| (to - now).abs() <= (to - before).abs()) {
+            return;
+        }
+        aim.replace(None);
+        place.replace(now / each);
+        let before = page.get_untracked();
+        turned.set(((now + e.size.height.0 / 2.0) / each).max(0.0) as u32);
+        if page.get_untracked() != before {
+            cx.emit(PdfViewerEvent::Page(page.get_untracked()));
+        }
+    };
+    let window = scroll()
         .element_ref(&pane)
-        .flex_1()
-        .h(space::S16 * 8.0)
-        .bg(color::muted)
-        .on_layout(move |b: &Bounds<Points>| width.set((b.size.width.0 - space::S12.0).max(0.0)))
-        .on_scroll(move |e: &ScrollEvent| {
-            if single() || pitch() <= 0.0 {
-                return;
-            }
-            let here = ((e.offset.y.0 + e.size.height.0 / 2.0) / pitch()).floor().max(0.0) as u32;
-            if here != page.get_untracked() && (here as usize) < total() {
-                page.set(here);
-                cx.emit(PdfViewerEvent::Page(here));
-            }
-        })
-        .child(view().origin_top().bind_transform(TransformKind::Scale, &swell).child(view().style_when(move || single(), |s| s.hidden()).child(stack)).child(view().style_when(move || !single(), |s| s.hidden()).child(one)));
-    let notice = view()
-        .absolute()
-        .inset(space::S0)
-        .items_center()
-        .justify_center()
-        .gap(space::S1)
-        .bg(color::muted)
-        .style_when(move || total() > 0 && !failed.get(), |s| s.hidden())
-        .child(typeset(text(move || if failed.get() { name(7) } else { name(6) }), text::TITLE).text_color(move || if failed.get() { color::primary() } else { color::foreground() }))
-        .child(typeset(text(move || name(8)), text::BODY).text_color(color::muted_foreground).style_when(move || !failed.get(), |s| s.hidden()));
-    let thumbs = view()
-        .accessible(true)
-        .role(AccessibilityRole::List)
-        .label(Prop::bind(move || name(9)))
-        .style_when(move || single() || !is_desktop(), |s| s.hidden())
-        .child(rail);
-    view()
-        .accessible(true)
+        .size_full()
+        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+        .on_scroll(scrolled)
+        .child(when(move || !empty(), move || when(single, one).otherwise(stack)));
+    let thumb = move |src: ReadSignal<SharedString>, i: ReadSignal<usize>| {
+        let here = move || page.get() as usize == i.get();
+        let picture = state_transition(view())
+            .w(THUMB)
+            .aspect_ratio(ratio)
+            .overflow_hidden()
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .bg(light)
+            .group_hover(|s| s.border_color(color::muted_foreground))
+            .style_when(here, |s| s.border_color(color::primary).ring(stroke::BORDER).ring_color(color::primary))
+            .group_focus_visible(ringed)
+            .child(drawn(move || src.get()).size_full());
+        let number = typeset(text(move || SharedString::from((i.get() + 1).to_string())), text::CAPTION)
+            .tabular_nums()
+            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+            .style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight)));
+        nsh_base::button()
+            .selected(here)
+            .accessibility_label(move || Some(counter(i.get() + 1)))
+            .on_press(move || go(i.get_untracked() as u32))
+            .group()
+            .items_center()
+            .gap(space::S1)
+            .child(picture)
+            .child(number)
+    };
+    let strip = element_ref();
+    let strip_height = signal(0.0_f32);
+    // The rail follows the page in view.
+    effect(move || {
+        let middle = (page.get() as f32 + 0.5) / total.get().max(1) as f32 * strip_height.get();
+        strip.scroll_to(Point::new(px(0.0), px((middle - HEIGHT.0 / 2.0).max(0.0))), !reduce_motion());
+    });
+    let rail = move || {
+        let thumbs = view()
+            .items_center()
+            .gap(space::S3)
+            .py(space::S4)
+            .on_layout(move |b: &Bounds<Points>| strip_height.set(b.size.height.0))
+            .child(each(props.pages, SharedString::clone, thumb));
+        scroll()
+            .element_ref(&strip)
+            .scrollbar(false)
+            .role(AccessibilityRole::List)
+            .label(Prop::bind(move || word(labels, 9)))
+            .h_full()
+            .w(THUMB + space::S4 * 2.0)
+            .border_r(stroke::BORDER)
+            .border_color(color::border)
+            .child(thumbs)
+    };
+    let waiting = move || {
+        view()
+            .absolute()
+            .inset(space::S0)
+            .items_center()
+            .justify_center()
+            .gap(space::S3)
+            .child(view().when(!reduce_motion(), |v| v.animate_spin()).child(icon().glyph(IconGlyph::Loader).variant(IconVariant::Muted)))
+            .child(typeset(text(move || word(labels, 6)), text::BODY).text_color(color::muted_foreground))
+    };
+    look::card(view())
+        .role(AccessibilityRole::Group)
         .label(props.label)
-        .gap(space::S2)
-        .max_w(relative(1.0))
+        .w_full()
         .flex_shrink(1.0)
-        .min_h(auto())
+        .overflow_hidden()
         .on_key_down(move |e: &KeyEvent| match e.key.as_ref() {
             "PageDown" => go(page.get_untracked() + 1),
             "PageUp" => go(page.get_untracked().saturating_sub(1)),
             _ => {}
         })
-        .child(tools)
-        .child(view().relative().flex_row().gap(space::S2).child(thumbs).child(document).child(notice))
+        .child(toolbar)
+        .child(
+            view()
+                .flex_row()
+                .h(HEIGHT)
+                .child(when(move || is_desktop() && !single() && !empty(), rail))
+                .child(view().relative().flex_1().h_full().bg(color::muted).child(window).child(when(empty, waiting))),
+        )
 }

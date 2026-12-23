@@ -1,26 +1,28 @@
-//! 0096 VideoFrame: a video in a monitor bezel with crop marks, its title, a live or paused tag, the timecode, a progress rule and a play key (reference image 7 chart panel tags, image 4 transport keys).
+//! 0096 VideoFrame: a muted, looping video under its title, a live or paused badge, the time code and a pause button.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::animate,
     styled::{
-        icon::{IconGlyph, icon},
+        badge::{BadgeVariant, badge},
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        qr_code::{dark, light},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`VideoFrame`]; `monitor` is the zero value.
+/// The look of a [`VideoFrame`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum VideoFrameVariant {
-    /// Ink bezel around the picture.
+    /// Rounded corners.
     #[default]
-    Monitor,
-    /// The picture alone, the tags over it.
-    Bare,
+    Default,
+    /// Square corners, for a container that rounds its own.
+    Bleed,
 }
 
 /// The props of [`VideoFrame`].
@@ -28,22 +30,22 @@ pub enum VideoFrameVariant {
 pub struct VideoFrameProps {
     /// The file or stream URL; it plays muted and loops.
     pub src: Prop<SharedString>,
-    /// The tag in the top left.
+    /// The title in the top left.
     #[prop(default)]
     pub title: Prop<SharedString>,
-    /// The timecode text: `{t}` is minutes:seconds:frames.
+    /// The time code's text: `{t}` is minutes:seconds:frames; empty shows none.
     #[prop(default)]
     pub timecode: Prop<SharedString>,
-    /// The state tag while it plays.
+    /// The badge in the top right while it plays; empty shows none.
     #[prop(default)]
     pub live: Prop<SharedString>,
-    /// The state tag while it is paused.
+    /// The badge while it is paused; empty shows none.
     #[prop(default)]
     pub paused: Prop<SharedString>,
-    /// What screen readers call the key while paused.
+    /// What screen readers call the button while it is paused.
     #[prop(default)]
     pub play: Prop<SharedString>,
-    /// What screen readers call the key while playing.
+    /// What screen readers call the button while it plays.
     #[prop(default)]
     pub pause: Prop<SharedString>,
     /// The look.
@@ -54,99 +56,90 @@ pub struct VideoFrameProps {
 /// What a [`VideoFrame`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum VideoFrameEvent {
-    /// The key paused (true) or resumed it.
+    /// The button paused (true) or resumed (false) it.
     Pause(bool),
 }
 
-/// Frames per second the timecode counts.
+/// Frames per second the time code counts.
 const FPS: f32 = 25.0;
 
 /// `seconds` as minutes:seconds:frames.
 fn timecode(seconds: f32) -> String {
     let frames = (seconds * FPS) as u32;
-    format!("{:02}:{:02}:{:02}", frames / (60 * FPS as u32), frames / FPS as u32 % 60, frames % FPS as u32)
+    let fps = FPS as u32;
+    format!("{:02}:{:02}:{:02}", frames / (60 * fps), frames / fps % 60, frames % fps)
 }
 
-/// A monitor; the progress rule follows playback over `TICK`, the live dot blinks over `PULSE`.
+/// A row of controls at the top or the foot of the picture, over a shade that fades towards the middle.
+fn strip(top: bool) -> View {
+    let row = view()
+        .absolute()
+        .left(space::S0)
+        .right(space::S0)
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(space::S3)
+        .p(space::S3)
+        .gradient_from(|| dark().opacity(opacity::HOVER))
+        .gradient_to(AdaptiveColor::TRANSPARENT);
+    if top { row.top(space::S0).pb(space::S10).bg_linear_to_b() } else { row.bottom(space::S0).pt(space::S10).bg_linear_to_t() }
+}
+
+/// A video at 16:9; a line at its foot follows the playback.
 #[component]
 pub fn VideoFrame(props: VideoFrameProps, cx: Scope<VideoFrameEvent>) -> impl IntoElement {
-    let bare = move || props.variant.get() == VideoFrameVariant::Bare;
     let (paused, at) = (signal(false), signal(0.0_f32));
-    let (played, blink) = (animated_value(0.0), animated_value(1.0));
-    effect(move || {
-        if !paused.get() && !reduce_motion() {
-            blink.keyframes([Keyframe::new(1.0), Keyframe::new(0.2), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-        } else {
-            blink.set(1.0);
-        }
-    });
-    let tag = |e: Text| typeset(e, text::CAPTION).px(space::S1).bg(color::card).text_color(color::card_foreground);
-    let key = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(if paused.get() { props.play.get() } else { props.pause.get() }))
+    let (played, last) = (animated_value(0.0), stored(0.0_f32));
+    let status = move || if paused.get() { props.paused.get() } else { props.live.get() };
+    let state = move || {
+        badge()
+            .label(Prop::bind(status))
+            .variant(Prop::bind(move || if paused.get() { BadgeVariant::Secondary } else { BadgeVariant::Live }))
+            .bg(color::background)
+    };
+    let pause = icon_button()
+        .glyph(Prop::bind(move || if paused.get() { IconGlyph::Play } else { IconGlyph::Pause }))
+        .label(Prop::bind(move || if paused.get() { props.play.get() } else { props.pause.get() }))
+        .variant(IconButtonVariant::Secondary)
+        .size(Size::Small)
         .on_press(move || {
             let next = !paused.get_untracked();
             paused.set(next);
             cx.emit(VideoFrameEvent::Pause(next));
-        })
-        .size(move || touch_height(space::S8))
-        .items_center()
-        .justify_center()
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::border)
-        .bg(color::card)
-        .text_color(color::card_foreground)
-        .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(dynamic(move || {
-            if paused.get() {
-                icon().glyph(IconGlyph::Play).size(Size::Small).into_element()
+        });
+    let clock = move || SharedString::from(props.timecode.with(|t| t.replace("{t}", &timecode(at.get()))));
+    let picture = video(move || props.src.get().to_string())
+        .absolute()
+        .inset(space::S0)
+        .paused(paused)
+        .muted(true)
+        .repeat(true)
+        .on_progress(move |p: &VideoProgress| {
+            at.set(p.current_time);
+            let share = if p.duration > 0.0 { (p.current_time / p.duration).clamp(0.0, 1.0) } else { 0.0 };
+            // Starting over, the line goes back at once.
+            if share < last.replace(share) {
+                played.set(share);
             } else {
-                view().flex_row().gap(space::S1).children((0..2).map(|_| view().w(stroke::BORDER).h(space::S3).bg(color::card_foreground)).collect::<Vec<_>>()).into_element()
+                animate(&played, share, motion::SLOW, motion::LINEAR);
             }
-        }));
+        });
     view()
+        .role(AccessibilityRole::Group)
+        .label(props.title)
+        .relative()
         .w_full()
-        .p(move || if bare() { space::S0 } else { space::S2 })
-        .rounded(radius::MD)
-        .bg(move || if bare() { AdaptiveColor::TRANSPARENT } else { color::card() })
+        .aspect_ratio(16.0 / 9.0)
+        .overflow_hidden()
+        .rounded(move || if props.variant.get() == VideoFrameVariant::Bleed { radius::NONE } else { radius::LG })
+        .bg(color::muted)
+        .child(picture)
         .child(
-            view()
-                .relative()
-                .w_full()
-                .aspect_ratio(16.0 / 9.0)
-                .overflow_hidden()
-                .bg(color::card)
-                .child(
-                    video(move || props.src.get().to_string())
-                        .absolute()
-                        .inset(space::S0)
-                        .paused(paused)
-                        .muted(true)
-                        .repeat(true)
-                        .on_progress(move |p: &VideoProgress| {
-                            at.set(p.current_time);
-                            if p.duration > 0.0 {
-                                animate(&played, p.current_time / p.duration, motion::TICK, motion::LINEAR);
-                            }
-                        }),
-                )
-                .child(view().absolute().top(space::S2).left(space::S2).child(tag(text(props.title))))
-                .child(
-                    view()
-                        .absolute()
-                        .top(space::S2)
-                        .right(space::S2)
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S1)
-                        .px(space::S1)
-                        .bg(color::card)
-                        .child(view().size(space::S1).rounded(radius::FULL).bg(move || if paused.get() { color::border() } else { color::primary() }).bind_opacity(&blink))
-                        .child(typeset(text(move || if paused.get() { props.paused.get() } else { props.live.get() }), text::CAPTION).text_color(color::card_foreground)),
-                )
-                .child(view().absolute().left(space::S2).bottom(space::S2).child(key))
-                .child(view().absolute().right(space::S2).bottom(space::S3).child(tag(text(move || SharedString::from(props.timecode.with(|t| t.replace("{t}", &timecode(at.get()))))))))
-                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &played)),
+            strip(true)
+                .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_1().text_color(light))
+                .child(when(move || !status().is_empty(), state)),
         )
+        .child(strip(false).child(pause).child(typeset(text(clock).number_of_lines(1), text::CAPTION).tabular_nums().text_color(light)))
+        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::LINE).bg(light).origin_left().bind_transform(TransformKind::ScaleX, &played))
 }

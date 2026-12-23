@@ -1,31 +1,30 @@
-//! 0108 Panel: a titled instrument panel, a header strip with a bezelled status LED, the title, vent slots and a meta readout over its body (reference image 7 chart panels, image 2 module headers).
+//! 0108 Panel: a card with a title row over its body.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    motion::animate,
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{look, text::typeset},
+    tokens::{color, size, space, stroke, text},
 };
 
-/// The look of a [`Panel`]; `ruled` is the zero value.
+/// The look of a [`Panel`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PanelVariant {
-    /// Card face in a hairline frame, a rule under the header.
+    /// A card, a rule under its title row.
     #[default]
-    Ruled,
-    /// An ink header strip with bone type over a card body.
-    Ink,
-    /// Muted face, no frame, for panels inside panels.
-    Inset,
+    Default,
+    /// A card whose title row has a quiet fill, as the head of a table.
+    Filled,
+    /// A quiet fill without a border, for a panel inside another surface.
+    Muted,
 }
 
 /// The props of [`Panel`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PanelProps {
-    /// The title, upper case.
+    /// The title; screen readers name the panel by it.
     pub title: Prop<SharedString>,
-    /// The readout at the header's right; empty shows none.
+    /// A short readout across from the title; empty shows none.
     #[prop(default)]
     pub meta: Prop<SharedString>,
     /// The look.
@@ -35,63 +34,30 @@ pub struct PanelProps {
     pub children: Prop<Children>,
 }
 
-/// Vent slots cut into the header beside the title.
-const VENTS: usize = 3;
-
-/// A panel; the header rule draws across over `SLOW` and the LED breathes over `PULSE`.
+/// A panel as wide as its container.
 #[component]
 pub fn Panel(props: PanelProps) -> impl IntoElement {
-    let variant = props.variant;
-    let ink = move || variant.get() == PanelVariant::Ink;
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let (rule, led) = (animated_value(if reduce_motion() { 1.0 } else { 0.0 }), animated_value(1.0));
-    animate(&rule, 1.0, motion::SLOW, motion::OUT);
-    if !reduce_motion() {
-        led.keyframes([Keyframe::new(1.0), Keyframe::new(0.35), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-    }
-    let tone = move || if ink() { color::card_foreground() } else { color::foreground() };
-    view()
-        .accessible(true)
+    let muted = move || props.variant.get() == PanelVariant::Muted;
+    let filled = move || props.variant.get() == PanelVariant::Filled;
+    let meta = move || typeset(text(props.meta).number_of_lines(1), text::BODY).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground);
+    let head = view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(space::S4)
+        .h(size::HEADER)
+        .px(space::S4)
+        .border_b(stroke::BORDER)
+        .border_color(move || if muted() { AdaptiveColor::TRANSPARENT } else { color::border() })
+        .bg(move || if filled() { color::muted() } else { AdaptiveColor::TRANSPARENT })
+        .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header))
+        .child(when(move || props.meta.with(|m| !m.is_empty()), meta));
+    look::card(view())
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
-        .rounded(radius::MD)
-        .border(move || if variant.get() == PanelVariant::Inset { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(move || if variant.get() == PanelVariant::Inset { color::muted() } else { color::card() })
         .overflow_hidden()
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .h(size::HEADER)
-                .px(space::S3)
-                .bg(move || if ink() { color::card() } else { AdaptiveColor::TRANSPARENT })
-                .child(
-                    view()
-                        .size(space::S3)
-                        .items_center()
-                        .justify_center()
-                        .rounded(radius::FULL)
-                        .border(stroke::BORDER)
-                        .border_color(tone)
-                        .child(view().size(space::S2 - stroke::BORDER).rounded(radius::FULL).bg(move || if ink() { color::primary() } else { color::primary() }).bind_opacity(&led)),
-                )
-                .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_grow(1.0).text_color(tone))
-                .child(
-                    canvas(move || {
-                        let mut p = Painter::new().fill_color(paint(color::muted_foreground()));
-                        for i in 0..VENTS {
-                            p = p.fill_rect(i as f32 * (stroke::BORDER.0 + stroke::BORDER.0), 0.0, stroke::BORDER.0, space::S3.0);
-                        }
-                        p
-                    })
-                    .w(px(VENTS as f32 * (stroke::BORDER.0 + stroke::BORDER.0)))
-                    .h(space::S3),
-                )
-                .child(dynamic(move || (!props.meta.with(|m| m.is_empty())).then(|| typeset(text(props.meta), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() })))),
-        )
-        .child(view().w_full().h(stroke::BORDER).bg(color::foreground).origin_left().bind_transform(TransformKind::ScaleX, &rule))
-        .child(view().p(space::S3).gap(space::S2).child(props.children))
+        .style_when(muted, |s| s.bg(color::muted).border_color(|| AdaptiveColor::TRANSPARENT).shadow_none())
+        .child(head)
+        .child(view().gap(space::S3).p(space::S4).pt(move || if muted() { space::S0 } else { space::S4 }).child(props.children))
 }

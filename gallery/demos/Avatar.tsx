@@ -1,29 +1,27 @@
 import { View } from "nsh";
 import { Avatar } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
-import take from "../assets/take2.png?url";
+import photo from "../assets/take2.png?url";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
-const NAMES = copy.avatar.names.split(" | ");
-
-/** 0088 Avatar: initials in a ruled square with its registration notch; a photo fades in over them. */
+/** 0088 Avatar: a photo or initials, round for people, square for teams and projects. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          <Avatar name={NAMES[0]} />
-          <Avatar name={NAMES[1]} variant="square" />
-          <Avatar name={NAMES[2]} variant="solid" />
-          <Avatar name={NAMES[0]} src={take} />
+        <HStack size="large">
+          <Avatar name="Maya Chen" />
+          <Avatar name="Jonas Lind" src={photo} />
+          <Avatar name="Acme" variant="square" />
+          <Avatar name="Devon Park" variant="solid" />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <Avatar name={NAMES[1]} size="small" />
-          <Avatar name={NAMES[1]} />
-          <Avatar name={NAMES[1]} size="large" />
+        <HStack size="large">
+          <Avatar name="Maya Chen" size="small" />
+          <Avatar name="Maya Chen" />
+          <Avatar name="Maya Chen" size="large" />
         </HStack>
       </Section>
     </View>

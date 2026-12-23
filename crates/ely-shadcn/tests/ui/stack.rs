@@ -1,4 +1,4 @@
-//! 0098 Stack: the row look's gap follows its size; the fold look stacks on a phone; the grid look keeps its columns.
+//! 0098 Stack: the row look's gap follows its size; the fold look stacks on a phone and never outgrows its container; the grid look keeps its columns.
 
 use ely_nsh_shadcn::{Size, StackVariant, button, stack};
 use nsh_core::prelude::*;
@@ -45,4 +45,18 @@ fn NarrowCards() -> impl IntoElement {
 fn three_column_grid_folds_on_narrow_phone_for_wide_cards() {
     let (app, _) = start::<NarrowCards>();
     assert!(app.shows("production") && app.shows("staging") && app.shows("preview"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Tight() -> impl IntoElement {
+    view().w(px(200.0)).child(stack().child(button().label("e")).child(button().label("f")))
+}
+
+#[test]
+fn a_fold_narrower_than_a_cell_keeps_to_its_container() {
+    let (app, seen) = start::<Tight>();
+    for label in ["e", "f"] {
+        let at = frame(&seen, app.screen().press_target(label).unwrap().unwrap());
+        assert_eq!(at.size.width, px(200.0), "{label}: {at:?}");
+    }
 }

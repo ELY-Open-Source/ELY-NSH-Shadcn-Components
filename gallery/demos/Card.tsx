@@ -1,20 +1,23 @@
-import { View } from "nsh";
-import { Card, Tag } from "ely/shadcn";
+import { Text, View } from "nsh";
+import { Card } from "ely/shadcn";
+import { Grid } from "../../ely/aliases";
 import { copy } from "../copy/layout";
 import { Section } from "../section";
 
-/** 0109 Card: hover a card to pull the corner brackets in; its key reports the action. */
+const c = copy.card;
+
+/** 0109 Card: a title, a line and an action, with room for content; quiet inside another surface, filled for the one that matters. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6 px-2">
-          <Card title={copy.module.title} body={copy.module.body} meta={copy.module.meta} action={copy.module.action} />
-          <Card title={copy.module.title} body={copy.module.body} meta={copy.module.meta} action={copy.module.action} variant="muted" />
-          <Card title={copy.module.title} body={copy.module.body} variant="primary">
-            <Tag label={copy.module.meta} />
+        <Grid size="large">
+          <Card title={c.title} body={c.body} meta={c.meta} action={c.action}>
+            <Text class="font-mono text-sm text-foreground">acme-web.example.com</Text>
           </Card>
-        </View>
+          <Card title={c.preview_title} body={c.preview_body} action={c.preview_action} variant="muted" />
+          <Card title={c.upgrade_title} body={c.upgrade_body} action={c.upgrade_action} variant="primary" />
+        </Grid>
       </Section>
     </View>
   );

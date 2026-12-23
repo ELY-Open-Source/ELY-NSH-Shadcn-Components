@@ -3,22 +3,23 @@ import { AvatarGroup } from "ely/shadcn";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
-const NAMES = [...copy.avatar.names.split(" | "), ...copy.avatar.names.split(" | ")];
+const TEAM = ["Maya Chen", "Jonas Lind", "Devon Park", "Ines Costa", "Omar Haddad", "Priya Nair"];
 
-/** 0089 AvatarGroup: hover, focus or press the stack to fan it out along its rail. */
+/** 0089 AvatarGroup: the faces of a project; the stack spreads apart under a pointer or after a press. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <AvatarGroup names={NAMES} label={copy.avatars.label} max={4} overflow={copy.avatars.overflow} more={copy.avatars.more} />
-          <AvatarGroup names={NAMES.slice(0, 3)} label={copy.avatars.label} overflow={copy.avatars.overflow} more={copy.avatars.more} variant="row" />
+        <View class="gap-6">
+          <AvatarGroup names={TEAM} label={copy.avatars.label} overflow="+{n}" more={copy.avatars.more} />
+          <AvatarGroup names={TEAM} label={copy.avatars.label} overflow="+{n}" more={copy.avatars.more} variant="row" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <AvatarGroup names={NAMES} label={copy.avatars.label} max={3} overflow={copy.avatars.overflow} more={copy.avatars.more} size="small" />
-          <AvatarGroup names={NAMES} label={copy.avatars.label} max={3} overflow={copy.avatars.overflow} more={copy.avatars.more} size="large" />
+        <View class="gap-6">
+          <AvatarGroup names={TEAM} max={3} label={copy.avatars.label} overflow="+{n}" more={copy.avatars.more} size="small" />
+          <AvatarGroup names={TEAM} max={3} label={copy.avatars.label} overflow="+{n}" more={copy.avatars.more} />
+          <AvatarGroup names={TEAM} max={3} label={copy.avatars.label} overflow="+{n}" more={copy.avatars.more} size="large" />
         </View>
       </Section>
     </View>

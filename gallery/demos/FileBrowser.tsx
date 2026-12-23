@@ -4,34 +4,47 @@ import { copy } from "../copy/files";
 import { Section } from "../section";
 
 const b = copy.filebrowser;
-const LABELS = [b.columns, b.up_a11y, b.list_a11y, b.grid_a11y, b.empty, copy.fileupload.units];
-const ROOT = b.path.split(" | ");
-const FOLDERS = b.folders.split(" | ");
+const LABELS = [b.columns, b.up_a11y, b.list_a11y, b.grid_a11y, b.empty, copy.units];
 const KINDS = b.kinds.split(" | ");
-const WHEN = copy.filelist.modified.split(" | ");
-const SIZES = ["41200000", "2140", "880", "88300", "1420000"];
-const ROWS = b.files.split(" | ").map((name, i) => [name, SIZES[i], WHEN[i], KINDS[i]]);
 
-/** 0250 FileBrowser: open a folder and the listing slides in from the right; climb back and it slides from the left. */
+/** What each folder holds: its folders, and its files by name, size, date and kind. */
+const TREE: Record<string, { folders: string[]; rows: string[][] }> = {
+  "acme-web": { folders: ["public"], rows: [] },
+  public: {
+    folders: ["fonts", "images"],
+    rows: [
+      ["favicon.svg", "1204", "Nov 4, 2026", KINDS[0]],
+      ["robots.txt", "68", "Oct 12, 2026", KINDS[1]],
+      ["redirects.json", "2140", "Oct 12, 2026", KINDS[2]],
+      ["product-tour.mp4", "41200000", "Nov 3, 2026", KINDS[3]],
+    ],
+  },
+  fonts: { folders: [], rows: [["geist-variable.woff2", "57344", "Sep 30, 2026", KINDS[4]]] },
+  images: { folders: [], rows: [] },
+};
+
+/** 0250 FileBrowser: a folder opens, the path leads back up, and the two buttons switch rows and tiles. */
 export function Demo() {
-  const path = signal(ROOT);
-  const inside = () => path().length > ROOT.length;
-  const browser = (variant?: "grid") => (
-    <FileBrowser
-      label={b.label}
-      path={path()}
-      folders={inside() ? [] : FOLDERS}
-      rows={inside() ? [] : ROWS}
-      labels={LABELS}
-      variant={variant}
-      onEnter={({ index }) => path.set([...path(), FOLDERS[index]])}
-      onNavigate={({ depth }) => path.set(path().slice(0, Math.max(1, depth)))}
-    />
-  );
+  const browser = (variant?: "grid") => {
+    const path = signal(["acme-web", "public"]);
+    const here = () => TREE[path()[path().length - 1]];
+    return (
+      <FileBrowser
+        label={b.label}
+        path={path()}
+        folders={here().folders}
+        rows={here().rows}
+        labels={LABELS}
+        variant={variant}
+        onEnter={({ index }) => path.set([...path(), here().folders[index]])}
+        onNavigate={({ depth }) => path.set(path().slice(0, depth))}
+      />
+    );
+  };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
+        <View class="gap-8">
           {browser()}
           {browser("grid")}
         </View>

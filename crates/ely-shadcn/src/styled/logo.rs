@@ -1,32 +1,32 @@
-//! 0091 Logo: a registration mark beside a dot-matrix wordmark; on mount the mark's frame plots in side by side and its vermilion center lands last (reference image 1 dot-matrix headings, image 7 crosshair marks).
+//! 0091 Logo: the library's mark, three bars that make an E without its stem, beside a wordmark.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{SvgPaint, TransformKind, prelude::*};
 
 use crate::{
     Size,
     styled::text::typeset,
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, icon, motion, radius, size, space, text},
 };
 
-/// The look of a [`Logo`]; `lockup` is the zero value.
+/// The look of a [`Logo`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LogoVariant {
-    /// Mark, wordmark and tagline.
+    /// The mark, the wordmark and the tagline.
     #[default]
-    Lockup,
+    Default,
     /// The mark alone.
     Mark,
-    /// Mark and wordmark on an ink plate, bone type.
-    Stamp,
+    /// The mark on a tile in the primary color, as the head of a sidebar.
+    Tile,
 }
 
 /// The props of [`Logo`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LogoProps {
-    /// The wordmark.
+    /// The wordmark; empty shows none.
     #[prop(default)]
     pub mark: Prop<SharedString>,
-    /// The line under the wordmark; the lockup look shows it.
+    /// The line under the wordmark; empty shows none.
     #[prop(default)]
     pub tagline: Prop<SharedString>,
     /// What screen readers hear.
@@ -34,62 +34,81 @@ pub struct LogoProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<LogoVariant>,
-    /// The wordmark: 18, 12 or 32 pt high dots.
+    /// The mark's side: 20, 24 or 32 pt, the words in proportion.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The wordmark type at `size`: the dot face at a heading's size.
-fn face(size: Size) -> TypeStyle {
-    let at = match size {
-        Size::Small => text::LABEL,
-        Size::Default => text::TITLE,
-        Size::Large => text::H1,
-    };
-    TypeStyle { size: at.size, line_height: at.line_height, ..text::DISPLAY }
-}
+/// The bars on the icon grid: the length and the top of each.
+const BARS: [(f32, f32); 3] = [(16.0, 4.5), (10.0, 10.5), (16.0, 16.5)];
 
-/// `e` laid along one side of the mark's frame, growing clockwise from its start.
-fn side_of<E: Styled>(e: E, horizontal: bool, origin_start: bool) -> E {
-    let e = if horizontal { e.left(space::S0).right(space::S0).h(stroke::BORDER) } else { e.top(space::S0).bottom(space::S0).w(stroke::BORDER) };
-    match (horizontal, origin_start) {
-        (true, true) => e.top(space::S0).origin_left(),
-        (true, false) => e.bottom(space::S0).origin_right(),
-        (false, true) => e.right(space::S0).origin_top(),
-        (false, false) => e.left(space::S0).origin_bottom(),
+/// Where the bars start on the icon grid.
+const LEFT: f32 = 4.0;
+
+/// The thickness of a bar on the icon grid.
+const WEIGHT: f32 = 3.0;
+
+/// The radius of a bar's corners on the icon grid.
+const CORNER: f32 = 1.0;
+
+/// The side of the mark, the side of its tile and the type of the wordmark at `size`.
+fn metrics(size: Size) -> (Points, Points, TypeStyle) {
+    match size {
+        Size::Small => (space::S5, size::CONTROL_SMALL, TypeStyle { weight: text::TITLE.weight, ..text::LABEL }),
+        Size::Default => (space::S6, size::CONTROL_LARGE, text::TITLE),
+        Size::Large => (space::S8, space::S12, text::H2),
     }
 }
 
-/// A logo, its words wrapping where the width runs short; each frame side plots over `SLOW`, `FAST` after the one before, then the center lands.
+/// The three bars in the text color around them, `grown` their share of full length, each from its left end.
+fn bars(side: Points, grown: &[AnimatedValue]) -> View {
+    let unit = side.0 / icon::PATH_GRID;
+    let bar = |(&(length, top), share): (&(f32, f32), &AnimatedValue)| {
+        let area = Bounds::new(Point::default(), nsh_core::Size::new(px(length * unit), px(WEIGHT * unit)));
+        canvas(Painter::new().fill_style_from_view(SvgPaint::CurrentColor).begin_path().round_rect(area, px(CORNER * unit)).fill())
+            .absolute()
+            .left(px(LEFT * unit))
+            .top(px(top * unit))
+            .w(area.size.width)
+            .h(area.size.height)
+            .origin_left()
+            .bind_transform(TransformKind::ScaleX, share)
+    };
+    view().relative().size(side).flex_shrink_0().children(BARS.iter().zip(grown).map(bar).collect::<Vec<_>>())
+}
+
+/// A logo whose words narrow to the width given; the bars grow from the left once as it is made.
 #[component]
 pub fn Logo(props: LogoProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
-    let stamp = move || variant.get() == LogoVariant::Stamp;
-    let sides: Vec<AnimatedValue> = (0..5).map(|_| animated_value(if reduce_motion() { 1.0 } else { 0.0 })).collect();
+    let grown: Vec<AnimatedValue> = BARS.iter().map(|_| animated_value(if reduce_motion() { 1.0 } else { 0.0 })).collect();
     if !reduce_motion() {
-        for (i, side) in sides.iter().enumerate() {
-            side.timing_with(1.0, Timing { delay_ms: motion::FAST * i as f32, ..Timing::new(motion::SLOW, motion::OUT) });
+        for (i, share) in grown.iter().enumerate() {
+            share.timing_with(1.0, Timing { delay_ms: motion::FAST / 2.0 * i as f32, ..Timing::new(motion::SLOW, motion::OUT) });
         }
     }
-    let ink = move || if stamp() { color::card_foreground() } else { color::foreground() };
     let mark = dynamic(move || {
-        let side = face(size.get()).line_height * 1.5;
-        let bar = |horizontal: bool, origin_start: bool, v: &AnimatedValue| {
-            side_of(view().absolute().bg(ink), horizontal, origin_start).bind_transform(if horizontal { TransformKind::ScaleX } else { TransformKind::ScaleY }, v)
-        };
-        view()
-            .relative()
-            .size(side)
-            .items_center()
-            .justify_center()
-            .child(bar(true, true, &sides[0]))
-            .child(bar(false, true, &sides[1]))
-            .child(bar(true, false, &sides[2]))
-            .child(bar(false, false, &sides[3]))
-            .child(view().absolute().w(side / 2.0).h(stroke::BORDER).bg(ink))
-            .child(view().absolute().h(side / 2.0).w(stroke::BORDER).bg(ink))
-            .child(view().size(side / 4.0).rounded(radius::FULL).bg(move || if stamp() { color::primary() } else { color::primary() }).bind_transform(TransformKind::Scale, &sides[4]))
+        let (side, tile, _) = metrics(size.get());
+        match variant.get() {
+            LogoVariant::Tile => view()
+                .size(tile)
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .rounded(radius::LG)
+                .bg(color::primary)
+                .text_color(color::primary_foreground)
+                .child(bars(side, &grown)),
+            LogoVariant::Default | LogoVariant::Mark => bars(side, &grown),
+        }
     });
+    let words = move || {
+        view()
+            .flex_shrink(1.0)
+            .min_w(space::S0)
+            .child(dynamic(move || (!props.mark.with(|m| m.is_empty())).then(|| typeset(text(props.mark).number_of_lines(1), metrics(size.get()).2))))
+            .child(dynamic(move || (!props.tagline.with(|t| t.is_empty())).then(|| typeset(text(props.tagline).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
+    };
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
@@ -97,22 +116,10 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
         .self_start()
         .max_w(relative(1.0))
         .flex_shrink(1.0)
-        .min_h(auto())
         .flex_row()
         .items_center()
-        .gap(space::S3)
-        .p(move || if stamp() { space::S3 } else { space::S0 })
-        .rounded(radius::MD)
-        .bg(move || if stamp() { color::card() } else { AdaptiveColor::TRANSPARENT })
+        .gap(space::S2)
+        .text_color(color::foreground)
         .child(mark)
-        .child(dynamic(move || {
-            (variant.get() != LogoVariant::Mark).then(|| {
-                view()
-                    .flex_shrink(1.0)
-                    .min_w(space::S0)
-                    .gap(space::S1)
-                    .child(typeset(text(props.mark), face(size.get())).text_color(ink))
-                    .child(dynamic(move || (variant.get() == LogoVariant::Lockup && !props.tagline.with(|t| t.is_empty())).then(|| typeset(text(props.tagline), text::CAPTION).text_color(color::muted_foreground))))
-            })
-        }))
+        .child(when(move || variant.get() != LogoVariant::Mark, words))
 }

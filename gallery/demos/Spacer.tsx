@@ -1,34 +1,32 @@
-import { View } from "nsh";
-import { Spacer, Stack, Tag } from "ely/shadcn";
+import { Text, View } from "nsh";
+import { Button, Spacer } from "ely/shadcn";
 import { copy } from "../copy/layout";
 import { Section } from "../section";
 
-/** 0102 Spacer: it pushes the two tags to the row's ends; the dimension look draws the room it takes. */
+const NAMES = copy.spacer.items.split(" | ");
+const USED = ["128 GB", "1.2M", "42 GB"];
+
+/** 0102 Spacer: it pushes a toolbar's ends apart, or leads from a name to its value. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <View class="flex-row items-center">
-            <Tag label={copy.spacer.start} variant="primary" />
+        <View class="w-full max-w-lg gap-6">
+          <View class="flex-row items-center rounded-lg border border-border py-2 pl-4 pr-2">
+            <Text class="text-sm font-medium text-foreground">{copy.spacer.title}</Text>
             <Spacer />
-            <Tag label={copy.spacer.end} />
+            <Button label={copy.spacer.action} size="small" />
           </View>
-          <View class="flex-row items-center">
-            <Tag label={copy.spacer.start} variant="primary" />
-            <Spacer variant="dimension" />
-            <Tag label={copy.spacer.end} />
+          <View class="gap-3">
+            {NAMES.map((name, i) => (
+              <View class="flex-row items-center">
+                <Text class="text-sm text-foreground">{name}</Text>
+                <Spacer variant="line" />
+                <Text class="text-sm tabular-nums text-muted-foreground">{USED[i]}</Text>
+              </View>
+            ))}
           </View>
         </View>
-      </Section>
-      <Section title={copy.sections.sizes}>
-        <Stack variant="row">
-          <Tag label={copy.spacer.start} />
-          <Spacer variant="dimension" size="small" />
-          <Tag label={copy.spacer.end} />
-          <Spacer variant="dimension" size="large" />
-          <Tag label={copy.spacer.start} />
-        </Stack>
       </Section>
     </View>
   );

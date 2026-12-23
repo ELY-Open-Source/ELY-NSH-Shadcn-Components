@@ -1,42 +1,47 @@
-//! 0253 ImageUploader: an empty hatched frame takes a picture; while it uploads a veil lifts off the picture from the bottom with a scan rule at its edge, the finish flashes the frame, hover raises the replace bar (reference image 10 photo plates, image 9 hatched fields, image 1 registration marks).
+//! 0253 ImageUploader: a frame for one picture, empty with an upload button, busy with its progress, or filled with buttons to replace and remove it.
 
-use nsh_core::{PointerEvents, TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    motion::animate,
+    motion::{control_transition, state_transition},
     styled::{
         button::{ButtonVariant, button},
+        file_list::button_gap,
+        file_upload::word,
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
+        look::dimmed,
         text::typeset,
+        text_field::caption,
+        upload_progress::{heard, held, meter, percent},
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
 /// The shape of an [`ImageUploader`]; `square` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ImageUploaderVariant {
-    /// One to one, for avatars and part shots.
+    /// One to one, for avatars.
     #[default]
     Square,
-    /// Sixteen to nine, for banners.
+    /// Sixteen to nine, for covers.
     Wide,
 }
 
 /// The props of [`ImageUploader`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ImageUploaderProps {
-    /// The field's name over the frame.
+    /// The label above the frame.
     pub label: Prop<SharedString>,
-    /// The picture; none leaves the frame empty.
+    /// The picture; empty leaves the frame empty.
     #[prop(default)]
     pub src: Prop<SharedString>,
     /// The share uploaded, 0 to 1; none when nothing uploads.
     #[prop(default)]
     pub progress: Prop<Option<f64>>,
-    /// The upload key, replace, remove, the hint, the picture's description and the upload line, in that order.
+    /// The texts, in order: upload, replace, remove, the hint, what screen readers call the picture, uploading.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The shape.
@@ -47,111 +52,125 @@ pub struct ImageUploaderProps {
 /// What an [`ImageUploader`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ImageUploaderEvent {
-    /// The upload or replace key was pressed: the app shows the system's picker.
+    /// The upload or replace button was pressed: the app opens the system's picker.
     Choose,
-    /// The remove key was pressed.
+    /// The remove button was pressed.
     Remove,
     /// Files were dropped on the frame: `file:` URLs, or names on the web.
     #[args(files)]
     Drop(Vec<SharedString>),
 }
 
-/// A frame the app fills; its keys and drops ask the app for a picture.
+/// A frame the app fills; on desktop its buttons show under a pointer or with the keyboard focus, on touch screens always.
 #[component]
 pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -> impl IntoElement {
-    let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |at: usize| word(props.labels, at);
     let ratio = move || if props.variant.get() == ImageUploaderVariant::Wide { 16.0 / 9.0 } else { 1.0 };
     let filled = move || props.src.with(|s| !s.is_empty());
-    let sending = move || props.progress.get().is_some_and(|p| p < 1.0);
-    let share = move || props.progress.get().unwrap_or(1.0).clamp(0.0, 1.0);
-    let (veil, flash, bar, scan) = (animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(0.0));
-    let hovered = signal(false);
-    effect(move || animate(&veil, if sending() { (1.0 - share()) as f32 } else { 0.0 }, motion::SLOW, motion::OUT));
-    effect(move || {
-        let done = props.progress.get().is_some_and(|p| p >= 1.0);
-        if done {
-            flash.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
-        }
-    });
-    effect(move || {
-        if sending() && !reduce_motion() {
-            scan.keyframes([Keyframe::new(0.2), Keyframe::new(1.0), Keyframe::new(0.2)], KeyframeTiming::new(motion::PULSE).infinite());
-        } else {
-            scan.set(0.0);
-        }
-    });
-    effect(move || animate(&bar, if hovered.get() || !is_desktop() { 0.0 } else { space::S12.0 }, motion::BASE, motion::OUT));
-    let empty = view()
-        .absolute()
-        .inset(space::S0)
-        .items_center()
-        .justify_center()
-        .gap(space::S2)
-        .p(space::S3)
-        .style_when(move || filled(), |s| s.hidden())
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(view().absolute().inset(space::S0).bg(color::muted)))
-        .child(view().p(space::S2).bg(color::background).border(stroke::BORDER).border_color(color::foreground).child(icon().glyph(IconGlyph::Upload).size(Size::Large)))
-        .child(button().label(Prop::bind(move || name(0))).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
-        .child(view().px(space::S1).bg(color::background).child(typeset(text(move || name(3)), text::CAPTION).text_color(color::muted_foreground)));
-    let lift = view()
-        .absolute()
-        .inset(space::S0)
-        .pointer_events(PointerEvents::None)
-        .origin_top()
-        .bind_transform(TransformKind::ScaleY, &veil)
-        .bg(color::background)
-        .opacity(0.72)
-        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).bind_opacity(&scan));
-    let readout = view()
-        .absolute()
-        .left(space::S2)
-        .top(space::S2)
-        .px(space::S1)
-        .bg(color::card)
-        .pointer_events(PointerEvents::None)
-        .flex_row()
-        .gap(space::S2)
-        .style_when(move || !sending(), |s| s.hidden())
-        .child(typeset(text(move || name(5)), text::CAPTION).text_color(color::card_foreground))
-        .child(typeset(text(move || SharedString::from(format!("{:03.0}%", share() * 100.0))), text::CAPTION).text_color(color::primary));
-    let keys = view()
-        .absolute()
-        .left(space::S0)
-        .right(space::S0)
-        .bottom(space::S0)
-        .flex_row()
-        .justify_between()
-        .items_center()
-        .p(space::S2)
-        .bg(color::card)
-        .bind_transform(TransformKind::TranslateY, &bar)
-        .style_when(move || !filled() || sending(), |s| s.hidden())
-        .child(button().label(Prop::bind(move || name(1))).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
-        .child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Remove)));
-    let frame = view()
+    let busy = move || props.progress.get().is_some_and(|p| p < 1.0);
+    let share = move || held(props.progress.get().unwrap_or_default());
+    let over = signal(false);
+    let choose = move || cx.emit(ImageUploaderEvent::Choose);
+    let empty = move || {
+        view()
+            .absolute()
+            .inset(space::S0)
+            .items_center()
+            .justify_center()
+            .gap(space::S2)
+            .p(space::S3)
+            .child(
+                view()
+                    .size(size::CONTROL_LARGE)
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::FULL)
+                    .bg(color::muted)
+                    .child(icon().glyph(IconGlyph::Image)),
+            )
+            .child(button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(Size::Small).on_press(choose))
+            .child(typeset(text(move || word(3)), text::CAPTION).text_center().text_color(color::muted_foreground))
+    };
+    let progress = move || {
+        let quiet = |e: Text| typeset(e.number_of_lines(1), text::CAPTION).tabular_nums();
+        view()
+            .absolute()
+            .left(space::S2)
+            .right(space::S2)
+            .bottom(space::S2)
+            .accessible(true)
+            .role(AccessibilityRole::Progressbar)
+            .label(Prop::bind(move || word(5)))
+            .accessibility_value(move || heard(share()))
+            .gap(space::S1_5)
+            .p(space::S2)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .bg(color::background)
+            .child(
+                view()
+                    .flex_row()
+                    .justify_between()
+                    .gap(space::S2)
+                    .child(quiet(text(move || word(5))).flex_shrink(1.0))
+                    .child(quiet(text(move || SharedString::from(format!("{}%", percent(share()))))).text_color(color::muted_foreground)),
+            )
+            .child(meter(share, color::primary))
+    };
+    let actions = move || {
+        control_transition(view())
+            .absolute()
+            .right(space::S2)
+            .bottom(space::S2)
+            .flex_row()
+            .gap(button_gap())
+            .when(is_desktop(), |v| v.opacity(0.0).group_hover(|s| s.opacity(1.0)).group_focus_within(|s| s.opacity(1.0)))
+            .child(button().label(Prop::bind(move || word(1))).variant(ButtonVariant::Secondary).size(Size::Small).on_press(choose))
+            .child(
+                icon_button()
+                    .glyph(IconGlyph::Trash)
+                    .label(Prop::bind(move || word(2)))
+                    .variant(IconButtonVariant::Secondary)
+                    .size(Size::Small)
+                    .on_press(move || cx.emit(ImageUploaderEvent::Remove)),
+            )
+    };
+    let picture = move || {
+        view()
+            .absolute()
+            .inset(space::S0)
+            .style_when(busy, dimmed)
+            .child(image().src(props.src).alt(Prop::bind(move || word(4))).ratio(Prop::bind(ratio)).variant(ImageVariant::Bleed))
+    };
+    let frame = state_transition(view())
+        .group()
         .relative()
         .w_full()
-        .aspect_ratio(move || ratio())
+        .aspect_ratio(ratio)
         .overflow_hidden()
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::muted)
-        .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
+        .border_color(move || if over.get() { color::primary() } else { color::input() })
+        .bg(move || if over.get() { color::primary().opacity(opacity::CHOSEN) } else { AdaptiveColor::TRANSPARENT })
+        .on_file_drag_enter(move |_: &FileDragEvent| over.set(true))
+        .on_file_drag_leave(move |_: &()| over.set(false))
         .on_file_drop(move |e: &FileDropEvent| {
-            let files: Vec<SharedString> = if e.uris.is_empty() { e.files.iter().map(|f| SharedString::from(f.name.clone())).collect() } else { e.uris.iter().cloned().map(SharedString::from).collect() };
+            over.set(false);
+            let files: Vec<String> = if e.uris.is_empty() { e.files.iter().map(|f| f.name.clone()).collect() } else { e.uris.clone() };
             if !files.is_empty() {
-                cx.emit(ImageUploaderEvent::Drop(files));
+                cx.emit(ImageUploaderEvent::Drop(files.into_iter().map(SharedString::from).collect()));
             }
         })
-        .child(when(move || filled(), move || image().src(props.src).alt(Prop::bind(move || name(4))).ratio(Prop::bind(move || ratio())).variant(ImageVariant::Bleed)))
-        .child(empty)
-        .child(lift)
-        .child(readout)
-        .child(keys)
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).border(stroke::BORDER).border_color(color::primary).bind_opacity(&flash));
+        .child(when(filled, picture))
+        .child(when(move || !filled() && !busy(), empty))
+        .child(when(busy, progress))
+        .child(when(move || filled() && !busy(), actions));
     view()
+        .role(AccessibilityRole::Group)
+        .label(props.label)
         .gap(space::S2)
-        .child(typeset(text(props.label), text::LABEL).text_color(color::foreground))
+        .text_color(color::foreground)
+        .child(caption(text(props.label).number_of_lines(1)))
         .child(frame)
 }

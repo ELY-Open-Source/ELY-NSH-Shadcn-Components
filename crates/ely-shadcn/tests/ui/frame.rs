@@ -1,4 +1,4 @@
-//! 0110 Frame: the tag shows on its edge, the content inside.
+//! 0110 Frame: the tag shows over the content; without one only the content does.
 
 use ely_nsh_shadcn::{FrameVariant, frame};
 use nsh_core::prelude::*;
@@ -7,11 +7,11 @@ use crate::start;
 
 #[component]
 fn Probe() -> impl IntoElement {
-    view().child(frame().tag("unit 04").child(text("preamp"))).child(frame().variant(FrameVariant::Ruler).child(text("ruled")))
+    view().child(frame().tag("unit 04").child(text("preamp"))).child(frame().variant(FrameVariant::Muted).child(text("ruled")))
 }
 
 #[test]
 fn tag_and_content_show() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("unit 04") && app.shows("preamp") && app.shows("ruled"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().texts(), ["unit 04", "preamp", "ruled"]);
 }

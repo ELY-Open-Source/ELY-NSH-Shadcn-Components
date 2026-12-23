@@ -1,18 +1,25 @@
-import { Text, View } from "nsh";
-import { Frame } from "ely/shadcn";
+import { View } from "nsh";
+import { Button, Frame, Image } from "ely/shadcn";
+import { Grid } from "../../ely/aliases";
+import panel from "../assets/panel.png?url";
 import { copy } from "../copy/layout";
 import { Section } from "../section";
 
-/** 0110 Frame: the corner brackets slide in and the tag settles into the top edge; the ruler look ticks two edges. */
+/** 0110 Frame: a border with the address of what it embeds, or a quiet ground for an example. */
 export function Demo() {
-  const body = () => <Text class="text-sm text-foreground">{copy.frame2.body}</Text>;
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-8 p-4">
-          <Frame tag={copy.frame2.tag}>{body()}</Frame>
-          <Frame tag={copy.frame2.tag} variant="ruler">{body()}</Frame>
-        </View>
+        <Grid size="large">
+          <Frame tag="acme-web.example.com">
+            <Image src={panel} />
+          </Frame>
+          <Frame variant="muted">
+            <View class="min-h-48 flex-1 items-center justify-center">
+              <Button label={copy.frame.action} />
+            </View>
+          </Frame>
+        </Grid>
       </Section>
     </View>
   );
