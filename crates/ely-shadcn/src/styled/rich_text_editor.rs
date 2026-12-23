@@ -22,7 +22,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         button::{ButtonVariant, face},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
         text_field::caption,
     },
@@ -249,11 +249,12 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
                 move || active(index)
             });
             let run = run.clone();
-            let button = tool(move || on.get())
-                .accessibility_label(move || props.names.with(|n| n.get(index).cloned()))
-                .on_change(move |_: &bool| run(index))
-                .child(outline(TOOLS[index].0));
-            [GROUPS.contains(&index).then(|| divider().into_element()), Some(button.into_element())]
+            let name = move || props.names.with(|n| n.get(index).cloned().unwrap_or_default());
+            let button = move || {
+                let run = run.clone();
+                tool(move || on.get()).accessibility_label(move || Some(name())).on_change(move |_: &bool| run(index)).child(outline(TOOLS[index].0))
+            };
+            [GROUPS.contains(&index).then(|| named(name, divider)), Some(named(name, button))]
         });
         scroll().horizontal().child(nsh_base::toolbar().accessibility_label(move || Some(props.label.get())).p(space::S1).gap(space::S0_5).children(buttons.flatten().collect::<Vec<_>>()))
     };

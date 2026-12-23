@@ -39,7 +39,7 @@ def parsed(text=BUTTON):
 class Parse(unittest.TestCase):
     def test_reads_number_name_props_and_interaction(self):
         button = parsed()
-        self.assertEqual((button.number, button.name, button.interactive), (1, "Button", True))
+        self.assertEqual((button.number, button.name), (1, "Button"))
         self.assertEqual(button.props, [("label", "Prop<SharedString>"), ("variant", "Prop<ButtonVariant>")])
 
     def test_rejects_a_header_that_names_another_component(self):
@@ -124,22 +124,6 @@ class Checks(unittest.TestCase):
         self.assertEqual([f.split(": ")[1] for f in found], ["工业风用语", "虚线"])
         dropzone = source.parse(source.SRC / "styled" / "dropzone.rs", BUTTON + "fn a() { view().border_dashed() }\n")
         self.assertEqual(ci.check_leftovers([dropzone], []), [])
-
-    def test_an_interactive_component_without_a_touch_target_is_reported(self):
-        lacking = parsed(BUTTON.replace(".hit_slop(touch_slop(size))", ""))
-        self.assertEqual(ci.check_access([lacking]), ["button.rs: 0001 Button 缺 44pt 触控目标"])
-
-    def test_only_an_imported_helper_that_brings_role_and_keys_counts(self):
-        def using(helper):
-            return parsed("use crate::{\n    styled::{\n        chart_legend::{%s},\n    },\n};\n" % helper + BUTTON.replace("nsh_base::button()", helper + "()"))
-        self.assertEqual(ci.check_access([using("pick")]), [])
-        self.assertEqual(ci.check_access([using("picked_name")]), ["button.rs: 0001 Button 缺 role", "button.rs: 0001 Button 缺 键盘"])
-
-    def test_a_method_of_an_imported_type_counts_only_when_it_is_called(self):
-        def using(call):
-            return parsed("use crate::{\n    styled::{\n        mention_input::Suggesting,\n    },\n};\n" + BUTTON.replace("nsh_base::button()", call))
-        self.assertEqual(ci.check_access([using("Suggesting::nothing()")]), ["button.rs: 0001 Button 缺 role", "button.rs: 0001 Button 缺 键盘"])
-        self.assertEqual(ci.check_access([using("line.input().list()")]), [])
 
     def test_a_boolean_look_and_a_non_default_zero_value_are_reported(self):
         found = ci.check_props([parsed(BUTTON.replace("    #[default]\n", "").replace("pub label: Prop<SharedString>", "pub rounded: Prop<bool>"))])

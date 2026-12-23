@@ -11,6 +11,7 @@ use crate::{
     styled::{
         copy_button::{CopyButtonVariant, copy_button},
         icon::{IconGlyph, IconVariant, icon},
+        look::named,
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -94,7 +95,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
             .border_color(color::border)
             .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
             .child(typeset(text(props.title).number_of_lines(1), text::CODE).flex_1())
-            .child(copier())
+            .child(named(move || props.copy.get(), copier))
     };
     view()
         .flex_shrink(1.0)
@@ -118,6 +119,6 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
                         .child(typeset(text(numbers), text::CODE).flex_shrink(0.0).px(space::S4).text_right().accessibility_elements_hidden(true).text_color(color::muted_foreground))
                         .child(text_view().document(document).selectable(true).flex_1().min_w(space::S0).text_color(color::card_foreground)),
                 )
-                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).rounded(radius::MD).bg(color::muted).child(copier())))),
+                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).rounded(radius::MD).bg(color::muted).child(named(move || props.copy.get(), copier))))),
         )
 }

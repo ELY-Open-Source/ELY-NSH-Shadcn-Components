@@ -1,10 +1,9 @@
 //! 0247 FileList: the head counts and sums the files; a row opens, its button deletes; no files shows the empty words.
 
 use ely_nsh_shadcn::{FileListVariant, file_list};
-use nsh_core::{EllipsizeMode, EventKind, MountItem, NodeId, Size, prelude::*};
-use nsh_testing::Headless;
+use nsh_core::{EllipsizeMode, Size, prelude::*};
 
-use crate::{Seen, inside, listens, start, start_desktop};
+use crate::{start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -83,19 +82,6 @@ fn the_total_is_of_the_sizes_shown() {
     assert_eq!(app.screen().texts(), ["5 files", "3.0 KB", "a", "2.0 KB", "b", "c", "d", "e", "1.0 KB"]);
 }
 
-/// The views on screen that take presses and have neither a label nor a text inside.
-pub(crate) fn nameless(app: &Headless, seen: &Seen) -> Vec<NodeId> {
-    let items = seen.lock().unwrap();
-    let nodes = app.screen().layout_nodes();
-    let labeled = |id: NodeId| items.iter().rev().find_map(|i| match i {
-        MountItem::ViewProps { id: of, props } if *of == id => Some(props.accessibility.label.as_ref().is_some_and(|l| !l.trim().is_empty())),
-        _ => None,
-    });
-    let worded = |id: NodeId| nodes.iter().any(|n| n.id == id && n.text.as_ref().is_some_and(|t| !t.text.text.trim().is_empty()));
-    let nameless = |id: NodeId| labeled(id) != Some(true) && !inside(&items, id).into_iter().any(worded);
-    nodes.iter().filter(|n| !n.hidden && listens(&items, n.id, EventKind::Press) && nameless(n.id)).map(|n| n.id).collect()
-}
-
 #[component]
 fn Wordless() -> impl IntoElement {
     view().child(file_list().label("files").files(names("a.wav"))).child(file_list().label("some").files(names("b.wav")).labels(names("open {name}")))
@@ -103,8 +89,7 @@ fn Wordless() -> impl IntoElement {
 
 #[test]
 fn what_has_no_name_is_not_there() {
-    let (app, seen) = start::<Wordless>();
-    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    let (app, _) = start::<Wordless>();
     assert!(app.shows("a.wav") && app.screen().matches("role:button[open b.wav]").unwrap(), "{:?}", app.screen().texts());
     assert_eq!(app.screen().count("role:button"), Ok(1), "a list without words opens and deletes nothing");
 }

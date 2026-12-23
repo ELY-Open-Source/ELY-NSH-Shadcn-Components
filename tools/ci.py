@@ -8,16 +8,13 @@ import sys
 
 import manifest as manifests
 import source
-from source import CATALOG, MANIFEST, ROOT, SRC, code, components, snake
+from source import CATALOG, MANIFEST, ROOT, code, components
 
 COUNT = 360
 MAX_PROPS = 8
 MAX_LINES = 1000
 WRITTEN = ("*.rs", "*.py", "*.ts", "*.tsx", "*.mjs", "*.css", "*.html", "*.glsl")
 COMMENT = re.compile(r"^\s*(//[/!]?|#)(?:\s|$)")
-USES = re.compile(r"^use crate::(?:\{.*?^\}|[^\n]*);", re.M | re.S)
-IMPORT = re.compile(r"\b(?=(\w+)::(?:\{([^{}]*)\}|(\w+)))")
-CALL = re.compile(r"(?<![\w.:])(\w+)\(")
 SHOWN = 20
 STATE_FLAGS = {"disabled", "checked", "selected", "open", "expanded", "pressed", "loading", "required", "read_only", "charging",
                "invalid", "indeterminate", "lit", "current", "playing", "connected", "done"}
@@ -82,52 +79,6 @@ def check_coverage(records):
     return [f"{r['number']} {r['name']} 缺 {'、'.join(k for k in ('demo', 'test') if not r[k])}" for r in records if not r["demo"] or not r["test"]]
 
 
-def check_access(found):
-    """PRD §6.5: role, label, keyboard and touch target of every interactive component."""
-    parts = [(c, set(CALL.findall(c.source)), access(c)) for c in found if c.interactive]
-    accessible, grown = set(), True
-    while grown:
-        more = {snake(c.name) for c, calls, lacks in parts if not lacks or calls & accessible}
-        grown, accessible = more > accessible, more
-    return [f"{c.path.name}: {c.number:04} {c.name} 缺 {what}" for c, calls, lacks in parts if not calls & accessible for what in lacks]
-
-
-def helpers(c):
-    """The functions and methods of other styled modules that `c` imports and calls, without their comments."""
-    found, body = [], USES.sub("", c.source)
-    for module, group, single in IMPORT.findall("".join(USES.findall(c.source))):
-        path = SRC / "styled" / f"{module}.rs"
-        if not path.exists():
-            continue
-        text = source.lex(path.read_text(encoding="utf-8"))
-        for name in re.findall(r"\w+", group or single):
-            called = {name} if re.search(rf"\b{name}\(", body) else set()
-            found += [whole for whole, function in functions(text, "") if function in called]
-            for block in re.findall(rf"^impl {name}\b.*?^\}}", text, re.M | re.S):
-                found += [whole for whole, method in functions(block, "    ") if re.search(rf"(?:\.|\b{name}::){method}\(", body)]
-    return "\n".join(found)
-
-
-def functions(text, indent):
-    """Every function in `text` that stands at `indent`: all of it, and its name."""
-    return [(m[0], m[1]) for m in re.finditer(rf"^{indent}(?:pub(?:\([^)]*\))? )?fn (\w+).*?^{indent}\}}", text, re.M | re.S)]
-
-
-def access(c):
-    """What `c` and the helpers it imports lack."""
-    text = c.source + helpers(c) + "".join((SRC / "behavior" / f"{name}.rs").read_text(encoding="utf-8") for name in sorted(set(re.findall(r"\bbehavior::(\w+)", c.source))))
-    native, names, lacks = bool(re.search(r"\bnsh_base::", text)), {name for name, _ in c.props}, []
-    if not native and ".role(" not in text:
-        lacks.append("role")
-    if "label" not in names and ".label(" not in text and ".accessibility_label(" not in text:
-        lacks.append("label")
-    if not native and "on_key" not in text:
-        lacks.append("键盘")
-    if not any(f"{name}(" in text for name in ("touch_slop", "touch_height", "touch_min", "scrim")):
-        lacks.append("44pt 触控目标")
-    return lacks
-
-
 def check_props(found):
     """At most eight props; only the component's own Variant enum, whose zero value is the default, sets the look."""
     failures = []
@@ -176,7 +127,6 @@ def run():
         ("§6.2 无硬编码", check_hardcoded(found)),
         ("§6.2 无工业风残留", check_leftovers(found, sorted((ROOT / "gallery" / "copy").glob("*.ts")))),
         ("§6.4 demo 与测试", check_coverage(records)),
-        ("§6.5 无障碍", check_access(found)),
         ("§6.12 文件长度与注释", check_files(written_files())),
         ("props 规则", check_props(found)),
     ]

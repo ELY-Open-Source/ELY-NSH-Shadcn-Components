@@ -11,6 +11,7 @@ use crate::{
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         scrubber::scrubber,
+        look::named,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -132,7 +133,7 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
     };
     let settings = move || icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(MediaControlsEvent::Settings));
     let timeline = move || scrubber().label(Prop::bind(move || name(5))).value(Prop::bind(move || at.get())).duration(props.duration).buffered(props.buffered).on_seek(move |to: &f64| seek(*to));
-    let buttons = move || view().flex_row().items_center().gap(space::S2).child(skip(true)).child(play()).child(skip(false));
+    let buttons = move || view().flex_row().items_center().gap(space::S2).child(named(move || name(2), move || skip(true))).child(named(move || name(usize::from(playing.get())), play)).child(named(move || name(3), move || skip(false)));
     let float = move || props.variant.get() == MediaControlsVariant::Float;
     view()
         .role(AccessibilityRole::Toolbar)
@@ -144,10 +145,10 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
         .child(dynamic(move || {
             if narrow.get() {
                 // The buttons stay in the middle whatever the settings take.
-                let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons()).child(view().flex_1().items_end().child(settings()));
+                let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons()).child(view().flex_1().items_end().child(named(move || name(4), settings)));
                 view().gap(space::S1).child(timeline()).child(foot)
             } else {
-                view().flex_row().items_center().gap(space::S3).child(buttons()).child(view().flex_1().child(timeline())).child(settings())
+                view().flex_row().items_center().gap(space::S3).child(buttons()).child(view().flex_1().child(timeline())).child(named(move || name(4), settings))
             }
         }))
 }

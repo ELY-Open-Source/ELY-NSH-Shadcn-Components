@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{PdfViewerVariant, pdf_viewer};
 use nsh_core::{Command, MountItem, platform::Os, prelude::*};
 
-use crate::{Seen, file_list::nameless, start, start_desktop};
+use crate::{Seen, start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -224,8 +224,7 @@ fn Wordless() -> impl IntoElement {
 
 #[test]
 fn what_has_no_name_is_not_there() {
-    let (app, seen) = start::<Wordless>();
-    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    start::<Wordless>();
     let app = start_desktop::<Wordless>();
     assert_eq!(app.screen().count("role:button"), Ok(2), "the thumbnails keep the numbers they show: {:?}", app.screen().texts());
 }

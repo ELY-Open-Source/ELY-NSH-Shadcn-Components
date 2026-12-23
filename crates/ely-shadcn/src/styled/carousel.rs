@@ -10,7 +10,7 @@ use crate::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -142,8 +142,8 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
                 view()
                     .flex_row()
                     .gap(space::S2)
-                    .child(step(nsh_base::carousel_previous().accessibility_label(move || Some(name(0))), IconGlyph::ChevronLeft))
-                    .child(step(nsh_base::carousel_next().accessibility_label(move || Some(name(1))), IconGlyph::ChevronRight)),
+                    .child(named(move || name(0), move || step(nsh_base::carousel_previous().accessibility_label(move || Some(name(0))), IconGlyph::ChevronLeft)))
+                    .child(named(move || name(1), move || step(nsh_base::carousel_next().accessibility_label(move || Some(name(1))), IconGlyph::ChevronRight))),
             )
     };
     nsh_base::carousel()

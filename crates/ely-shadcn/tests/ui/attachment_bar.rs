@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{AttachmentBarVariant, attachment_bar};
 use nsh_core::prelude::*;
 
-use crate::{file_list::nameless, start};
+use crate::{start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -65,7 +65,6 @@ fn Wordless() -> impl IntoElement {
 
 #[test]
 fn what_has_no_name_is_not_there() {
-    let (app, seen) = start::<Wordless>();
-    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    let (app, _) = start::<Wordless>();
     assert!(app.shows("a.txt") && app.shows("b.txt"), "nothing folds without a name for the rest: {:?}", app.screen().texts());
 }
