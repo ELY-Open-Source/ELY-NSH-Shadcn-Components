@@ -54,7 +54,7 @@ pub enum LineChartEvent {
 }
 
 /// The plot height of the charts.
-pub(crate) const HEIGHT: Points = Points(space::S9.0 * 3.0);
+pub(crate) const HEIGHT: Points = Points(space::S16.0 * 3.0);
 
 /// The field of series `i` in [`rows`].
 pub(crate) fn key(i: usize) -> SharedString {
@@ -90,7 +90,7 @@ pub(crate) fn plot_motion() -> PlotMotion {
 
 /// Axis and value labels: dot-matrix micro type, muted.
 pub(crate) fn tick_style() -> Style {
-    let t = text::MICRO;
+    let t = text::CAPTION;
     Style::from(StyleRefinement::default().font_family(t.font).font_weight(FontWeight(t.weight)).text_size(t.size).text_color(color::muted_foreground))
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn axis_room(values: impl Iterator<Item = f64>, ticks: u32) -> Points
     if lo > hi {
         return space::S0;
     }
-    let font = format!("{} {}px {}", text::MICRO.weight, text::MICRO.size.0, text::MICRO.font);
+    let font = format!("{} {}px {}", text::CAPTION.weight, text::CAPTION.size.0, text::CAPTION.font);
     let widest = |lo: f64, hi: f64| {
         let places = decimals(lo, hi, f64::from(ticks));
         measure_text(&font, &tick_text(lo, places)).0.max(measure_text(&font, &tick_text(hi, places)).0)
@@ -142,7 +142,7 @@ pub(crate) fn chart_header(label: Prop<SharedString>, readout: impl IntoElement)
         .justify_between()
         .items_end()
         .gap(space::S3)
-        .child(typeset(text(label), text::LABEL).flex_shrink(1.0).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(label), text::LABEL).flex_shrink(1.0).text_color(color::muted_foreground))
         .child(view().flex_shrink(1.0).child(readout))
 }
 
@@ -199,7 +199,7 @@ pub(crate) fn scrub(nearest: impl Fn(f32) -> Option<(u32, f32)> + Copy + 'static
         .on_responder_move(move |e: &ResponderEvent| pick(e.location.x.0))
         .on_responder_release(move |_: &ResponderEvent| leave())
         .on_responder_terminate(move |_: &ResponderEvent| leave())
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::HAIRLINE).bg(color::accent).bind_transform(TransformKind::TranslateX, &x).bind_opacity(&shown))
+        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::primary).bind_transform(TransformKind::TranslateX, &x).bind_opacity(&shown))
 }
 
 /// A chart of traces: they draw in from the left edge; the cross line snaps to the pointer and the readout above follows it, values in each series' color.
@@ -217,7 +217,7 @@ pub fn LineChart(props: LineChartProps, cx: Scope<LineChartEvent>) -> impl IntoE
             .items_center()
             .gap(space::S1)
             .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-            .child(typeset(text(move || props.series.with(|s| s.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(move || props.series.with(|s| s.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
             .child(typeset(text(move || reading(at(i), &props.unit.get())), text::LABEL).text_color(color::foreground))
     })));
     let chart = dynamic(move || {
@@ -226,19 +226,19 @@ pub fn LineChart(props: LineChartProps, cx: Scope<LineChartEvent>) -> impl IntoE
             hovered.set(row);
             cx.emit(LineChartEvent::Hover(row));
         };
-        view().relative().ml(move || props.values.with(|v| axis_room(v.iter().flatten().copied(), 4))).mb(text::MICRO.line_height).child(nsh_base::plot::plot()
+        view().relative().ml(move || props.values.with(|v| axis_room(v.iter().flatten().copied(), 4))).mb(text::CAPTION.line_height).child(nsh_base::plot::plot()
             .data(move || props.values.with(|v| rows(v)))
             .accessibility_label(move || Some(props.label.get()))
             .motion(plot_motion())
             .appear_generation(Some(AppearKey::from(0u32)))
             .w_full()
             .h(touch_height(HEIGHT))
-            .cross_line_style(|s| s.w(stroke::HAIRLINE).bg(color::accent))
-            .dot_style(|s| s.size(space::S2).rounded(radius::NONE).bg(color::card).border(stroke::BORDER).border_color(color::accent))
+            .cross_line_style(|s| s.w(stroke::BORDER).bg(color::primary))
+            .dot_style(|s| s.size(space::S2).rounded(radius::NONE).bg(color::card).border(stroke::BORDER).border_color(color::primary))
             .on_hover_change(move |index: &Option<u32>| report(*index))
-            .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::HAIRLINE))
+            .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
             .children((0..count.get()).filter(|_| filled).map(|i| nsh_base::plot::area().y1(RowAccessor::key(key(i))).curve(Curve::Linear).fill_color(move || ink(i)).opacity(0.16)))
-            .children((0..count.get()).map(|i| nsh_base::plot::line().y(RowAccessor::key(key(i))).curve(Curve::Linear).stroke_color(move || ink(i)).stroke_width(stroke::BORDER)))
+            .children((0..count.get()).map(|i| nsh_base::plot::line().y(RowAccessor::key(key(i))).curve(Curve::Linear).stroke_color(move || ink(i)).stroke_width(stroke::LINE)))
             .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Left).ticks(4).label_style(tick_style()).line_style(|s| s.bg(color::foreground)))
             .child(
                 nsh_base::plot::plot_axis()

@@ -18,7 +18,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn keys_seek_and_chapters_are_named() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("00:30") && app.shows("-01:30") && app.shows("LOCK"), "{:?}", app.screen().texts());
+    assert!(app.shows("00:30") && app.shows("-01:30") && app.shows("lock"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.press_key("tab").unwrap();
     app.press_key("right").unwrap();

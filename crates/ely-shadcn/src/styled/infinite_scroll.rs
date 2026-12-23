@@ -79,7 +79,7 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
     });
     let cell = move |i: usize| {
         let part = 1.0 / CELLS as f32;
-        view().w(space::S3).h(space::S2).bg(color::accent).bind_opacity(&run.interpolate(&[part * i as f32, part * (i as f32 + 0.5), part * (i + 1) as f32], &[0.2, 1.0, 0.2]))
+        view().w(space::S3).h(space::S2).bg(color::primary).bind_opacity(&run.interpolate(&[part * i as f32, part * (i as f32 + 0.5), part * (i + 1) as f32], &[0.2, 1.0, 0.2]))
     };
     let loading = view()
         .flex_row()
@@ -105,7 +105,7 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
         .gap(space::S3)
         .min_h(touch_height(size::CONTROL_LARGE))
         .px(space::S4)
-        .border_l(stroke::FOCUS)
+        .border_l(stroke::BORDER)
         .border_color(color::destructive)
         .accessible(true)
         .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
@@ -123,18 +123,18 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
             .flex_row()
             .items_center()
             .h(touch_height(size::CONTROL_LARGE))
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .child(
                 view()
-                    .w(space::S8)
+                    .w(space::S12)
                     .h_full()
                     .items_center()
                     .justify_center()
-                    .border_r(stroke::HAIRLINE)
+                    .border_r(stroke::BORDER)
                     .border_color(color::border)
                     .style_when(move || !gutter(), |s| s.hidden())
-                    .child(typeset(text(move || format!("{:05}", at.index() + 1)), text::MICRO).text_color(color::muted_foreground)),
+                    .child(typeset(text(move || format!("{:05}", at.index() + 1)), text::CAPTION).text_color(color::muted_foreground)),
             )
             .child(
                 view()

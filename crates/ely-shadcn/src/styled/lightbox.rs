@@ -88,10 +88,10 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                     .accessibility_label(move || Some(caption(i)))
                     .on_press(move || go(i))
                     .size(touch_height(size::CONTROL_LARGE))
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .overflow_hidden()
-                    .border(stroke::FOCUS)
-                    .border_color(move || if at.get() == i { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                    .border(stroke::BORDER)
+                    .border_color(move || if at.get() == i { color::primary() } else { AdaptiveColor::TRANSPARENT })
                     .bind_opacity(&lit.interpolate(&[0.0, 1.0], &[0.5, 1.0]))
                     .child(image().src(move || props.images.with(|s| s.get(i).cloned().unwrap_or_default())).ratio(1.0).variant(ImageVariant::Bleed))
             };
@@ -99,11 +99,11 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                 let i = at.get();
                 let slide = animated_value(0.0);
                 if !reduce_motion() {
-                    slide.keyframes([Keyframe::new(from.get_untracked() * space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+                    slide.keyframes([Keyframe::new(from.get_untracked() * space::S12.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
                 }
                 view()
                     .w_full()
-                    .max_w(space::S9 * 12.0)
+                    .max_w(space::S16 * 12.0)
                     .gap(space::S2)
                     .bind_transform(TransformKind::TranslateX, &slide)
                     .child(image().src(props.images.with(|s| s.get(i).cloned().unwrap_or_default())).alt(caption(i)).variant(ImageVariant::Bleed))

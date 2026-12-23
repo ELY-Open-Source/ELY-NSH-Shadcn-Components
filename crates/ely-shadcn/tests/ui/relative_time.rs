@@ -14,6 +14,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn hours_use_the_hour_template() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("3H"), "{:?}", app.screen().texts());
+    assert!(app.shows("3h"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:synced 3h").unwrap());
 }

@@ -30,7 +30,7 @@ fn moves_and_fills() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:verb,cue"), "{:?}", app.screen().texts());
     assert!(!app.shows("full"));
-    app.press("ADD").unwrap();
+    app.press("add").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:verb,cue,") && app.shows("full"), "{:?}", app.screen().texts());
     app.press("label:remove verb").unwrap();

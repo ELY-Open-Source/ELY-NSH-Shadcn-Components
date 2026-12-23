@@ -73,12 +73,12 @@ pub fn BackButton(props: BackButtonProps, cx: Scope<BackButtonEvent>) -> impl In
         .gap(space::S2)
         .h(side)
         .px(move || if bare() { space::S0 } else { space::S3 })
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(move || if bare() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(move || if bare() { AdaptiveColor::TRANSPARENT } else { color::card() })
         .text_color(color::foreground)
-        .hover(|s| s.text_color(color::accent))
+        .hover(|s| s.text_color(color::primary))
         .active(|s| s.bg(color::muted))
         .focus_visible(|s| s.border_color(color::ring).text_color(color::ring))
         .child(
@@ -87,7 +87,7 @@ pub fn BackButton(props: BackButtonProps, cx: Scope<BackButtonEvent>) -> impl In
                     .glyph(IconGlyph::ArrowRight)
                     .size(Size::Small)
                     .scale_x(-1.0)
-                    .bind_transform(TransformKind::TranslateX, &pull.interpolate(&[0.0, 1.0, 2.0], &[0.0, -space::S1.0, -space::S5.0])),
+                    .bind_transform(TransformKind::TranslateX, &pull.interpolate(&[0.0, 1.0, 2.0], &[0.0, -space::S1.0, -space::S6.0])),
             ),
         )
         .child(typeset(text(move || if bare() { props.parent.get() } else { props.label.get() }).number_of_lines(1), text::LABEL))

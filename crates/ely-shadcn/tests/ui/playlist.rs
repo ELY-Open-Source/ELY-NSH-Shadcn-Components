@@ -21,7 +21,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_chooses_a_track() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("3 TRACKS") && app.shows("05:30"), "{:?}", app.screen().texts());
+    assert!(app.shows("3 tracks") && app.shows("05:30"), "{:?}", app.screen().texts());
     app.press("label:b").unwrap();
     assert!(app.shows("said:pick 1"));
     app.press("label:b, now").unwrap();

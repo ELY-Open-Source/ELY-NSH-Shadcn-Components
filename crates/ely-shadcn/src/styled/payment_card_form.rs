@@ -101,7 +101,7 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
     let ready = move || number.with(|n| n.len() == DIGITS && luhn(n)) && expiry.with(|e| e.len() == 4 && expiry_ok(e)) && cvc.with(|c| c.len() >= CVC_MIN) && !holder.with(|h| h.trim().is_empty());
     let turn = animated_value(0.0);
     effect(move || animate(&turn, if typing_code() { 1.0 } else { 0.0 }, motion::SLOW, motion::OUT));
-    let face = |e: View| e.absolute().inset(space::S0).p(space::S4).rounded(radius::STANDARD).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden();
+    let face = |e: View| e.absolute().inset(space::S0).p(space::S4).rounded(radius::XL).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden();
     let shown_number = move || {
         number.with(|n| {
             let mut digits = n.chars().chain(std::iter::repeat(BLANK)).take(DIGITS);
@@ -121,15 +121,15 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
-        .max_w(space::S9 * 6.0)
+        .max_w(space::S16 * 6.0)
         .gap(space::S4)
-        .child(typeset(text(props.title).number_of_lines(1), text::LABEL).pb(space::S2).border_b(stroke::HAIRLINE).border_color(color::foreground))
+        .child(typeset(text(props.title).number_of_lines(1), text::LABEL).pb(space::S2).border_b(stroke::BORDER).border_color(color::foreground))
         .child(dynamic(move || {
             drawn().then(|| {
                 view()
                     .relative()
                     .w_full()
-                    .max_w(space::S9 * 5.0)
+                    .max_w(space::S16 * 5.0)
                     .aspect_ratio(CARD_RATIO)
                     .accessible(false)
                     .child(
@@ -137,7 +137,7 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
                             .justify_between()
                             .origin_left()
                             .bind_transform(TransformKind::ScaleX, &turn.interpolate(&[0.0, 0.5, 1.0], &[1.0, 0.0, 0.0]))
-                            .child(view().w(space::S7).h(space::S6).rounded(radius::MICRO).border(stroke::HAIRLINE).border_color(color::foreground).bg(color::muted).child(view().absolute().top(space::S3).left(space::S0).right(space::S0).h(stroke::HAIRLINE).bg(color::foreground)))
+                            .child(view().w(space::S10).h(space::S8).rounded(radius::MD).border(stroke::BORDER).border_color(color::foreground).bg(color::muted).child(view().absolute().top(space::S3).left(space::S0).right(space::S0).h(stroke::BORDER).bg(color::foreground)))
                             .child(typeset(text(shown_number), text::TITLE).number_of_lines(1).text_color(color::card_foreground))
                             .child(
                                 view()
@@ -145,7 +145,7 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
                                     .justify_between()
                                     .gap(space::S2)
                                     .child(typeset(text(move || holder.get()), text::LABEL).number_of_lines(1).flex_shrink(1.0))
-                                    .child(typeset(text(shown_expiry), text::LABEL).text_color(color::accent)),
+                                    .child(typeset(text(shown_expiry), text::LABEL).text_color(color::primary)),
                             ),
                     )
                     .child(
@@ -154,15 +154,15 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
                             .gap(space::S3)
                             .origin_right()
                             .bind_transform(TransformKind::ScaleX, &turn.interpolate(&[0.0, 0.5, 1.0], &[0.0, 0.0, 1.0]))
-                            .child(view().w_full().h(space::S7).mt(space::S2).bg(color::foreground))
+                            .child(view().w_full().h(space::S10).mt(space::S2).bg(color::foreground))
                             .child(
                                 view()
                                     .flex_row()
                                     .items_center()
                                     .gap(space::S2)
                                     .px(space::S4)
-                                    .child(view().flex_grow(1.0).h(space::S6).bg(color::muted))
-                                    .child(typeset(text(move || cvc.get()), text::TITLE).min_w(space::S8).px(space::S2).border(stroke::BORDER).border_color(color::accent)),
+                                    .child(view().flex_grow(1.0).h(space::S8).bg(color::muted))
+                                    .child(typeset(text(move || cvc.get()), text::TITLE).min_w(space::S12).px(space::S2).border(stroke::BORDER).border_color(color::primary)),
                             ),
                     )
             })

@@ -50,10 +50,10 @@ pub enum PullToRefreshEvent {
 /// The cells across the indicator.
 const CELLS: usize = 8;
 
-/// A pull refreshes once it passes `space::S9`; the native scroll view keeps that room while it syncs.
+/// A pull refreshes once it passes `space::S16`; the native scroll view keeps that room while it syncs.
 #[component]
 pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -> impl IntoElement {
-    let mark = space::S9.0;
+    let mark = space::S16.0;
     let (pull, run, lit) = (animated_value(0.0), animated_value(0.0), animated_value(0.0));
     let call = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let was = signal(false);
@@ -87,14 +87,14 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         let filled = pull.interpolate(&[step * i as f32, step * (i + 1) as f32], &[0.15, 1.0]);
         let part = 1.0 / CELLS as f32;
         let dip = run.interpolate(&[part * i as f32, part * (i as f32 + 0.5), part * (i + 1) as f32], &[1.0, 0.2, 1.0]);
-        view().flex_1().h(space::S2).bg(color::accent).bind_opacity(&filled.mul(&dip))
+        view().flex_1().h(space::S2).bg(color::primary).bind_opacity(&filled.mul(&dip))
     };
     let meter = move || match props.variant.get() {
         PullToRefreshVariant::Cells => view().flex_row().w_full().gap(stroke::BORDER).children((0..CELLS).map(cell)).into_element(),
         PullToRefreshVariant::Rule => view()
             .w_full()
             .h(stroke::BORDER)
-            .bg(color::accent)
+            .bg(color::primary)
             .bind_transform(TransformKind::ScaleX, &pull.interpolate(&[0.0, mark], &[0.0, 1.0]))
             .bind_opacity(&run.interpolate(&[0.0, 0.5, 1.0], &[1.0, 0.3, 1.0]))
             .into_element(),
@@ -112,7 +112,7 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         .top(space::S0)
         .left(space::S0)
         .right(space::S0)
-        .h(space::S9)
+        .h(space::S16)
         .justify_center()
         .gap(space::S2)
         .px(space::S4)
@@ -130,10 +130,10 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
             .gap(space::S3)
             .h(touch_height(size::CONTROL_LARGE))
             .px(space::S4)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .bg(color::card)
-            .child(typeset(text(format!("{:02}", i + 1)), text::MICRO).text_color(color::muted_foreground))
+            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(color::muted_foreground))
             .child(typeset(text(item), text::BODY).flex_1().number_of_lines(1).text_color(color::card_foreground))
     };
     let synced = view()
@@ -147,7 +147,7 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         .accessible(true)
         .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
         .style_when(move || props.updated.with(|t| t.is_empty()), |s| s.hidden())
-        .child(view().size(space::S2).bg(color::signal).bind_opacity(&lit.interpolate(&[0.0, 1.0], &[0.25, 1.0])))
+        .child(view().size(space::S2).bg(color::success).bind_opacity(&lit.interpolate(&[0.0, 1.0], &[0.25, 1.0])))
         .child(typeset(text(move || call(3).replace("{time}", &props.updated.get())), text::LABEL).text_color(color::foreground));
     view()
         .accessible(true)
@@ -168,7 +168,7 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
                 scroll()
                     .size_full()
                     .pull_value(&pull)
-                    .refresh_indicator(Some(space::S9))
+                    .refresh_indicator(Some(space::S16))
                     .refreshing(props.loading)
                     .on_refresh(move || cx.emit(PullToRefreshEvent::Refresh))
                     .child(dynamic(move || view().children((0..props.items.with(Vec::len)).map(row)).into_element())),

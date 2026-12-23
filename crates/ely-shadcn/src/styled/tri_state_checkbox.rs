@@ -62,7 +62,7 @@ pub fn TriStateCheckbox(props: TriStateCheckboxProps, cx: Scope<TriStateCheckbox
     effect(move || animate(&pop, if all.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
     effect(move || animate(&dash, if some.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
     effect(move || animate(&tag, if some.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let micro = text::MICRO;
+    let micro = text::CAPTION;
     let child = move |name: ReadSignal<SharedString>, _index: ReadSignal<usize>| {
         let on = move || chosen.with(|c| c.contains(&name.get()));
         let mark = animated_value(0.0);
@@ -81,7 +81,7 @@ pub fn TriStateCheckbox(props: TriStateCheckboxProps, cx: Scope<TriStateCheckbox
                 .items_center()
                 .gap(space::S2)
                 .min_h(move || touch_height(size::CONTROL_SMALL))
-                .child(view().w(space::S3).h(stroke::HAIRLINE).bg(color::border))
+                .child(view().w(space::S3).h(stroke::BORDER).bg(color::border))
                 .child(check_box(view(), size, on, move || false, disabled).child(view().bind_transform(TransformKind::Scale, &mark).child(icon().glyph(IconGlyph::Check).size(Size::Small))))
                 .child(option_label(text(name), size, disabled)),
         )
@@ -107,7 +107,7 @@ pub fn TriStateCheckbox(props: TriStateCheckboxProps, cx: Scope<TriStateCheckbox
                             view()
                                 .w(move || ring(size.get()).0 / 2.0)
                                 .h(stroke::BORDER)
-                                .bg(move || if disabled.get() { color::disabled() } else { color::foreground() })
+                                .bg(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
                                 .bind_transform(TransformKind::ScaleX, &dash),
                         ),
                 )
@@ -115,13 +115,12 @@ pub fn TriStateCheckbox(props: TriStateCheckboxProps, cx: Scope<TriStateCheckbox
                 .child(
                     text(props.mixed)
                         .px(space::S1)
-                        .border(stroke::HAIRLINE)
-                        .border_color(color::accent)
+                        .border(stroke::BORDER)
+                        .border_color(color::primary)
                         .font_family(micro.font)
                         .font_weight(FontWeight(micro.weight))
                         .text_size(micro.size)
                         .line_height(micro.line_height)
-                        .uppercase()
                         .text_color(color::foreground)
                         .bind_opacity(&tag),
                 ),
@@ -129,7 +128,7 @@ pub fn TriStateCheckbox(props: TriStateCheckboxProps, cx: Scope<TriStateCheckbox
         .child(
             view()
                 .ml(move || ring(size.get()).0 / 2.0)
-                .border_l(stroke::HAIRLINE)
+                .border_l(stroke::BORDER)
                 .border_color(color::border)
                 .child(each(props.items, SharedString::clone, child)),
         )

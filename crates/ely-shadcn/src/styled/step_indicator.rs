@@ -54,7 +54,7 @@ pub fn StepIndicator(props: StepIndicatorProps) -> impl IntoElement {
     let count = move || props.items.with(Vec::len).max(1);
     let numbered = move || variant.get() == StepIndicatorVariant::Numbered;
     let stop = move || match (props.size.get(), numbered()) {
-        (_, true) => space::S5,
+        (_, true) => space::S6,
         (Size::Small, _) => space::S2,
         (Size::Default, _) => space::S3,
         (Size::Large, _) => space::S4,
@@ -104,16 +104,16 @@ pub fn StepIndicator(props: StepIndicatorProps) -> impl IntoElement {
                         if at() < value.get() {
                             color::primary()
                         } else if at() == value.get() {
-                            color::accent()
+                            color::primary()
                         } else {
                             color::background()
                         }
                     })
                     .text_color(move || if at() < value.get() { color::primary_foreground() } else { color::foreground() })
                     .child(dynamic(move || numbered().then(|| typeset(text(move || format!("{}", at() + 1)), text::LABEL))))
-                    .child(dynamic(move || (at() == value.get() && !numbered()).then(|| view().size(space::S1).bg(color::accent_foreground).bind_opacity(&beat)))),
+                    .child(dynamic(move || (at() == value.get() && !numbered()).then(|| view().size(space::S1).bg(color::primary_foreground).bind_opacity(&beat)))),
             )
-            .child(dynamic(move || (!numbered()).then(|| typeset(text(name).number_of_lines(1), text::MICRO).uppercase().text_color(move || if at() <= value.get() { color::foreground() } else { color::muted_foreground() }))))
+            .child(dynamic(move || (!numbered()).then(|| typeset(text(name).number_of_lines(1), text::CAPTION).text_color(move || if at() <= value.get() { color::foreground() } else { color::muted_foreground() }))))
     };
     let wide = signal(0.0_f32);
     let inset = move || px(wide.get() / (2.0 * count() as f32));
@@ -135,7 +135,7 @@ pub fn StepIndicator(props: StepIndicatorProps) -> impl IntoElement {
                         let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::border())).fill_rect(0.0, (h - stroke::BORDER.0) / 2.0, w, stroke::BORDER.0);
                         for i in 0..gaps * TICKS {
                             let x = w * i as f32 / (gaps * TICKS) as f32;
-                            p = p.fill_rect(x, h / 2.0 + stroke::BORDER.0, stroke::HAIRLINE.0, space::S1.0);
+                            p = p.fill_rect(x, h / 2.0 + stroke::BORDER.0, stroke::BORDER.0, space::S1.0);
                         }
                         p
                     })
@@ -149,7 +149,7 @@ pub fn StepIndicator(props: StepIndicatorProps) -> impl IntoElement {
                         .right(space::S0)
                         .top(move || px((stop().0 - stroke::BORDER.0) / 2.0))
                         .h(stroke::BORDER)
-                        .bg(color::accent)
+                        .bg(color::primary)
                         .origin_left()
                         .bind_transform(TransformKind::ScaleX, &fill),
                 ),

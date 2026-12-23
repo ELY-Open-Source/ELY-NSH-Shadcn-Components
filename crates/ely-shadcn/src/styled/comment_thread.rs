@@ -89,8 +89,8 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
                             .flex_row()
                             .items_center()
                             .gap(space::S2)
-                            .child(typeset(text(move || author(i)), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground))
-                            .child(typeset(text(move || props.times.with(|t| t.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground)),
+                            .child(typeset(text(move || author(i)), text::LABEL).number_of_lines(1).text_color(color::foreground))
+                            .child(typeset(text(move || props.times.with(|t| t.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground)),
                     )
                     .child(typeset(text(move || props.comments.with(|c| c.get(i).cloned().unwrap_or_default())), text::BODY).text_color(color::card_foreground)),
             )
@@ -101,7 +101,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
         view()
             .ml(move || if margin() { space::S0 } else { space::S4 })
             .pl(space::S3)
-            .border_l(stroke::HAIRLINE)
+            .border_l(stroke::BORDER)
             .border_color(color::border)
             .children((1..total).filter(move |&i| fold == 0 || i > fold).map(entry).collect::<Vec<_>>())
             .child(when(move || fold > 0, move || {
@@ -138,7 +138,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
         .items_center()
         .gap(space::S2)
         .pt(space::S2)
-        .border_t(stroke::HAIRLINE)
+        .border_t(stroke::BORDER)
         .border_color(color::border)
         .child(when(move || !replying.get(), move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || replying.set(true))))
         .child(view().flex_1())
@@ -153,13 +153,12 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
             .gap(space::S3)
             .child(
                 typeset(text(move || word(2)), text::LABEL)
-                    .uppercase()
                     .px(space::S2)
                     .py(space::S0)
                     .border(stroke::BORDER)
-                    .border_color(color::accent)
-                    .rounded(radius::MICRO)
-                    .text_color(color::accent)
+                    .border_color(color::primary)
+                    .rounded(radius::MD)
+                    .text_color(color::primary)
                     .bind_opacity(&stamp)
                     .bind_transform(TransformKind::Scale, &stamp.interpolate(&[0.0, 1.0], &[1.4, 1.0]))
                     .bind_transform(TransformKind::Rotate, &stamp.interpolate(&[0.0, 1.0], &[0.0, -0.06])),
@@ -176,11 +175,11 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
         .role(AccessibilityRole::Group)
         .label(props.label)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .relative()
         .border_color(move || if resolved.get() { color::border() } else { color::foreground() })
-        .child(when(margin, || view().absolute().left(-stroke::BORDER).top(-stroke::BORDER).bottom(-stroke::BORDER).w(stroke::BORDER * 2.0).bg(color::accent)))
+        .child(when(margin, || view().absolute().left(-stroke::BORDER).top(-stroke::BORDER).bottom(-stroke::BORDER).w(stroke::BORDER * 2.0).bg(color::primary)))
         .bg(color::card)
         .child(dynamic(move || {
             if resolved.get() {

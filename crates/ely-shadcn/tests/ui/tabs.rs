@@ -19,5 +19,5 @@ fn it_reports_the_choice() {
     assert!(app.shows("panel b"), "{:?}", app.screen().texts());
     app.press("label:close bass").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("panel a") && !app.shows("BASS") && app.shows("got:0"), "{:?}", app.screen().texts());
+    assert!(app.shows("panel a") && !app.shows("bass") && app.shows("got:0"), "{:?}", app.screen().texts());
 }

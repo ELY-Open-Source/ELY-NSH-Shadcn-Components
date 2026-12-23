@@ -88,19 +88,19 @@ pub fn FormSection(props: FormSectionProps, cx: Scope<FormSectionEvent>) -> impl
         .flex_row()
         .items_center()
         .gap(space::S3)
-        .min_h(touch_height(size::PANEL_HEADER))
+        .min_h(touch_height(size::HEADER))
         .px(move || if card() { space::S3 } else { space::S0 })
         .py(space::S2)
-        .bg(move || if ink() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
-        .text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() })
-        .hover(move |s| s.bg(move || if ink() { color::inverse() } else { color::muted() }))
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .bg(move || if ink() { color::card() } else { AdaptiveColor::TRANSPARENT })
+        .text_color(move || if ink() { color::card_foreground() } else { color::foreground() })
+        .hover(move |s| s.bg(move || if ink() { color::card() } else { color::muted() }))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(dynamic(move || {
             (!props.index.with(|i| i.is_empty())).then(|| {
                 typeset(text(props.index), text::LABEL)
                     .px(space::S1)
-                    .border(stroke::HAIRLINE)
-                    .border_color(move || if ink() { color::inverse_foreground() } else { color::foreground() })
+                    .border(stroke::BORDER)
+                    .border_color(move || if ink() { color::card_foreground() } else { color::foreground() })
             })
         }))
         .child(
@@ -111,20 +111,20 @@ pub fn FormSection(props: FormSectionProps, cx: Scope<FormSectionEvent>) -> impl
                 .child(typeset(text(props.title).number_of_lines(1), text::LABEL))
                 .child(dynamic(move || {
                     (!props.description.with(|d| d.is_empty())).then(|| {
-                        typeset(text(props.description), text::BODY).text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() })
+                        typeset(text(props.description), text::BODY).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() })
                     })
                 })),
         )
         .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
     view()
         .w_full()
-        .rounded(radius::MICRO)
-        .border(move || if card() { stroke::HAIRLINE } else { space::S0 })
+        .rounded(radius::MD)
+        .border(move || if card() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
         .bg(move || if card() { color::card() } else { AdaptiveColor::TRANSPARENT })
         .overflow_hidden()
         .child(header)
-        .child(view().h(stroke::HAIRLINE).bg(move || if open.get() { color::foreground() } else { color::border() }))
+        .child(view().h(stroke::BORDER).bg(move || if open.get() { color::foreground() } else { color::border() }))
         .child(
             view()
                 .gap(space::S3)

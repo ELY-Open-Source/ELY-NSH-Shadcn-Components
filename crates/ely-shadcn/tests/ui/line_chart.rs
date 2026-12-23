@@ -19,12 +19,12 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn readout_shows_last_values_and_a_finger_scrubs() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("-9.0 DBFS") && app.shows("-15.5 DBFS") && app.shows("4.0 DB"), "{:?}", app.screen().texts());
+    assert!(app.shows("-9.0 dbfs") && app.shows("-15.5 dbfs") && app.shows("4.0 db"), "{:?}", app.screen().texts());
     app.drag_and_hold("id:scrub >> nth=0", point(px(-400.0), px(0.0)), DragOptions::default()).unwrap();
-    assert!(app.shows("said:row Some(0)") && app.shows("-12.0 DBFS") && app.shows("-20.0 DBFS"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:row Some(0)") && app.shows("-12.0 dbfs") && app.shows("-20.0 dbfs"), "{:?}", app.screen().texts());
     app.drop_held().unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:row None") && app.shows("-9.0 DBFS"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:row None") && app.shows("-9.0 dbfs"), "{:?}", app.screen().texts());
 }
 
 #[test]
@@ -34,5 +34,5 @@ fn keys_step_the_cross_line_on_a_desktop() {
     app.press_key("tab").unwrap();
     app.press_key("home").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:row Some(0)") && app.shows("-12.0 DBFS"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:row Some(0)") && app.shows("-12.0 dbfs"), "{:?}", app.screen().texts());
 }

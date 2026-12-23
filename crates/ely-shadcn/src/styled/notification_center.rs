@@ -70,7 +70,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .role(AccessibilityRole::List)
             .label(props.label)
             .w_full()
-            .min_w(space::S9 * 5.0)
+            .min_w(space::S16 * 5.0)
             .child(
                 view()
                     .flex_row()
@@ -79,7 +79,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
                     .p(space::S3)
                     .border_b(stroke::BORDER)
                     .border_color(color::foreground)
-                    .child(typeset(text(props.title), text::LABEL).uppercase().flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
+                    .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
                     .child(button().label(Prop::bind(move || action(0))).variant(ButtonVariant::Quiet).size(Size::Small).disabled(move || unread() == 0).on_press(move || {
                         read.set(live());
                         cx.emit(NotificationCenterEvent::MarkAll);
@@ -92,7 +92,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .child(dynamic(move || {
                 let rows = live();
                 if rows.is_empty() {
-                    return typeset(text(props.empty), text::BODY).p(space::S5).text_center().text_color(color::muted_foreground).into_element();
+                    return typeset(text(props.empty), text::BODY).p(space::S6).text_center().text_color(color::muted_foreground).into_element();
                 }
                 view()
                     .children(rows.into_iter().map(move |i| {
@@ -120,7 +120,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .size(touch_height(size::CONTROL_LARGE))
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::card)
@@ -135,16 +135,16 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
                     .min_w(space::S4)
                     .px(space::S1)
                     .items_center()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .overflow_hidden()
-                    .bg(color::accent)
+                    .bg(color::primary)
                     .style_when(move || unread() == 0, |s| s.hidden())
-                    .child(typeset(text(move || unread().to_string()), text::MICRO).bind_transform(TransformKind::TranslateY, &flip).text_color(color::accent_foreground)),
+                    .child(typeset(text(move || unread().to_string()), text::CAPTION).bind_transform(TransformKind::TranslateY, &flip).text_color(color::primary_foreground)),
             )
     };
     view().child(dynamic(move || {
         if inline() {
-            return view().w_full().rounded(radius::STANDARD).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden().child(list()).into_element();
+            return view().w_full().rounded(radius::XL).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden().child(list()).into_element();
         }
         nsh_base::popover()
             .placement(Placement::Bottom)
@@ -154,7 +154,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .trigger(key())
-            .child(view().max_h(space::S9 * 8.0).child(scroll().child(list())))
+            .child(view().max_h(space::S16 * 8.0).child(scroll().child(list())))
             .into_element()
     }))
 }

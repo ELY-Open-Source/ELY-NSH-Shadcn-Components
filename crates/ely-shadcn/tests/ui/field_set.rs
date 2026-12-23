@@ -14,5 +14,5 @@ fn Probe() -> impl IntoElement {
 fn a_locked_set_says_so() {
     let (app, _) = start::<Probe>();
     assert!(!app.screen().enabled("role:group[midi]").unwrap());
-    assert!(app.shows("MIDI") && app.shows("locked while recording") && app.shows("channel"), "{:?}", app.screen().texts());
+    assert!(app.shows("midi") && app.shows("locked while recording") && app.shows("channel"), "{:?}", app.screen().texts());
 }

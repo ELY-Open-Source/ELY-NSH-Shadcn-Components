@@ -5,7 +5,7 @@ use nsh_core::{ResizeMode, TransformKind, prelude::*};
 use crate::{
     motion::animate,
     styled::{text::typeset, text_field::caption},
-    tokens::{color, hatch, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
 /// The look of an [`Image`]; `frame` is the zero value.
@@ -104,13 +104,13 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
             let (w, h) = area.get();
             let failed = load.get() == Load::Failed;
             let mut p = Painter::new()
-                .line_width(hatch::STROKE.0)
+                .line_width(stroke::BORDER.0)
                 .stroke_color(paint(if failed {
                     color::destructive()
                 } else {
-                    color::hatch()
+                    color::border()
                 }));
-            let pitch = hatch::PITCH.0;
+            let pitch = space::S2.0;
             let mut x = -h;
             while x < w {
                 p = p.begin_path().move_to(x, h).line_to(x + h, 0.0).stroke();
@@ -118,7 +118,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
             }
             if failed {
                 p = p
-                    .line_width(stroke::HAIRLINE.0)
+                    .line_width(stroke::BORDER.0)
                     .stroke_color(paint(color::foreground()))
                     .begin_path()
                     .move_to(0.0, 0.0)
@@ -140,14 +140,14 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
                 view()
                     .absolute()
                     .w_full()
-                    .h(stroke::HAIRLINE)
+                    .h(stroke::BORDER)
                     .bg(color::foreground),
             )
             .child(
                 view()
                     .absolute()
                     .h_full()
-                    .w(stroke::HAIRLINE)
+                    .w(stroke::BORDER)
                     .bg(color::foreground),
             )
     };
@@ -158,14 +158,14 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
         .overflow_hidden()
         .rounded(move || {
             if variant.get() == ImageVariant::Bleed {
-                radius::MICRO
+                radius::MD
             } else {
                 radius::NONE
             }
         })
         .border(move || {
             if variant.get() == ImageVariant::Frame {
-                stroke::HAIRLINE
+                stroke::BORDER
             } else {
                 space::S0
             }
@@ -204,7 +204,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
                                 .top(space::S0)
                                 .bottom(space::S0)
                                 .w(stroke::BORDER)
-                                .bg(color::accent)
+                                .bg(color::primary)
                                 .bind_transform(
                                     TransformKind::TranslateX,
                                     &scan.interpolate(&[0.0, 1.0], &[0.0, area.get_untracked().0]),
@@ -247,14 +247,14 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
         })
         .rounded(move || {
             if variant.get() == ImageVariant::Plate {
-                radius::MICRO
+                radius::MD
             } else {
                 radius::NONE
             }
         })
         .bg(move || {
             if variant.get() == ImageVariant::Plate {
-                color::inverse()
+                color::card()
             } else {
                 AdaptiveColor::TRANSPARENT
             }
@@ -271,14 +271,14 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
                             view()
                                 .w(space::S2)
                                 .h(stroke::BORDER)
-                                .bg(color::inverse_accent)
+                                .bg(color::primary)
                         })
                     }))
                     .child(dynamic(move || {
                         if variant.get() == ImageVariant::Plate {
                             typeset(text(props.caption), text::BODY)
                                 .flex_shrink(1.0)
-                                .text_color(color::inverse_foreground)
+                                .text_color(color::card_foreground)
                                 .into_element()
                         } else {
                             caption(text(props.caption)).flex_shrink(1.0).into_element()

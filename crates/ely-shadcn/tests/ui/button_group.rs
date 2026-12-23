@@ -23,10 +23,10 @@ fn Probe() -> impl IntoElement {
 fn a_segment_reports_its_index() {
     let (mut app, _) = start::<Probe>();
     assert_eq!(app.screen().count("role:group[view]"), Ok(1));
-    app.press("WEEK").unwrap();
+    app.press("week").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("last:Some(1)"), "{:?}", app.screen().texts());
-    app.press("MONTH").unwrap();
+    app.press("month").unwrap();
     assert!(app.settle());
     assert!(app.shows("last:Some(2)"));
 }
@@ -34,6 +34,6 @@ fn a_segment_reports_its_index() {
 #[test]
 fn touch_idiom_grows_a_narrow_small_segment_to_44pt() {
     let (app, seen) = start::<Probe>();
-    let target = touch_target(&app, &seen, "I");
+    let target = touch_target(&app, &seen, "i");
     assert!(target.width.0 >= 44.0 && target.height.0 >= 44.0, "{target:?}");
 }

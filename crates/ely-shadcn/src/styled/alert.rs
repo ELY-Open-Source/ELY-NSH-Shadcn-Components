@@ -65,10 +65,10 @@ pub fn Alert(props: AlertProps, cx: Scope<AlertEvent>) -> impl IntoElement {
     let danger = move || variant.get() == AlertVariant::Danger;
     let tone = move || match variant.get() {
         AlertVariant::Info => color::foreground(),
-        AlertVariant::Success => color::signal(),
-        AlertVariant::Warning | AlertVariant::Danger => color::accent(),
+        AlertVariant::Success => color::success(),
+        AlertVariant::Warning | AlertVariant::Danger => color::primary(),
     };
-    let ink = move || if danger() { color::inverse_foreground() } else { color::foreground() };
+    let ink = move || if danger() { color::card_foreground() } else { color::foreground() };
     let glyph = move || match variant.get() {
         AlertVariant::Info => IconGlyph::ArrowRight,
         AlertVariant::Success => IconGlyph::Check,
@@ -77,10 +77,10 @@ pub fn Alert(props: AlertProps, cx: Scope<AlertEvent>) -> impl IntoElement {
     view()
         .role(AccessibilityRole::Alert)
         .flex_row()
-        .rounded(radius::MICRO)
-        .border(move || if danger() { stroke::BORDER } else { stroke::HAIRLINE })
-        .border_color(move || if danger() { color::accent() } else { color::border() })
-        .bg(move || if danger() { color::inverse() } else { color::card() })
+        .rounded(radius::MD)
+        .border(move || if danger() { stroke::BORDER } else { stroke::BORDER })
+        .border_color(move || if danger() { color::primary() } else { color::border() })
+        .bg(move || if danger() { color::card() } else { color::card() })
         .overflow_hidden()
         .child(view().w(stroke::BORDER * 2.0).bg(tone).origin_top().bind_transform(TransformKind::ScaleY, &grow))
         .child(
@@ -96,10 +96,10 @@ pub fn Alert(props: AlertProps, cx: Scope<AlertEvent>) -> impl IntoElement {
                 .child(
                     view()
                         .flex_1()
-                        .min_w(space::S9 * 3.0)
+                        .min_w(space::S16 * 3.0)
                         .gap(space::S1)
                         .child(typeset(text(props.title), text::LABEL).text_color(ink))
-                        .child(typeset(text(props.body), text::BODY).text_color(move || if danger() { color::inverse_foreground() } else { color::muted_foreground() })),
+                        .child(typeset(text(props.body), text::BODY).text_color(move || if danger() { color::card_foreground() } else { color::muted_foreground() })),
                 )
                 .child(
                     view()

@@ -50,7 +50,7 @@ pub fn WindowTitleBar(props: WindowTitleBarProps, _cx: Scope<NoEvent>) -> impl I
     let room = move || bar.get() - space::S3.0 * 2.0 - if centered() { side.get() * 2.0 } else { side.get() + space::S3.0 };
     let tagged = move |words: &str, style: TypeStyle| space::S2.0 + space::S4.0 + space::S1.0 + measure(words, style);
     let roomy = move || {
-        let marked = if props.edited.with(|e| e.is_empty()) { 0.0 } else { tagged(&props.edited.get().to_uppercase(), text::MICRO) };
+        let marked = if props.edited.with(|e| e.is_empty()) { 0.0 } else { tagged(&props.edited.get(), text::CAPTION) };
         bar.get() == 0.0 || space::S3.0 + space::S2.0 + measure(&props.title.get(), text::LABEL) + tagged(&props.document.get(), text::INPUT) + marked <= room()
     };
     let mark = move || {
@@ -66,8 +66,8 @@ pub fn WindowTitleBar(props: WindowTitleBarProps, _cx: Scope<NoEvent>) -> impl I
             .flex_shrink_0()
             .bind_opacity(&fade)
             .bind_transform(TransformKind::TranslateX, &shift)
-            .child(icon().glyph(IconGlyph::Pen).size(Size::Small).text_color(color::accent))
-            .child(typeset(text(props.edited), text::MICRO).uppercase().text_color(color::accent))
+            .child(icon().glyph(IconGlyph::Pen).size(Size::Small).text_color(color::primary))
+            .child(typeset(text(props.edited), text::CAPTION).text_color(color::primary))
     };
     let words = move || {
         view()
@@ -77,7 +77,7 @@ pub fn WindowTitleBar(props: WindowTitleBarProps, _cx: Scope<NoEvent>) -> impl I
             .min_w(space::S0)
             .flex_shrink(1.0)
             .child(view().size(space::S3).border(stroke::BORDER).border_color(ink).bg(move || if focused.get() { color::foreground() } else { color::card() }))
-            .child(typeset(text(props.title), text::LABEL).uppercase().number_of_lines(1).flex_shrink(1.0).text_color(ink).role(AccessibilityRole::Header))
+            .child(typeset(text(props.title), text::LABEL).number_of_lines(1).flex_shrink(1.0).text_color(ink).role(AccessibilityRole::Header))
             .child(when(
                 move || !props.document.get().is_empty() && roomy(),
                 move || {

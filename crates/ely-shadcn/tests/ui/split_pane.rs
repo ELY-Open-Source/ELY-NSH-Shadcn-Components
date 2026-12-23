@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
 fn panes_show_and_share_evenly() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    for word in ["MATRIX", "SCOPE", "inputs", "waveform"] {
+    for word in ["matrix", "scope", "inputs", "waveform"] {
         assert!(app.shows(word), "{word}: {:?}", app.screen().texts());
     }
     assert_eq!(app.screen().texts().iter().filter(|t| **t == "50%").count(), 2, "{:?}", app.screen().texts());

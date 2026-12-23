@@ -89,13 +89,13 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
         let bat = view()
             .absolute()
             .top(space::S0)
-            .left(move || if rocker() { space::S0 } else { px(space::S6.0 / 2.0 - space::S2.0 / 2.0 - stroke::BORDER.0) })
-            .w(move || if rocker() { px(space::S6.0 - 2.0 * stroke::BORDER.0) } else { space::S2 })
+            .left(move || if rocker() { space::S0 } else { px(space::S8.0 / 2.0 - space::S2.0 / 2.0 - stroke::BORDER.0) })
+            .w(move || if rocker() { px(space::S8.0 - 2.0 * stroke::BORDER.0) } else { space::S2 })
             .h(move || px(pitch() - 2.0 * stroke::BORDER.0))
-            .rounded(move || if rocker() { radius::MICRO } else { radius::PILL })
-            .bg(move || if rocker() { color::accent() } else { color::inverse() })
+            .rounded(move || if rocker() { radius::MD } else { radius::FULL })
+            .bg(move || if rocker() { color::primary() } else { color::card() })
             .bind_transform(TransformKind::TranslateY, &travel)
-            .child(view().absolute().left(space::S0).right(space::S0).top(space::S1).h(stroke::BORDER).bg(move || if rocker() { color::accent_foreground() } else { color::inverse_foreground() }));
+            .child(view().absolute().left(space::S0).right(space::S0).top(space::S1).h(stroke::BORDER).bg(move || if rocker() { color::primary_foreground() } else { color::card_foreground() }));
         let slot = state_transition(view())
             .role(AccessibilityRole::Button)
             .focusable(true)
@@ -109,18 +109,18 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
                 throw((ended / pitch()).round().max(0.0) as usize, ended);
             })
             .relative()
-            .w(space::S6)
+            .w(space::S8)
             .h(move || touch_height(px(pitch() * count() as f32)))
             .p(stroke::BORDER)
-            .rounded(radius::MICRO)
-            .border(move || if rocker() { stroke::BORDER } else { stroke::HAIRLINE })
+            .rounded(radius::MD)
+            .border(move || if rocker() { stroke::BORDER } else { stroke::BORDER })
             .border_color(color::foreground)
             .bg(color::muted)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(
                 canvas(move || {
-                    let (h, mid) = (pitch() * count() as f32, space::S6.0 / 2.0 - stroke::BORDER.0);
-                    let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::HAIRLINE.0);
+                    let (h, mid) = (pitch() * count() as f32, space::S8.0 / 2.0 - stroke::BORDER.0);
+                    let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::BORDER.0);
                     if !rocker() {
                         p = p.begin_path().move_to(mid, space::S1.0).line_to(mid, h - space::S1.0).stroke();
                     }
@@ -142,8 +142,8 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
                         .items_center()
                         .gap(space::S1)
                         .h(px(pitch()))
-                        .child(view().w(space::S2).h(stroke::BORDER).bg(move || if at.get() as usize == p { color::accent() } else { color::border() }))
-                        .child(typeset(text(label), text::MICRO).uppercase().text_color(move || if at.get() as usize == p { color::foreground() } else { color::muted_foreground() }))
+                        .child(view().w(space::S2).h(stroke::BORDER).bg(move || if at.get() as usize == p { color::primary() } else { color::border() }))
+                        .child(typeset(text(label), text::CAPTION).text_color(move || if at.get() as usize == p { color::foreground() } else { color::muted_foreground() }))
                 }))
                 .into_element()
         };
@@ -152,5 +152,5 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
             .child(typeset(text(name), text::LABEL).text_color(color::foreground))
             .child(view().flex_row().gap(space::S2).child(slot).child(dynamic(legends)))
     };
-    view().child(dynamic(move || view().flex_row().flex_wrap().gap(space::S5).children((0..props.labels.with(Vec::len)).map(lever)).into_element()))
+    view().child(dynamic(move || view().flex_row().flex_wrap().gap(space::S6).children((0..props.labels.with(Vec::len)).map(lever)).into_element()))
 }

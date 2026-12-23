@@ -73,8 +73,8 @@ fn row<E: Styled>(e: E, on: impl Fn() -> bool + Copy + 'static) -> E {
         .gap(space::S3)
         .min_h(touch_height(size::CONTROL))
         .pr(space::S3)
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(move || if on() { color::foreground() } else { color::border() })
         .bg(move || if on() { color::muted() } else { color::card() })
         .overflow_hidden()
@@ -115,13 +115,13 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
         let multi = move || variant.get() == SurveyQuestionVariant::Multi;
         let parts = move || {
             [
-                (view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::accent).origin_top().bind_transform(TransformKind::ScaleY, &rail)).into_element(),
+                (view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &rail)).into_element(),
                 (typeset(text(move || char::from(b'A' + (at() % 26) as u8).to_string()), text::LABEL)
-                    .w(space::S7)
+                    .w(space::S10)
                     .h_full()
                     .text_center()
                     .py(space::S2)
-                    .border_r(stroke::HAIRLINE)
+                    .border_r(stroke::BORDER)
                     .border_color(color::border)
                     .text_color(move || if has(at()) { color::foreground() } else { color::muted_foreground() })).into_element(),
                 (typeset(text(name), text::BODY).flex_grow(1.0).flex_shrink(1.0).py(space::S2)).into_element(),
@@ -129,13 +129,13 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                     .size(space::S4)
                     .items_center()
                     .justify_center()
-                    .rounded(move || if multi() { radius::KEY } else { radius::PILL })
+                    .rounded(move || if multi() { radius::SM } else { radius::FULL })
                     .border(stroke::BORDER)
                     .border_color(color::foreground)
                     .bg(move || if has(at()) && multi() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                     .text_color(color::primary_foreground)
                     .child(dynamic(move || {
-                        has(at()).then(|| if multi() { icon().glyph(IconGlyph::Check).size(Size::Small).into_element() } else { view().size(space::S2).rounded(radius::PILL).bg(color::accent).into_element() })
+                        has(at()).then(|| if multi() { icon().glyph(IconGlyph::Check).size(Size::Small).into_element() } else { view().size(space::S2).rounded(radius::FULL).bg(color::primary).into_element() })
                     }))).into_element(),
             ]
         };
@@ -175,7 +175,7 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                     .flex_row()
                     .border(stroke::BORDER)
                     .border_color(color::foreground)
-                    .rounded(radius::MICRO)
+                    .rounded(radius::MD)
                     .overflow_hidden()
                     .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
                     .child(dynamic(move || {
@@ -187,7 +187,7 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                                 .bottom(space::S0)
                                 .left(space::S0)
                                 .w(px(pitch))
-                                .bg(color::accent)
+                                .bg(color::primary)
                                 .bind_transform(TransformKind::TranslateX, &step.interpolate(&[0.0, 1.0], &[0.0, pitch]))
                         })
                     }))
@@ -201,9 +201,9 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                             .h(touch_height(size::CONTROL_LARGE))
                             .items_center()
                             .justify_center()
-                            .border_l(if i == 0 { space::S0 } else { stroke::HAIRLINE })
+                            .border_l(if i == 0 { space::S0 } else { stroke::BORDER })
                             .border_color(color::foreground)
-                            .text_color(move || if has(i) { color::accent_foreground() } else { color::foreground() })
+                            .text_color(move || if has(i) { color::primary_foreground() } else { color::foreground() })
                             .hover(move |s| s.bg(move || if has(i) { AdaptiveColor::TRANSPARENT } else { color::muted() }))
                             .focus_visible(move |s| s.bg(move || if has(i) { AdaptiveColor::TRANSPARENT } else { color::muted() }))
                             .child(typeset(text(format!("{}", i + 1)), text::TITLE))
@@ -213,8 +213,8 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                 view()
                     .flex_row()
                     .justify_between()
-                    .child(typeset(text(move || end_label(0)), text::MICRO).uppercase().text_color(color::muted_foreground))
-                    .child(typeset(text(move || end_label(1)), text::MICRO).uppercase().text_color(color::muted_foreground)),
+                    .child(typeset(text(move || end_label(0)), text::CAPTION).text_color(color::muted_foreground))
+                    .child(typeset(text(move || end_label(1)), text::CAPTION).text_color(color::muted_foreground)),
             )
     };
     view()
@@ -225,8 +225,8 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(dynamic(move || (!props.progress.with(|p| p.is_empty())).then(|| typeset(text(props.progress), text::MICRO).uppercase().text_color(color::muted_foreground))))
-                .child(dynamic(move || (!props.required.with(|r| r.is_empty())).then(|| typeset(text(props.required), text::MICRO).uppercase().px(space::S1).bg(color::accent).text_color(color::accent_foreground)))),
+                .child(dynamic(move || (!props.progress.with(|p| p.is_empty())).then(|| typeset(text(props.progress), text::CAPTION).text_color(color::muted_foreground))))
+                .child(dynamic(move || (!props.required.with(|r| r.is_empty())).then(|| typeset(text(props.required), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground)))),
         )
         .child(typeset(text(props.question), text::TITLE).text_color(color::foreground))
         .child(

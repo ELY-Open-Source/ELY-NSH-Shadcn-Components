@@ -103,17 +103,17 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
                     .items_center()
                     .justify_center()
                     .border(stroke::BORDER)
-                    .border_color(move || if here() { color::accent() } else if done() { color::foreground() } else { color::border() })
+                    .border_color(move || if here() { color::primary() } else if done() { color::foreground() } else { color::border() })
                     .bg(color::card)
                     .child(view().absolute().inset(space::S0).bg(color::foreground).bind_transform(TransformKind::Scale, &fill))
                     .child(view().text_color(color::background).style_when(move || !done(), |s| s.hidden()).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
-                    .child(typeset(text(format!("{}", i + 1)), text::MICRO).text_color(move || if here() { color::accent() } else { color::muted_foreground() }).style_when(done, |s| s.hidden())),
+                    .child(typeset(text(format!("{}", i + 1)), text::CAPTION).text_color(move || if here() { color::primary() } else { color::muted_foreground() }).style_when(done, |s| s.hidden())),
             )
             .child(
                 view()
                     .flex_1()
                     .gap(space::S1)
-                    .child(typeset(text(move || name(i)), text::LABEL).uppercase().text_color(move || if here() || done() { color::foreground() } else { color::muted_foreground() }))
+                    .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if here() || done() { color::foreground() } else { color::muted_foreground() }))
                     .child(typeset(text(move || about(i)), text::BODY).text_color(color::muted_foreground).style_when(row, |s| s.hidden())),
             )
     };
@@ -125,7 +125,7 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
             .bg(color::border)
             .style_when(row, |s| s.flex_1().h(stroke::BORDER).mt(size::CONTROL_SMALL / 2.0))
             .style_when(move || !row(), |s| s.w(stroke::BORDER).h(space::S4).ml(size::CONTROL_SMALL / 2.0))
-            .child(view().absolute().inset(space::S0).bg(color::accent).origin_top_left().bind_transform(TransformKind::Scale, &lit))
+            .child(view().absolute().inset(space::S0).bg(color::primary).origin_top_left().bind_transform(TransformKind::Scale, &lit))
     };
     view()
         .accessible(true)
@@ -135,7 +135,7 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
         .gap(space::S3)
         .child(scroll().horizontal().w_full().scrollbar(ScrollbarSetting::Hidden).child(dynamic(move || {
             let n = total();
-            view().style_when(row, |s| s.flex_row().items_start().min_w(space::S9 * 2.5 * n as f32)).children((0..n).flat_map(move |i| {
+            view().style_when(row, |s| s.flex_row().items_start().min_w(space::S16 * 2.5 * n as f32)).children((0..n).flat_map(move |i| {
                 let line = (i + 1 < n).then(|| track(i).into_element());
                 std::iter::once(stop(i).into_element()).chain(line)
             }))
@@ -144,7 +144,7 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
             typeset(text(move || about(current.get())), text::BODY)
                 .p(space::S3)
                 .border_l(stroke::BORDER)
-                .border_color(color::accent)
+                .border_color(color::primary)
                 .bg(color::muted)
                 .text_color(color::foreground)
                 .style_when(move || !row(), |s| s.hidden()),

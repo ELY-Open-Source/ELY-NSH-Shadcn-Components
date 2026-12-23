@@ -69,9 +69,9 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
             .size(size::CONTROL)
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
-            .bg(if here { color::accent() } else { color::foreground() })
-            .child(typeset(text(code(&name(i))), text::LABEL).uppercase().text_color(if here { color::accent_foreground() } else { color::background() }))
+            .rounded(radius::SM)
+            .bg(if here { color::primary() } else { color::foreground() })
+            .child(typeset(text(code(&name(i))), text::LABEL).text_color(if here { color::primary_foreground() } else { color::background() }))
     };
     let tile = move |i: usize| {
         let here = current.get() == i;
@@ -88,20 +88,20 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
             .gap(space::S2)
             .p(space::S3)
             .min_h(touch_height(size::CONTROL_LARGE))
-            .rounded(radius::MICRO)
-            .border(stroke::HAIRLINE)
-            .border_color(if here { color::accent() } else { color::border() })
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(if here { color::primary() } else { color::border() })
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
             .style_when(strip, |s| s.flex_row().items_center().gap(space::S3).w_full())
-            .style_when(move || !strip(), |s| s.w(space::S9 * 3.0))
+            .style_when(move || !strip(), |s| s.w(space::S16 * 3.0))
             .child(plate(i, here))
             .child(
                 view()
                     .flex_1()
                     .gap(space::S1)
-                    .child(typeset(text(name(i)), text::LABEL).uppercase().text_color(color::foreground))
-                    .child(typeset(text(props.descriptions.with(|d| d.get(i).cloned().unwrap_or_default())), text::MICRO).text_color(color::muted_foreground)),
+                    .child(typeset(text(name(i)), text::LABEL).text_color(color::foreground))
+                    .child(typeset(text(props.descriptions.with(|d| d.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground)),
             )
     };
     let squares = view()
@@ -110,7 +110,7 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
         .w(space::S4)
         .gap(stroke::BORDER)
         .bind_transform(TransformKind::Rotate, &turn)
-        .children((0..4).map(|k| view().size(space::S2 - stroke::HAIRLINE).bg(if k == 0 { color::accent() } else { color::foreground() })));
+        .children((0..4).map(|k| view().size(space::S2 - stroke::BORDER).bg(if k == 0 { color::primary() } else { color::foreground() })));
     let key = state_transition(nsh_base::button())
         .accessibility_label(move || Some(props.label.get()))
         .flex_row()
@@ -118,14 +118,14 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
         .gap(space::S2)
         .h(touch_height(size::CONTROL_LARGE))
         .px(space::S3)
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
         .hover(|s| s.bg(color::muted))
         .focus_visible(|s| s.border_color(color::ring))
         .child(squares)
-        .child(typeset(text(move || name(current.get())), text::LABEL).uppercase().text_color(color::foreground));
+        .child(typeset(text(move || name(current.get())), text::LABEL).text_color(color::foreground));
     nsh_base::popover()
         .open(move || Some(shown.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
@@ -147,10 +147,10 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
                 .label(props.label)
                 .p(space::S2)
                 .gap(space::S2)
-                .max_w(space::S9 * 10.0)
+                .max_w(space::S16 * 10.0)
                 .style_when(move || !strip(), |s| s.flex_row().flex_wrap())
-                .style_when(strip, |s| s.w(space::S9 * 7.0))
-                .child(typeset(text(props.label), text::MICRO).uppercase().w_full().pb(space::S1).border_b(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground))
+                .style_when(strip, |s| s.w(space::S16 * 7.0))
+                .child(typeset(text(props.label), text::CAPTION).w_full().pb(space::S1).border_b(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
                 .child(dynamic(move || view().gap(space::S2).style_when(move || !strip(), |s| s.flex_row().flex_wrap()).children((0..props.apps.with(Vec::len)).map(tile)))),
         )
 }

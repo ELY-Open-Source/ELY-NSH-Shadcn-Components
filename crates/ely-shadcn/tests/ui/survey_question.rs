@@ -19,7 +19,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn answers_report() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("answer it") && app.shows("REQUIRED"), "{:?}", app.screen().texts());
+    assert!(app.shows("answer it") && app.shows("required"), "{:?}", app.screen().texts());
     app.press("label:tcxo").unwrap();
     app.press("label:adat").unwrap();
     app.press("label:cue").unwrap();

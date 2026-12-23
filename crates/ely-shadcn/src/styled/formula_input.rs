@@ -257,7 +257,7 @@ pub(crate) fn readout(value: f64) -> String {
 /// The color of a token on the tape.
 fn ink(kind: Token) -> AdaptiveColor {
     match kind {
-        Token::Name => color::accent(),
+        Token::Name => color::primary(),
         Token::Cell => color::primary(),
         Token::Number => color::foreground(),
         Token::Unknown => color::destructive(),
@@ -372,16 +372,16 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
         .gap(space::S2)
         .h(touch_height(size::CONTROL_LARGE))
         .px(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .bg(color::card)
         .border_color(move || if failed() { color::destructive() } else { color::input() })
         .focus_within(|s| s.border_color(color::ring))
         .bind_transform(TransformKind::TranslateX, &offset)
-        .child(view().size(size::ICON).items_center().justify_center().rounded(radius::KEY).bg(color::inverse).text_color(color::inverse_foreground).child(icon().glyph(IconGlyph::Edit).size(crate::Size::Small)))
+        .child(view().size(size::ICON).items_center().justify_center().rounded(radius::SM).bg(color::card).text_color(color::card_foreground).child(icon().glyph(IconGlyph::Edit).size(crate::Size::Small)))
         .child(input)
-        .child(when(move || inline() && value.get().is_some(), move || view().flex_row().items_center().gap(space::S2).child(view().w(stroke::HAIRLINE).h(space::S5).bg(color::border)).child(result())))
-        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::HAIRLINE).bg(color::accent).origin_left().pointer_events(PointerEvents::None).bind_transform(TransformKind::ScaleX, &rule));
+        .child(when(move || inline() && value.get().is_some(), move || view().flex_row().items_center().gap(space::S2).child(view().w(stroke::BORDER).h(space::S6).bg(color::border)).child(result())))
+        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().pointer_events(PointerEvents::None).bind_transform(TransformKind::ScaleX, &rule));
     let tape = move || each(
         move || typed.with(|t| tokens(t).into_iter().enumerate().collect::<Vec<_>>()),
         |t: &(usize, (Token, String))| (t.0, t.1.1.clone()),
@@ -391,9 +391,9 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
             animate(&drop, 0.0, motion::FAST, motion::OUT);
             typeset(text(word), text::BODY)
                 .px(space::S1)
-                .rounded(radius::KEY)
-                .border(stroke::HAIRLINE)
-                .border_color(move || if kind == Token::Name { color::accent() } else { color::border() })
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
+                .border_color(move || if kind == Token::Name { color::primary() } else { color::border() })
                 .text_color(move || ink(kind))
                 .bind_transform(TransformKind::TranslateY, &drop)
         },
@@ -414,8 +414,8 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
                     .min_h(touch_height(size::CONTROL))
                     .px(space::S3)
                     .bg(move || if hot() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                    .child(view().w(stroke::BORDER).h(space::S4).bg(move || if hot() { color::accent() } else { AdaptiveColor::TRANSPARENT }))
-                    .child(typeset(text(move || props.functions.with(|f| f.get(index).cloned().unwrap_or_default())), text::LABEL).w(space::S8).text_color(color::foreground))
+                    .child(view().w(stroke::BORDER).h(space::S4).bg(move || if hot() { color::primary() } else { AdaptiveColor::TRANSPARENT }))
+                    .child(typeset(text(move || props.functions.with(|f| f.get(index).cloned().unwrap_or_default())), text::LABEL).w(space::S12).text_color(color::foreground))
                     .child(typeset(text(move || props.descriptions.with(|d| d.get(index).cloned().unwrap_or_default())), text::BODY).flex_1().text_color(color::muted_foreground)),
             )
         },
@@ -425,7 +425,7 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
         .child(line)
-        .child(when(move || !matches.with(Vec::is_empty), move || view().py(space::S1).rounded(radius::MICRO).border(stroke::BORDER).border_color(color::foreground).bg(color::popover).child(suggestions())))
+        .child(when(move || !matches.with(Vec::is_empty), move || view().py(space::S1).rounded(radius::MD).border(stroke::BORDER).border_color(color::foreground).bg(color::popover).child(suggestions())))
         .child(when(move || !inline(), move || view().flex_row().flex_wrap().gap(space::S1).min_h(space::S4).child(tape())))
         .child(when(failed, move || typeset(text(move || word(0)), text::BODY).text_color(color::destructive)))
         .child(when(

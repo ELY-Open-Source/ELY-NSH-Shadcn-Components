@@ -90,11 +90,11 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
             .items_center()
             .gap(space::S2)
             .py(space::S3)
-            .min_h(touch_height(space::S9))
+            .min_h(touch_height(space::S16))
             .basis(relative(if is_desktop() { 0.2 } else { 1.0 / 3.0 }))
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::border)
-            .m(-stroke::HAIRLINE / 2.0)
+            .m(-stroke::BORDER / 2.0)
             .hover(|s| s.bg(color::muted).border_color(color::foreground))
             .focus_visible(|s| s.border_color(color::ring))
             .bind_opacity(&rise)
@@ -104,13 +104,13 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
                     .size(size::CONTROL)
                     .items_center()
                     .justify_center()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .border(stroke::BORDER)
                     .border_color(color::foreground)
                     .bind_transform(TransformKind::TranslateY, &jump.interpolate(&[0.0, 1.0], &[0.0, -space::S1.0]))
                     .child(icon().glyph(glyph(at)).size(Size::Default)),
             )
-            .child(typeset(text(name), text::MICRO).uppercase().text_center().number_of_lines(1).text_color(color::foreground))
+            .child(typeset(text(name), text::CAPTION).text_center().number_of_lines(1).text_color(color::foreground))
     };
     let link = move || view()
         .flex_row()
@@ -124,7 +124,7 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
                 .h(touch_height(size::CONTROL))
                 .justify_center()
                 .px(space::S3)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::input)
                 .bg(color::background)
@@ -136,10 +136,10 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
                         .inset(space::S0)
                         .justify_center()
                         .px(space::S3)
-                        .bg(color::accent)
+                        .bg(color::primary)
                         .origin_left()
                         .bind_transform(TransformKind::ScaleX, &wipe)
-                        .child(typeset(text(move || word(0)), text::LABEL).uppercase().text_color(color::inverse_foreground).bind_opacity(&wipe)),
+                        .child(typeset(text(move || word(0)), text::LABEL).text_color(color::card_foreground).bind_opacity(&wipe)),
                 ),
         )
         .child(copy_button().value(props.link).label(move || props.targets.with(|t| t.first().cloned().unwrap_or_default())).variant(CopyButtonVariant::Outline).size(Size::Default).on_copy(move || {
@@ -154,7 +154,7 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
         view()
             .gap(space::S4)
             .p(space::S4)
-            .child(when(move || props.variant.get() == ShareSheetVariant::Inline, move || typeset(text(props.title), text::LABEL).uppercase().text_color(color::foreground)))
+            .child(when(move || props.variant.get() == ShareSheetVariant::Inline, move || typeset(text(props.title), text::LABEL).text_color(color::foreground)))
             .child(view().flex_row().flex_wrap().children((1..props.targets.with(Vec::len)).map(target).collect::<Vec<_>>()))
             .child(link())
             .child(

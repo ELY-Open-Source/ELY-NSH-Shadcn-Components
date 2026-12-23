@@ -81,7 +81,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             scan.set(0.0);
         }
     });
-    effect(move || animate(&bar, if hovered.get() || !is_desktop() { 0.0 } else { space::S8.0 }, motion::BASE, motion::OUT));
+    effect(move || animate(&bar, if hovered.get() || !is_desktop() { 0.0 } else { space::S12.0 }, motion::BASE, motion::OUT));
     let empty = view()
         .absolute()
         .inset(space::S0)
@@ -91,9 +91,9 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .p(space::S3)
         .style_when(move || filled(), |s| s.hidden())
         .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(hatched()))
-        .child(view().p(space::S2).bg(color::background).border(stroke::HAIRLINE).border_color(color::foreground).child(icon().glyph(IconGlyph::Upload).size(Size::Large)))
+        .child(view().p(space::S2).bg(color::background).border(stroke::BORDER).border_color(color::foreground).child(icon().glyph(IconGlyph::Upload).size(Size::Large)))
         .child(button().label(Prop::bind(move || name(0))).variant(ButtonVariant::Primary).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
-        .child(view().px(space::S1).bg(color::background).child(typeset(text(move || name(3)), text::MICRO).text_color(color::muted_foreground)));
+        .child(view().px(space::S1).bg(color::background).child(typeset(text(move || name(3)), text::CAPTION).text_color(color::muted_foreground)));
     let lift = view()
         .absolute()
         .inset(space::S0)
@@ -102,19 +102,19 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .bind_transform(TransformKind::ScaleY, &veil)
         .bg(color::background)
         .opacity(0.72)
-        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).bind_opacity(&scan));
+        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).bind_opacity(&scan));
     let readout = view()
         .absolute()
         .left(space::S2)
         .top(space::S2)
         .px(space::S1)
-        .bg(color::inverse)
+        .bg(color::card)
         .pointer_events(PointerEvents::None)
         .flex_row()
         .gap(space::S2)
         .style_when(move || !sending(), |s| s.hidden())
-        .child(typeset(text(move || name(5)), text::MICRO).text_color(color::inverse_foreground))
-        .child(typeset(text(move || SharedString::from(format!("{:03.0}%", share() * 100.0))), text::MICRO).text_color(color::inverse_accent));
+        .child(typeset(text(move || name(5)), text::CAPTION).text_color(color::card_foreground))
+        .child(typeset(text(move || SharedString::from(format!("{:03.0}%", share() * 100.0))), text::CAPTION).text_color(color::primary));
     let keys = view()
         .absolute()
         .left(space::S0)
@@ -124,7 +124,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .justify_between()
         .items_center()
         .p(space::S2)
-        .bg(color::inverse)
+        .bg(color::card)
         .bind_transform(TransformKind::TranslateY, &bar)
         .style_when(move || !filled() || sending(), |s| s.hidden())
         .child(button().label(Prop::bind(move || name(1))).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
@@ -134,7 +134,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .w_full()
         .aspect_ratio(move || ratio())
         .overflow_hidden()
-        .border(stroke::HAIRLINE)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::muted)
         .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
@@ -150,7 +150,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .child(lift)
         .child(readout)
         .child(keys)
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).border(stroke::FOCUS).border_color(color::accent).bind_opacity(&flash));
+        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).border(stroke::BORDER).border_color(color::primary).bind_opacity(&flash));
     view()
         .gap(space::S2)
         .child(typeset(text(props.label), text::LABEL).text_color(color::foreground))

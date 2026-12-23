@@ -15,5 +15,5 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn last_value_and_change() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("3.0 PS") && app.shows("▲2.0") && app.shows("▼3.0"), "{:?}", app.screen().texts());
+    assert!(app.shows("3.0 ps") && app.shows("▲2.0") && app.shows("▼3.0"), "{:?}", app.screen().texts());
 }

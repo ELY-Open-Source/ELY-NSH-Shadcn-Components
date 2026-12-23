@@ -120,8 +120,8 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
         on_key_with("left", keys.clone(), move |_| go(-1));
     });
     let tone = move || match props.variant.get() {
-        PageIndicatorLedsVariant::Signal => color::signal(),
-        PageIndicatorLedsVariant::Accent => color::accent(),
+        PageIndicatorLedsVariant::Signal => color::success(),
+        PageIndicatorLedsVariant::Accent => color::primary(),
     };
     let led = move |k: usize| {
         let (left, right) = edges;
@@ -132,12 +132,12 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
             .accessibility_state(move || AccessibilityState { selected: page.get() == first() + k, ..AccessibilityState::default() })
             .relative()
             .size(side)
-            .rounded(radius::PILL)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
-            .bg(color::led_off)
-            .child(view().absolute().inset(space::S0).rounded(radius::PILL).bg(tone).bind_opacity(&lamps[k]))
-            .children(rim.map(|r| view().absolute().inset(px(-stroke::BORDER.0)).rounded(radius::PILL).border(stroke::HAIRLINE).border_color(tone).bind_opacity(&r)))
+            .bg(color::muted)
+            .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(tone).bind_opacity(&lamps[k]))
+            .children(rim.map(|r| view().absolute().inset(px(-stroke::BORDER.0)).rounded(radius::FULL).border(stroke::BORDER).border_color(tone).bind_opacity(&r)))
     };
     let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || go(by));
     let now = move || SharedString::from(word(0).replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &total().to_string()));
@@ -158,8 +158,8 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
                 .on_focus(move || focused.set(true))
                 .on_blur(move || focused.set(false))
                 .p(space::S1)
-                .rounded(radius::KEY)
-                .border(stroke::FOCUS)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
                 .border_color(AdaptiveColor::TRANSPARENT)
                 .focus_visible(|s| s.border_color(color::ring))
                 .child(dynamic(move || view().flex_row().items_center().gap(space::S2).children((0..shown()).map(led)).into_element())),

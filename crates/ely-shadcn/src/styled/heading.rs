@@ -44,7 +44,7 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap(space::S3)
-            .child(numbered().then(|| typeset(text(props.index), text::LABEL).px(space::S2).rounded(radius::KEY).bg(color::foreground).text_color(color::background)))
+            .child(numbered().then(|| typeset(text(props.index), text::LABEL).px(space::S2).rounded(radius::SM).bg(color::foreground).text_color(color::background)))
             .child(typeset(text(props.text).number_of_lines(1), text::TITLE).flex_shrink(1.0).text_color(color::foreground))
             .child(
                 view()
@@ -53,8 +53,8 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
                     .items_center()
                     .origin_left()
                     .bind_transform(TransformKind::ScaleX, &draw)
-                    .child(view().flex_grow(1.0).h(stroke::HAIRLINE).bg(color::foreground))
-                    .child(view().w(stroke::HAIRLINE).h(space::S3).bg(color::foreground)),
+                    .child(view().flex_grow(1.0).h(stroke::BORDER).bg(color::foreground))
+                    .child(view().w(stroke::BORDER).h(space::S3).bg(color::foreground)),
             )
             .into_element(),
         HeadingVariant::Title => view()
@@ -91,7 +91,7 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
                         .max_w(relative(1.0))
                         .text_color(color::foreground),
                 )
-                .child(numbered().then(|| typeset(text(props.index), text::LABEL).text_color(color::accent).bind_opacity(&draw)))
+                .child(numbered().then(|| typeset(text(props.index), text::LABEL).text_color(color::primary).bind_opacity(&draw)))
                 .into_element()
         }
     });

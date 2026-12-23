@@ -62,7 +62,7 @@ pub enum SongArrangerEvent {
 /// The playhead tempo; a bar is four beats.
 const PLAY_BPM: f32 = 120.0;
 /// Width of the track name column.
-const NAMES: f32 = space::S9.0;
+const NAMES: f32 = space::S16.0;
 
 /// The chart color of section `i`.
 fn tint(i: u32) -> AdaptiveColor {
@@ -79,9 +79,9 @@ fn tint(i: u32) -> AdaptiveColor {
 #[component]
 pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> impl IntoElement {
     let lane = move || match props.size.get() {
-        Size::Small => space::S7.0,
-        Size::Default => space::S8.0,
-        Size::Large => space::S8.0 + space::S4.0,
+        Size::Small => space::S10.0,
+        Size::Default => space::S12.0,
+        Size::Large => space::S12.0 + space::S4.0,
     };
     let ink = move || props.variant.get() == SongArrangerVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -122,10 +122,10 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
     });
     let ruler = canvas(move || {
         let (w, n) = (wide.get(), bars());
-        let line = if ink() { color::inverse_foreground() } else { color::foreground() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0);
+        let line = if ink() { color::card_foreground() } else { color::foreground() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0);
         for k in 0..=n {
-            let x = (k as f32 * w / n as f32).min(w - stroke::HAIRLINE.0);
+            let x = (k as f32 * w / n as f32).min(w - stroke::BORDER.0);
             let tick = if k % 4 == 0 { space::S3.0 } else { space::S1.0 };
             p = p.begin_path().move_to(x, space::S3.0 - tick).line_to(x, space::S3.0).stroke();
         }
@@ -136,9 +136,9 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
     .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0));
     let lanes = move || canvas(move || {
         let (w, n, h, r) = (wide.get(), bars(), lane(), rows());
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(if ink() { color::inverse_line() } else { color::border() })).line_width(stroke::HAIRLINE.0);
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(if ink() { color::border() } else { color::border() })).line_width(stroke::BORDER.0);
         for k in (0..=n).step_by(4) {
-            let x = (k as f32 * w / n as f32).min(w - stroke::HAIRLINE.0);
+            let x = (k as f32 * w / n as f32).min(w - stroke::BORDER.0);
             p = p.begin_path().move_to(x, 0.0).line_to(x, r as f32 * h).stroke();
         }
         for t in 1..r {
@@ -168,7 +168,7 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
                 cx.emit(SongArrangerEvent::Select(i as u32));
             })
             .absolute()
-            .left(px(start as f32 * u + stroke::HAIRLINE.0))
+            .left(px(start as f32 * u + stroke::BORDER.0))
             .top(px(track as f32 * h + stroke::BORDER.0))
             .w(px(len as f32 * u - stroke::BORDER.0))
             .h(px(h - stroke::BORDER.0 * 2.0))
@@ -176,11 +176,11 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
             .px(space::S1)
             .justify_center()
             .overflow_hidden()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .bg(move || tint(section))
-            .border(move || if picked() { stroke::FOCUS } else { stroke::HAIRLINE })
+            .border(move || if picked() { stroke::BORDER } else { stroke::BORDER })
             .border_color(move || if picked() { color::foreground() } else { color::background() })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .bind_transform(TransformKind::TranslateX, &drag)
             .pan_values(Some(&drag), None)
             .on_pan_end(move |e: &PanEvent| {
@@ -188,7 +188,7 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
                 drag.set(0.0);
                 shift(i, by);
             })
-            .child(typeset(text(name), text::MICRO).whitespace_nowrap().text_color(color::background).style_when(move || measure(&name(), text::MICRO) > len as f32 * u - stroke::BORDER.0 - (space::S1.0 + stroke::FOCUS.0) * 2.0, |s| s.hidden()))
+            .child(typeset(text(name), text::CAPTION).whitespace_nowrap().text_color(color::background).style_when(move || measure(&name(), text::CAPTION) > len as f32 * u - stroke::BORDER.0 - (space::S1.0 + stroke::BORDER.0) * 2.0, |s| s.hidden()))
     };
     let field = move || {
         let r = rows();
@@ -204,7 +204,7 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
     let names = move || {
         view()
             .w(px(NAMES))
-            .children((0..rows()).map(move |t| typeset(text(move || props.tracks.with(|n| n.get(t as usize).cloned().unwrap_or_default())), text::MICRO).h(px(lane())).number_of_lines(1).text_color(color::muted_foreground)))
+            .children((0..rows()).map(move |t| typeset(text(move || props.tracks.with(|n| n.get(t as usize).cloned().unwrap_or_default())), text::CAPTION).h(px(lane())).number_of_lines(1).text_color(color::muted_foreground)))
             .into_element()
     };
     view()
@@ -213,10 +213,10 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
         .w_full()
         .gap(space::S1)
         .p(space::S2)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if ink() { color::inverse() } else { color::foreground() })
-        .bg(move || if ink() { color::inverse() } else { color::card() })
-        .child(view().flex_row().items_center().gap(space::S1).child(typeset(text(move || word(0).replace("{bars}", &bars().to_string())), text::LABEL).w(px(NAMES)).text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() })).child(ruler))
+        .border_color(move || if ink() { color::card() } else { color::foreground() })
+        .bg(move || if ink() { color::card() } else { color::card() })
+        .child(view().flex_row().items_center().gap(space::S1).child(typeset(text(move || word(0).replace("{bars}", &bars().to_string())), text::LABEL).w(px(NAMES)).text_color(move || if ink() { color::card_foreground() } else { color::foreground() })).child(ruler))
         .child(view().flex_row().gap(space::S1).child(dynamic(names)).child(dynamic(field)))
 }

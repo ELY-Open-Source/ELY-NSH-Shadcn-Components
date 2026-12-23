@@ -21,7 +21,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn keys_report() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("TAKE"), "{:?}", app.screen().texts());
+    assert!(app.shows("take"), "{:?}", app.screen().texts());
     app.press("label:play").unwrap();
     assert!(app.shows("said:play true"));
     app.press("label:open").unwrap();

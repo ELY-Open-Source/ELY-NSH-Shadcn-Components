@@ -61,14 +61,14 @@ const SLOTS: usize = 2;
 #[component]
 pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl IntoElement {
     let ear = move || match props.size.get() {
-        Size::Small => space::S5.0,
-        Size::Default => space::S6.0,
-        Size::Large => space::S7.0,
+        Size::Small => space::S6.0,
+        Size::Default => space::S8.0,
+        Size::Large => space::S10.0,
     };
     let ink = move || props.variant.get() == DevicePanelVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let legend = move || if ink() { color::inverse_foreground() } else { color::foreground() };
-    let face = move || if ink() { color::inverse() } else { color::card() };
+    let legend = move || if ink() { color::card_foreground() } else { color::foreground() };
+    let face = move || if ink() { color::card() } else { color::card() };
     let powered = signal(true);
     let (dim, scan, glint, lamp, tall) = (animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(1.0), signal(0.0f32));
     let flip = move || {
@@ -92,9 +92,9 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
     let screw = move || {
         let d = ear() / 2.0;
         canvas(move || {
-            let (c, r) = (d / 2.0, d / 2.0 - stroke::HAIRLINE.0);
+            let (c, r) = (d / 2.0, d / 2.0 - stroke::BORDER.0);
             let line = nsh_core::prelude::color(legend());
-            Painter::new().stroke_color(line).line_width(stroke::HAIRLINE.0).begin_path().arc(c, c, r, 0.0, 2.0 * PI).stroke().begin_path().move_to(c - r * 0.6, c - r * 0.3).line_to(c + r * 0.6, c + r * 0.3).stroke()
+            Painter::new().stroke_color(line).line_width(stroke::BORDER.0).begin_path().arc(c, c, r, 0.0, 2.0 * PI).stroke().begin_path().move_to(c - r * 0.6, c - r * 0.3).line_to(c + r * 0.6, c + r * 0.3).stroke()
         })
         .size(px(d))
     };
@@ -105,10 +105,10 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
             .items_center()
             .justify_around()
             .py(space::S3)
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(legend)
             .bg(face)
-            .children((0..SLOTS).map(move |_| view().w(move || px(ear() / 2.0)).h(space::S2).rounded(radius::PILL).border(stroke::HAIRLINE).border_color(legend).bg(color::background)))
+            .children((0..SLOTS).map(move |_| view().w(move || px(ear() / 2.0)).h(space::S2).rounded(radius::FULL).border(stroke::BORDER).border_color(legend).bg(color::background)))
             .into_element()
     };
     let power = state_transition(nsh_base::button())
@@ -120,13 +120,13 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
         .gap(space::S2)
         .px(space::S2)
         .h(size::CONTROL_SMALL)
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(legend)
-        .hit_slop(touch_slop(nsh_core::Size::new(space::S9, size::CONTROL_SMALL)))
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .hit_slop(touch_slop(nsh_core::Size::new(space::S16, size::CONTROL_SMALL)))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(view().text_color(legend).child(icon().glyph(IconGlyph::Power).size(Size::Small)))
-        .child(view().relative().size(space::S2).rounded(radius::PILL).bg(color::led_off).child(view().absolute().inset(space::S0).rounded(radius::PILL).bg(color::signal).bind_opacity(&lamp)));
+        .child(view().relative().size(space::S2).rounded(radius::FULL).bg(color::muted).child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(color::success).bind_opacity(&lamp)));
     let corners = move || {
         view()
             .absolute()
@@ -141,10 +141,10 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
         .relative()
         .flex_1()
         .gap(space::S3)
-        .p(space::S5)
+        .p(space::S6)
         .bg(face)
-        .border_t(stroke::HAIRLINE)
-        .border_b(stroke::HAIRLINE)
+        .border_t(stroke::BORDER)
+        .border_b(stroke::BORDER)
         .border_color(legend)
         .on_layout(move |b: &Bounds<Points>| tall.set(b.size.height.0))
         .child(
@@ -157,7 +157,7 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
                     view()
                         .gap(space::S1)
                         .child(typeset(text(move || word(0)), text::TITLE).text_color(legend))
-                        .child(typeset(text(move || word(1).replace("{n}", &format!("{:06}", props.value.get()))), text::MICRO).text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() })),
+                        .child(typeset(text(move || word(1).replace("{n}", &format!("{:06}", props.value.get()))), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() })),
                 )
                 .child(power),
         )
@@ -168,18 +168,18 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
                 .pointer_events(PointerEvents::None)
                 .items_center()
                 .justify_center()
-                .bg(color::hatch)
+                .bg(color::border)
                 .bind_opacity(&dim)
-                .child(view().px(space::S3).py(space::S1).bg(face).border(stroke::HAIRLINE).border_color(legend).child(typeset(text(move || word(3)), text::LABEL).text_color(legend))),
+                .child(view().px(space::S3).py(space::S1).bg(face).border(stroke::BORDER).border_color(legend).child(typeset(text(move || word(3)), text::LABEL).text_color(legend))),
         ))
-        .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).pointer_events(PointerEvents::None).bg(color::accent).bind_opacity(&glint).bind_transform(TransformKind::TranslateY, &scan))
+        .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).pointer_events(PointerEvents::None).bg(color::primary).bind_opacity(&glint).bind_transform(TransformKind::TranslateY, &scan))
         .child(dynamic(corners));
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .flex_row()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .overflow_hidden()
         .border(stroke::BORDER)
         .border_color(legend)

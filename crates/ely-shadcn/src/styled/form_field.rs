@@ -48,7 +48,7 @@ pub struct FormFieldProps {
 }
 
 /// Below this width the inline label goes over the control.
-const FOLD: f32 = space::S9.0 * 6.0;
+const FOLD: f32 = space::S16.0 * 6.0;
 
 /// A labeled field; an error drops in under a vermilion rail that draws down beside it.
 #[component]
@@ -71,12 +71,12 @@ pub fn FormField(props: FormFieldProps) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .w(move || if beside() { Length::from(space::S9 * 2.0) } else { Length::Auto })
-                .min_h(move || if beside() { space::S6 } else { space::S0 })
+                .w(move || if beside() { Length::from(space::S16 * 2.0) } else { Length::Auto })
+                .min_h(move || if beside() { space::S8 } else { space::S0 })
                 .child(
                     canvas(move || {
                         let (c, r) = (space::S1.0, space::S1.0);
-                        let mut p = Painter::new().line_width(stroke::BORDER.0).stroke_color(nsh_core::prelude::color(if props.required.get() { color::accent() } else { AdaptiveColor::TRANSPARENT })).begin_path();
+                        let mut p = Painter::new().line_width(stroke::LINE.0).stroke_color(nsh_core::prelude::color(if props.required.get() { color::primary() } else { AdaptiveColor::TRANSPARENT })).begin_path();
                         for (dx, dy) in [(0.0, r), (r * 0.87, r * 0.5), (r * 0.87, -r * 0.5)] {
                             p = p.move_to(c - dx, c - dy).line_to(c + dx, c + dy);
                         }
@@ -85,7 +85,7 @@ pub fn FormField(props: FormFieldProps) -> impl IntoElement {
                     .size(space::S2),
                 )
                 .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
-                .child(dynamic(move || (!props.marker.with(|m| m.is_empty())).then(|| typeset(text(props.marker), text::MICRO).uppercase().text_color(color::muted_foreground)))),
+                .child(dynamic(move || (!props.marker.with(|m| m.is_empty())).then(|| typeset(text(props.marker), text::CAPTION).text_color(color::muted_foreground)))),
         )
         .child(
             view()

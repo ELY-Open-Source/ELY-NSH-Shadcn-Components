@@ -126,7 +126,7 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
                 .items_center()
                 .gap(space::S2)
                 .child(caption(text(props.label).number_of_lines(1)))
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &mark)),
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &mark)),
         )
         .child(
             field_box(view(), size, invalid, props.disabled)

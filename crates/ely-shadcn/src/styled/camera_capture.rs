@@ -58,7 +58,7 @@ pub enum CameraCaptureEvent {
 }
 
 /// The focus reticle's side.
-const RETICLE: Points = space::S9;
+const RETICLE: Points = space::S16;
 
 /// The app owns the camera; the viewfinder reports the shutter, the keys and where a tap asks to focus.
 #[component]
@@ -85,8 +85,8 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
     let bracket = |top: bool, left: bool| {
         view()
             .absolute()
-            .size(space::S5)
-            .border_color(color::inverse_foreground)
+            .size(space::S6)
+            .border_color(color::card_foreground)
             .pointer_events(PointerEvents::None)
             .style_when(move || top, |s| s.top(space::S4).border_t(stroke::BORDER))
             .style_when(move || !top, |s| s.bottom(space::S4).border_b(stroke::BORDER))
@@ -94,8 +94,8 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
             .style_when(move || !left, |s| s.right(space::S4).border_r(stroke::BORDER))
     };
     let third = |across: bool, share: f32| {
-        let l = view().absolute().bg(color::inverse_foreground).opacity(0.35).pointer_events(PointerEvents::None);
-        if across { l.left(space::S0).right(space::S0).h(stroke::HAIRLINE).top(move || px(size.get().1 * share)) } else { l.top(space::S0).bottom(space::S0).w(stroke::HAIRLINE).left(move || px(size.get().0 * share)) }
+        let l = view().absolute().bg(color::card_foreground).opacity(0.35).pointer_events(PointerEvents::None);
+        if across { l.left(space::S0).right(space::S0).h(stroke::BORDER).top(move || px(size.get().1 * share)) } else { l.top(space::S0).bottom(space::S0).w(stroke::BORDER).left(move || px(size.get().0 * share)) }
     };
     let window = view()
         .absolute()
@@ -107,26 +107,26 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .child(
             view()
                 .relative()
-                .size(space::S9 * 3.0)
+                .size(space::S16 * 3.0)
                 .border(stroke::BORDER)
-                .border_color(color::inverse_foreground)
+                .border_color(color::card_foreground)
                 .overflow_hidden()
-                .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(color::inverse_accent).bind_transform(TransformKind::TranslateY, &sweep.interpolate(&[0.0, 1.0], &[0.0, (space::S9 * 3.0).0]))),
+                .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(color::primary).bind_transform(TransformKind::TranslateY, &sweep.interpolate(&[0.0, 1.0], &[0.0, (space::S16 * 3.0).0]))),
         );
     let reticle = view()
         .absolute()
         .top(-RETICLE / 2.0)
         .left(-RETICLE / 2.0)
         .size(RETICLE)
-        .border(stroke::HAIRLINE)
-        .border_color(color::inverse_accent)
+        .border(stroke::BORDER)
+        .border_color(color::primary)
         .pointer_events(PointerEvents::None)
         .bind_transform(TransformKind::TranslateX, &fx)
         .bind_transform(TransformKind::TranslateY, &fy)
         .bind_transform(TransformKind::Scale, &snap.interpolate(&[0.0, 1.0], &[1.0, 1.4]))
         .bind_opacity(&snap.interpolate(&[0.0, 1.0], &[0.6, 1.0]))
         .style_when(scan, |s| s.hidden())
-        .child(view().absolute().top(px(RETICLE.0 / 2.0 - space::S1.0)).left(px(RETICLE.0 / 2.0 - space::S1.0)).size(space::S2).border(stroke::HAIRLINE).border_color(color::inverse_accent));
+        .child(view().absolute().top(px(RETICLE.0 / 2.0 - space::S1.0)).left(px(RETICLE.0 / 2.0 - space::S1.0)).size(space::S2).border(stroke::BORDER).border_color(color::primary));
     let preview = view()
         .absolute()
         .inset(space::S0)
@@ -152,7 +152,7 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .child(bracket(false, false))
         .child(window)
         .child(reticle)
-        .child(view().absolute().inset(space::S0).bg(color::inverse_foreground).bind_opacity(&blink).pointer_events(PointerEvents::None))
+        .child(view().absolute().inset(space::S0).bg(color::card_foreground).bind_opacity(&blink).pointer_events(PointerEvents::None))
         .style_when(move || !live(), |s| s.hidden());
     let plate = view()
         .absolute()
@@ -160,11 +160,11 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .items_center()
         .justify_center()
         .gap(space::S2)
-        .p(space::S5)
+        .p(space::S6)
         .style_when(live, |s| s.hidden())
         .child(icon().glyph(IconGlyph::Camera).variant(IconVariant::Muted).size(Size::Large))
-        .child(typeset(text(move || name(5)), text::LABEL).text_color(color::inverse_foreground))
-        .child(typeset(text(move || name(6)), text::BODY).text_center().text_color(color::inverse_line));
+        .child(typeset(text(move || name(5)), text::LABEL).text_color(color::card_foreground))
+        .child(typeset(text(move || name(6)), text::BODY).text_center().text_color(color::border));
     let modes = [IconButtonVariant::Primary, IconButtonVariant::Accent, IconButtonVariant::Outline];
     let shutter = state_transition(nsh_base::button())
         .accessibility_label(move || Some(name(0)))
@@ -176,22 +176,22 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
             }
             cx.emit(CameraCaptureEvent::Capture);
         })
-        .size(space::S9)
+        .size(space::S16)
         .items_center()
         .justify_center()
-        .rounded(radius::PILL)
+        .rounded(radius::FULL)
         .border(stroke::BORDER * 2.0)
-        .border_color(color::inverse_foreground)
-        .active(|s| s.border_color(color::inverse_accent))
+        .border_color(color::card_foreground)
+        .active(|s| s.border_color(color::primary))
         .focus_visible(|s| s.border_color(color::ring))
-        .child(view().size(space::S8).rounded(radius::PILL).bg(move || if live() { color::inverse_foreground() } else { color::inverse_line() }));
+        .child(view().size(space::S12).rounded(radius::FULL).bg(move || if live() { color::card_foreground() } else { color::border() }));
     let bar = view()
         .flex_row()
         .items_center()
         .justify_between()
         .px(space::S4)
         .py(space::S3)
-        .bg(color::inverse)
+        .bg(color::card)
         .child(
             view()
                 .flex_1()
@@ -211,20 +211,20 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .child(view().flex_1().items_end().child(icon_button().glyph(IconGlyph::Turn).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Primary).on_press(move || cx.emit(CameraCaptureEvent::Switch))));
     view()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .overflow_hidden()
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(color::inverse)
+        .bg(color::card)
         .child(
             view()
                 .relative()
                 .w_full()
                 .aspect_ratio(3.0 / 4.0)
-                .max_h(space::S9 * 7.0)
+                .max_h(space::S16 * 7.0)
                 .child(preview)
                 .child(plate)
-                .child(typeset(text(move || SharedString::from(format!("{:04}", shots.get()))), text::MICRO).absolute().top(space::S2).left(space::S2).px(space::S1).bg(color::inverse).text_color(color::inverse_foreground)),
+                .child(typeset(text(move || SharedString::from(format!("{:04}", shots.get()))), text::CAPTION).absolute().top(space::S2).left(space::S2).px(space::S1).bg(color::card).text_color(color::card_foreground)),
         )
         .child(bar)
 }

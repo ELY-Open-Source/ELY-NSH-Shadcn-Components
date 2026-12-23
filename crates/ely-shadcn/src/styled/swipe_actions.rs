@@ -69,13 +69,13 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
     let (gone, pinned) = (signal(Vec::<usize>::new()), signal(Vec::<usize>::new()));
     let (open, last) = (signal(None::<usize>), signal(None::<usize>));
     let rise = animated_value(0.0);
-    let (lead, tail) = (space::S9.0, space::S9.0 * 2.0);
+    let (lead, tail) = (space::S16.0, space::S16.0 * 2.0);
     let remove = move |i: usize| {
         gone.update(|g| g.push(i));
         last.set(Some(i));
         open.set(None);
         if !reduce_motion() {
-            rise.keyframes([Keyframe::new(space::S5.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+            rise.keyframes([Keyframe::new(space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
         }
         cx.emit(SwipeActionsEvent::Delete(i as u32));
     };
@@ -121,15 +121,15 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
                 .gap(space::S1)
                 .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(at), title(i)))))
                 .on_press(move || press())
-                .w(space::S9)
+                .w(space::S16)
                 .h_full()
                 .m(move || if plates() { space::S1 } else { space::S0 })
-                .rounded(move || if plates() { radius::MICRO } else { radius::NONE })
+                .rounded(move || if plates() { radius::MD } else { radius::NONE })
                 .bg(fill)
-                .text_color(color::inverse_foreground)
-                .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                .text_color(color::card_foreground)
+                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                 .child(icon().glyph(glyph).size(Size::Small))
-                .child(typeset(text(move || word(at)), text::MICRO))
+                .child(typeset(text(move || word(at)), text::CAPTION))
         };
         let bin = icon().glyph(IconGlyph::Trash).size(Size::Small);
         let delete = state_transition(nsh_base::button())
@@ -139,15 +139,15 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
             .gap(space::S1)
             .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(2), title(i)))))
             .on_press(move || remove(i))
-            .w(space::S9)
+            .w(space::S16)
             .h_full()
             .m(move || if plates() { space::S1 } else { space::S0 })
-            .rounded(move || if plates() { radius::MICRO } else { radius::NONE })
+            .rounded(move || if plates() { radius::MD } else { radius::NONE })
             .bg(color::destructive)
-            .text_color(color::inverse_foreground)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(view().bind_transform(TransformKind::Scale, &x.interpolate(&[-(tail + space::S9.0), -tail], &[1.4, 1.0])).child(bin))
-            .child(typeset(text(move || word(2)), text::MICRO));
+            .text_color(color::card_foreground)
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(view().bind_transform(TransformKind::Scale, &x.interpolate(&[-(tail + space::S16.0), -tail], &[1.4, 1.0])).child(bin))
+            .child(typeset(text(move || word(2)), text::CAPTION));
         let under = view()
             .absolute()
             .top(space::S0)
@@ -157,9 +157,9 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
             .flex_row()
             .justify_between()
             .bg(color::muted)
-            .child(key(0, color::accent, IconGlyph::Pin, Box::new(pin)))
-            .child(view().flex_row().h_full().child(key(1, color::inverse, IconGlyph::Upload, Box::new(export))).child(delete));
-        let far = tail + space::S9.0 * 1.5;
+            .child(key(0, color::primary, IconGlyph::Pin, Box::new(pin)))
+            .child(view().flex_row().h_full().child(key(1, color::card, IconGlyph::Upload, Box::new(export))).child(delete));
+        let far = tail + space::S16.0 * 1.5;
         let face = view()
             .accessible(true)
             .label(move || SharedString::from(format!("{} {}", title(i), props.details.with(|d| d.get(i).cloned().unwrap_or_default()))))
@@ -176,7 +176,7 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
             .pan_values(Some(&x), None)
             .on_pan_end(move |e: &PanEvent| {
                 let at = e.value_x.unwrap_or_default();
-                if at < -(tail + space::S9.0) {
+                if at < -(tail + space::S16.0) {
                     remove(i);
                 } else if at < -tail * 0.5 {
                     reveal(-tail);
@@ -193,8 +193,8 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
             .gap(space::S3)
             .px(space::S4)
             .bg(color::card)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(view().w(stroke::BORDER).h(space::S6).bg(move || if pinned.with(|p| p.contains(&i)) { color::accent() } else { color::border() }))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(view().w(stroke::BORDER).h(space::S8).bg(move || if pinned.with(|p| p.contains(&i)) { color::primary() } else { color::border() }))
             .child(
                 view()
                     .flex_1()
@@ -203,13 +203,13 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
                     .child(typeset(text(move || title(i)), text::LABEL).number_of_lines(1).text_color(color::card_foreground))
                     .child(typeset(text(move || props.details.with(|d| d.get(i).cloned().unwrap_or_default())), text::BODY).number_of_lines(1).text_color(color::muted_foreground)),
             )
-            .child(when(move || pinned.with(|p| p.contains(&i)), || view().text_color(color::accent).child(icon().glyph(IconGlyph::Pin).size(Size::Small))));
+            .child(when(move || pinned.with(|p| p.contains(&i)), || view().text_color(color::primary).child(icon().glyph(IconGlyph::Pin).size(Size::Small))));
         view()
             .relative()
             .w_full()
-            .h(touch_height(size::CONTROL_LARGE + space::S5))
+            .h(touch_height(size::CONTROL_LARGE + space::S6))
             .overflow_hidden()
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .style_when(move || gone.with(|g| g.contains(&i)), |s| s.hidden())
             .child(under)
@@ -221,13 +221,13 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         .gap(space::S3)
         .px(space::S4)
         .min_h(touch_height(size::CONTROL_LARGE))
-        .bg(color::inverse)
+        .bg(color::card)
         .accessible(true)
         .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
         .bind_transform(TransformKind::TranslateY, &rise)
         .style_when(move || last.get().is_none(), |s| s.hidden())
-        .child(view().w(space::S1).h(space::S5).bg(color::destructive))
-        .child(typeset(text(move || last.get().map(|i| word(3).replace("{title}", &title(i))).unwrap_or_default()), text::BODY).flex_1().text_color(color::inverse_foreground))
+        .child(view().w(space::S1).h(space::S6).bg(color::destructive))
+        .child(typeset(text(move || last.get().map(|i| word(3).replace("{title}", &title(i))).unwrap_or_default()), text::BODY).flex_1().text_color(color::card_foreground))
         .child(button().label(move || word(4)).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || {
             if let Some(i) = last.get_untracked() {
                 gone.update(|g| g.retain(|&n| n != i));

@@ -50,8 +50,8 @@ pub fn ChartTooltip(props: ChartTooltipProps) -> impl IntoElement {
         }
     });
     let inverse = move || props.variant.get() == ChartTooltipVariant::Inverse;
-    let ink_text = move || if inverse() { color::inverse_foreground() } else { color::foreground() };
-    let muted = move || if inverse() { color::inverse_line() } else { color::muted_foreground() };
+    let ink_text = move || if inverse() { color::card_foreground() } else { color::foreground() };
+    let muted = move || if inverse() { color::border() } else { color::muted_foreground() };
     let lines = dynamic(move || {
         view().gap(space::S1).children((0..props.rows.with(Vec::len)).map(|i| {
             let shown = animated_value(1.0);
@@ -65,7 +65,7 @@ pub fn ChartTooltip(props: ChartTooltipProps) -> impl IntoElement {
                 .bind_opacity(&shown)
                 .bind_transform(TransformKind::TranslateX, &shown.interpolate(&[0.0, 1.0], &[-space::S2.0, 0.0]))
                 .child(view().size(space::S2).rounded(radius::NONE).bg(ink(i)))
-                .child(typeset(text(move || props.rows.with(|r| r.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().flex_1().text_color(muted))
+                .child(typeset(text(move || props.rows.with(|r| r.get(i).cloned().unwrap_or_default())), text::CAPTION).flex_1().text_color(muted))
                 .child(typeset(text(move || reading(props.values.with(|v| v.get(i).copied().unwrap_or(f64::NAN)), &props.unit.get())), text::LABEL).text_color(ink_text))
         }))
     });
@@ -78,16 +78,16 @@ pub fn ChartTooltip(props: ChartTooltipProps) -> impl IntoElement {
         .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
         .child(
             view()
-                .min_w(space::S9 * 2.5)
+                .min_w(space::S16 * 2.5)
                 .gap(space::S2)
                 .p(space::S2)
                 .rounded(radius::NONE)
                 .border(stroke::BORDER)
-                .border_color(move || if inverse() { color::inverse() } else { color::foreground() })
-                .bg(move || if inverse() { color::inverse() } else { color::popover() })
-                .child(typeset(text(props.title), text::LABEL).uppercase().pb(space::S1).border_b(stroke::HAIRLINE).border_color(muted).text_color(ink_text))
+                .border_color(move || if inverse() { color::card() } else { color::foreground() })
+                .bg(move || if inverse() { color::card() } else { color::popover() })
+                .child(typeset(text(props.title), text::LABEL).pb(space::S1).border_b(stroke::BORDER).border_color(muted).text_color(ink_text))
                 .child(lines),
         )
-        .child(view().w(stroke::HAIRLINE).h(space::S4).bg(color::foreground))
-        .child(view().size(space::S2).rounded(radius::NONE).border(stroke::BORDER).border_color(color::accent).bg(color::card))
+        .child(view().w(stroke::BORDER).h(space::S4).bg(color::foreground))
+        .child(view().size(space::S2).rounded(radius::NONE).border(stroke::BORDER).border_color(color::primary).bg(color::card))
 }

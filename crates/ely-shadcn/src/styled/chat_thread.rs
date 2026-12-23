@@ -54,9 +54,9 @@ pub struct ChatThreadProps {
 /// The thread height at `size`.
 fn height(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 5.0,
-        Size::Default => space::S9 * 7.0,
-        Size::Large => space::S9 * 9.0,
+        Size::Small => space::S16 * 5.0,
+        Size::Default => space::S16 * 7.0,
+        Size::Large => space::S16 * 9.0,
     }
 }
 
@@ -113,7 +113,7 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
                 .accessible(true)
                 .label(move || format!("{} {}: {}", time(i), author(i), body()))
                 .child(typeset(text(move || time(i)), text::BODY).flex_shrink_0().text_color(color::muted_foreground))
-                .child(typeset(text(move || if system() { SharedString::from("--") } else { author(i) }), text::LABEL).uppercase().number_of_lines(1).w(space::S9 + space::S2).flex_shrink_0().text_color(move || if mine(i) { color::accent() } else { color::foreground() }))
+                .child(typeset(text(move || if system() { SharedString::from("--") } else { author(i) }), text::LABEL).number_of_lines(1).w(space::S16 + space::S2).flex_shrink_0().text_color(move || if mine(i) { color::primary() } else { color::foreground() }))
                 .child(typeset(text(body), text::BODY).flex_1().text_color(move || if system() { color::muted_foreground() } else { color::foreground() }))
         };
         dynamic(move || if log() { console().into_element() } else { bubble().into_element() })
@@ -123,9 +123,9 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
         .items_center()
         .gap(space::S2)
         .py(space::S2)
-        .child(view().flex_1().h(stroke::HAIRLINE).bg(color::border))
-        .child(typeset(text(move || word(0)), text::MICRO).uppercase().px(space::S2).py(space::S0).border(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground))
-        .child(view().flex_1().h(stroke::HAIRLINE).bg(color::border));
+        .child(view().flex_1().h(stroke::BORDER).bg(color::border))
+        .child(typeset(text(move || word(0)), text::CAPTION).px(space::S2).py(space::S0).border(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
+        .child(view().flex_1().h(stroke::BORDER).bg(color::border));
     view()
         .relative()
         .w_full()
@@ -139,7 +139,7 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
                 .element_ref(&rows)
                 .flex_1()
                 .on_scroll(move |e: &ScrollEvent| {
-                    let foot = e.offset.y.0 + e.size.height.0 >= e.content_size.height.0 - space::S6.0;
+                    let foot = e.offset.y.0 + e.size.height.0 >= e.content_size.height.0 - space::S8.0;
                     if foot != at_foot.get_untracked() {
                         at_foot.set(foot);
                     }

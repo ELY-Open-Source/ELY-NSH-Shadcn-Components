@@ -116,11 +116,11 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
             widest = widest.max(measure(&figure(sum), text::LABEL));
         }
         widest = widest.max(measure(&figure(grand), text::LABEL));
-        px(least.max(widest + space::S2.0 * 2.0 + stroke::HAIRLINE.0).ceil())
+        px(least.max(widest + space::S2.0 * 2.0 + stroke::BORDER.0).ceil())
     });
     let name_w = computed(move || {
         let rows = props.rows.with(|r| r.iter().map(|n| measure(n, text::LABEL)).fold(0.0_f32, f32::max));
-        let corner = measure(&format!("{} / {}", props.row_field.get(), props.column_field.get()), text::MICRO);
+        let corner = measure(&format!("{} / {}", props.row_field.get(), props.column_field.get()), text::CAPTION);
         let total = measure(&props.total.get(), text::LABEL);
         px(least.max(rows.max(corner).max(total) + space::S2.0 * 2.0).ceil())
     });
@@ -131,11 +131,10 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
             .border_b(stroke::BORDER)
             .border_color(color::foreground)
             .child(
-                typeset(text(move || format!("{} / {}", props.row_field.get(), props.column_field.get())), text::MICRO)
+                typeset(text(move || format!("{} / {}", props.row_field.get(), props.column_field.get())), text::CAPTION)
                     .flex_1()
                     .min_w(move || name_w.get())
                     .p(space::S2)
-                    .uppercase()
                     .text_color(color::muted_foreground),
             )
             .children(titles.into_iter().enumerate().map(move |(c, title)| {
@@ -156,12 +155,12 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
                     .justify_center()
                     .items_end()
                     .px(space::S2)
-                    .border_l(stroke::HAIRLINE)
+                    .border_l(stroke::BORDER)
                     .border_color(color::border)
                     .hover(|s| s.bg(color::muted))
                     .focus_visible(|s| s.bg(color::muted))
-                    .child(typeset(text(move || format!("{title}{}", mark())), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground))
-                    .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &bar))
+                    .child(typeset(text(move || format!("{title}{}", mark())), text::LABEL).number_of_lines(1).text_color(color::foreground))
+                    .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &bar))
             }))
     });
     let body = dynamic(move || {
@@ -169,7 +168,7 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
             let on = move || picked.get() == Some(r);
             view()
                 .flex_row()
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .child(
                     state_transition(nsh_base::button())
@@ -185,7 +184,7 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
                         .px(space::S2)
                         .bg(move || if on() { color::foreground() } else { color::card() })
                         .hover(|s| s.bg(color::muted))
-                        .child(typeset(text(move || props.rows.with(|rows| rows.get(r).cloned().unwrap_or_default())), text::LABEL).uppercase().number_of_lines(1).text_color(move || if on() { color::background() } else { color::foreground() })),
+                        .child(typeset(text(move || props.rows.with(|rows| rows.get(r).cloned().unwrap_or_default())), text::LABEL).number_of_lines(1).text_color(move || if on() { color::background() } else { color::foreground() })),
                 )
                 .children((0..=width()).map(move |c| {
                     let total = c == width();
@@ -197,10 +196,10 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
                         .justify_center()
                         .items_end()
                         .px(space::S2)
-                        .border_l(stroke::HAIRLINE)
+                        .border_l(stroke::BORDER)
                         .border_color(color::border)
                         .bg(move || if total { color::muted() } else { color::card() })
-                        .child(view().absolute().inset(space::S0).bg(color::accent).opacity(share))
+                        .child(view().absolute().inset(space::S0).bg(color::primary).opacity(share))
                         .child(typeset(text(move || figure(v())), if total { text::LABEL } else { text::BODY }).number_of_lines(1).text_color(color::foreground))
                 }))
         }))
@@ -209,7 +208,7 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
         view()
             .flex_row()
             .bg(color::foreground)
-            .child(typeset(text(props.total), text::LABEL).flex_1().min_w(move || name_w.get()).p(space::S2).uppercase().text_color(color::background))
+            .child(typeset(text(props.total), text::LABEL).flex_1().min_w(move || name_w.get()).p(space::S2).text_color(color::background))
             .children((0..=width()).map(move |c| {
                 let v = move || if c == width() { (0..width()).map(column_sum).sum() } else { column_sum(c) };
                 typeset(text(move || figure(v())), text::LABEL).w(move || cell_w.get()).p(space::S2).text_right().number_of_lines(1).text_color(color::background)
@@ -223,7 +222,7 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
                 .accessible(true)
                 .role(AccessibilityRole::Table)
                 .label(props.label)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(color::card)

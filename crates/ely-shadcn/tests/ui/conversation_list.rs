@@ -27,7 +27,7 @@ fn Probe() -> impl IntoElement {
 fn search_narrows_and_a_press_opens() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("PINNED"), "{:?}", app.screen().texts());
+    assert!(app.shows("pinned"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:acoustics, sweep up, 08:40, 1 unread, muted").unwrap());
     app.type_text("label:search", "sweep").unwrap();
     assert!(app.settle());

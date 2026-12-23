@@ -78,12 +78,12 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
             .accessible(true)
             .role(AccessibilityRole::Dialog)
             .label(move || pick(&props.titles, i))
-            .w(space::S9 * 5.0)
+            .w(space::S16 * 5.0)
             .gap(space::S2)
             .p(space::S3)
             .bg(move || if ink() { color::foreground() } else { color::card() })
-            .child(typeset(text(move || props.counter.with(|c| c.replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()))), text::MICRO).uppercase().text_color(color::accent))
-            .child(typeset(text(move || pick(&props.titles, i)), text::LABEL).uppercase().role(AccessibilityRole::Header).text_color(fg))
+            .child(typeset(text(move || props.counter.with(|c| c.replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()))), text::CAPTION).text_color(color::primary))
+            .child(typeset(text(move || pick(&props.titles, i)), text::LABEL).role(AccessibilityRole::Header).text_color(fg))
             .child(typeset(text(move || pick(&props.bodies, i)), text::BODY).text_color(fg))
             .child(
                 view()
@@ -114,13 +114,13 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
             .px(space::S3)
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
-            .border(move || if here() { stroke::FOCUS } else { stroke::BORDER })
-            .border_color(move || if here() { color::accent() } else { color::foreground() })
+            .rounded(radius::SM)
+            .border(move || if here() { stroke::BORDER } else { stroke::BORDER })
+            .border_color(move || if here() { color::primary() } else { color::foreground() })
             .bg(color::card)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(move || pick(&props.targets, i)), text::LABEL).uppercase().text_color(color::foreground));
+            .child(typeset(text(move || pick(&props.targets, i)), text::LABEL).text_color(color::foreground));
         nsh_base::popover()
             .open(move || Some(here()))
             .on_open_change(move |e: &nsh_base::PopoverEvent| {
@@ -145,5 +145,5 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
         .gap(space::S3)
         .child(view().self_start().child(button().label(props.start).variant(ButtonVariant::Primary).on_press(move || go(0))))
         .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S3).children((0..total()).map(stop))))
-        .child(view().h(stroke::BORDER).bg(color::border).child(view().size_full().bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &progress)))
+        .child(view().h(stroke::BORDER).bg(color::border).child(view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &progress)))
 }

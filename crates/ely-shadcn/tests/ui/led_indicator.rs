@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
 fn reads_the_state() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("label:clip off").unwrap());
-    app.press("TOGGLE").unwrap();
+    app.press("toggle").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().matches("label:clip on").unwrap());
 }

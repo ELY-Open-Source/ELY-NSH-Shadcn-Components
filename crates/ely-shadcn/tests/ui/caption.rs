@@ -16,7 +16,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn both_looks_show_their_lines() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("response") && app.shows("FIG. 4") && app.shows("leader"), "{:?}", app.screen().texts());
+    assert!(app.shows("response") && app.shows("fig. 4") && app.shows("leader"), "{:?}", app.screen().texts());
 }
 
 #[test]
@@ -24,8 +24,8 @@ fn a_line_sits_beside_its_number_until_a_word_would_not_fit() {
     let (app, _) = start::<Probe>();
     let nodes = app.screen().layout_nodes();
     let top = |s: &str| nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == s)).map(|n| n.bounds.origin.y).unwrap_or_else(|| panic!("no {s:?}"));
-    assert_eq!(top("FIG. 4"), top("response"));
-    assert!(top("Vermilion Helm") > top("NEW"), "{} {}", top("Vermilion Helm").0, top("NEW").0);
+    assert_eq!(top("fig. 4"), top("response"));
+    assert!(top("Vermilion Helm") > top("new"), "{} {}", top("Vermilion Helm").0, top("new").0);
     let width = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == "Vermilion Helm")).map(|n| n.bounds.size.width.0).unwrap();
     assert!(width <= 80.0, "{width}");
 }

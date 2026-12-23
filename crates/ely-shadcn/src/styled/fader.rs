@@ -56,9 +56,9 @@ pub enum FaderEvent {
 
 fn height(size: Size) -> f32 {
     match size {
-        Size::Small => 2.0 * space::S9.0,
-        Size::Default => 2.0 * space::S9.0 + space::S6.0,
-        Size::Large => 3.0 * space::S9.0 + space::S6.0,
+        Size::Small => 2.0 * space::S16.0,
+        Size::Default => 2.0 * space::S16.0 + space::S8.0,
+        Size::Large => 3.0 * space::S16.0 + space::S8.0,
     }
 }
 
@@ -68,7 +68,7 @@ const MARKS: u32 = 12;
 /// A vertical slot between scale marks and a flat cap with a center line, moved by a drag or the keys.
 #[component]
 pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
-    let cap = space::S5.0;
+    let cap = space::S6.0;
     let span = move || height(props.size.get()) - cap;
     let dial = Dial::new(props.value, props.min, props.max, props.step, span(), true);
     effect(move || dial.resize(span()));
@@ -79,14 +79,14 @@ pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
         let (h, off) = (height(props.size.get()), props.disabled.get());
         let mid = width / 2.0;
         let ink = if off {
-            color::disabled()
+            color::muted_foreground()
         } else {
             color::foreground()
         };
         let mut p = Painter::new()
             .fill_color(paint(ink))
             .fill_rect(mid - space::S1.0 / 2.0, cap / 2.0, space::S1.0, h - cap)
-            .line_width(stroke::HAIRLINE.0);
+            .line_width(stroke::BORDER.0);
         for i in 0..=MARKS {
             let y = cap / 2.0 + (h - cap) * i as f32 / MARKS as f32;
             let reach = if i % 3 == 0 { space::S3.0 } else { space::S2.0 };
@@ -111,27 +111,27 @@ pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
         match (props.disabled.get(), props.variant.get()) {
             (true, _) => color::background(),
             (false, FaderVariant::Outline) => color::primary_foreground(),
-            (false, FaderVariant::Accent) => color::accent_foreground(),
+            (false, FaderVariant::Accent) => color::primary_foreground(),
         }
     });
     let thumb = view()
         .absolute()
         .top(space::S0)
-        .left(px((width - space::S6.0) / 2.0))
-        .w(space::S6)
+        .left(px((width - space::S8.0) / 2.0))
+        .w(space::S8)
         .h(px(cap))
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .justify_center()
         .px(space::S1)
         .bg(move || match (props.disabled.get(), props.variant.get()) {
-            (true, _) => color::disabled(),
+            (true, _) => color::muted_foreground(),
             (false, FaderVariant::Outline) => color::primary(),
-            (false, FaderVariant::Accent) => color::accent(),
+            (false, FaderVariant::Accent) => color::primary(),
         })
-        .border(stroke::HAIRLINE)
+        .border(stroke::BORDER)
         .border_color(move || {
             if props.disabled.get() {
-                color::disabled()
+                color::muted_foreground()
             } else {
                 color::foreground()
             }
@@ -142,8 +142,8 @@ pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
         .w(px(width))
         .h(move || px(height(props.size.get())))
         .hit_slop(move || touch_slop(nsh_core::Size::new(px(width), px(height(props.size.get())))))
-        .rounded(radius::MICRO)
-        .border(stroke::FOCUS)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(AdaptiveColor::TRANSPARENT)
         .focus(|s| s.border_color(color::ring))
         .child(scale)

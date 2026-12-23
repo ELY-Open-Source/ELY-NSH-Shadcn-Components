@@ -76,7 +76,7 @@ pub fn NavItem(props: NavItemProps, cx: Scope<NavItemEvent>) -> impl IntoElement
         .hover(|s| s.text_color(color::foreground).bg(color::muted))
         .focus_visible(|s| s.text_color(color::ring))
         .child(dynamic(move || {
-            let mark = view().absolute().bg(color::accent).bind_transform(if bar() { TransformKind::ScaleX } else { TransformKind::ScaleY }, &rail);
+            let mark = view().absolute().bg(color::primary).bind_transform(if bar() { TransformKind::ScaleX } else { TransformKind::ScaleY }, &rail);
             if bar() {
                 mark.left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER)
             } else {

@@ -53,7 +53,7 @@ pub enum RadarChartEvent {
 }
 
 /// The plot's side.
-const SIDE: f32 = space::S9.0 * 4.0;
+const SIDE: f32 = space::S16.0 * 4.0;
 /// The polygon's share of the plot's radius; the axis names sit past it.
 const REACH: f32 = 0.72;
 /// Rings of the grid.
@@ -76,14 +76,14 @@ pub fn RadarChart(props: RadarChartProps, cx: Scope<RadarChartEvent>) -> impl In
             .flex_wrap()
             .items_center()
             .gap(space::S3)
-            .children(axis.map(|a| typeset(text(name(props.axes, a)), text::LABEL).uppercase().text_color(color::foreground)))
+            .children(axis.map(|a| typeset(text(name(props.axes, a)), text::LABEL).text_color(color::foreground)))
             .children((0..props.values.with(Vec::len)).map(|s| {
                 view()
                     .flex_row()
                     .items_center()
                     .gap(space::S1)
                     .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(s)))
-                    .child(typeset(text(name(props.series, s)), text::MICRO).uppercase().text_color(color::muted_foreground))
+                    .child(typeset(text(name(props.series, s)), text::CAPTION).text_color(color::muted_foreground))
                     .children(axis.map(|a| typeset(text(reading(props.values.with(|v| v[s].get(a).copied().unwrap_or(f64::NAN)), "")), text::LABEL).text_color(color::foreground)))
             }))
     });
@@ -93,7 +93,7 @@ pub fn RadarChart(props: RadarChartProps, cx: Scope<RadarChartEvent>) -> impl In
         let reach = relative(REACH);
         let label = move |a: usize| {
             let angle = TAU * a as f32 / axes.max(1) as f32;
-            let (w, h) = (space::S9.0 * 1.5, space::S5.0);
+            let (w, h) = (space::S16.0 * 1.5, space::S6.0);
             let r = SIDE / 2.0 * (REACH + (1.0 - REACH) / 2.0);
             let on = move || hovered.get() == Some(a as u32);
             state_transition(nsh_base::toggle())
@@ -109,9 +109,9 @@ pub fn RadarChart(props: RadarChartProps, cx: Scope<RadarChartEvent>) -> impl In
                 .items_center()
                 .justify_center()
                 .rounded(radius::NONE)
-                .border(stroke::HAIRLINE)
-                .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
-                .child(typeset(text(move || name(props.axes, a)), text::MICRO).uppercase().text_color(move || if on() { color::accent() } else { color::muted_foreground() }))
+                .border(stroke::BORDER)
+                .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
+                .child(typeset(text(move || name(props.axes, a)), text::CAPTION).text_color(move || if on() { color::primary() } else { color::muted_foreground() }))
         };
         view()
             .relative()
@@ -125,15 +125,15 @@ pub fn RadarChart(props: RadarChartProps, cx: Scope<RadarChartEvent>) -> impl In
                     .appear_generation(Some(AppearKey::from(0u32)))
                     .absolute()
                     .inset(space::S0)
-                    .dot_style(|s| s.size(space::S2).rounded(radius::NONE).bg(color::card).border(stroke::BORDER).border_color(color::accent))
+                    .dot_style(|s| s.size(space::S2).rounded(radius::NONE).bg(color::card).border(stroke::BORDER).border_color(color::primary))
                     .on_hover_change(move |index: &Option<u32>| report(*index))
-                    .child(nsh_base::plot::radial_grid().rings((1..=RINGS).map(|i| top.get_untracked() * i as f64 / RINGS as f64).collect::<Vec<_>>()).spokes(true).outer_radius(reach).stroke_color(color::border).stroke_width(stroke::HAIRLINE))
+                    .child(nsh_base::plot::radial_grid().rings((1..=RINGS).map(|i| top.get_untracked() * i as f64 / RINGS as f64).collect::<Vec<_>>()).spokes(true).outer_radius(reach).stroke_color(color::border).stroke_width(stroke::BORDER))
                     .children((0..count).map(move |s| {
-                        let mark = nsh_base::plot::radial_line().radius(RowAccessor::key(key(s))).closed(true).outer_radius(reach).stroke_color(move || ink(s)).stroke_width(stroke::BORDER);
+                        let mark = nsh_base::plot::radial_line().radius(RowAccessor::key(key(s))).closed(true).outer_radius(reach).stroke_color(move || ink(s)).stroke_width(stroke::LINE);
                         if filled {
                             mark.background_style(move |st| st.bg(move || ink(s)).opacity(0.18))
                         } else {
-                            mark.dot(true).dot_style(move |st| st.size(space::S1 + stroke::HAIRLINE).rounded(radius::NONE).bg(move || ink(s)))
+                            mark.dot(true).dot_style(move |st| st.size(space::S1 + stroke::BORDER).rounded(radius::NONE).bg(move || ink(s)))
                         }
                     })),
             )

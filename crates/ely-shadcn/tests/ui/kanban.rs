@@ -27,14 +27,14 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_card_moves_and_add_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("NO TASKS"), "{:?}", app.screen().texts());
+    assert!(app.shows("no tasks"), "{:?}", app.screen().texts());
     app.press("label:move trim to done").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:Move(0, 1)") && app.shows("01"), "{:?}", app.screen().texts());
     app.press("label:move trim to todo").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:Move(0, 0)"), "{:?}", app.screen().texts());
-    app.press("ADD >> nth=1").unwrap();
+    app.press("add >> nth=1").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:add 1"), "{:?}", app.screen().texts());
 }

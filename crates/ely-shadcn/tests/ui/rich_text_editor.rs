@@ -20,7 +20,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_tool_key_holds_its_state() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("3 WORDS"), "{:?}", app.screen().texts());
+    assert!(app.shows("3 words"), "{:?}", app.screen().texts());
     app.press("label:bold").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().accessibility_state("label:bold").unwrap().pressed.is_some());

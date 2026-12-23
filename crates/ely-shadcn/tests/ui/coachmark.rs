@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
 fn it_works() {
     let (mut app, _) = start::<Probe>();
     assert!(app.shows("use on hot sources"), "{:?}", app.screen().texts());
-    app.press("GOT IT").unwrap();
+    app.press("got it").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:dismiss"), "{:?}", app.screen().texts());
 }

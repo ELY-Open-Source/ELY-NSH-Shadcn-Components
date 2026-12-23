@@ -94,10 +94,10 @@ pub enum NumberFieldEvent {
 }
 
 /// A step key's colors: ink while held (R6), gray at a bound.
-const KEY: &str = "group h-full text-muted-foreground hover:bg-muted active:bg-primary active:text-primary-foreground disabled:text-ely-disabled";
+const KEY: &str = "group h-full text-muted-foreground hover:bg-muted active:bg-primary active:text-primary-foreground disabled:text-muted-foreground";
 
 /// The minus bar of a step key, following the key's text color.
-const BAR: &str = "bg-foreground group-active:bg-primary-foreground group-disabled:bg-ely-disabled";
+const BAR: &str = "bg-foreground group-active:bg-primary-foreground group-disabled:bg-muted-foreground";
 
 /// Up, Down, Page Up and Page Down step while the field edits; the focus mark lights beside the label; the unit key's word drops in.
 #[component]
@@ -128,15 +128,15 @@ pub fn NumberField(props: NumberFieldProps, cx: Scope<NumberFieldEvent>) -> impl
                     .child(if up {
                         icon().glyph(IconGlyph::Plus).size(glyph).into_element()
                     } else {
-                        view().w(space::S3).h(stroke::ICON).app_class(Some(SharedString::from(BAR))).into_element()
+                        view().w(space::S3).h(stroke::LINE).app_class(Some(SharedString::from(BAR))).into_element()
                     })
             } else {
                 view()
-                    .w(space::S6)
+                    .w(space::S8)
                     .h_full()
                     .items_center()
                     .justify_center()
-                    .border_t(if up { space::S0 } else { stroke::HAIRLINE })
+                    .border_t(if up { space::S0 } else { stroke::BORDER })
                     .border_color(rule)
                     .child(icon().glyph(if up { IconGlyph::ChevronUp } else { IconGlyph::ChevronDown }).size(Size::Small))
             }
@@ -184,7 +184,7 @@ pub fn NumberField(props: NumberFieldProps, cx: Scope<NumberFieldEvent>) -> impl
             .decrement_button_class(Some(SharedString::from(KEY)))
             .increment_button_style(move |s| if stepper { state_transition(s) } else { state_transition(s).flex_grow(1.0) })
             .decrement_button_style(move |s| if stepper { state_transition(s) } else { state_transition(s).flex_grow(1.0) })
-            .controls_style(move |s| s.h_full().w(move || if look == NumberFieldVariant::Spin { space::S6 } else { space::S0 }).overflow_hidden().border_l(stroke::BORDER).border_color(rule))
+            .controls_style(move |s| s.h_full().w(move || if look == NumberFieldVariant::Spin { space::S8 } else { space::S0 }).overflow_hidden().border_l(stroke::BORDER).border_color(rule))
             .increment_button(key(true))
             .decrement_button(key(false));
         match look {
@@ -235,7 +235,7 @@ pub fn NumberField(props: NumberFieldProps, cx: Scope<NumberFieldEvent>) -> impl
                 .items_center()
                 .gap(space::S2)
                 .child(caption(text(props.label).number_of_lines(1)))
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &mark)),
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &mark)),
         )
         .child(
             field_box(view(), size, Prop::from(false), disabled)

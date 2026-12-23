@@ -48,8 +48,8 @@ pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
         view()
             .absolute()
             .inset(space::S0)
-            .child(corner(view().absolute().w(space::S2).h(stroke::HAIRLINE).bg(color::foreground), top, left, out, space::S0))
-            .child(corner(view().absolute().h(space::S2).w(stroke::HAIRLINE).bg(color::foreground), top, left, space::S0, out))
+            .child(corner(view().absolute().w(space::S2).h(stroke::BORDER).bg(color::foreground), top, left, out, space::S0))
+            .child(corner(view().absolute().h(space::S2).w(stroke::BORDER).bg(color::foreground), top, left, space::S0, out))
     };
     view()
         .relative()
@@ -59,7 +59,7 @@ pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
             view()
                 .w_full()
                 .aspect_ratio(props.ratio)
-                .border(move || if framed() { stroke::HAIRLINE } else { space::S0 })
+                .border(move || if framed() { stroke::BORDER } else { space::S0 })
                 .border_color(color::foreground)
                 .child(view().size_full().overflow_hidden().child(props.children)),
         )
@@ -72,7 +72,7 @@ pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
                     .child(crop(true, false))
                     .child(crop(false, true))
                     .child(crop(false, false))
-                    .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| typeset(text(props.label), text::MICRO).absolute().top(space::S0).left(space::S0).px(space::S1).bg(color::foreground).text_color(color::background))))
+                    .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| typeset(text(props.label), text::CAPTION).absolute().top(space::S0).left(space::S0).px(space::S1).bg(color::foreground).text_color(color::background))))
             })
         }))
 }

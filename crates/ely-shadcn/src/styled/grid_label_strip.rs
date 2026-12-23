@@ -75,9 +75,9 @@ fn tint(i: usize) -> AdaptiveColor {
 #[component]
 pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S6.0,
-        Size::Default => space::S7.0,
-        Size::Large => space::S8.0,
+        Size::Small => space::S8.0,
+        Size::Default => space::S10.0,
+        Size::Large => space::S12.0,
     };
     let ink = move || props.variant.get() == GridLabelStripVariant::Ink;
     let need = computed(move || props.names.with(|v| v.iter().map(|n| measure(n, text::LABEL)).fold(0.0, f32::max)) + space::S2.0 * 2.0);
@@ -136,22 +136,22 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
             .overflow_hidden()
             .justify_center()
             .items_center()
-            .border_r(stroke::HAIRLINE)
-            .border_b(move || if across() < CELLS && k < CELLS / 2 { stroke::HAIRLINE } else { space::S0 })
-            .border_color(move || if ink() { color::inverse_line() } else { color::border() })
+            .border_r(stroke::BORDER)
+            .border_b(move || if across() < CELLS && k < CELLS / 2 { stroke::BORDER } else { space::S0 })
+            .border_color(move || if ink() { color::border() } else { color::border() })
             .bg(move || match (on(), ink()) {
-                (true, true) => color::inverse_foreground(),
+                (true, true) => color::card_foreground(),
                 (true, false) => color::foreground(),
-                (false, true) => color::inverse(),
+                (false, true) => color::card(),
                 (false, false) => color::card(),
             })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(
                 typeset(text(name), text::LABEL)
                     .number_of_lines(2)
                     .text_center()
                     .text_color(move || match (on(), ink()) {
-                        (true, true) => color::inverse(),
+                        (true, true) => color::card(),
                         (true, false) | (false, true) => color::background(),
                         (false, false) => color::foreground(),
                     })
@@ -182,7 +182,7 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
                 .w_full()
                 .overflow_hidden()
                 .on_layout(move |frame: &Bounds<Points>| wide.set(frame.size.width.0))
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .children((0..CELLS).map(cell)),

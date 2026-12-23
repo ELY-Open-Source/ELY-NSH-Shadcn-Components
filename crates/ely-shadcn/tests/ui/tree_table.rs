@@ -23,8 +23,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn children_show_and_a_press_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("AMP 1") && app.shows("500"), "{:?}", app.screen().texts());
-    app.press("AMP 2").unwrap();
+    assert!(app.shows("amp 1") && app.shows("500"), "{:?}", app.screen().texts());
+    app.press("amp 2").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(2)"), "{:?}", app.screen().texts());
 }

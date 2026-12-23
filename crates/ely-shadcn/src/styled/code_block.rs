@@ -8,7 +8,7 @@ use crate::{
         copy_button::{CopyButtonVariant, copy_button},
         text::{measure, typeset},
     },
-    tokens::{color, icon, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`CodeBlock`]; `panel` is the zero value.
@@ -53,7 +53,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
     let panel = move || props.variant.get() == CodeBlockVariant::Panel;
     let wide = computed(move || {
         let longest = props.code.with(|c| c.split('\n').map(|l| measure(l, text::BODY)).fold(0.0_f32, f32::max));
-        (longest + stroke::BORDER.0 + space::S6.0 + space::S2.0 + space::S3.0 + space::S2.0).ceil()
+        (longest + stroke::BORDER.0 + space::S8.0 + space::S2.0 + space::S3.0 + space::S2.0).ceil()
     });
     let line = move |row: ReadSignal<(usize, String)>, _: ReadSignal<usize>| {
         let n = row.with_untracked(|r| r.0) + 1;
@@ -66,9 +66,9 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
             .flex_row()
             .bind_opacity(&lit)
             .bg(move || if marked() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-            .child(view().w(stroke::BORDER).flex_shrink(0.0).bg(move || if marked() { color::accent() } else { AdaptiveColor::TRANSPARENT }))
-            .child(typeset(text(n.to_string()), text::BODY).w(space::S6).flex_shrink(0.0).pr(space::S2).text_right().text_color(color::muted_foreground))
-            .child(typeset(text(move || SharedString::from(row.get().1)), text::BODY).flex_shrink(0.0).pl(space::S2).pr(space::S3).border_l(stroke::HAIRLINE).border_color(color::border).text_color(color::foreground))
+            .child(view().w(stroke::BORDER).flex_shrink(0.0).bg(move || if marked() { color::primary() } else { AdaptiveColor::TRANSPARENT }))
+            .child(typeset(text(n.to_string()), text::BODY).w(space::S8).flex_shrink(0.0).pr(space::S2).text_right().text_color(color::muted_foreground))
+            .child(typeset(text(move || SharedString::from(row.get().1)), text::BODY).flex_shrink(0.0).pl(space::S2).pr(space::S3).border_l(stroke::BORDER).border_color(color::border).text_color(color::foreground))
     };
     let copier = move |quiet: bool| {
         copy_button()
@@ -82,7 +82,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
         .flex_shrink(1.0)
         .min_w(space::S0)
         .min_h(auto())
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(move || if panel() { color::foreground() } else { color::border() })
         .overflow_hidden()
@@ -92,16 +92,16 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .h(size::PANEL_HEADER)
+                    .h(size::HEADER)
                     .px(space::S3)
-                    .bg(color::inverse)
+                    .bg(color::card)
                     .child(
                         view()
                             .flex_row()
                             .items_center()
                             .gap(space::S2)
-                            .child(view().size(icon::INDICATOR * 2.0).rounded(radius::PILL).bg(color::inverse_accent))
-                            .child(typeset(text(props.title), text::LABEL).text_color(color::inverse_foreground)),
+                            .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary))
+                            .child(typeset(text(props.title), text::LABEL).text_color(color::card_foreground)),
                     )
                     .child(copier(false))
             })

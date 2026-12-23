@@ -23,11 +23,11 @@ fn Probe() -> impl IntoElement {
 fn up_steps_to_the_next_item() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("VALUE: CUT"), "{:?}", app.screen().texts());
+    assert!(app.shows("value: cut"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.press_key("tab").unwrap();
     app.press_key("up").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 1"), "{:?}", app.screen().texts());
-    assert!(app.shows("VALUE: RESO"), "{:?}", app.screen().texts());
+    assert!(app.shows("value: reso"), "{:?}", app.screen().texts());
 }

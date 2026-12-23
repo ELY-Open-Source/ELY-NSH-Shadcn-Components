@@ -10,7 +10,7 @@ use crate::{
         icon_button::icon_button,
         text::typeset,
     },
-    tokens::{color, icon, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`TerminalView`]; `panel` is the zero value.
@@ -154,8 +154,8 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(view().size(icon::INDICATOR * 2.0).rounded(radius::PILL).bg(move || if props.connected.get() { color::inverse_accent() } else { color::led_off() }).bind_opacity(&breathe))
-            .child(typeset(text(move || word(if props.connected.get() { 2 } else { 3 })), text::LABEL).text_color(move || if panel() { color::inverse_foreground() } else { color::muted_foreground() }))
+            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if props.connected.get() { color::primary() } else { color::muted() }).bind_opacity(&breathe))
+            .child(typeset(text(move || word(if props.connected.get() { 2 } else { 3 })), text::LABEL).text_color(move || if panel() { color::card_foreground() } else { color::muted_foreground() }))
     };
     let keys = move |quiet: bool| {
         view()
@@ -189,7 +189,7 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
                 .right(space::S0)
                 .top(space::S0)
                 .h(stroke::BORDER)
-                .bg(color::accent)
+                .bg(color::primary)
                 .pointer_events(PointerEvents::None)
                 .opacity(0.0)
                 .bind_opacity(&glow)
@@ -199,7 +199,7 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
         .child(when(move || !panel(), move || view().absolute().top(space::S2).right(space::S2).flex_row().items_center().gap(space::S2).child(lamp()).child(keys(true))));
     view()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(move || if panel() { color::foreground() } else { color::border() })
         .overflow_hidden()
@@ -208,9 +208,9 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .h(size::PANEL_HEADER)
+                .h(size::HEADER)
                 .px(space::S3)
-                .bg(color::inverse)
+                .bg(color::card)
                 .child(lamp())
                 .child(keys(false))
         }))

@@ -61,7 +61,7 @@ pub fn ChartLegend(props: ChartLegendProps, cx: Scope<ChartLegendEvent>) -> impl
                     off.update(|o| if *next { o.retain(|x| *x != i) } else { o.push(i) });
                     cx.emit(ChartLegendEvent::Toggle(i as u32, *next));
                 })
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S9, size::CONTROL_SMALL)))
+                .hit_slop(touch_slop(nsh_core::Size::new(space::S16, size::CONTROL_SMALL)))
                 .min_w(touch_min())
                 .justify_center()
                 .flex_row()
@@ -76,10 +76,10 @@ pub fn ChartLegend(props: ChartLegendProps, cx: Scope<ChartLegendEvent>) -> impl
                     view()
                         .relative()
                         .justify_center()
-                        .child(typeset(text(name), text::MICRO).uppercase().text_color(move || if shown() { color::foreground() } else { color::muted_foreground() }))
-                        .child(view().absolute().left(space::S0).right(space::S0).h(stroke::HAIRLINE).bg(color::muted_foreground).origin_left().bind_transform(TransformKind::ScaleX, &strike)),
+                        .child(typeset(text(name), text::CAPTION).text_color(move || if shown() { color::foreground() } else { color::muted_foreground() }))
+                        .child(view().absolute().left(space::S0).right(space::S0).h(stroke::BORDER).bg(color::muted_foreground).origin_left().bind_transform(TransformKind::ScaleX, &strike)),
                 );
-            if column { key.w_full().border_b(stroke::HAIRLINE).border_color(color::border) } else { key.border(stroke::HAIRLINE).border_color(AdaptiveColor::TRANSPARENT).hover(|s| s.border_color(color::border)) }
+            if column { key.w_full().border_b(stroke::BORDER).border_color(color::border) } else { key.border(stroke::BORDER).border_color(AdaptiveColor::TRANSPARENT).hover(|s| s.border_color(color::border)) }
         }))
     });
     view().role(AccessibilityRole::List).label(props.label).child(keys)

@@ -103,14 +103,14 @@ pub fn TransportKey(props: TransportKeyProps, cx: Scope<TransportKeyEvent>) -> i
     let tall = move || match props.size.get() {
         Size::Small => size::CONTROL,
         Size::Default => size::CONTROL_LARGE,
-        Size::Large => space::S8,
+        Size::Large => space::S12,
     };
     let rule = move || view().w(stroke::BORDER).self_stretch().bg(color::foreground).style_when(move || !strip(), |s| s.hidden());
     let record = view()
         .relative()
         .child(key(|| IconGlyph::Record, move || if armed.get() { word(7) } else { word(3) }, move || armed.get(), arm, strip, tall, focused))
-        .child(view().absolute().top(space::S1).right(space::S1).size(space::S1).rounded(radius::PILL).bg(move || if armed.get() { color::destructive() } else { color::led_off() }).bind_opacity(&blink));
-    let lamp = view().absolute().top(space::S1).right(space::S1).size(space::S1).rounded(radius::PILL).bg(move || if looping.get() { color::signal() } else { color::led_off() });
+        .child(view().absolute().top(space::S1).right(space::S1).size(space::S1).rounded(radius::FULL).bg(move || if armed.get() { color::destructive() } else { color::muted() }).bind_opacity(&blink));
+    let lamp = view().absolute().top(space::S1).right(space::S1).size(space::S1).rounded(radius::FULL).bg(move || if looping.get() { color::success() } else { color::muted() });
     view()
         .flex_row()
         .flex_wrap()
@@ -118,7 +118,7 @@ pub fn TransportKey(props: TransportKeyProps, cx: Scope<TransportKeyEvent>) -> i
         .gap(move || if strip() { space::S0 } else { space::S2 })
         .border(move || if strip() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
-        .rounded(move || if strip() { radius::MICRO } else { radius::NONE })
+        .rounded(move || if strip() { radius::MD } else { radius::NONE })
         .self_start()
         .overflow_hidden()
         .child(key(|| IconGlyph::Previous, move || word(4), || false, move || cx.emit(TransportKeyEvent::Rewind), strip, tall, focused))
@@ -174,17 +174,17 @@ fn key(
         .justify_center()
         .min_w(move || tall() + space::S3)
         .h(move || touch_height(tall()))
-        .rounded(move || if strip() { radius::NONE } else { radius::MICRO })
+        .rounded(move || if strip() { radius::NONE } else { radius::MD })
         .border(move || if strip() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(move || if lit() { color::foreground() } else { color::card() })
         .text_color(move || if lit() { color::background() } else { color::foreground() })
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .bind_transform(TransformKind::Scale, &dip)
         .child(icon().glyph(glyph).size(Size::Default));
     view()
         .items_center()
         .gap(space::S1)
         .child(body)
-        .child(typeset(text(name), text::MICRO).uppercase().text_color(color::muted_foreground).style_when(strip, |s| s.hidden()))
+        .child(typeset(text(name), text::CAPTION).text_color(color::muted_foreground).style_when(strip, |s| s.hidden()))
 }

@@ -35,13 +35,13 @@ fn validates_then_submits() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("bad email") && app.shows("differ"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:strength strong").unwrap());
-    assert!(!app.screen().enabled("text:CREATE").unwrap());
+    assert!(!app.screen().enabled("text:create").unwrap());
     app.type_text("label:email", "@ely.io").unwrap();
     app.type_text("label:confirm", "-48v!x").unwrap();
     app.press("label:terms").unwrap();
     assert!(app.settle());
     assert!(!app.shows("differ") && !app.shows("bad email"), "{:?}", app.screen().texts());
-    app.press("CREATE").unwrap();
+    app.press("create").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:ann/ann@ely.io/Rack-48v!x"), "{:?}", app.screen().texts());
 }

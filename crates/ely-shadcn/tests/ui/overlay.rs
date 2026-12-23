@@ -14,8 +14,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn it_works() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("CALIBRATING") && app.shows("region"), "{:?}", app.screen().texts());
-    app.press("STOP").unwrap();
+    assert!(app.shows("calibrating") && app.shows("region"), "{:?}", app.screen().texts());
+    app.press("stop").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:dismiss"), "{:?}", app.screen().texts());
 }

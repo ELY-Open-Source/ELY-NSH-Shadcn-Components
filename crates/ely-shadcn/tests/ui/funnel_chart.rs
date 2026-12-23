@@ -24,5 +24,5 @@ fn a_press_reads_a_stage() {
     assert!(app.shows("100%") && app.shows("50%") && app.shows("25%"), "{:?}", app.screen().texts());
     app.press("label:trim").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(1)") && app.shows("40.0 UNITS") && app.shows("−50.0%"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("40.0 units") && app.shows("−50.0%"), "{:?}", app.screen().texts());
 }

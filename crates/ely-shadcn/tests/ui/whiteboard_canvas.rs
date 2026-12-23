@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
         .child(
             whiteboard_canvas()
                 .label("board")
-                .tools(["SELECT", "PEN", "LINE", "RECT", "ELLIPSE", "TEXT", "ERASER"].map(SharedString::from).to_vec())
+                .tools(["select", "pen", "line", "rect", "ellipse", "text", "eraser"].map(SharedString::from).to_vec())
                 .names(["select", "pen", "line", "rect", "ellipse", "text", "eraser"].map(SharedString::from).to_vec())
                 .labels(vec!["undo".into(), "redo".into(), "clear".into(), "zoom".into()])
                 .on_change(move |n: &u32| said.set(format!("{n} shapes"))),
@@ -24,10 +24,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_drag_draws_and_undo_takes_it_back() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("PEN"), "{:?}", app.screen().texts());
+    assert!(app.shows("pen"), "{:?}", app.screen().texts());
     app.press("label:rect").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("RECT"));
+    assert!(app.shows("rect"));
     app.drag("role:image[board]", point(px(64.0), px(48.0)), DragOptions::default()).unwrap();
     assert!(app.settle());
     assert!(app.shows("said:1 shapes"), "{:?}", app.screen().texts());

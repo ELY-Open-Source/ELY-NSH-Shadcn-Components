@@ -93,19 +93,19 @@ pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> i
             .gap(space::S2)
             .h(move || touch_height(height(props.size.get())))
             .px(space::S3)
-            .border_r(move || if open() { space::S0 } else { stroke::HAIRLINE })
+            .border_r(move || if open() { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::LABEL).uppercase().text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
+            .child(typeset(text(name), text::LABEL).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
             .child(
                 view()
                     .px(space::S1)
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .overflow_hidden()
                     .style_when(move || count().is_empty(), |s| s.hidden())
                     .bg(move || if here() && open() { color::foreground() } else { color::muted() })
-                    .child(typeset(text(count), text::MICRO).bind_transform(TransformKind::TranslateY, &flip).text_color(move || if here() && open() { color::background() } else { color::foreground() })),
+                    .child(typeset(text(count), text::CAPTION).bind_transform(TransformKind::TranslateY, &flip).text_color(move || if here() && open() { color::background() } else { color::foreground() })),
             )
     };
     view()
@@ -116,7 +116,7 @@ pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> i
         .max_w(relative(1.0))
         .flex_shrink(1.0)
         .min_h(auto())
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(move || if open() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(move || if open() { AdaptiveColor::TRANSPARENT } else { color::card() })
@@ -124,7 +124,7 @@ pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> i
         .child(
             scroll().horizontal().child(
                 view()
-                    .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(stroke::FOCUS).bg(color::accent).origin_left().bind_transform(TransformKind::TranslateX, &shift).bind_transform(TransformKind::ScaleX, &stretch))
+                    .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::TranslateX, &shift).bind_transform(TransformKind::ScaleX, &stretch))
                     .child(dynamic(move || view().flex_row().children((0..props.items.with(Vec::len)).map(segment)))),
             ),
         )

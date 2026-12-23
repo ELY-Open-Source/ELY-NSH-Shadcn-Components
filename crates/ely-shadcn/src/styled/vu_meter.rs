@@ -61,9 +61,9 @@ fn angle(vu: f32) -> f32 {
 #[component]
 pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
     let wide = move || match props.size.get() {
-        Size::Small => space::S9.0 * 2.0,
-        Size::Default => space::S9.0 * 2.0 + space::S7.0,
-        Size::Large => space::S9.0 * 4.0,
+        Size::Small => space::S16.0 * 2.0,
+        Size::Default => space::S16.0 * 2.0 + space::S10.0,
+        Size::Large => space::S16.0 * 4.0,
     };
     let ink = move || props.variant.get() == VuMeterVariant::Ink;
     let level = move |i: usize| props.values.with(|v| v.get(i).copied().unwrap_or(LOW));
@@ -88,14 +88,14 @@ pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
         let scale = canvas(move || {
             let w = wide();
             let (cx, cy, r) = (w / 2.0, w * 0.75, w * 0.62);
-            let line = if ink() { color::inverse_foreground() } else { color::foreground() };
+            let line = if ink() { color::card_foreground() } else { color::foreground() };
             let rad = |deg: f32| (deg - 90.0) * PI / 180.0;
-            let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0).begin_path().arc(cx, cy, r, rad(-SWING), rad(angle(0.0))).stroke();
-            p = p.stroke_color(nsh_core::prelude::color(color::destructive())).line_width(stroke::BORDER.0 * 2.0).begin_path().arc(cx, cy, r, rad(angle(0.0)), rad(SWING)).stroke();
+            let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().arc(cx, cy, r, rad(-SWING), rad(angle(0.0))).stroke();
+            p = p.stroke_color(nsh_core::prelude::color(color::destructive())).line_width(stroke::LINE.0 * 2.0).begin_path().arc(cx, cy, r, rad(angle(0.0)), rad(SWING)).stroke();
             for mark in MARKS {
                 let a = rad(angle(mark));
                 let long = if mark == 0.0 || mark == LOW { space::S3.0 } else { space::S2.0 };
-                p = p.stroke_color(nsh_core::prelude::color(if mark > 0.0 { color::destructive() } else { line })).line_width(stroke::HAIRLINE.0).begin_path().move_to(cx + r * a.cos(), cy + r * a.sin()).line_to(cx + (r + long) * a.cos(), cy + (r + long) * a.sin()).stroke();
+                p = p.stroke_color(nsh_core::prelude::color(if mark > 0.0 { color::destructive() } else { line })).line_width(stroke::BORDER.0).begin_path().move_to(cx + r * a.cos(), cy + r * a.sin()).line_to(cx + (r + long) * a.cos(), cy + (r + long) * a.sin()).stroke();
             }
             p
         })
@@ -110,10 +110,10 @@ pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
                     .relative()
                     .w(move || px(wide()))
                     .h(move || px(wide() * 0.6))
-                    .rounded(radius::MICRO)
+                    .rounded(radius::MD)
                     .border(stroke::BORDER)
                     .border_color(color::foreground)
-                    .bg(move || if ink() { color::inverse() } else { color::card() })
+                    .bg(move || if ink() { color::card() } else { color::card() })
                     .overflow_hidden()
                     .child(scale)
                     .child(
@@ -124,11 +124,11 @@ pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
                             .w(stroke::BORDER)
                             .h(move || px(arm() * 2.0))
                             .bind_transform(TransformKind::Rotate, &needle)
-                            .child(view().w_full().h(move || px(arm())).bg(move || if ink() { color::inverse_accent() } else { color::foreground() })),
+                            .child(view().w_full().h(move || px(arm())).bg(move || if ink() { color::primary() } else { color::foreground() })),
                     )
-                    .child(view().absolute().right(space::S2).top(space::S2).size(space::S2).rounded(radius::PILL).bg(move || if hot() { color::destructive() } else { color::led_off() })),
+                    .child(view().absolute().right(space::S2).top(space::S2).size(space::S2).rounded(radius::FULL).bg(move || if hot() { color::destructive() } else { color::muted() })),
             )
-            .child(typeset(text(move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
     };
     view()
         .accessible(true)

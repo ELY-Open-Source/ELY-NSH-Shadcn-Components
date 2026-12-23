@@ -75,21 +75,21 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
             .justify_center()
             .gap(space::S2)
             .h(touch_height(size::CONTROL_LARGE))
-            .border_t(stroke::HAIRLINE)
+            .border_t(stroke::BORDER)
             .border_color(color::border)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(view().size(space::S2).bg(color::accent).style_when(move || !danger(), |s| s.hidden()))
-            .child(typeset(text(name), text::LABEL).uppercase().text_color(move || if danger() { color::accent() } else { color::foreground() }))
+            .child(view().size(space::S2).bg(color::primary).style_when(move || !danger(), |s| s.hidden()))
+            .child(typeset(text(name), text::LABEL).text_color(move || if danger() { color::primary() } else { color::foreground() }))
     };
-    let block = || view().w_full().rounded(radius::STANDARD).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden();
+    let block = || view().w_full().rounded(radius::XL).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden();
     when(
         move || props.open.get(),
         move || {
             let narrow = signal(true);
             let rise = animated_value(0.0);
             if !reduce_motion() {
-                rise.keyframes([Keyframe::new(space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+                rise.keyframes([Keyframe::new(space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
             }
             let list = block()
                 .child(
@@ -97,7 +97,7 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
                         .items_center()
                         .gap(space::S1)
                         .p(space::S4)
-                        .child(typeset(text(props.title), text::LABEL).uppercase().text_center().role(AccessibilityRole::Header).text_color(color::foreground))
+                        .child(typeset(text(props.title), text::LABEL).text_center().role(AccessibilityRole::Header).text_color(color::foreground))
                         .child(typeset(text(props.message), text::BODY).text_center().text_color(color::muted_foreground)),
                 )
                 .child(dynamic(move || {
@@ -106,7 +106,7 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
                 .child(view().style_when(move || !joined(), |s| s.hidden()).child(key(None)));
             let panel = view()
                 .w_full()
-                .max_w(space::S9 * 6.0)
+                .max_w(space::S16 * 6.0)
                 .gap(space::S2)
                 // Swallows presses so they do not reach the backdrop; neither a Tab stop nor an element screen readers meet.
                 .focusable(false)
@@ -125,7 +125,7 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
                         .items_center()
                         .justify_center()
                         .p(space::S3)
-                        .on_layout(move |b: &Bounds<Points>| narrow.set(b.size.width.0 < space::S9.0 * 9.0))
+                        .on_layout(move |b: &Bounds<Points>| narrow.set(b.size.width.0 < space::S16.0 * 9.0))
                         .style_when(move || narrow.get(), |s| s.justify_end())
                         // Closes on a press but stays out of the Tab order and away from screen readers, as Dialog's does.
                         .child(hatched().focusable(false).accessibility_elements_hidden(true).on_press(move || cx.emit(ActionSheetEvent::Cancel)))

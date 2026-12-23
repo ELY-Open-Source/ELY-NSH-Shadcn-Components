@@ -51,9 +51,9 @@ pub fn Caption(props: CaptionProps) -> impl IntoElement {
         .min_h(auto())
         .child(dynamic(move || {
             if note() {
-                view().w(space::S4).h(space::S2).border_l(stroke::HAIRLINE).border_b(stroke::HAIRLINE).border_color(color::foreground).into_element()
+                view().w(space::S4).h(space::S2).border_l(stroke::BORDER).border_b(stroke::BORDER).border_color(color::foreground).into_element()
             } else {
-                view().w_full().h(stroke::HAIRLINE).bg(color::border).into_element()
+                view().w_full().h(stroke::BORDER).bg(color::border).into_element()
             }
         }))
         .child(line)

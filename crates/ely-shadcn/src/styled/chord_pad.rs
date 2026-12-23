@@ -105,15 +105,15 @@ fn place(s: u32) -> f32 {
 #[component]
 pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S8.0 + space::S4.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S4.0,
+        Size::Small => space::S12.0 + space::S4.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S4.0,
     };
     let ink = move || props.variant.get() == ChordPadVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let chord = move |i: usize| props.chords.with(|c| c.get(i).cloned().unwrap_or_default());
     let (struck, strum, round) = (signal(None::<usize>), signal(false), signal(0u32));
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let pad = move |i: usize| {
         let flash = animated_value(0.0);
         state_transition(nsh_base::button())
@@ -132,19 +132,19 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .rounded(radius::MICRO)
-            .border(move || if struck.get() == Some(i) { stroke::BORDER } else { stroke::HAIRLINE })
-            .border_color(move || if struck.get() == Some(i) { lit() } else if ink() { color::inverse_line() } else { color::foreground() })
-            .bg(move || if ink() { color::inverse() } else { color::card() })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .rounded(radius::MD)
+            .border(move || if struck.get() == Some(i) { stroke::BORDER } else { stroke::BORDER })
+            .border_color(move || if struck.get() == Some(i) { lit() } else if ink() { color::border() } else { color::foreground() })
+            .bg(move || if ink() { color::card() } else { color::card() })
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(view().absolute().inset(space::S0).bg(lit).bind_opacity(&flash))
-            .child(typeset(text(move || chord(i)), text::LEAD).text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() }))
+            .child(typeset(text(move || chord(i)), text::H3).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
     };
     let unit = space::S4.0;
     let keys = canvas(move || {
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::HAIRLINE.0).fill_color(nsh_core::prelude::color(color::foreground()));
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::BORDER.0).fill_color(nsh_core::prelude::color(color::foreground()));
         for k in 0..=WHITES {
-            p = p.begin_path().move_to(k as f32 * unit, 0.0).line_to(k as f32 * unit, space::S6.0).stroke();
+            p = p.begin_path().move_to(k as f32 * unit, 0.0).line_to(k as f32 * unit, space::S8.0).stroke();
         }
         for o in 0..2 {
             for b in [1.0, 2.0, 4.0, 5.0, 6.0] {
@@ -172,7 +172,7 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
                     .left(px(place(s) * unit - space::S1.0))
                     .bottom(space::S1)
                     .size(space::S2)
-                    .rounded(radius::PILL)
+                    .rounded(radius::FULL)
                     .bg(move || if k == 0 { color::destructive() } else { lit() })
                     .bind_opacity(&rise)
                     .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
@@ -192,12 +192,12 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
         .gap(space::S1)
         .px(space::S2)
         .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if strum.get() { color::signal() } else { color::led_off() }))
-        .child(typeset(text(move || word(1)), text::MICRO).text_color(color::foreground));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if strum.get() { color::success() } else { color::muted() }))
+        .child(typeset(text(move || word(1)), text::CAPTION).text_color(color::foreground));
     let grid = move || {
         let n = props.chords.with(Vec::len);
         view()
@@ -217,7 +217,7 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
                 .items_center()
                 .gap(space::S3)
                 .child(typeset(text(move || word(0).replace("{key}", &props.value.get())), text::LABEL).text_color(color::foreground))
-                .child(view().relative().w(px(WHITES as f32 * unit)).h(space::S6).bg(color::card).border_b(stroke::HAIRLINE).border_color(color::foreground).child(keys).child(dynamic(dots)))
+                .child(view().relative().w(px(WHITES as f32 * unit)).h(space::S8).bg(color::card).border_b(stroke::BORDER).border_color(color::foreground).child(keys).child(dynamic(dots)))
                 .child(strum_key),
         )
         .child(dynamic(grid))

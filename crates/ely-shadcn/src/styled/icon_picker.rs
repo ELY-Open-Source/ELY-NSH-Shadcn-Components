@@ -77,7 +77,7 @@ fn tile(size: Size) -> Points {
     match size {
         Size::Small => size::CONTROL,
         Size::Default => size::CONTROL_LARGE,
-        Size::Large => space::S8,
+        Size::Large => space::S12,
     }
 }
 
@@ -115,17 +115,17 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
                 .size(move || tile(size.get()))
                 .items_center()
                 .justify_center()
-                .rounded(radius::KEY)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
                 .border_color(color::border)
                 .bg(color::card)
-                .text_color(move || if disabled.get() { color::disabled() } else if on() { color::primary_foreground() } else { color::card_foreground() })
+                .text_color(move || if disabled.get() { color::muted_foreground() } else if on() { color::primary_foreground() } else { color::card_foreground() })
                 .hover(|s| s.border_color(color::foreground))
                 .focus_visible(|s| s.border_color(color::ring))
                 .style_when(gone, |s| s.hidden())
                 .bind_transform(TransformKind::Scale, &pop),
         )
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).right(space::S0).rounded(radius::KEY).bg(color::primary).bind_transform(TransformKind::Scale, &lit))
+        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).right(space::S0).rounded(radius::SM).bg(color::primary).bind_transform(TransformKind::Scale, &lit))
         .child(icon().glyph(move || GLYPHS[index.get()]).variant(IconVariant::Current).size(move || if size.get() == Size::Large { Size::Default } else { Size::Small }))
     };
     let filter = nsh_base::input()
@@ -160,7 +160,6 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
                     .font_weight(FontWeight(label.weight))
                     .text_size(label.size)
                     .text_color(color::muted_foreground)
-                    .uppercase()
             })
         }))
 }

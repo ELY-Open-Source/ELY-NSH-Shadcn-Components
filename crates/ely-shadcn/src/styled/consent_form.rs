@@ -63,11 +63,11 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
     let offset = animated_value(0.0);
     let done = animated_value(0.0);
     effect(move || animate(&done, if read.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let tall = space::S9 * 3.0;
+    let tall = space::S16 * 3.0;
     let term = move |body: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         typeset(text(body), text::BODY)
             .py(space::S2)
-            .border_t(move || if index.get() == 0 { space::S0 } else { stroke::HAIRLINE })
+            .border_t(move || if index.get() == 0 { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
             .text_color(color::card_foreground)
     };
@@ -76,9 +76,9 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
-        .max_w(space::S9 * 7.0)
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .max_w(space::S16 * 7.0)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
         .overflow_hidden()
@@ -87,14 +87,14 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .h(size::PANEL_HEADER)
+                .h(size::HEADER)
                 .px(space::S4)
-                .bg(move || if ink() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
-                .border_b(stroke::HAIRLINE)
+                .bg(move || if ink() { color::card() } else { AdaptiveColor::TRANSPARENT })
+                .border_b(stroke::BORDER)
                 .border_color(color::foreground)
-                .text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() })
+                .text_color(move || if ink() { color::card_foreground() } else { color::foreground() })
                 .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_grow(1.0))
-                .child(typeset(text(move || format!("{:02}", props.terms.with(Vec::len))), text::MICRO)),
+                .child(typeset(text(move || format!("{:02}", props.terms.with(Vec::len))), text::CAPTION)),
         )
         .child(
             view()
@@ -114,7 +114,7 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
                                 read.set(true);
                             }
                         })
-                        .child(view().px(space::S4).pr(space::S6).py(space::S2).on_layout(move |b: &Bounds<Points>| {
+                        .child(view().px(space::S4).pr(space::S8).py(space::S2).on_layout(move |b: &Bounds<Points>| {
                             whole.set(b.size.height.0);
                             if b.size.height.0 <= seen.get_untracked() + space::S2.0 && !read.get_untracked() {
                                 read.set(true);
@@ -133,7 +133,7 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
                         .child(
                             view()
                                 .size_full()
-                                .bg(move || if read.get() { color::primary() } else { color::accent() })
+                                .bg(move || if read.get() { color::primary() } else { color::primary() })
                                 .origin_top()
                                 .bind_transform(TransformKind::ScaleY, &offset.interpolate(&[0.0, travel], &[0.0, 1.0])),
                         )
@@ -143,7 +143,7 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
             view()
                 .gap(space::S3)
                 .p(space::S4)
-                .border_t(stroke::HAIRLINE)
+                .border_t(stroke::BORDER)
                 .border_color(color::foreground)
                 .child(
                     typeset(text(props.hint), text::BODY)

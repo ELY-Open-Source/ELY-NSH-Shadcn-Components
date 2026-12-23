@@ -59,8 +59,8 @@ pub enum RatingEvent {
 fn pad(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
-        Size::Default => space::S5,
-        Size::Large => space::S6,
+        Size::Default => space::S6,
+        Size::Large => space::S8,
     }
 }
 
@@ -92,7 +92,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
             if bars() { side * (n() as f32 / props.total.get().max(1) as f32) + space::S1 } else { side }
         };
         let wide = move || if bars() { pad(size.get()) / 2.0 } else { pad(size.get()) };
-        let ink = move || if disabled.get() { color::disabled() } else { color::foreground() };
+        let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
         state_transition(
             nsh_base::radio()
                 .checked(move || chosen.get() == n())
@@ -109,7 +109,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                 .h(move || high().max(touch_min()))
                 .items_center()
                 .justify_end()
-                .rounded(move || if bars() { radius::NONE } else { radius::KEY })
+                .rounded(move || if bars() { radius::NONE } else { radius::SM })
                 .border(stroke::BORDER)
                 .border_color(AdaptiveColor::TRANSPARENT)
                 .bg(move || if touch_min().0 > 0.0 { AdaptiveColor::TRANSPARENT } else { color::card() })
@@ -120,7 +120,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                         .relative()
                         .w(wide)
                         .h(high)
-                        .rounded(move || if bars() { radius::NONE } else { radius::KEY })
+                        .rounded(move || if bars() { radius::NONE } else { radius::SM })
                         .border(stroke::BORDER)
                         .border_color(ink)
                         .overflow_hidden()
@@ -131,7 +131,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                                 .right(space::S0)
                                 .top(space::S0)
                                 .bottom(space::S0)
-                                .bg(move || if disabled.get() { color::disabled() } else { color::accent() })
+                                .bg(move || if disabled.get() { color::muted_foreground() } else { color::primary() })
                                 .origin_bottom()
                                 .bind_transform(TransformKind::ScaleY, &fill),
                         ),
@@ -152,6 +152,6 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                     .gap(move || if touch_min().0 > 0.0 { space::S0 } else if bars() { space::S1 } else { space::S2 })
                     .child(each(move || (0..props.total.get() as usize).collect::<Vec<_>>(), |i: &usize| *i, step)),
             )
-            .child(typeset(text(readout), text::LABEL).accessibility_elements_hidden(true).text_color(move || if disabled.get() { color::disabled() } else { color::foreground() })),
+            .child(typeset(text(readout), text::LABEL).accessibility_elements_hidden(true).text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })),
     )
 }

@@ -35,7 +35,7 @@ pub struct CalloutProps {
 #[component]
 pub fn Callout(props: CalloutProps) -> impl IntoElement {
     let warn = move || props.variant.get() == CalloutVariant::Warning;
-    let line = move || if warn() { color::accent() } else { color::foreground() };
+    let line = move || if warn() { color::primary() } else { color::foreground() };
     view()
         .accessible(true)
         .role(AccessibilityRole::Group)
@@ -46,7 +46,7 @@ pub fn Callout(props: CalloutProps) -> impl IntoElement {
         .max_w(relative(1.0))
         .child(
             canvas(move || {
-                let (dot, run, line_w) = (space::S2.0, space::S5.0, stroke::HAIRLINE.0);
+                let (dot, run, line_w) = (space::S2.0, space::S6.0, stroke::BORDER.0);
                 let ink = nsh_core::prelude::color(line());
                 Painter::new()
                     .fill_color(ink)
@@ -54,21 +54,21 @@ pub fn Callout(props: CalloutProps) -> impl IntoElement {
                     .fill_rect((dot - line_w) / 2.0, dot, line_w, run)
                     .fill_rect((dot - line_w) / 2.0, dot + run - line_w, run + dot / 2.0, line_w)
             })
-            .w(space::S5 + space::S2)
-            .h(space::S5 + space::S2),
+            .w(space::S6 + space::S2)
+            .h(space::S6 + space::S2),
         )
         .child(
             view()
-                .mt(space::S5)
-                .max_w(space::S9 * 5.0)
+                .mt(space::S6)
+                .max_w(space::S16 * 5.0)
                 .flex_shrink(1.0)
                 .flex_row()
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(line)
                 .bg(color::card)
                 .overflow_hidden()
-                .child(view().w(stroke::FOCUS).bg(color::accent).style_when(move || !warn(), |s| s.hidden()))
+                .child(view().w(stroke::BORDER).bg(color::primary).style_when(move || !warn(), |s| s.hidden()))
                 .child(
                     view()
                         .flex_1()
@@ -79,8 +79,8 @@ pub fn Callout(props: CalloutProps) -> impl IntoElement {
                                 .flex_row()
                                 .items_center()
                                 .gap(space::S2)
-                                .child(view().text_color(color::accent).style_when(move || !warn(), |s| s.hidden()).child(icon().glyph(IconGlyph::Alert).size(Size::Small)))
-                                .child(typeset(text(props.title), text::LABEL).flex_shrink(1.0).uppercase().text_color(color::foreground)),
+                                .child(view().text_color(color::primary).style_when(move || !warn(), |s| s.hidden()).child(icon().glyph(IconGlyph::Alert).size(Size::Small)))
+                                .child(typeset(text(props.title), text::LABEL).flex_shrink(1.0).text_color(color::foreground)),
                         )
                         .child(typeset(text(props.body), text::BODY).text_color(color::muted_foreground)),
                 ),

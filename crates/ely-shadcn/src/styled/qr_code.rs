@@ -45,9 +45,9 @@ const QUIET: usize = 4;
 /// The side at `size`.
 fn side(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 2.0,
-        Size::Default => space::S9 * 3.0,
-        Size::Large => space::S9 * 4.0,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 3.0,
+        Size::Large => space::S16 * 4.0,
     }
 }
 
@@ -91,7 +91,7 @@ pub fn QrCode(props: QrCodeProps) -> impl IntoElement {
                     while x < *w && cells[y * w + x] == Module::Dark && (accent && finder(x, y, *w)) == lit {
                         x += 1;
                     }
-                    p = p.fill_color(paint(if lit { color::accent() } else { color::foreground() })).fill_rect((start + QUIET) as f32 * m, (y + QUIET) as f32 * m, (x - start) as f32 * m, m);
+                    p = p.fill_color(paint(if lit { color::primary() } else { color::foreground() })).fill_rect((start + QUIET) as f32 * m, (y + QUIET) as f32 * m, (x - start) as f32 * m, m);
                 }
             }
             p
@@ -109,13 +109,13 @@ pub fn QrCode(props: QrCodeProps) -> impl IntoElement {
             view()
                 .relative()
                 .overflow_hidden()
-                .rounded(radius::MICRO)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::MD)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(color::card)
                 .child(modules)
                 .child(view().absolute().inset(space::S0).bg(color::card).origin_bottom().bind_transform(TransformKind::ScaleY, &print))
-                .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(color::accent).bind_opacity(&scan.interpolate(&[0.0, 0.1, 0.9, 1.0], &[0.0, 1.0, 1.0, 0.0])).bind_transform(TransformKind::TranslateY, &scan.interpolate(&[0.0, 1.0], &[0.0, side(size.get_untracked()).0]))),
+                .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(color::primary).bind_opacity(&scan.interpolate(&[0.0, 0.1, 0.9, 1.0], &[0.0, 1.0, 1.0, 0.0])).bind_transform(TransformKind::TranslateY, &scan.interpolate(&[0.0, 1.0], &[0.0, side(size.get_untracked()).0]))),
         )
         .child(dynamic(move || (!props.caption.with(|c| c.is_empty())).then(|| caption(text(props.caption)))))
 }

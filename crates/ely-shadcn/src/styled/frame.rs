@@ -55,7 +55,7 @@ pub fn Frame(props: FrameProps) -> impl IntoElement {
     let ruler = move || {
         canvas(move || {
             let (w, h) = area.get();
-            let (pitch, mut p) = (space::S2.0, Painter::new().line_width(stroke::HAIRLINE.0).stroke_color(paint(color::muted_foreground())).begin_path());
+            let (pitch, mut p) = (space::S2.0, Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::muted_foreground())).begin_path());
             let mut at = 0.0;
             let mut i = 0;
             while at <= w.max(h) {
@@ -74,7 +74,7 @@ pub fn Frame(props: FrameProps) -> impl IntoElement {
         .relative()
         .w_full()
         .p(space::S4)
-        .border(stroke::HAIRLINE)
+        .border(stroke::BORDER)
         .border_color(color::border)
         .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
         .child(dynamic(move || {
@@ -86,10 +86,9 @@ pub fn Frame(props: FrameProps) -> impl IntoElement {
         }))
         .child(dynamic(move || {
             (!props.tag.with(|t| t.is_empty())).then(|| {
-                typeset(text(props.tag), text::MICRO)
-                    .uppercase()
+                typeset(text(props.tag), text::CAPTION)
                     .absolute()
-                    .top(-text::MICRO.line_height / 2.0)
+                    .top(-text::CAPTION.line_height / 2.0)
                     .left(space::S4)
                     .px(space::S1)
                     .bg(color::background)

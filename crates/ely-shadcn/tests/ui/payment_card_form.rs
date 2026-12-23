@@ -29,7 +29,7 @@ fn a_failed_checksum_shows_its_error() {
     app.type_text("label:number", "4242424242424241").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("bad number"), "{:?}", app.screen().texts());
-    app.press("PAY NOW").unwrap();
+    app.press("pay now").unwrap();
     assert!(app.settle());
     assert!(app.shows("bad expiry") && app.shows("bad code") && app.shows("sent:"), "{:?}", app.screen().texts());
 }
@@ -42,7 +42,7 @@ fn a_valid_card_pays() {
     app.type_text("label:code", "123").unwrap();
     app.type_text("label:holder", "ann").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("PAY NOW").unwrap();
+    app.press("pay now").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:4242424242424242/1299/123/ANN"), "{:?}", app.screen().texts());
 }

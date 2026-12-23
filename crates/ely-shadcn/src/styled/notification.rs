@@ -63,7 +63,7 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
     let row = move || props.variant.get() == NotificationVariant::Row;
     let slide = animated_value(0.0);
     if !reduce_motion() {
-        slide.keyframes([Keyframe::new(space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+        slide.keyframes([Keyframe::new(space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
     }
     let breathe = animated_value(1.0);
     effect(move || {
@@ -90,13 +90,13 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
         .w_full()
         .flex_row()
         .bg(move || if row() { AdaptiveColor::TRANSPARENT } else { color::card() })
-        .rounded(move || if row() { radius::NONE } else { radius::STANDARD })
+        .rounded(move || if row() { radius::NONE } else { radius::XL })
         .border(move || if row() { space::S0 } else { stroke::BORDER })
         .border_b(stroke::BORDER)
         .border_color(move || if row() { color::border() } else { color::foreground() })
         .overflow_hidden()
         .bind_transform(TransformKind::TranslateX, &slide)
-        .child(view().w(stroke::FOCUS).bg(move || if props.lit.get() { color::accent() } else { color::border() }).style_when(row, |s| s.hidden()))
+        .child(view().w(stroke::BORDER).bg(move || if props.lit.get() { color::primary() } else { color::border() }).style_when(row, |s| s.hidden()))
         .child(
             view()
                 .flex_1()
@@ -112,13 +112,13 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
                                 .accessible(true)
                                 .label(props.unread)
                                 .size(space::S2)
-                                .rounded(radius::PILL)
-                                .bg(color::accent)
+                                .rounded(radius::FULL)
+                                .bg(color::primary)
                                 .bind_opacity(&breathe)
                                 .style_when(move || !props.lit.get(), |s| s.hidden()),
                         )
-                        .child(typeset(text(props.title), text::LABEL).uppercase().flex_1().text_color(color::foreground))
-                        .child(typeset(text(props.time), text::MICRO).uppercase().text_color(color::muted_foreground))
+                        .child(typeset(text(props.title), text::LABEL).flex_1().text_color(color::foreground))
+                        .child(typeset(text(props.time), text::CAPTION).text_color(color::muted_foreground))
                         .child(view().style_when(move || props.dismiss.with(|d| d.is_empty()), |s| s.hidden()).child(icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(NotificationEvent::Dismiss)))),
                 )
                 .child(typeset(text(props.body), text::BODY).text_color(color::muted_foreground))

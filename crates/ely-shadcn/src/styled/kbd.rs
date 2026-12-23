@@ -42,7 +42,7 @@ fn cap(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
         Size::Default => space::S4 + space::S1,
-        Size::Large => space::S5,
+        Size::Large => space::S6,
     }
 }
 
@@ -51,7 +51,7 @@ fn cap(size: Size) -> Points {
 pub fn Kbd(props: KbdProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
     let ink = move || variant.get() == KbdVariant::Ink;
-    let face = move || if size.get() == Size::Large { text::LABEL } else { text::MICRO };
+    let face = move || if size.get() == Size::Large { text::LABEL } else { text::CAPTION };
     let key = move |legend: SharedString, first: bool| {
         view()
             .flex_row()
@@ -64,13 +64,12 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
                     .font_weight(FontWeight(text::LABEL.weight))
                     .text_size(move || face().size)
                     .line_height(move || cap(size.get()))
-                    .uppercase()
                     .min_w(move || cap(size.get()))
                     .h(move || cap(size.get()))
                     .px(space::S1)
                     .text_center()
-                    .rounded(radius::KEY)
-                    .border(stroke::HAIRLINE)
+                    .rounded(radius::SM)
+                    .border(stroke::BORDER)
                     .border_color(color::foreground)
                     .bg(move || if ink() { color::foreground() } else { color::card() })
                     .text_color(move || if ink() { color::background() } else { color::foreground() }),

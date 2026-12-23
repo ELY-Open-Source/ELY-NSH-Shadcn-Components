@@ -61,7 +61,7 @@ pub fn Anchor(props: AnchorProps, cx: Scope<AnchorEvent>) -> impl IntoElement {
         .items_center()
         .gap(space::S2)
         .min_h(move || touch_height(size::CONTROL_SMALL))
-        .border_l(stroke::HAIRLINE)
+        .border_l(stroke::BORDER)
         .border_color(color::border)
         .text_color(move || if current.get() { color::foreground() } else { color::muted_foreground() })
         .hover(|s| s.text_color(color::foreground))
@@ -70,12 +70,12 @@ pub fn Anchor(props: AnchorProps, cx: Scope<AnchorEvent>) -> impl IntoElement {
             view()
                 .w(space::S4)
                 .h(stroke::BORDER)
-                .bg(move || if current.get() { color::accent() } else { color::border() })
+                .bg(move || if current.get() { color::primary() } else { color::border() })
                 .origin_left()
                 .bind_transform(TransformKind::ScaleX, &reach.interpolate(&[0.0, 1.0], &[0.5, 1.0])),
         )
         .child(dynamic(move || {
-            (props.variant.get() == AnchorVariant::Index).then(|| typeset(text(move || format!("{:02}", props.index.get())), text::MICRO).text_color(color::muted_foreground))
+            (props.variant.get() == AnchorVariant::Index).then(|| typeset(text(move || format!("{:02}", props.index.get())), text::CAPTION).text_color(color::muted_foreground))
         }))
         .child(typeset(text(props.label).number_of_lines(1), text::LABEL))
 }

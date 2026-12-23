@@ -89,11 +89,11 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
             .min_h(touch_height(size::CONTROL))
             .pl(space::S3)
             .pr(space::S1)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .style_when(move || !matches(i), |s| s.hidden())
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::accent).origin_top().bind_transform(TransformKind::ScaleY, &tick))
-            .child(typeset(text(name), text::LABEL).uppercase().w(size::CONTROL * 4.0).number_of_lines(1).text_color(color::muted_foreground))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &tick))
+            .child(typeset(text(name), text::LABEL).w(size::CONTROL * 4.0).number_of_lines(1).text_color(color::muted_foreground))
             .child(
                 view().flex_1().min_w(space::S0).items_end().child(dynamic(move || {
                     props.values.with(|_| ());
@@ -128,16 +128,16 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
                     .px(space::S3)
                     .py(space::S1)
                     .bg(move || if panel() { color::foreground() } else { color::background() })
-                    .border_b(stroke::HAIRLINE)
+                    .border_b(stroke::BORDER)
                     .border_color(color::foreground)
-                    .child(typeset(text(move || props.groups.with(|t| t.get(g).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(move || if panel() { color::background() } else { color::foreground() }))
-                    .child(typeset(text(move || format!("{:02}", shown())), text::MICRO).text_color(move || if panel() { color::background() } else { color::muted_foreground() })),
+                    .child(typeset(text(move || props.groups.with(|t| t.get(g).cloned().unwrap_or_default())), text::CAPTION).text_color(move || if panel() { color::background() } else { color::foreground() }))
+                    .child(typeset(text(move || format!("{:02}", shown())), text::CAPTION).text_color(move || if panel() { color::background() } else { color::muted_foreground() })),
             )
             .children(members().into_iter().map(property))
     };
     view()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(move || if panel() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
         .bg(color::card)
@@ -148,7 +148,7 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
                 .p(space::S3)
                 .border_b(stroke::BORDER)
                 .border_color(color::foreground)
-                .child(typeset(text(props.title), text::TITLE).uppercase().text_color(color::foreground))
+                .child(typeset(text(props.title), text::TITLE).text_color(color::foreground))
                 .child(search_field().label(props.title).placeholder(props.placeholder).variant(SearchFieldVariant::Quiet).size(Size::Small).on_change(move |t: &String| query.set(t.clone()))),
         )
         .child(dynamic(move || view().children((0..props.groups.with(Vec::len)).map(group))))

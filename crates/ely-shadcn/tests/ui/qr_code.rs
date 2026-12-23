@@ -16,5 +16,5 @@ fn Probe() -> impl IntoElement {
 fn reads_the_label() {
     let (app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
     assert!(app.screen().matches("label:pairing code").unwrap());
-    assert!(app.shows("SCAN TO PAIR"), "{:?}", app.screen().texts());
+    assert!(app.shows("scan to pair"), "{:?}", app.screen().texts());
 }

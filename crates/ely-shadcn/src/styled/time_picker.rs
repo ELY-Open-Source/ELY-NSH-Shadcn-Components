@@ -55,7 +55,7 @@ pub enum TimePickerEvent {
 }
 
 /// Theme colors of a segment: the one being edited in ink, gray while disabled.
-pub(crate) const SEGMENT: &str = "text-foreground focus:bg-primary focus:text-primary-foreground focus:border-foreground disabled:text-ely-disabled";
+pub(crate) const SEGMENT: &str = "text-foreground focus:bg-primary focus:text-primary-foreground focus:border-foreground disabled:text-muted-foreground";
 
 /// A time of day, or none when empty; a malformed one is logged.
 pub(crate) fn time(text: &str) -> Option<NaiveTime> {
@@ -78,8 +78,8 @@ pub(crate) fn segment(style: StyleRefinement, size: Size) -> StyleRefinement {
         .min_w(field_height(size))
         .h(touch_height(field_height(size)))
         .px(space::S1)
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::card)
         .font_family(entry.font)

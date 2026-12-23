@@ -22,10 +22,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn keys_page_and_zoom() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("PAGE 1 OF 3") && app.shows("LOADING") && app.shows("100%"), "{:?}", app.screen().texts());
+    assert!(app.shows("page 1 of 3") && app.shows("loading") && app.shows("100%"), "{:?}", app.screen().texts());
     app.press("label:on >> nth=1").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:page 1") && app.shows("PAGE 2 OF 3"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:page 1") && app.shows("page 2 of 3"), "{:?}", app.screen().texts());
     app.press("label:bigger >> nth=1").unwrap();
     assert!(app.shows("125%"), "{:?}", app.screen().texts());
 }

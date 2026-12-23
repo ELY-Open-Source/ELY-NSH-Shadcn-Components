@@ -27,14 +27,14 @@ fn filters_keep_their_kind() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
     assert!(app.screen().matches("label:09:44 sys locked clock, system").unwrap());
-    app.press("text:EDITS").unwrap();
+    app.press("text:edits").unwrap();
     assert!(app.settle());
     assert!(!app.screen().matches("label:09:44 sys locked clock, system").unwrap());
     assert!(app.screen().matches("label:09:50 ada trimmed ch 3, edits").unwrap());
-    app.press("text:COMMENTS").unwrap();
+    app.press("text:comments").unwrap();
     assert!(app.settle());
     assert!(app.shows("nothing"), "{:?}", app.screen().texts());
-    app.press("text:EARLIER").unwrap();
+    app.press("text:earlier").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:earlier"), "{:?}", app.screen().texts());
 }

@@ -14,8 +14,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn action_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("CLOCK") && app.shows("48 khz"), "{:?}", app.screen().texts());
-    app.press("CALIBRATE").unwrap();
+    assert!(app.shows("clock") && app.shows("48 khz"), "{:?}", app.screen().texts());
+    app.press("calibrate").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("done:true"), "{:?}", app.screen().texts());
 }

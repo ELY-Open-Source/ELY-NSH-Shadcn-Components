@@ -56,9 +56,9 @@ const NUDGE: f32 = 0.02;
 #[component]
 pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0 + space::S6.0,
-        Size::Default => space::S9.0 * 2.0,
-        Size::Large => space::S9.0 * 3.0,
+        Size::Small => space::S16.0 + space::S8.0,
+        Size::Default => space::S16.0 * 2.0,
+        Size::Large => space::S16.0 * 3.0,
     };
     let inverse = move || props.variant.get() == EnvelopeEditorVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -91,20 +91,20 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         adsr.set(v);
         cx.emit(EnvelopeEditorEvent::Change(stage as u32, v[stage]));
     };
-    let line = move || if inverse() { color::inverse_accent() } else { color::foreground() };
+    let line = move || if inverse() { color::primary() } else { color::foreground() };
     let curve = canvas(move || {
         let (c, w, h) = (corners(), wide.get(), tall());
-        let grid = if inverse() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(grid)).line_width(stroke::HAIRLINE.0).line_dash(&[space::S1, space::S1]).begin_path();
+        let grid = if inverse() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(grid)).line_width(stroke::BORDER.0).line_dash(&[space::S1, space::S1]).begin_path();
         for (x, _) in &c[1..4] {
             p = p.move_to(*x, 0.0).line_to(*x, h);
         }
         p = p.move_to(0.0, h / 2.0).line_to(w, h / 2.0).stroke().line_dash(&[]);
-        p = p.fill_color(nsh_core::prelude::color(color::hatch())).begin_path().move_to(c[0].0, c[0].1);
+        p = p.fill_color(nsh_core::prelude::color(color::border())).begin_path().move_to(c[0].0, c[0].1);
         for (x, y) in &c[1..] {
             p = p.line_to(*x, *y);
         }
-        p = p.close_path().fill().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::BORDER.0).begin_path().move_to(c[0].0, c[0].1);
+        p = p.close_path().fill().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::LINE.0).begin_path().move_to(c[0].0, c[0].1);
         for (x, y) in &c[1..] {
             p = p.line_to(*x, *y);
         }
@@ -146,7 +146,7 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         let v = adsr.get()[stage];
         Some(SharedString::from(word(4).replace("{stage}", &word(stage)).replace("{value}", &format!("{v:.2}"))))
     };
-    let lit = move || if inverse() { color::signal() } else { color::accent() };
+    let lit = move || if inverse() { color::success() } else { color::primary() };
     let point = move |index: usize, x: AnimatedValue, y: Option<AnimatedValue>, base: Option<AnimatedValue>| {
         let stage = [0usize, 1, 3][index];
         let dot = space::S3.0;
@@ -164,12 +164,12 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
             .left(px(-dot / 2.0))
             .top(move || px(if index == 0 { -dot / 2.0 } else if index == 2 { tall() - dot / 2.0 } else { -dot / 2.0 }))
             .size(px(dot))
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
             .border_color(line)
-            .bg(move || if inverse() { color::inverse() } else { color::card() })
+            .bg(move || if inverse() { color::card() } else { color::card() })
             .hit_slop(touch_slop(nsh_core::Size::new(px(dot), px(dot))))
-            .focus_visible(|s| s.bg(color::accent).border_color(color::ring))
+            .focus_visible(|s| s.bg(color::primary).border_color(color::ring))
             .on_pan_start(move |_: &PanEvent| active.set(Some(stage)));
         node = match &base {
             Some(b) => node.bind_transform(TransformKind::TranslateX, &x.add(b)),
@@ -204,7 +204,7 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
                 .left(px(-space::S1.0))
                 .top(px(-space::S1.0))
                 .size(space::S2)
-                .rounded(radius::PILL)
+                .rounded(radius::FULL)
                 .bg(lit)
                 .bind_opacity(&lamp)
                 .bind_transform(TransformKind::TranslateX, &x)
@@ -221,7 +221,7 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
             .h(space::S3)
             .children((0..4).map(move |i| {
                 let (from, to) = (c[i].0, c[i + 1].0);
-                typeset(text(move || word(i)), text::MICRO).absolute().top(space::S0).left(px((from + to) / 2.0 - space::S1.0)).text_color(move || if active.get() == Some(i) { lit() } else { color::muted_foreground() })
+                typeset(text(move || word(i)), text::CAPTION).absolute().top(space::S0).left(px((from + to) / 2.0 - space::S1.0)).text_color(move || if active.get() == Some(i) { lit() } else { color::muted_foreground() })
             }))
             .into_element()
     };
@@ -234,12 +234,12 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         .child(
             view()
                 .w_full()
-                .h(move || touch_height(px(tall() + space::S6.0)))
+                .h(move || touch_height(px(tall() + space::S8.0)))
                 .p(space::S3)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .bg(move || if inverse() { color::inverse() } else { color::card() })
+                .bg(move || if inverse() { color::card() } else { color::card() })
                 .child(field),
         )
         .child(view().px(space::S3).child(dynamic(letters)))

@@ -45,8 +45,8 @@ pub struct SparklineProps {
 fn tall(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
-        Size::Default => space::S6,
-        Size::Large => space::S8,
+        Size::Default => space::S8,
+        Size::Large => space::S12,
     }
 }
 
@@ -76,11 +76,11 @@ pub fn Sparkline(props: SparklineProps) -> impl IntoElement {
             .h(h);
         if bars {
             marks.x_scale(Some(Scale::Band(band))).child(nsh_base::plot::bar().value(RowAccessor::key(key(0))).stack(Some(SharedString::from("all"))).stagger(Percentage(0.5)).fill_color(color::foreground))
-                .child(nsh_base::plot::bar().value(RowAccessor::key(key(1))).stack(Some(SharedString::from("all"))).fill_color(color::accent))
+                .child(nsh_base::plot::bar().value(RowAccessor::key(key(1))).stack(Some(SharedString::from("all"))).fill_color(color::primary))
         } else {
             marks
-                .child(nsh_base::plot::line().y(RowAccessor::key(key(0))).curve(Curve::Linear).stroke_color(color::foreground).stroke_width(stroke::ICON))
-                .child(nsh_base::plot::dot().value(RowAccessor::key(key(1))).r(DotRadius::Points(stroke::BORDER)).fill_color(color::accent).stroke_color(color::accent).stroke_width(stroke::HAIRLINE))
+                .child(nsh_base::plot::line().y(RowAccessor::key(key(0))).curve(Curve::Linear).stroke_color(color::foreground).stroke_width(stroke::LINE))
+                .child(nsh_base::plot::dot().value(RowAccessor::key(key(1))).r(DotRadius::Points(stroke::BORDER)).fill_color(color::primary).stroke_color(color::primary).stroke_width(stroke::BORDER))
         }
     });
     view()
@@ -88,8 +88,8 @@ pub fn Sparkline(props: SparklineProps) -> impl IntoElement {
         .flex_wrap()
         .items_center()
         .gap(space::S2)
-        .child(typeset(text(props.label), text::MICRO).flex_shrink(1.0).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(props.label), text::CAPTION).flex_shrink(1.0).text_color(color::muted_foreground))
         .child(trace)
         .child(typeset(text(move || reading(last(), &props.unit.get())), text::LABEL).text_color(color::foreground))
-        .child(typeset(text(move || format!("{}{:.1}", if change() >= 0.0 { "▲" } else { "▼" }, change().abs())), text::MICRO).text_color(move || if change() >= 0.0 { color::foreground() } else { color::accent() }))
+        .child(typeset(text(move || format!("{}{:.1}", if change() >= 0.0 { "▲" } else { "▼" }, change().abs())), text::CAPTION).text_color(move || if change() >= 0.0 { color::foreground() } else { color::primary() }))
 }

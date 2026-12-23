@@ -65,15 +65,15 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
         .min_h(touch_height(size::CONTROL_SMALL))
         .justify_center()
         .focus_visible(|s| s.bg(color::muted))
-        .child(typeset(text(props.trigger), text::LABEL).uppercase().text_color(color::foreground))
+        .child(typeset(text(props.trigger), text::LABEL).text_color(color::foreground))
         .child(
             view()
                 .relative()
                 .h(stroke::BORDER)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_dashed()
                 .border_color(color::muted_foreground)
-                .child(view().absolute().inset(space::S0).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
+                .child(view().absolute().inset(space::S0).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
         );
     let code = move || props.title.with(|t| t.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>());
     let readout = move |i: usize| {
@@ -85,11 +85,11 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
             .flex_1()
             .gap(space::S1)
             .p(space::S2)
-            .border_l(if i > 0 { stroke::HAIRLINE } else { space::S0 })
+            .border_l(if i > 0 { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .bind_transform(TransformKind::TranslateY, &lift)
             .child(typeset(text(move || props.values.with(|v| v.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(color::foreground))
-            .child(typeset(text(move || props.labels.with(|v| v.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(move || props.labels.with(|v| v.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
     };
     nsh_base::hover_card()
         .on_open_change(move |e: &nsh_base::HoverCardEvent| {
@@ -106,22 +106,22 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
         .trigger(name)
         .child(
             view()
-                .w(space::S9 * 5.0)
+                .w(space::S16 * 5.0)
                 .child(
                     view()
                         .flex_row()
                         .gap(space::S3)
                         .p(space::S3)
-                        .child(view().size(size::CONTROL_LARGE).items_center().justify_center().rounded(radius::KEY).bg(color::foreground).child(typeset(text(code), text::LABEL).uppercase().text_color(color::background)))
+                        .child(view().size(size::CONTROL_LARGE).items_center().justify_center().rounded(radius::SM).bg(color::foreground).child(typeset(text(code), text::LABEL).text_color(color::background)))
                         .child(
                             view()
                                 .flex_1()
                                 .gap(space::S1)
-                                .child(typeset(text(props.title), text::LABEL).uppercase().text_color(color::foreground))
-                                .child(typeset(text(props.subtitle), text::MICRO).text_color(color::muted_foreground))
+                                .child(typeset(text(props.title), text::LABEL).text_color(color::foreground))
+                                .child(typeset(text(props.subtitle), text::CAPTION).text_color(color::muted_foreground))
                                 .child(typeset(text(props.body), text::BODY).text_color(color::foreground).style_when(compact, |s| s.hidden())),
                         ),
                 )
-                .child(dynamic(move || view().flex_row().border_t(stroke::HAIRLINE).border_color(color::border).style_when(compact, |s| s.hidden()).children((0..props.values.with(Vec::len)).map(readout)))),
+                .child(dynamic(move || view().flex_row().border_t(stroke::BORDER).border_color(color::border).style_when(compact, |s| s.hidden()).children((0..props.values.with(Vec::len)).map(readout)))),
         )
 }

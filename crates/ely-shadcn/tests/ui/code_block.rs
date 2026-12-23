@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 fn lines_are_numbered_and_copied() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle(), "the app never settled");
-    for t in ["1", "2", "3", "a = 1", "c = 3", "BENCH.TOML"] {
+    for t in ["1", "2", "3", "a = 1", "c = 3", "bench.toml"] {
         assert!(app.shows(t), "{t}: {:?}", app.screen().texts());
     }
     app.press("label:copy config").unwrap();

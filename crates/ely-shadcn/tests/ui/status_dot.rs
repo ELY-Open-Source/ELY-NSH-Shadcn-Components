@@ -16,5 +16,5 @@ fn Probe() -> impl IntoElement {
 fn reads_the_state() {
     let (app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
     assert!(app.screen().matches("label:busy").unwrap());
-    assert!(app.shows("BUSY"), "{:?}", app.screen().texts());
+    assert!(app.shows("busy"), "{:?}", app.screen().texts());
 }

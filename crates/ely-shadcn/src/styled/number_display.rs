@@ -49,9 +49,9 @@ pub struct NumberDisplayProps {
 /// The type at `size`.
 fn face(size: Size) -> TypeStyle {
     match size {
-        Size::Small => text::LEAD,
-        Size::Default => text::READOUT,
-        Size::Large => text::READOUT_XL,
+        Size::Small => text::H3,
+        Size::Default => text::STAT,
+        Size::Large => text::STAT_LARGE,
     }
 }
 
@@ -66,7 +66,7 @@ pub fn NumberDisplay(props: NumberDisplayProps) -> impl IntoElement {
     });
     let tone = move || {
         let v = props.value.get();
-        if !delta() || v == 0.0 { color::foreground() } else if v > 0.0 { color::signal() } else { color::destructive() }
+        if !delta() || v == 0.0 { color::foreground() } else if v > 0.0 { color::success() } else { color::destructive() }
     };
     let glyph = move |from_right: usize| shown.with(|s| s.chars().rev().nth(from_right).unwrap_or(' '));
     let digits = dynamic(move || {

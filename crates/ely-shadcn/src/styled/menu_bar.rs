@@ -75,16 +75,16 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
             .h(touch_height(size::CONTROL))
             .justify_center()
             .px(space::S3)
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .bg(move || match (on(), ink()) {
-                (true, true) => color::accent(),
+                (true, true) => color::primary(),
                 (true, false) => color::foreground(),
                 _ => AdaptiveColor::TRANSPARENT,
             })
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::LABEL).uppercase().text_color(move || match (on(), ink()) {
-                (true, true) => color::accent_foreground(),
+            .child(typeset(text(name), text::LABEL).text_color(move || match (on(), ink()) {
+                (true, true) => color::primary_foreground(),
                 (true, false) | (false, true) => color::background(),
                 (false, false) => color::foreground(),
             }));
@@ -106,7 +106,7 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .trigger(trigger)
-            .child(view().min_w(space::S9 * 4.0).py(space::S1).on_key_down(step).children((0..size).map(move |i| {
+            .child(view().min_w(space::S16 * 4.0).py(space::S1).on_key_down(step).children((0..size).map(move |i| {
                 menu_item()
                     .label(move || props.items.with(|t| t.get(m).and_then(|row| row.get(i)).cloned().unwrap_or_default()))
                     .shortcut(move || props.shortcuts.with(|t| t.get(m).and_then(|row| row.get(i)).map(|s| SharedString::from(s.trim().to_string())).unwrap_or_default()))

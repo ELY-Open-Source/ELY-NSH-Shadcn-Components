@@ -16,6 +16,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Tool tests
         run: python -m unittest discover -s tools -p "test_*.py"
+      - name: Tokens and themes are fresh
+        run: python tools/tokens.py --check
       - name: Source checks
         run: python tools/ci.py
       - name: Headless component tests

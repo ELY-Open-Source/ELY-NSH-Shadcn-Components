@@ -28,5 +28,5 @@ fn keys_move_the_puck() {
     app.press_key("right").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 0.55 0.50"), "{:?}", app.screen().texts());
-    assert!(app.shows("X 0.55 // Y 0.50"), "{:?}", app.screen().texts());
+    assert!(app.shows("x 0.55 // y 0.50"), "{:?}", app.screen().texts());
 }

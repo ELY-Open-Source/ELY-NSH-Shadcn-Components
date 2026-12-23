@@ -29,7 +29,7 @@ fn totals_sum_and_presses_report() {
     assert!(app.shows("34") && app.shows("31") && app.shows("37"), "{:?}", app.screen().texts());
     app.press("label:w1").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("W1 ▼"), "{:?}", app.screen().texts());
+    assert!(app.shows("w1 ▼"), "{:?}", app.screen().texts());
     app.press("label:b2").unwrap();
     assert!(app.settle());
     assert!(app.shows("picked:Some(1)"), "{:?}", app.screen().texts());

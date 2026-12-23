@@ -76,17 +76,17 @@ pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoE
             .gap(space::S2)
             .w(touch_height(size::CONTROL_LARGE + space::S4))
             .py(space::S3)
-            .rounded(move || if flush() { radius::NONE } else { radius::MICRO })
-            .border(move || if flush() { space::S0 } else { stroke::HAIRLINE })
-            .border_l(if main { stroke::FOCUS } else { stroke::HAIRLINE })
+            .rounded(move || if flush() { radius::NONE } else { radius::MD })
+            .border(move || if flush() { space::S0 } else { stroke::BORDER })
+            .border_l(if main { stroke::BORDER } else { stroke::BORDER })
             .border_color(color::foreground)
             .bg(move || if flush() { AdaptiveColor::TRANSPARENT } else { color::card() })
-            .child(view().size(space::S2).rounded(radius::PILL).bg(move || if level() > 0.0 { color::destructive() } else { color::led_off() }))
+            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if level() > 0.0 { color::destructive() } else { color::muted() }))
             .child(
                 view()
                     .items_center()
-                    .child(typeset(text(move || word(1).replace("{value}", &format!("{:+.1}", level()))), text::MICRO).text_color(color::foreground))
-                    .child(view().w_full().h(stroke::BORDER).bg(color::accent).bind_opacity(&flash)),
+                    .child(typeset(text(move || word(1).replace("{value}", &format!("{:+.1}", level()))), text::CAPTION).text_color(color::foreground))
+                    .child(view().w_full().h(stroke::BORDER).bg(color::primary).bind_opacity(&flash)),
             )
             .child(
                 fader()
@@ -109,7 +109,7 @@ pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoE
                         cx.emit(FaderBankEvent::Change(i as u32, *v));
                     }),
             )
-            .child(typeset(text(name), text::MICRO).uppercase().number_of_lines(1).text_color(move || if main { color::accent() } else { color::foreground() }))
+            .child(typeset(text(name), text::CAPTION).number_of_lines(1).text_color(move || if main { color::primary() } else { color::foreground() }))
     };
     view()
         .accessible(true)

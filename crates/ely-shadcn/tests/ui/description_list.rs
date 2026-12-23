@@ -13,7 +13,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn terms_meet_details() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("EL-0042") && app.shows("2.4.1") && app.shows("SERIAL"), "{:?}", app.screen().texts());
+    assert!(app.shows("EL-0042") && app.shows("2.4.1") && app.shows("serial"), "{:?}", app.screen().texts());
 }
 
 #[component]

@@ -73,7 +73,7 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
         view()
             .gap(space::S2)
             .py(space::S3)
-            .border_t(stroke::HAIRLINE)
+            .border_t(stroke::BORDER)
             .border_color(color::border)
             .child(
                 chip_select()
@@ -98,9 +98,9 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
-        .max_w(space::S9 * 5.0)
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .max_w(space::S16 * 5.0)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
         .overflow_hidden()
@@ -109,16 +109,16 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .h(size::PANEL_HEADER)
+                .h(size::HEADER)
                 .px(space::S3)
-                .bg(move || if rail() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
-                .text_color(move || if rail() { color::inverse_foreground() } else { color::foreground() })
+                .bg(move || if rail() { color::card() } else { AdaptiveColor::TRANSPARENT })
+                .text_color(move || if rail() { color::card_foreground() } else { color::foreground() })
                 .child(typeset(text(props.title).number_of_lines(1), text::LABEL))
                 .child(
                     typeset(text(move || format!("{:02}", chosen.with(|c| c.iter().map(Vec::len).sum::<usize>()))), text::LABEL)
                         .px(space::S1)
-                        .bg(color::accent)
-                        .text_color(color::accent_foreground)
+                        .bg(color::primary)
+                        .text_color(color::primary_foreground)
                         .bind_transform(TransformKind::TranslateY, &tally.interpolate(&[0.0, 1.0], &[space::S1.0, 0.0]))
                         .bind_opacity(&tally),
                 ),
@@ -130,7 +130,7 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                 .justify_end()
                 .gap(space::S2)
                 .p(space::S3)
-                .border_t(stroke::HAIRLINE)
+                .border_t(stroke::BORDER)
                 .border_color(color::foreground)
                 .child(
                     button().label(props.reset).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {

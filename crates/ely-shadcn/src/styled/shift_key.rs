@@ -74,11 +74,11 @@ pub fn ShiftKey(props: ShiftKeyProps, cx: Scope<ShiftKeyEvent>) -> impl IntoElem
         }
     });
     let ink = move || props.variant.get() == ShiftKeyVariant::Ink;
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let tall = move || match props.size.get() {
         Size::Small => size::CONTROL,
         Size::Default => size::CONTROL_LARGE,
-        Size::Large => space::S8,
+        Size::Large => space::S12,
     };
     let shift = state_transition(view())
         .role(AccessibilityRole::Button)
@@ -98,12 +98,12 @@ pub fn ShiftKey(props: ShiftKeyProps, cx: Scope<ShiftKeyEvent>) -> impl IntoElem
         .h(move || touch_height(tall()))
         .px(space::S4)
         .self_start()
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if on() { color::foreground() } else if ink() { color::inverse() } else { color::card() })
-        .text_color(move || if on() { color::background() } else if ink() { color::inverse_foreground() } else { color::foreground() })
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .bg(move || if on() { color::foreground() } else if ink() { color::card() } else { color::card() })
+        .text_color(move || if on() { color::background() } else if ink() { color::card_foreground() } else { color::foreground() })
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(icon().glyph(IconGlyph::Shift))
         .child(typeset(text(move || word(0)), text::LABEL));
     let legend = move |i: usize, name: SharedString| {
@@ -130,12 +130,12 @@ pub fn ShiftKey(props: ShiftKeyProps, cx: Scope<ShiftKeyEvent>) -> impl IntoElem
             .gap(space::S1)
             .h(touch_height(size::CONTROL_SMALL))
             .px(space::S2)
-            .rounded(radius::MICRO)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
             .border_color(color::border)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(view().size(space::S1).bg(lit).bind_opacity(&glow))
-            .child(typeset(text(name), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(name), text::CAPTION).text_color(color::muted_foreground))
             .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(lit).bind_transform(TransformKind::ScaleX, &glow))
     };
     view()
@@ -153,7 +153,7 @@ pub fn ShiftKey(props: ShiftKeyProps, cx: Scope<ShiftKeyEvent>) -> impl IntoElem
                         .gap(space::S1)
                         .accessible(true)
                         .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
-                        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if latched.get() { lit() } else { color::led_off() }).bind_opacity(&breath))
+                        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if latched.get() { lit() } else { color::muted() }).bind_opacity(&breath))
                         .child(typeset(text(move || if latched.get() { word(1) } else { SharedString::default() }), text::LABEL).text_color(color::foreground)),
                 ),
         )

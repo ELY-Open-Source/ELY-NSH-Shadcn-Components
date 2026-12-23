@@ -90,7 +90,7 @@ pub fn TableOfContents(props: TableOfContentsProps, cx: Scope<TableOfContentsEve
             .bg(move || if here() && numbered() { color::muted() } else { AdaptiveColor::TRANSPARENT })
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(format!("{:02}", i + 1)), text::MICRO).text_color(move || if here() { color::accent() } else { color::muted_foreground() }).style_when(move || !numbered(), |s| s.hidden()))
+            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(move || if here() { color::primary() } else { color::muted_foreground() }).style_when(move || !numbered(), |s| s.hidden()))
             .child(typeset(text(name), text::BODY).flex_1().text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
     };
     view()
@@ -99,13 +99,13 @@ pub fn TableOfContents(props: TableOfContentsProps, cx: Scope<TableOfContentsEve
         .label(props.title)
         .w_full()
         .gap(space::S2)
-        .child(typeset(text(props.title), text::MICRO).uppercase().pb(space::S1).border_b(stroke::BORDER).border_color(color::foreground).text_color(color::foreground))
+        .child(typeset(text(props.title), text::CAPTION).pb(space::S1).border_b(stroke::BORDER).border_color(color::foreground).text_color(color::foreground))
         .child(
             view()
                 .relative()
-                .border_l(move || if numbered() { space::S0 } else { stroke::HAIRLINE })
+                .border_l(move || if numbered() { space::S0 } else { stroke::BORDER })
                 .border_color(color::border)
-                .child(view().absolute().top(space::S0).left(space::S0).w(stroke::FOCUS).h(stroke::BORDER).bg(color::accent).origin_top_left().style_when(numbered, |s| s.hidden()).bind_transform(TransformKind::TranslateY, &drop).bind_transform(TransformKind::ScaleY, &stretch))
+                .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(stroke::BORDER).bg(color::primary).origin_top_left().style_when(numbered, |s| s.hidden()).bind_transform(TransformKind::TranslateY, &drop).bind_transform(TransformKind::ScaleY, &stretch))
                 .child(dynamic(move || view().children((0..props.headings.with(Vec::len)).map(entry)))),
         )
 }

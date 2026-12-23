@@ -24,7 +24,7 @@ fn Probe() -> impl IntoElement {
 fn a_fader_reports_its_channel() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("CH 02"), "{:?}", app.screen().texts());
+    assert!(app.shows("ch 02"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.press_key("tab").unwrap();
     app.press_key("up").unwrap();

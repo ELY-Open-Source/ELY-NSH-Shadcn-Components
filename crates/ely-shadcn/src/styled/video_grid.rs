@@ -103,10 +103,10 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             .relative()
             .w_full()
             .aspect_ratio(RATIO)
-            .rounded(radius::MICRO)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
-            .bg(color::inverse)
+            .bg(color::card)
             .overflow_hidden()
             .items_center()
             .justify_center()
@@ -119,7 +119,7 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
                     video(move || source(i).to_string()).absolute().inset(space::S0).muted(true).repeat(true).into_element()
                 }
             }))
-            .child(when(talking, move || view().absolute().inset(space::S0).border(stroke::BORDER * 2.0).border_color(color::accent).rounded(radius::MICRO).bind_opacity(&breath)))
+            .child(when(talking, move || view().absolute().inset(space::S0).border(stroke::BORDER * 2.0).border_color(color::primary).rounded(radius::MD).bind_opacity(&breath)))
             .child(
                 view()
                     .absolute()
@@ -129,14 +129,14 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
                     .items_center()
                     .gap(space::S1)
                     .px(space::S1)
-                    .bg(color::inverse)
-                    .text_color(color::inverse_foreground)
+                    .bg(color::card)
+                    .text_color(color::card_foreground)
                     .child(when(move || muted(i), || icon().glyph(IconGlyph::MicOff).size(Size::Small)))
-                    .child(typeset(text(move || name(i)), text::MICRO).uppercase().number_of_lines(1).text_color(color::inverse_foreground)),
+                    .child(typeset(text(move || name(i)), text::CAPTION).number_of_lines(1).text_color(color::card_foreground)),
             )
-            .child(when(move || pinned.get() == Some(i), move || view().absolute().top(space::S0).left(space::S2).w(space::S2).h(space::S4).bg(color::accent)))
+            .child(when(move || pinned.get() == Some(i), move || view().absolute().top(space::S0).left(space::S2).w(space::S2).h(space::S4).bg(color::primary)))
             .child(
-                view().absolute().top(space::S2).right(space::S2).rounded(radius::KEY).bg(color::inverse).text_color(color::inverse_foreground).child(
+                view().absolute().top(space::S2).right(space::S2).rounded(radius::SM).bg(color::card).text_color(color::card_foreground).child(
                     icon_button()
                         .glyph(IconGlyph::Pin)
                         .label(Prop::bind(move || SharedString::from(format!("{} {}", if pinned.get() == Some(i) { word(3) } else { word(2) }, name(i)))))
@@ -157,11 +157,11 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             .aspect_ratio(RATIO)
             .items_center()
             .justify_center()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::muted)
-            .child(view().absolute().inset(space::S0).m(space::S1).border(stroke::HAIRLINE).border_color(color::border).rounded(radius::MICRO))
+            .child(view().absolute().inset(space::S0).m(space::S1).border(stroke::BORDER).border_color(color::border).rounded(radius::MD))
             .child(typeset(text(SharedString::from(word(4).replace("{n}", &hidden.to_string()))), text::TITLE).text_color(color::foreground))
     };
     view().accessible(true).role(AccessibilityRole::Group).label(props.label).w_full().child(dynamic(move || {

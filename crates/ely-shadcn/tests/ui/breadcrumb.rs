@@ -19,10 +19,10 @@ fn Probe() -> impl IntoElement {
 fn folds_opens_and_reports() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("role:navigation[trail]").unwrap());
-    assert!(!app.shows("RACK") && app.shows("CHANNEL"), "{:?}", app.screen().texts());
+    assert!(!app.shows("rack") && app.shows("channel"), "{:?}", app.screen().texts());
     app.press("label:show levels").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("RACK"), "{:?}", app.screen().texts());
+    assert!(app.shows("rack"), "{:?}", app.screen().texts());
     app.press("label:rack").unwrap();
     assert!(app.settle());
     assert!(app.shows("went:1"), "{:?}", app.screen().texts());

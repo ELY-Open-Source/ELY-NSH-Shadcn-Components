@@ -101,12 +101,12 @@ pub fn BpmDisplay(props: BpmDisplayProps, cx: Scope<BpmDisplayEvent>) -> impl In
         .justify_center()
         .px(space::S3)
         .h(touch_height(size::CONTROL))
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
         .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(move || word(0)), text::LABEL).text_color(move || if props.connected.get() { color::disabled() } else { color::foreground() }));
+        .child(typeset(text(move || word(0)), text::LABEL).text_color(move || if props.connected.get() { color::muted_foreground() } else { color::foreground() }));
     view()
         .flex_row()
         .items_center()
@@ -124,12 +124,12 @@ pub fn BpmDisplay(props: BpmDisplayProps, cx: Scope<BpmDisplayEvent>) -> impl In
                         .variant(move || if props.variant.get() == BpmDisplayVariant::Lcd { SegmentDisplayVariant::Lcd } else { SegmentDisplayVariant::Led })
                         .size(props.size),
                 )
-                .child(view().absolute().top(space::S1).right(space::S1).size(space::S2).rounded(radius::PILL).bg(color::accent).bind_opacity(&beat)),
+                .child(view().absolute().top(space::S1).right(space::S1).size(space::S2).rounded(radius::FULL).bg(color::primary).bind_opacity(&beat)),
         )
         .child(
             view()
                 .gap(space::S2)
                 .child(key)
-                .child(view().flex_row().items_center().gap(space::S1).child(view().size(space::S2).rounded(radius::PILL).bg(move || if props.connected.get() { color::signal() } else { color::led_off() })).child(typeset(text(move || word(2)), text::MICRO).text_color(color::muted_foreground))),
+                .child(view().flex_row().items_center().gap(space::S1).child(view().size(space::S2).rounded(radius::FULL).bg(move || if props.connected.get() { color::success() } else { color::muted() })).child(typeset(text(move || word(2)), text::CAPTION).text_color(color::muted_foreground))),
         )
 }

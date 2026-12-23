@@ -35,7 +35,7 @@ pub struct DescriptionListProps {
 }
 
 /// The width at which cells go two across.
-const FOLD: f32 = space::S9.0 * 6.0;
+const FOLD: f32 = space::S16.0 * 6.0;
 
 /// A spec plate of term and detail pairs; each pair slides in after the one above it.
 #[component]
@@ -60,19 +60,19 @@ pub fn DescriptionList(props: DescriptionListProps) -> impl IntoElement {
             .py(space::S2)
             .px(move || if cells() { space::S3 } else { space::S0 })
             .w(move || Length::from(relative(if cells() && wide.get() >= FOLD { 0.5 } else { 1.0 })))
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .style_when(cells, |s| s.flex_col().items_start())
             .bind_opacity(&shown)
             .bind_transform(TransformKind::TranslateY, &shown.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
-            .child(typeset(text(term), text::LABEL).uppercase().flex_shrink(1.0).max_w(relative(1.0)).text_color(color::muted_foreground).style_when(cells, |s| s.text_size(text::MICRO.size)))
-            .child(view().flex_1().min_w(space::S2).h(stroke::HAIRLINE).bg(color::border).style_when(cells, |s| s.hidden()))
+            .child(typeset(text(term), text::LABEL).flex_shrink(1.0).max_w(relative(1.0)).text_color(color::muted_foreground).style_when(cells, |s| s.text_size(text::CAPTION.size)))
+            .child(view().flex_1().min_w(space::S2).h(stroke::BORDER).bg(color::border).style_when(cells, |s| s.hidden()))
             .child(typeset(text(detail), text::INPUT).text_right().flex_shrink(1.0).min_w(auto()).max_w(relative(1.0)).text_color(color::foreground))
     };
     view()
         .w_full()
         .gap(space::S2)
-        .child(dynamic(move || (!props.title.with(|t| t.is_empty())).then(|| typeset(text(props.title), text::TITLE).uppercase().text_color(color::foreground))))
+        .child(dynamic(move || (!props.title.with(|t| t.is_empty())).then(|| typeset(text(props.title), text::TITLE).text_color(color::foreground))))
         .child(
             view()
                 .accessible(true)

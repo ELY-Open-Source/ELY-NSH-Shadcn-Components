@@ -77,13 +77,13 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
         .gap(space::S2)
         .min_h(touch_height(size::CONTROL_LARGE))
         .mx(space::S2)
-        .rounded(radius::KEY)
-        .bg(color::accent)
+        .rounded(radius::SM)
+        .bg(color::primary)
         .hover(|s| s.opacity(0.85))
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .style_when(move || props.action.with(|a| a.is_empty()), |s| s.hidden())
-        .child(view().text_color(color::accent_foreground).bind_opacity(&breathe).child(icon().glyph(IconGlyph::Record).size(Size::Small)))
-        .child(typeset(text(props.action), text::LABEL).uppercase().text_color(color::accent_foreground));
+        .child(view().text_color(color::primary_foreground).bind_opacity(&breathe).child(icon().glyph(IconGlyph::Record).size(Size::Small)))
+        .child(typeset(text(props.action), text::LABEL).text_color(color::primary_foreground));
     let slot = move |i: usize| {
         nav_item()
             .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
@@ -101,7 +101,7 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
         .role(AccessibilityRole::Navigation)
         .label(props.label)
         .h_full()
-        .w(move || if wide.get() { space::S9 * 4.0 } else { space::S9 * 1.75 })
+        .w(move || if wide.get() { space::S16 * 4.0 } else { space::S16 * 1.75 })
         .gap(space::S2)
         .py(space::S2)
         .bg(color::card)
@@ -113,6 +113,6 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
             ),
         )
         .child(action)
-        .child(view().mx(space::S2).h(stroke::HAIRLINE).bg(color::border))
+        .child(view().mx(space::S2).h(stroke::BORDER).bg(color::border))
         .child(dynamic(move || view().gap(space::S1).children((0..props.items.with(Vec::len)).map(slot))))
 }

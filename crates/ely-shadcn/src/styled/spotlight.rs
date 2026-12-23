@@ -116,12 +116,12 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
             .h(touch_height(size::CONTROL_LARGE))
             .px(space::S3)
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default())), text::MICRO).uppercase().w(space::S9 * 1.5).text_color(color::muted_foreground))
+            .child(typeset(text(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default())), text::CAPTION).w(space::S16 * 1.5).text_color(color::muted_foreground))
             .child(
                 view()
                     .flex_1()
-                    .child(typeset(text(move || name(c, i)), text::LABEL).uppercase().number_of_lines(1).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
-                    .child(typeset(text(move || detail(c, i)), text::MICRO).number_of_lines(1).text_color(color::muted_foreground).style_when(move || !list(), |s| s.hidden())),
+                    .child(typeset(text(move || name(c, i)), text::LABEL).number_of_lines(1).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
+                    .child(typeset(text(move || detail(c, i)), text::CAPTION).number_of_lines(1).text_color(color::muted_foreground).style_when(move || !list(), |s| s.hidden())),
             )
     };
     let preview = move || {
@@ -132,20 +132,20 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
         }
         view()
             .flex_1()
-            .min_w(space::S9 * 4.0)
+            .min_w(space::S16 * 4.0)
             .gap(space::S2)
             .p(space::S4)
             .bg(color::muted)
-            .border_l(move || if fold.get() { space::S0 } else { stroke::HAIRLINE })
-            .border_t(move || if fold.get() { stroke::HAIRLINE } else { space::S0 })
+            .border_l(move || if fold.get() { space::S0 } else { stroke::BORDER })
+            .border_t(move || if fold.get() { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .style_when(move || list() || pick.is_none(), |s| s.hidden())
             .bind_transform(TransformKind::TranslateY, &rise)
             .children(pick.map(|(c, i)| {
                 view()
                     .gap(space::S2)
-                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::accent))
-                    .child(typeset(text(name(c, i)), text::TITLE).uppercase().text_color(color::foreground))
+                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::primary))
+                    .child(typeset(text(name(c, i)), text::TITLE).text_color(color::foreground))
                     .child(typeset(text(detail(c, i)), text::BODY).text_color(color::muted_foreground))
             }))
     };
@@ -154,12 +154,12 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
         .role(AccessibilityRole::Search)
         .label(props.label)
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
         .overflow_hidden()
-        .on_layout(move |b: &Bounds<Points>| fold.set(b.size.width.0 < space::S9.0 * 10.0))
+        .on_layout(move |b: &Bounds<Points>| fold.set(b.size.width.0 < space::S16.0 * 10.0))
         .child(
             view()
                 .gap(space::S2)
@@ -191,11 +191,11 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
                         .relative()
                         .flex_1()
                         .py(space::S1)
-                        .child(view().absolute().top(space::S1).left(space::S0).right(space::S0).h(touch_height(size::CONTROL_LARGE)).bg(color::muted).border_l(stroke::FOCUS).border_color(color::accent).bind_transform(TransformKind::TranslateY, &band))
+                        .child(view().absolute().top(space::S1).left(space::S0).right(space::S0).h(touch_height(size::CONTROL_LARGE)).bg(color::muted).border_l(stroke::BORDER).border_color(color::primary).bind_transform(TransformKind::TranslateY, &band))
                         .children(hits.into_iter().enumerate().map(move |(at, pick)| row(at, pick))),
                 )
                 .child(dynamic(preview))
                 .into_element()
         }))
-        .child(typeset(text(props.hint), text::MICRO).px(space::S3).py(space::S2).border_t(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground))
+        .child(typeset(text(props.hint), text::CAPTION).px(space::S3).py(space::S2).border_t(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
 }

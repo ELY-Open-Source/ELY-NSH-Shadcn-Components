@@ -90,7 +90,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
         let list = if part == Part::Field { props.fields } else { props.operators };
         let trigger = picker(nsh_base::button(), Size::Small, open, Prop::from(false))
             .accessibility_label(move || Some(word(list, current(id, part))))
-            .min_w(move || if part == Part::Field { space::S9 * 2.0 } else { space::S9 * 1.5 })
+            .min_w(move || if part == Part::Field { space::S16 * 2.0 } else { space::S16 * 1.5 })
             .child(typeset(text(move || word(list, current(id, part))), text::LABEL).number_of_lines(1).flex_grow(1.0))
             .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
         nsh_base::popover()
@@ -124,7 +124,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                     .text_color(color::card_foreground)
                     .hover(|s| s.bg(color::muted))
                     .focus(|s| s.bg(color::muted))
-                    .child(view().size(space::S2).bg(move || if current(id, part) == at() { color::accent() } else { AdaptiveColor::TRANSPARENT }))
+                    .child(view().size(space::S2).bg(move || if current(id, part) == at() { color::primary() } else { AdaptiveColor::TRANSPARENT }))
                     .child(typeset(text(name), text::LABEL))
             })))
     };
@@ -148,14 +148,14 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .bind_transform(TransformKind::TranslateX, &enter.interpolate(&[0.0, 1.0], &[-space::S4.0, 0.0]))
             .child(
                 view()
-                    .w(space::S7)
+                    .w(space::S10)
                     .items_center()
                     .child(view().w(stroke::BORDER).flex_grow(1.0).bg(move || if index.get() == 0 { AdaptiveColor::TRANSPARENT } else { color::foreground() }))
                     .child(
-                        typeset(text(move || if index.get() == 0 { format!("{:02}", index.get() + 1) } else { join().to_string() }), text::MICRO)
+                        typeset(text(move || if index.get() == 0 { format!("{:02}", index.get() + 1) } else { join().to_string() }), text::CAPTION)
                             .px(space::S1)
-                            .bg(move || if index.get() == 0 { color::foreground() } else { color::accent() })
-                            .text_color(move || if index.get() == 0 { color::background() } else { color::accent_foreground() }),
+                            .bg(move || if index.get() == 0 { color::foreground() } else { color::primary() })
+                            .text_color(move || if index.get() == 0 { color::background() } else { color::primary_foreground() }),
                     )
                     .child(view().w(stroke::BORDER).flex_grow(1.0).bg(color::foreground)),
             )
@@ -171,7 +171,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                     .py(space::S1)
                     .child(drop(id, Part::Field))
                     .child(drop(id, Part::Op))
-                    .child(field_box(view(), Prop::from(Size::Small), Prop::from(false), Prop::from(false)).flex_grow(1.0).basis(space::S9 * 2.0).h(touch_height(size::CONTROL_SMALL)).child(entry(value, Prop::from(Size::Small), Prop::from(false))))
+                    .child(field_box(view(), Prop::from(Size::Small), Prop::from(false), Prop::from(false)).flex_grow(1.0).basis(space::S16 * 2.0).h(touch_height(size::CONTROL_SMALL)).child(entry(value, Prop::from(Size::Small), Prop::from(false))))
                     .child(
                         icon_button()
                             .glyph(IconGlyph::Close)
@@ -199,7 +199,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .justify_center()
             .bg(move || if any.get() == which { color::primary() } else { AdaptiveColor::TRANSPARENT })
             .text_color(move || if any.get() == which { color::primary_foreground() } else { color::muted_foreground() })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(typeset(text(move || word(props.combinators, u32::from(which))), text::LABEL))
     };
     view()
@@ -214,10 +214,10 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                 .items_center()
                 .justify_between()
                 .pb(space::S2)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::foreground)
                 .child(typeset(text(props.title).number_of_lines(1), text::LABEL))
-                .child(view().flex_row().border(stroke::HAIRLINE).border_color(color::foreground).rounded(radius::KEY).overflow_hidden().child(join_key(false)).child(join_key(true))),
+                .child(view().flex_row().border(stroke::BORDER).border_color(color::foreground).rounded(radius::SM).overflow_hidden().child(join_key(false)).child(join_key(true))),
         )
         .child(view().child(each(rules, |r: &Rule| r.id, rule_row)))
         .child(
@@ -232,9 +232,9 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             view()
                 .gap(space::S1)
                 .p(space::S3)
-                .rounded(radius::MICRO)
-                .bg(color::inverse)
-                .child(typeset(text(props.preview), text::MICRO).uppercase().text_color(color::inverse_accent))
-                .child(typeset(text(query), text::BODY).text_color(color::inverse_foreground)),
+                .rounded(radius::MD)
+                .bg(color::card)
+                .child(typeset(text(props.preview), text::CAPTION).text_color(color::primary))
+                .child(typeset(text(query), text::BODY).text_color(color::card_foreground)),
         )
 }

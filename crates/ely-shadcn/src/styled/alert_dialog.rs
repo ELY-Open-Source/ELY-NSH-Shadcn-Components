@@ -59,20 +59,20 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
             let (drop, slide) = (animated_value(0.0), animated_value(0.0));
             if !reduce_motion() {
                 drop.keyframes([Keyframe::new(-space::S4.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-                slide.keyframes([Keyframe::new(-space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
+                slide.keyframes([Keyframe::new(-space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
             }
             let ladder = view()
                 .h(space::S2)
                 .overflow_hidden()
-                .bg(color::accent)
+                .bg(color::primary)
                 .style_when(move || !danger(), |s| s.hidden())
-                .child(view().flex_row().gap(space::S3).w(space::S9 * 12.0).bind_transform(TransformKind::TranslateX, &slide).children((0..24).map(|_| view().w(space::S3).h(space::S2).bg(color::foreground))));
+                .child(view().flex_row().gap(space::S3).w(space::S16 * 12.0).bind_transform(TransformKind::TranslateX, &slide).children((0..24).map(|_| view().w(space::S3).h(space::S2).bg(color::foreground))));
             let panel = view()
                 .w_full()
-                .max_w(space::S9 * 6.0)
-                .rounded(radius::STANDARD)
+                .max_w(space::S16 * 6.0)
+                .rounded(radius::XL)
                 .border(stroke::BORDER)
-                .border_color(move || if danger() { color::accent() } else { color::foreground() })
+                .border_color(move || if danger() { color::primary() } else { color::foreground() })
                 .bg(color::card)
                 .overflow_hidden()
                 // Swallows presses so they do not reach the backdrop; neither a Tab stop nor an element screen readers meet.
@@ -83,9 +83,9 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
                 .child(ladder)
                 .child(
                     view()
-                        .p(space::S5)
+                        .p(space::S6)
                         .gap(space::S3)
-                        .child(typeset(text(props.title), text::TITLE).uppercase().role(AccessibilityRole::Header).text_color(color::card_foreground))
+                        .child(typeset(text(props.title), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground))
                         .child(typeset(text(props.body), text::BODY).text_color(color::muted_foreground)),
                 )
                 .child(
@@ -94,9 +94,9 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
                         .flex_wrap()
                         .justify_end()
                         .gap(space::S2)
-                        .px(space::S5)
+                        .px(space::S6)
                         .py(space::S4)
-                        .border_t(stroke::HAIRLINE)
+                        .border_t(stroke::BORDER)
                         .border_color(color::border)
                         .child(button().label(props.cancel).variant(ButtonVariant::Outline).on_press(move || cx.emit(AlertDialogEvent::Cancel)))
                         .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Accent } else { ButtonVariant::Primary }).on_press(move || cx.emit(AlertDialogEvent::Confirm))),

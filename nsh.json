@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "build": 1,
   "rust": ["crates/ely-shadcn"],
-  "theme": "themes/orthographic.json",
+  "theme": "crates/ely-shadcn/themes/neutral.json",
   "capabilities": { "host": ["stage"] },
   "web": { "host": "./gallery/host.js" }
 }

@@ -89,7 +89,7 @@ pub fn IconButton(props: IconButtonProps, cx: Scope<IconButtonEvent>) -> impl In
         .justify_center()
         .size(side);
     face(button, move || look(variant.get()))
-        .rounded(move || if variant.get() == IconButtonVariant::Floating { radius::PILL } else { radius::MICRO })
+        .rounded(move || if variant.get() == IconButtonVariant::Floating { radius::FULL } else { radius::MD })
         .child(
             icon()
                 .glyph(move || if variant.get() == IconButtonVariant::Close { IconGlyph::Close } else { props.glyph.get() })

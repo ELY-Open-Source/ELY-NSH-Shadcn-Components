@@ -33,7 +33,7 @@ fn signs_in_and_reports_the_link() {
     app.type_text("label:password", "pw").unwrap();
     app.press("label:keep").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("ENTER").unwrap();
+    app.press("enter").unwrap();
     assert!(app.settle());
     app.press("label:forgot").unwrap();
     assert!(app.settle());

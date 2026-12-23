@@ -105,7 +105,7 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
         } else {
             view()
                 .gap(space::S2)
-                .child(typeset(text(name), text::LABEL).uppercase().text_color(color::foreground))
+                .child(typeset(text(name), text::LABEL).text_color(color::foreground))
                 .child(typeset(text(hint), text::BODY).text_color(color::muted_foreground))
                 .child(segmented_control().label(name).items(options).value(Prop::bind(move || value(r))).size(Size::Small).on_change(move |at: &u32| set(r, *at)))
                 .into_element()
@@ -113,10 +113,10 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
         view()
             .py(space::S3)
             .pl(space::S3)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_l(stroke::BORDER)
             .border_color(color::border)
-            .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::accent).bind_opacity(&flash))
+            .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::primary).bind_opacity(&flash))
             .child(control)
     };
     let reset = move || {
@@ -140,23 +140,23 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
                 .h(touch_height(size::CONTROL_LARGE))
                 .px(space::S3)
                 .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-                .child(typeset(text(move || props.categories.with(|n| n.get(c).cloned().unwrap_or_default())), text::LABEL).uppercase().text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
-                .child(typeset(text(SharedString::from(props.members.with(|m| m.iter().filter(|g| **g == c as u32).count()).to_string())), text::MICRO).text_color(color::muted_foreground))
+                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+                .child(typeset(text(move || props.categories.with(|n| n.get(c).cloned().unwrap_or_default())), text::LABEL).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
+                .child(typeset(text(SharedString::from(props.members.with(|m| m.iter().filter(|g| **g == c as u32).count()).to_string())), text::CAPTION).text_color(color::muted_foreground))
         };
         if is_desktop() {
             view()
                 .accessible(true)
                 .role(AccessibilityRole::Tablist)
                 .label(move || word(0))
-                .w(space::S9 * 3.0)
-                .border_r(stroke::HAIRLINE)
+                .w(space::S16 * 3.0)
+                .border_r(stroke::BORDER)
                 .border_color(color::border)
-                .child(view().absolute().left(space::S0).top(space::S0).w(stroke::BORDER).h(size::CONTROL_LARGE).bg(color::accent).bind_transform(TransformKind::TranslateY, &marker))
+                .child(view().absolute().left(space::S0).top(space::S0).w(stroke::BORDER).h(size::CONTROL_LARGE).bg(color::primary).bind_transform(TransformKind::TranslateY, &marker))
                 .children((0..count).map(tab))
                 .into_element()
         } else {
-            scroll().horizontal().border_b(stroke::HAIRLINE).border_color(color::border).child(view().accessible(true).role(AccessibilityRole::Tablist).label(move || word(0)).flex_row().children((0..count).map(tab))).into_element()
+            scroll().horizontal().border_b(stroke::BORDER).border_color(color::border).child(view().accessible(true).role(AccessibilityRole::Tablist).label(move || word(0)).flex_row().children((0..count).map(tab))).into_element()
         }
     };
     let page = move || {
@@ -178,12 +178,12 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .h(size::PANEL_HEADER)
+            .h(size::HEADER)
             .px(space::S3)
             .border_b(stroke::BORDER)
             .border_color(color::foreground)
             .child(icon().glyph(IconGlyph::Settings).size(Size::Default))
-            .child(typeset(text(move || word(0)), text::TITLE).uppercase().flex_1().text_color(color::card_foreground).role(AccessibilityRole::Header))
+            .child(typeset(text(move || word(0)), text::TITLE).flex_1().text_color(color::card_foreground).role(AccessibilityRole::Header))
             .child(
                 state_transition(nsh_base::button())
                     .accessibility_label(move || Some(word(2)))
@@ -191,8 +191,8 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
                     .size(touch_height(size::CONTROL_SMALL))
                     .items_center()
                     .justify_center()
-                    .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(icon().glyph(IconGlyph::Close).size(Size::Small)),
             )
     };

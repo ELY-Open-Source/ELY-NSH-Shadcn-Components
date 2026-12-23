@@ -48,9 +48,9 @@ pub struct GaugeChartProps {
 /// The dial's side at `size`, and the reading's type.
 fn dial_side(size: Size) -> (f32, TypeStyle) {
     match size {
-        Size::Small => (space::S9.0 * 2.0, text::TITLE),
-        Size::Default => (space::S9.0 * 3.0, text::READOUT),
-        Size::Large => (space::S9.0 * 4.0, text::READOUT_XL),
+        Size::Small => (space::S16.0 * 2.0, text::TITLE),
+        Size::Default => (space::S16.0 * 3.0, text::STAT),
+        Size::Large => (space::S16.0 * 4.0, text::STAT_LARGE),
     }
 }
 
@@ -86,13 +86,13 @@ pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
                 .children((0..=ticks).map(move |k| {
                     let at = start + sweep * k as f32 / ticks as f32;
                     let long = k % 3 == 0;
-                    nsh_base::plot::arc().start_angle(Radians(at - TICK)).end_angle(Radians(at + TICK)).inner_radius(relative(if long { 0.78 } else { 0.86 })).outer_radius(relative(0.96)).fill_color(move || if at - start >= sweep * REDLINE { color::accent() } else { color::foreground() })
+                    nsh_base::plot::arc().start_angle(Radians(at - TICK)).end_angle(Radians(at + TICK)).inner_radius(relative(if long { 0.78 } else { 0.86 })).outer_radius(relative(0.96)).fill_color(move || if at - start >= sweep * REDLINE { color::primary() } else { color::foreground() })
                 }))
-                .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(move || Radians(start + sweep * share())).inner_radius(relative(0.98)).outer_radius(relative(1.0)).fill_color(color::accent))
+                .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(move || Radians(start + sweep * share())).inner_radius(relative(0.98)).outer_radius(relative(1.0)).fill_color(color::primary))
         } else {
             blank
                 .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(Radians(start + sweep)).inner_radius(relative(0.78)).fill_color(color::muted))
-                .child(nsh_base::plot::arc().start_angle(Radians(start + sweep * REDLINE)).end_angle(Radians(start + sweep)).inner_radius(relative(0.94)).fill_color(color::accent))
+                .child(nsh_base::plot::arc().start_angle(Radians(start + sweep * REDLINE)).end_angle(Radians(start + sweep)).inner_radius(relative(0.94)).fill_color(color::primary))
                 .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(move || Radians(start + sweep * share())).inner_radius(relative(0.78)).outer_radius(relative(0.92)).fill_color(color::foreground))
         };
         let hand = view()
@@ -101,7 +101,7 @@ pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
             .top(px(side * 0.12))
             .w(stroke::BORDER)
             .h(px(side * 0.38))
-            .bg(color::accent)
+            .bg(color::primary)
             .origin_bottom()
             .bind_transform(TransformKind::Rotate, &needle);
         let hub = view().absolute().left(px(side / 2.0 - space::S1.0)).top(px(side / 2.0 - space::S1.0)).size(space::S2).bg(color::foreground);
@@ -119,7 +119,7 @@ pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
                     .top(px(side * if meter { 0.58 } else { 0.36 }))
                     .items_center()
                     .child(typeset(text(move || format!("{:.1}", props.value.get())), reading).text_color(color::foreground))
-                    .child(typeset(text(props.unit), text::MICRO).uppercase().text_color(color::muted_foreground)),
+                    .child(typeset(text(props.unit), text::CAPTION).text_color(color::muted_foreground)),
             )
             .child(
                 view()
@@ -129,13 +129,13 @@ pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
                     .bottom(space::S0)
                     .flex_row()
                     .justify_between()
-                    .child(typeset(text(move || mark(0)), text::MICRO).uppercase().text_color(color::muted_foreground))
-                    .child(typeset(text(move || mark(1)), text::MICRO).uppercase().text_color(color::muted_foreground)),
+                    .child(typeset(text(move || mark(0)), text::CAPTION).text_color(color::muted_foreground))
+                    .child(typeset(text(move || mark(1)), text::CAPTION).text_color(color::muted_foreground)),
             )
     });
     view()
         .gap(space::S2)
         .items_center()
-        .child(typeset(text(props.label), text::LABEL).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
         .child(face)
 }

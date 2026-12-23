@@ -49,9 +49,9 @@ pub enum XYPadEvent {
 
 fn field(size: Size) -> f32 {
     match size {
-        Size::Small => 2.0 * space::S9.0,
-        Size::Default => 3.0 * space::S9.0,
-        Size::Large => 4.0 * space::S9.0,
+        Size::Small => 2.0 * space::S16.0,
+        Size::Default => 3.0 * space::S16.0,
+        Size::Large => 4.0 * space::S16.0,
     }
 }
 
@@ -101,33 +101,33 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
     let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     let grid = canvas(move || {
         let s = side();
-        let line = if scope() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(paint(line)).line_width(stroke::HAIRLINE.0);
+        let line = if scope() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(paint(line)).line_width(stroke::BORDER.0);
         for i in 1..LINES {
             let at = s * i as f32 / LINES as f32;
             p = p.begin_path().move_to(at, 0.0).line_to(at, s).move_to(0.0, at).line_to(s, at).stroke();
         }
-        p.stroke_color(paint(if scope() { color::inverse_foreground() } else { color::foreground() })).line_width(stroke::BORDER.0).begin_path().move_to(s / 2.0, s / 2.0 - space::S2.0).line_to(s / 2.0, s / 2.0 + space::S2.0).move_to(s / 2.0 - space::S2.0, s / 2.0).line_to(s / 2.0 + space::S2.0, s / 2.0).stroke()
+        p.stroke_color(paint(if scope() { color::card_foreground() } else { color::foreground() })).line_width(stroke::LINE.0).begin_path().move_to(s / 2.0, s / 2.0 - space::S2.0).line_to(s / 2.0, s / 2.0 + space::S2.0).move_to(s / 2.0 - space::S2.0, s / 2.0).line_to(s / 2.0 + space::S2.0, s / 2.0).stroke()
     })
     .absolute()
     .inset(space::S0);
-    let hair = move || if scope() { color::signal() } else { color::accent() };
+    let hair = move || if scope() { color::success() } else { color::primary() };
     let marks = move || {
         let s = side();
-        let puck = space::S5.0;
+        let puck = space::S6.0;
         let clamp = |v: AnimatedValue, shift: f32| v.interpolate(&[0.0, s], &[-shift, s - shift]);
         view()
             .absolute()
             .inset(space::S0)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::HAIRLINE).bg(hair).bind_transform(TransformKind::TranslateX, &clamp(x, 0.0)))
-            .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::HAIRLINE).bg(hair).bind_transform(TransformKind::TranslateY, &clamp(y, 0.0)))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(hair).bind_transform(TransformKind::TranslateX, &clamp(x, 0.0)))
+            .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(hair).bind_transform(TransformKind::TranslateY, &clamp(y, 0.0)))
             .child(
                 view()
                     .absolute()
                     .left(space::S0)
                     .top(space::S0)
                     .size(px(puck))
-                    .rounded(radius::PILL)
+                    .rounded(radius::FULL)
                     .border(stroke::BORDER)
                     .border_color(color::foreground)
                     .bg(hair)
@@ -139,10 +139,10 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
     let pad = view()
         .relative()
         .size(move || px(side()))
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if scope() { color::inverse() } else { color::card() })
+        .bg(move || if scope() { color::card() } else { color::card() })
         .overflow_hidden()
         .hit_slop(move || touch_slop(nsh_core::Size::new(px(side()), px(side()))))
         .accessible(true)
@@ -171,8 +171,8 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
         .on_pan_end(move |e: &PanEvent| settle(e.value_x.expect("an XY pad's pan binds X"), e.value_y.expect("an XY pad's pan binds Y")))
         .child(grid)
         .child(dynamic(marks))
-        .child(typeset(text(move || word(1)), text::MICRO).uppercase().absolute().left(space::S1).top(space::S1).text_color(move || if scope() { color::inverse_line() } else { color::muted_foreground() }))
-        .child(typeset(text(move || word(0)), text::MICRO).uppercase().absolute().right(space::S1).bottom(space::S1).text_color(move || if scope() { color::inverse_line() } else { color::muted_foreground() }));
+        .child(typeset(text(move || word(1)), text::CAPTION).absolute().left(space::S1).top(space::S1).text_color(move || if scope() { color::border() } else { color::muted_foreground() }))
+        .child(typeset(text(move || word(0)), text::CAPTION).absolute().right(space::S1).bottom(space::S1).text_color(move || if scope() { color::border() } else { color::muted_foreground() }));
     let hold = state_transition(nsh_base::button())
         .accessibility_label(move || Some(word(3)))
         .selected(held)
@@ -182,12 +182,12 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
         .gap(space::S1)
         .h(touch_height(size::CONTROL_SMALL))
         .px(space::S2)
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S1).bg(move || if held.get() { color::signal() } else { color::led_off() }))
-        .child(typeset(text(move || word(3)), text::MICRO).uppercase().text_color(color::foreground));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S1).bg(move || if held.get() { color::success() } else { color::muted() }))
+        .child(typeset(text(move || word(3)), text::CAPTION).text_color(color::foreground));
     view()
         .gap(space::S2)
         .child(pad)

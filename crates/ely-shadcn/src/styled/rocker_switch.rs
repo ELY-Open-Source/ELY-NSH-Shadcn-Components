@@ -57,7 +57,7 @@ fn face(size: Size) -> (Points, Points) {
     match size {
         Size::Small => (size::CONTROL, size::CONTROL_SMALL),
         Size::Default => (size::CONTROL_LARGE, size::CONTROL),
-        Size::Large => (space::S8, size::CONTROL_LARGE),
+        Size::Large => (space::S12, size::CONTROL_LARGE),
     }
 }
 
@@ -69,13 +69,13 @@ pub fn RockerSwitch(props: RockerSwitchProps, cx: Scope<RockerSwitchEvent>) -> i
     let mark = text::TITLE;
     let wide = signal(least);
     effect(move || {
-        let word = |w: SharedString| measure(&w.to_uppercase(), mark) + space::S2.0 * 2.0;
+        let word = |w: SharedString| measure(&w, mark) + space::S2.0 * 2.0;
         wide.set(px(least.0.max(word(props.on.get())).max(word(props.off.get()))));
     });
     let on = signal(props.checked.get_untracked());
     effect(move || on.set(props.checked.get()));
     let fill = move || match variant.get() {
-        RockerSwitchVariant::Accent => (color::accent(), color::accent_foreground()),
+        RockerSwitchVariant::Accent => (color::primary(), color::primary_foreground()),
         RockerSwitchVariant::Ink => (color::primary(), color::primary_foreground()),
     };
     let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
@@ -90,10 +90,9 @@ pub fn RockerSwitch(props: RockerSwitchProps, cx: Scope<RockerSwitchEvent>) -> i
             .font_weight(FontWeight(mark.weight))
             .text_size(mark.size)
             .line_height(high - stroke::BORDER * 2.0)
-            .uppercase()
             .transition_colors()
             .duration(duration(motion::BASE))
-            .text_color(move || if disabled.get() { color::disabled() } else if on.get() == lit { fill().1 } else { color::muted_foreground() })
+            .text_color(move || if disabled.get() { color::muted_foreground() } else if on.get() == lit { fill().1 } else { color::muted_foreground() })
     };
     view()
         .gap(space::S1)
@@ -112,9 +111,9 @@ pub fn RockerSwitch(props: RockerSwitchProps, cx: Scope<RockerSwitchEvent>) -> i
                 .relative()
                 .flex_row()
                 .h(high)
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .border(stroke::BORDER)
-                .border_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+                .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
                 .bg(color::card)
                 .overflow_hidden()
                 .hover(|s| s.border_color(color::foreground))
@@ -125,8 +124,8 @@ pub fn RockerSwitch(props: RockerSwitchProps, cx: Scope<RockerSwitchEvent>) -> i
                     s.w(move || wide.get())
                         .h_full()
                         .bg(move || if disabled.get() { color::muted() } else { fill().0 })
-                        .border_l(move || if on.get() { stroke::HAIRLINE } else { space::S0 })
-                        .border_r(move || if on.get() { space::S0 } else { stroke::HAIRLINE })
+                        .border_l(move || if on.get() { stroke::BORDER } else { space::S0 })
+                        .border_r(move || if on.get() { space::S0 } else { stroke::BORDER })
                         .border_color(color::foreground)
                         .translate_x(move || if on.get() { wide.get() } else { space::S0 })
                         .transition_transform()

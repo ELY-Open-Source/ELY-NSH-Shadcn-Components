@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_rocks_it_off() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("I") && app.shows("O"));
+    assert!(app.shows("i") && app.shows("o"));
     app.press("label:relay").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("on:false"), "{:?}", app.screen().texts());

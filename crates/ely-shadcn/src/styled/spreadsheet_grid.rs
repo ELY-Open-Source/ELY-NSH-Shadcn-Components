@@ -142,8 +142,8 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
             on_key_with(key, KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| set(head.get_untracked(), String::new()));
         }
     });
-    let column_w = space::S9 + space::S6;
-    let gutter_w = space::S7;
+    let column_w = space::S16 + space::S8;
+    let gutter_w = space::S10;
     let row_h = move || touch_height(size::CONTROL);
     let (frame_x, frame_y) = (animated_value(0.0), animated_value(0.0));
     effect(move || {
@@ -169,8 +169,8 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
             .h(row_h)
             .px(space::S2)
             .justify_center()
-            .border_r(move || if ledger() { space::S0 } else { stroke::HAIRLINE })
-            .border_b(stroke::HAIRLINE)
+            .border_r(move || if ledger() { space::S0 } else { stroke::BORDER })
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .bg(move || if inside(r, c) { color::muted() } else if ledger() && r % 2 == 1 { color::background() } else { AdaptiveColor::TRANSPARENT })
             .accessible(true)
@@ -181,7 +181,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
                 pick((r, c), false);
                 sheet.focus();
             })
-            .child(view().absolute().inset(space::S0).bg(color::accent).opacity(0.0).pointer_events(PointerEvents::None).bind_opacity(&flash))
+            .child(view().absolute().inset(space::S0).bg(color::primary).opacity(0.0).pointer_events(PointerEvents::None).bind_opacity(&flash))
             .child(
                 typeset(text(move || view_of.get().0), text::BODY)
                     .number_of_lines(1)
@@ -203,12 +203,12 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
                         .h_full()
                         .px(space::S2)
                         .justify_center()
-                        .border_r(stroke::HAIRLINE)
+                        .border_r(stroke::BORDER)
                         .border_color(color::border)
                         .bg(move || if head.get().1 == c { color::muted() } else { AdaptiveColor::TRANSPARENT })
                         .accessible(true)
                         .role(AccessibilityRole::ColumnHeader)
-                        .child(typeset(text(cell_name(c, 0).trim_end_matches('1').to_string()), text::MICRO).text_color(move || if head.get().1 == c { color::accent() } else { color::muted_foreground() }))
+                        .child(typeset(text(cell_name(c, 0).trim_end_matches('1').to_string()), text::CAPTION).text_color(move || if head.get().1 == c { color::primary() } else { color::muted_foreground() }))
                         .child(typeset(text(move || props.columns.with(|cols| cols.get(c).cloned().unwrap_or_default())), text::LABEL).number_of_lines(1).text_color(color::foreground))
                 }))
             }))
@@ -228,9 +228,9 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
                             .text_right()
                             .line_height(row_h)
                             .border_r(stroke::BORDER)
-                            .border_b(stroke::HAIRLINE)
-                            .border_color(move || if head.get().0 == r { color::accent() } else { color::foreground() })
-                            .text_color(move || if head.get().0 == r { color::accent() } else { color::muted_foreground() }),
+                            .border_b(stroke::BORDER)
+                            .border_color(move || if head.get().0 == r { color::primary() } else { color::foreground() })
+                            .text_color(move || if head.get().0 == r { color::primary() } else { color::muted_foreground() }),
                     )
                     .child(dynamic(move || view().flex_row().children((0..width()).map(move |c| cell(r, c)))))
             }))
@@ -242,12 +242,12 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
         .left(space::S0)
         .w(column_w)
         .h(row_h)
-        .border(stroke::FOCUS)
+        .border(stroke::BORDER)
         .border_color(move || if focused.get() { color::ring() } else { color::foreground() })
         .pointer_events(PointerEvents::None)
         .bind_transform(TransformKind::TranslateX, &frame_x)
         .bind_transform(TransformKind::TranslateY, &frame_y)
-        .child(view().absolute().right(-space::S1).bottom(-space::S1).size(space::S2).bg(color::accent));
+        .child(view().absolute().right(-space::S1).bottom(-space::S1).size(space::S2).bg(color::primary));
     let formula_bar = view()
         .flex_row()
         .items_center()
@@ -255,12 +255,12 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
         .h(touch_height(size::CONTROL_LARGE))
         .px(space::S2)
         .border(stroke::BORDER)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border_color(color::foreground)
         .bg(color::card)
         .focus_within(|s| s.border_color(color::ring))
-        .child(typeset(text(move || cell_name(head.get().1, head.get().0)), text::LABEL).w(space::S8).text_color(color::accent))
-        .child(view().w(stroke::HAIRLINE).h(space::S5).bg(color::border))
+        .child(typeset(text(move || cell_name(head.get().1, head.get().0)), text::LABEL).w(space::S12).text_color(color::primary))
+        .child(view().w(stroke::BORDER).h(space::S6).bg(color::border))
         .child(
             nsh_base::input()
                 .value(draft)
@@ -292,7 +292,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
         .flex_row()
         .items_center()
         .gap(space::S4)
-        .child(state_transition(typeset(text(move || word(0)), text::LABEL).px(space::S3).py(space::S1).bg(color::inverse).text_color(color::inverse_foreground)))
+        .child(state_transition(typeset(text(move || word(0)), text::LABEL).px(space::S3).py(space::S1).bg(color::card).text_color(color::card_foreground)))
         .child(view().flex_1())
         .child(when(
             move || totals.get().is_some(),

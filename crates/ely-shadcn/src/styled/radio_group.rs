@@ -61,7 +61,7 @@ pub(crate) fn ring(size: Size) -> (Points, TypeStyle) {
     match size {
         Size::Small => (space::S3, text::BODY),
         Size::Default => (size::ICON_SMALL, text::LABEL),
-        Size::Large => (space::S5, text::INPUT),
+        Size::Large => (space::S6, text::INPUT),
     }
 }
 
@@ -84,21 +84,21 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
         effect(move || animate(&lit, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
         let line = move |list: Prop<Vec<SharedString>>| move || list.with(|l| l.get(index.get()).cloned().unwrap_or_default());
         let (hint_text, meta_text) = (line(props.hints), line(props.meta));
-        let ink = move || if disabled.get() { color::disabled() } else if on() { color::foreground() } else { color::input() };
+        let ink = move || if disabled.get() { color::muted_foreground() } else if on() { color::foreground() } else { color::input() };
         let mark = move || {
             view()
             .size(move || ring(size.get()).0)
             .flex_shrink(0.0)
             .items_center()
             .justify_center()
-            .rounded(radius::PILL)
+            .rounded(radius::FULL)
             .border(stroke::BORDER)
             .border_color(ink)
             .child(
                 view()
                     .size(move || ring(size.get()).0 / 2.0)
-                    .rounded(radius::PILL)
-                    .bg(move || if disabled.get() { color::disabled() } else { color::accent() })
+                    .rounded(radius::FULL)
+                    .bg(move || if disabled.get() { color::muted_foreground() } else { color::primary() })
                     .bind_transform(TransformKind::Scale, &lit),
             )
         };
@@ -110,8 +110,7 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
                 .font_weight(FontWeight(face.weight))
                 .text_size(face.size)
                 .line_height(face.line_height)
-                .uppercase()
-                .text_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+                .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
         };
         let body = dynamic(move || {
             if card() {
@@ -122,10 +121,10 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
                         move || {
                             let tag = meta_text();
                             (!tag.is_empty()).then(|| {
-                                let micro = text::MICRO;
+                                let micro = text::CAPTION;
                                 text(tag)
                                     .px(space::S1)
-                                    .border(stroke::HAIRLINE)
+                                    .border(stroke::BORDER)
                                     .border_color(color::border)
                                     .font_family(micro.font)
                                     .text_size(micro.size)
@@ -159,18 +158,18 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
                 chosen.set(at);
                 cx.emit(RadioGroupEvent::Change(at));
             })
-            .rounded(move || if card() { radius::MICRO } else { radius::NONE })
+            .rounded(move || if card() { radius::MD } else { radius::NONE })
             .border(move || if card() { stroke::BORDER } else { space::S0 })
             .border_color(move || if card() && on() { color::foreground() } else { color::border() })
             .bg(move || if card() { color::card() } else { color::background() })
             .overflow_hidden()
             .flex_grow(move || if card() { 1.0_f32 } else { 0.0 })
             .flex_shrink(1.0)
-            .min_w(move || if card() { size::PANEL_HEADER * 4.0 } else { space::S0 })
+            .min_w(move || if card() { size::HEADER * 4.0 } else { space::S0 })
             .w(move || if card() { Length::Auto } else { Length::from(relative(1.0)) })
             .hover(|s| s.border_color(color::foreground))
             .focus_visible(|s| s.border_color(color::ring))
-            .child(dynamic(move || card().then(|| view().h(space::S1).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &lit))))
+            .child(dynamic(move || card().then(|| view().h(space::S1).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &lit))))
             .child(body);
         state_transition(frame)
     };

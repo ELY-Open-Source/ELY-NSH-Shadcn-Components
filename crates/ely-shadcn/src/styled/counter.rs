@@ -41,9 +41,9 @@ pub struct CounterProps {
 /// The digit type at `size`.
 fn face(size: Size) -> TypeStyle {
     match size {
-        Size::Small => TypeStyle { upper: false, ..text::LEAD },
-        Size::Default => text::READOUT,
-        Size::Large => TypeStyle { font: text::READOUT.font, ..text::READOUT_XL },
+        Size::Small => TypeStyle { ..text::H3 },
+        Size::Default => text::STAT,
+        Size::Large => TypeStyle { font: text::STAT.font, ..text::STAT_LARGE },
     }
 }
 
@@ -79,13 +79,13 @@ pub fn Counter(props: CounterProps) -> impl IntoElement {
                         .relative()
                         .h(lh)
                         .px(space::S1)
-                        .rounded(radius::KEY)
-                        .border(stroke::HAIRLINE)
-                        .border_color(move || if ink() { color::inverse_line() } else { color::foreground() })
-                        .bg(move || if ink() { color::inverse() } else { color::card() })
+                        .rounded(radius::SM)
+                        .border(stroke::BORDER)
+                        .border_color(move || if ink() { color::border() } else { color::foreground() })
+                        .bg(move || if ink() { color::card() } else { color::card() })
                         .overflow_hidden()
-                        .child(view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[0.0, 9.0], &[0.0, -9.0 * lh.0])).children((0..10).map(|d| typeset(text(d.to_string()), style).h(lh).text_color(move || if ink() { color::inverse_accent() } else { color::foreground() })).collect::<Vec<_>>()))
-                        .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).bottom(space::S0).rounded(radius::KEY).border(stroke::BORDER).border_color(color::accent).bind_opacity(&flash))
+                        .child(view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[0.0, 9.0], &[0.0, -9.0 * lh.0])).children((0..10).map(|d| typeset(text(d.to_string()), style).h(lh).text_color(move || if ink() { color::primary() } else { color::foreground() })).collect::<Vec<_>>()))
+                        .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).bottom(space::S0).rounded(radius::SM).border(stroke::BORDER).border_color(color::primary).bind_opacity(&flash))
                 })
                 .collect::<Vec<_>>(),
         )

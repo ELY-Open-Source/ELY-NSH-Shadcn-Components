@@ -64,16 +64,16 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
     effect(move || animate(&turn, if open.get() { std::f32::consts::PI } else { 0.0 }, motion::BASE, motion::OUT));
     let context = move || props.variant.get() == MenuVariant::Context;
     let rows = move || {
-        view().min_w(space::S9 * 4.0).py(space::S1).children((0..props.groups.with(Vec::len)).map(move |g| {
+        view().min_w(space::S16 * 4.0).py(space::S1).children((0..props.groups.with(Vec::len)).map(move |g| {
             let heading = move || props.groups.with(|t| t.get(g).cloned().unwrap_or_default());
             let count = props.items.with(|t| t.get(g).map_or(0, Vec::len));
             view()
                 .accessible(true)
                 .role(AccessibilityRole::Group)
                 .label(heading)
-                .border_t(if g > 0 { stroke::HAIRLINE } else { space::S0 })
+                .border_t(if g > 0 { stroke::BORDER } else { space::S0 })
                 .border_color(color::border)
-                .child(typeset(text(heading), text::MICRO).uppercase().px(space::S3).pt(space::S2).pb(space::S1).text_color(color::muted_foreground).style_when(move || heading().is_empty(), |s| s.hidden()))
+                .child(typeset(text(heading), text::CAPTION).px(space::S3).pt(space::S2).pb(space::S1).text_color(color::muted_foreground).style_when(move || heading().is_empty(), |s| s.hidden()))
                 .children((0..count).map(move |i| {
                     let name = move || props.items.with(|t| t.get(g).and_then(|row| row.get(i)).cloned().unwrap_or_default());
                     menu_item()
@@ -99,13 +99,13 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
         .self_start()
         .h(touch_height(size::CONTROL))
         .px(space::S3)
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(move || if open.get() { color::muted() } else { color::card() })
         .hover(|s| s.bg(color::muted))
         .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(props.trigger), text::LABEL).uppercase().text_color(color::foreground))
+        .child(typeset(text(props.trigger), text::LABEL).text_color(color::foreground))
         .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)))
     };
     let area = move || {
@@ -118,10 +118,10 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
         .p(space::S4)
         .justify_center()
         .items_center()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_dashed()
-        .border_color(move || if open.get() { color::accent() } else { color::foreground() })
+        .border_color(move || if open.get() { color::primary() } else { color::foreground() })
         .bg(color::muted)
         .focus_visible(|s| s.border_color(color::ring))
         .child(typeset(text(props.trigger), text::BODY).text_center().px(space::S2).bg(color::card).text_color(color::foreground))

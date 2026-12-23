@@ -87,7 +87,7 @@ pub fn TabBar(props: TabBarProps, cx: Scope<TabBarEvent>) -> impl IntoElement {
         .bg(color::card)
         .border_t(stroke::BORDER)
         .border_color(color::foreground)
-        .style_when(floating, |s| s.m(space::S2).border(stroke::BORDER).rounded(radius::MICRO).overflow_hidden())
+        .style_when(floating, |s| s.m(space::S2).border(stroke::BORDER).rounded(radius::MD).overflow_hidden())
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(
             view()
@@ -96,7 +96,7 @@ pub fn TabBar(props: TabBarProps, cx: Scope<TabBarEvent>) -> impl IntoElement {
                 .left(space::S0)
                 .w(move || Length::from(px(wide.get() / count() as f32)))
                 .h(space::S1)
-                .bg(color::accent)
+                .bg(color::primary)
                 .bind_transform(TransformKind::TranslateX, &x),
         )
         .child(dynamic(move || view().flex_row().flex_1().children((0..props.items.with(Vec::len)).map(slot))))

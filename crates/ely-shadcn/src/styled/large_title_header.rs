@@ -62,8 +62,8 @@ pub enum LargeTitleHeaderEvent {
 pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeaderEvent>) -> impl IntoElement {
     let y = animated_value(0.0);
     let ink = move || props.variant.get() == LargeTitleHeaderVariant::Ink;
-    let fore = move || if ink() { color::inverse_foreground() } else { color::foreground() };
-    let fold = (space::S8.0, space::S9.0);
+    let fore = move || if ink() { color::card_foreground() } else { color::foreground() };
+    let fold = (space::S12.0, space::S16.0);
     let small = y.interpolate(&[fold.0, fold.1], &[0.0, 1.0]);
     let query = signal(String::new());
     let key = move |at: usize, glyph: IconGlyph| {
@@ -74,10 +74,10 @@ pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeader
             .size(size::CONTROL)
             .items_center()
             .justify_center()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .text_color(fore)
             .hover(|s| s.bg(color::muted).text_color(color::foreground))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(icon().glyph(glyph).size(Size::Small))
     };
     let bar = view()
@@ -89,9 +89,9 @@ pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeader
         .items_center()
         .justify_end()
         .gap(space::S1)
-        .h(touch_height(size::PANEL_HEADER))
+        .h(touch_height(size::HEADER))
         .px(space::S2)
-        .bg(move || if ink() { color::inverse() } else { color::background() })
+        .bg(move || if ink() { color::card() } else { color::background() })
         .child(
             view()
                 .absolute()
@@ -128,17 +128,17 @@ pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeader
         .child(
             view()
                 .bind_opacity(&y.interpolate(&[space::S0.0, fold.0], &[1.0, 0.0]))
-                .bind_transform(TransformKind::TranslateY, &y.interpolate(&[-space::S9.0, space::S0.0, fold.1], &[space::S5.0, space::S0.0, space::S5.0]))
+                .bind_transform(TransformKind::TranslateY, &y.interpolate(&[-space::S16.0, space::S0.0, fold.1], &[space::S6.0, space::S0.0, space::S6.0]))
                 .gap(space::S1)
-                .child(typeset(text(props.title), text::READOUT_XL).number_of_lines(1).text_color(color::foreground))
-                .child(view().w(space::S9).h(space::S1).bg(color::accent).bind_transform(TransformKind::ScaleX, &y.interpolate(&[space::S0.0, fold.0], &[1.0, 0.0]))),
+                .child(typeset(text(props.title), text::STAT_LARGE).number_of_lines(1).text_color(color::foreground))
+                .child(view().w(space::S16).h(space::S1).bg(color::primary).bind_transform(TransformKind::ScaleX, &y.interpolate(&[space::S0.0, fold.0], &[1.0, 0.0]))),
         )
         .child(
             view()
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::signal))
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::success))
                 .child(typeset(text(props.subtitle), text::BODY).text_color(color::muted_foreground)),
         )
         .child(search);

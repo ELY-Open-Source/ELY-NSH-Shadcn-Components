@@ -59,9 +59,9 @@ const SWINGS: usize = 6;
 #[component]
 pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl IntoElement {
     let pitch = move || match props.size.get() {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S4.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S4.0,
     };
     let jack_name = move |i: usize| props.jacks.with(|j| j.get(i).cloned().unwrap_or_default());
     let count = move || props.jacks.with(Vec::len).max(2);
@@ -90,8 +90,8 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         swing.keyframes((0..=SWINGS).map(|k| Keyframe::at(k as f32 / SWINGS as f32, 1.0 + if k == SWINGS { 0.0 } else { 0.3 * (-0.6 * k as f32).exp() * if k % 2 == 0 { 1.0 } else { -1.0 } })), KeyframeTiming::new(motion::EMPHASIS * 2.0).easing(motion::OUT));
     };
     let tone = move || match props.variant.get() {
-        PatchCableVariant::Accent => color::accent(),
-        PatchCableVariant::Signal => color::signal(),
+        PatchCableVariant::Accent => color::primary(),
+        PatchCableVariant::Signal => color::success(),
         PatchCableVariant::Ink => color::foreground(),
     };
     let cable = move || {
@@ -133,12 +133,12 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
             .focus_visible(|s| s.bg(color::muted))
             .child(
                 canvas(|| {
-                    let (c, ring) = (space::S6.0 / 2.0, nsh_core::prelude::color(color::foreground()));
-                    Painter::new().fill_color(nsh_core::prelude::color(color::card())).begin_path().arc(c, c, c - stroke::BORDER.0, 0.0, std::f32::consts::TAU).fill().stroke_color(ring).line_width(stroke::BORDER.0).stroke().fill_color(ring).begin_path().arc(c, c, space::S3.0 / 2.0, 0.0, std::f32::consts::TAU).fill()
+                    let (c, ring) = (space::S8.0 / 2.0, nsh_core::prelude::color(color::foreground()));
+                    Painter::new().fill_color(nsh_core::prelude::color(color::card())).begin_path().arc(c, c, c - stroke::BORDER.0, 0.0, std::f32::consts::TAU).fill().stroke_color(ring).line_width(stroke::LINE.0).stroke().fill_color(ring).begin_path().arc(c, c, space::S3.0 / 2.0, 0.0, std::f32::consts::TAU).fill()
                 })
-                .size(space::S6),
+                .size(space::S8),
             )
-            .child(typeset(text(move || jack_name(i)), text::MICRO).text_color(color::muted_foreground))
+            .child(typeset(text(move || jack_name(i)), text::CAPTION).text_color(color::muted_foreground))
     };
     let focused = signal(false);
     effect(move || {
@@ -159,7 +159,7 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         on_key_with("right", keys.clone(), move |_| step(1));
         on_key_with("left", keys.clone(), move |_| step(-1));
     });
-    let head = space::S6.0;
+    let head = space::S8.0;
     let plug_view = state_transition(view())
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
@@ -170,7 +170,7 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         .left(px(-head / 2.0))
         .top(move || px(pitch() / 2.0 - head / 2.0))
         .size(px(head))
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .bg(tone)
         .border(stroke::BORDER)
         .border_color(color::foreground)
@@ -181,7 +181,7 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         .on_pan_end(move |e: &PanEvent| land((e.value_x.expect("the plug's pan binds X") / pitch()).floor().max(0.0) as usize));
     let socket = move || {
         let a = x_of(from.get());
-        view().absolute().left(px(a - head / 2.0)).top(move || px(pitch() / 2.0 - head / 2.0)).size(px(head)).rounded(radius::KEY).bg(tone).border(stroke::BORDER).border_color(color::foreground).pointer_events(PointerEvents::None).into_element()
+        view().absolute().left(px(a - head / 2.0)).top(move || px(pitch() / 2.0 - head / 2.0)).size(px(head)).rounded(radius::SM).bg(tone).border(stroke::BORDER).border_color(color::foreground).pointer_events(PointerEvents::None).into_element()
     };
     view()
         .role(AccessibilityRole::Group)

@@ -25,13 +25,13 @@ fn a_folder_opens_and_a_leaf_chooses() {
     let (mut app, _) = start::<Probe>();
     app.press("label:bus").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("text:MIX BUS").unwrap();
+    app.press("text:mix bus").unwrap();
     assert!(app.settle());
     assert!(app.shows("value:none"));
-    app.press("text:MIX R").unwrap();
+    app.press("text:mix r").unwrap();
     assert!(app.settle());
     assert!(app.shows("value:mix-r"), "{:?}", app.screen().texts());
     app.press("label:bus").unwrap();
     assert!(app.settle());
-    assert!(app.shows("MIX L"), "the reopened list hides the chosen leaf: {:?}", app.screen().texts());
+    assert!(app.shows("mix l"), "the reopened list hides the chosen leaf: {:?}", app.screen().texts());
 }

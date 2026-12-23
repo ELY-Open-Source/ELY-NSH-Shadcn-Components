@@ -112,7 +112,7 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let text_mode = move || props.variant.get() == JsonViewerVariant::Text;
     let ink = |kind: Kind| match kind {
         Kind::Text => color::foreground(),
-        Kind::Number => color::accent(),
+        Kind::Number => color::primary(),
         Kind::Word | Kind::Group => color::muted_foreground(),
     };
     let line = move |n: Node| {
@@ -143,9 +143,9 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
                 .size(touch_height(size::CONTROL_SMALL))
                 .items_center()
                 .justify_center()
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                 .child(view().rotate(turn).child(icon().glyph(IconGlyph::Play).size(Size::Small)))
         });
         view()
@@ -176,7 +176,7 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
@@ -189,8 +189,8 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
                 .px(space::S3)
                 .py(space::S1)
                 .bg(color::foreground)
-                .child(typeset(text(props.label), text::MICRO).uppercase().number_of_lines(1).flex_1().text_color(color::background))
-                .child(typeset(text(props.copied), text::MICRO).uppercase().px(space::S1).bg(color::accent).text_color(color::accent_foreground).style_when(move || !shown.get(), |s| s.hidden()))
+                .child(typeset(text(props.label), text::CAPTION).number_of_lines(1).flex_1().text_color(color::background))
+                .child(typeset(text(props.copied), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground).style_when(move || !shown.get(), |s| s.hidden()))
                 .child(
                     copy_button()
                         .value(props.source)

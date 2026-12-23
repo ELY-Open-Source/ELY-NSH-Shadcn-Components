@@ -22,10 +22,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn readout_keys_and_bins() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("4.0 MA") && app.shows("8.5 MA") && app.shows("0–1"), "{:?}", app.screen().texts());
+    assert!(app.shows("4.0 ma") && app.shows("8.5 ma") && app.shows("0–1"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.press_key("tab").unwrap();
     app.press_key("home").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(0)") && app.shows("ONE") && app.shows("3.0 MA"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(0)") && app.shows("one") && app.shows("3.0 ma"), "{:?}", app.screen().texts());
 }

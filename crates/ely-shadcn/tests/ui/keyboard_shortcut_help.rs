@@ -26,11 +26,11 @@ fn Probe() -> impl IntoElement {
 fn filters_and_names_the_query() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("START PLAYBACK"), "{:?}", app.screen().texts());
+    assert!(app.shows("Start playback"), "{:?}", app.screen().texts());
     app.type_text("label:filter", "close").unwrap();
     assert!(app.settle());
-    assert!(!app.shows("START PLAYBACK"), "{:?}", app.screen().texts());
-    assert!(app.shows("CLOSE WINDOW"), "{:?}", app.screen().texts());
+    assert!(!app.shows("Start playback"), "{:?}", app.screen().texts());
+    assert!(app.shows("Close window"), "{:?}", app.screen().texts());
     app.type_text("label:filter", "zz").unwrap();
     assert!(app.settle());
     assert!(app.shows("no match closezz"), "{:?}", app.screen().texts());

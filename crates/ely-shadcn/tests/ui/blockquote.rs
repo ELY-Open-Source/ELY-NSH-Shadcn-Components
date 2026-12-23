@@ -13,5 +13,5 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn quote_and_source_show() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("honest measure") && app.shows("LAB MANUAL") && app.shows("second"), "{:?}", app.screen().texts());
+    assert!(app.shows("honest measure") && app.shows("lab manual") && app.shows("second"), "{:?}", app.screen().texts());
 }

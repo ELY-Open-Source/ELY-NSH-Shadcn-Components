@@ -57,7 +57,7 @@ pub fn Truncate(props: TruncateProps, cx: Scope<TruncateEvent>) -> impl IntoElem
                 .flex_row()
                 .justify_between()
                 .bind_opacity(&turn.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
-                .children((0..DOTS).map(|_| view().size(dot::DIAMETER).rounded(radius::PILL).bg(color::muted_foreground)).collect::<Vec<_>>()),
+                .children((0..DOTS).map(|_| view().size(dot::DIAMETER).rounded(radius::FULL).bg(color::muted_foreground)).collect::<Vec<_>>()),
         )
         .child(
             state_transition(nsh_base::button())
@@ -67,13 +67,13 @@ pub fn Truncate(props: TruncateProps, cx: Scope<TruncateEvent>) -> impl IntoElem
                     open.set(next);
                     cx.emit(TruncateEvent::Toggle(next));
                 })
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S9, space::S5)))
+                .hit_slop(touch_slop(nsh_core::Size::new(space::S16, space::S6)))
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
-                .h(space::S5)
+                .h(space::S6)
                 .px(space::S2)
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .text_color(color::foreground)
                 .hover(|s| s.bg(color::muted))
                 .active(|s| s.bg(color::primary).text_color(color::primary_foreground))

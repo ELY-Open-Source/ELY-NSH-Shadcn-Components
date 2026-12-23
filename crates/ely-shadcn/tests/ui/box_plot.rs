@@ -23,5 +23,5 @@ fn Probe() -> impl IntoElement {
 fn a_finger_reads_a_group() {
     let (mut app, _) = start::<Probe>();
     app.drag_and_hold("id:scrub >> nth=0", point(px(-400.0), px(0.0)), DragOptions::default()).unwrap();
-    assert!(app.shows("said:Some(0)") && app.shows("3.5") && app.shows("5.0") && !app.shows("40.0") && app.shows("MV"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(0)") && app.shows("3.5") && app.shows("5.0") && !app.shows("40.0") && app.shows("mv"), "{:?}", app.screen().texts());
 }

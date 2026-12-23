@@ -101,7 +101,7 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
             .bg(color::card)
     };
     let page = move || {
-        let enter = animated_value(if reduce_motion() { 0.0 } else { space::S5.0 });
+        let enter = animated_value(if reduce_motion() { 0.0 } else { space::S6.0 });
         animate(&enter, 0.0, motion::BASE, motion::OUT);
         scroll()
             .flex_1()
@@ -142,14 +142,14 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
             view()
                 .relative()
                 .flex_row()
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .overflow_hidden()
                 .child(when(move || mode() != Mode::Preview, editor))
                 .child(when(
                     move || mode() == Mode::Split,
-                    move || view().w(stroke::BORDER).bg(color::foreground).child(view().size_full().bg(color::accent).opacity(0.0).bind_opacity(&seam)),
+                    move || view().w(stroke::BORDER).bg(color::foreground).child(view().size_full().bg(color::primary).opacity(0.0).bind_opacity(&seam)),
                 ))
                 .child(when(move || mode() != Mode::Edit, page)),
         )

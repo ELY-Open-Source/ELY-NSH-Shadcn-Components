@@ -13,6 +13,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn caps_and_label() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("CMD") && app.shows("R") && app.shows("RESET"), "{:?}", app.screen().texts());
+    assert!(app.shows("cmd") && app.shows("r") && app.shows("reset"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:cmd r reset").unwrap());
 }

@@ -74,9 +74,9 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
             .accessibility_label(move || Some(SharedString::from(format!("{}: {}", name(2).replace("{index}", &(i + 1).to_string()).replace("{count}", &total().to_string()), note(i)))))
             .w(move || px(if peek() { wide.get() * PEEK } else { wide.get() }))
             .relative()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .overflow_hidden()
-            .bg(color::inverse)
+            .bg(color::card)
             .child(image().src(move || props.images.with(|s| s.get(i).cloned().unwrap_or_default())).alt(note(i)).ratio(16.0 / 9.0).variant(ImageVariant::Bleed))
             .child(
                 view()
@@ -86,18 +86,18 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
                     .flex_row()
                     .items_center()
                     .bind_opacity(&landed)
-                    .bind_transform(TransformKind::TranslateX, &landed.interpolate(&[0.0, 1.0], &[-space::S5.0, 0.0]))
-                    .child(view().w(space::S1).h(space::S5).bg(color::inverse_accent))
-                    .child(typeset(text(note(i)), text::LABEL).px(space::S2).py(space::S1).bg(color::inverse).text_color(color::inverse_foreground)),
+                    .bind_transform(TransformKind::TranslateX, &landed.interpolate(&[0.0, 1.0], &[-space::S6.0, 0.0]))
+                    .child(view().w(space::S1).h(space::S6).bg(color::primary))
+                    .child(typeset(text(note(i)), text::LABEL).px(space::S2).py(space::S1).bg(color::card).text_color(color::card_foreground)),
             )
     };
     let arrow = |next: bool| view().rotate(Radians(if next { 0.0 } else { std::f32::consts::PI })).child(icon().glyph(IconGlyph::ArrowRight).size(Size::Small));
     let previous = state_transition(nsh_base::carousel_previous())
         .accessibility_label(move || Some(name(0)))
-        .size(touch_height(space::S7))
+        .size(touch_height(space::S10))
         .items_center()
         .justify_center()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
@@ -107,10 +107,10 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
         .child(arrow(false));
     let next = state_transition(nsh_base::carousel_next())
         .accessibility_label(move || Some(name(1)))
-        .size(touch_height(space::S7))
+        .size(touch_height(space::S10))
         .items_center()
         .justify_center()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
@@ -122,10 +122,10 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
         .flex_1()
         .flex_row()
         .gap(stroke::BORDER)
-        .indicator_style(|s| s.bg(color::accent).top(space::S0).bottom(space::S0))
+        .indicator_style(|s| s.bg(color::primary).top(space::S0).bottom(space::S0))
         .child(dynamic(move || {
             (0..total())
-                .map(|i| nsh_base::carousel_pagination_item().index(i as u32).accessibility_label(move || Some(SharedString::from(name(2).replace("{index}", &(i + 1).to_string()).replace("{count}", &total().to_string())))).flex_1().h(touch_height(space::S1)).justify_center().child(view().h(space::S1).bg(color::led_off)))
+                .map(|i| nsh_base::carousel_pagination_item().index(i as u32).accessibility_label(move || Some(SharedString::from(name(2).replace("{index}", &(i + 1).to_string()).replace("{count}", &total().to_string())))).flex_1().h(touch_height(space::S1)).justify_center().child(view().h(space::S1).bg(color::muted)))
                 .collect::<Vec<_>>()
         }));
     let content = nsh_base::carousel_content()

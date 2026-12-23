@@ -73,7 +73,7 @@ pub fn PieChart(props: PieChartProps, cx: Scope<PieChartEvent>) -> impl IntoElem
             .items_center()
             .justify_center()
             .pointer_events(PointerEvents::None)
-            .child(typeset(text(move || hovered.get().map_or(props.total.get(), |i| name(i as usize))), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(move || hovered.get().map_or(props.total.get(), |i| name(i as usize))), text::CAPTION).text_color(color::muted_foreground))
             .child(typeset(text(move || hovered.get().map_or(reading(sum.get(), &props.unit.get()), |i| format!("{:.1}%", share(i as usize)))), text::TITLE).text_color(color::foreground));
         view().relative().child(nsh_base::plot::plot()
             .data(move || props.values.with(|v| rows(&[v.clone()])))
@@ -90,7 +90,7 @@ pub fn PieChart(props: PieChartProps, cx: Scope<PieChartEvent>) -> impl IntoElem
                     .hover_lift(space::S2)
                     .hover_dim(Percentage(0.4))
                     .stroke_color(color::card)
-                    .stroke_width(stroke::BORDER),
+                    .stroke_width(stroke::LINE),
             ))
             .children(ring.then_some(hole))
     });
@@ -101,17 +101,17 @@ pub fn PieChart(props: PieChartProps, cx: Scope<PieChartEvent>) -> impl IntoElem
                 .pressed(move || on())
                 .accessibility_label(move || Some(name(i)))
                 .on_change(move |next: &bool| report(next.then_some(i as u32)))
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S9 * 2.0, size::CONTROL_SMALL)))
+                .hit_slop(touch_slop(nsh_core::Size::new(space::S16 * 2.0, size::CONTROL_SMALL)))
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
                 .min_h(touch_height(size::CONTROL_SMALL))
                 .px(space::S2)
                 .rounded(radius::NONE)
-                .border(stroke::HAIRLINE)
-                .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                .border(stroke::BORDER)
+                .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                 .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-                .child(typeset(text(move || name(i)), text::MICRO).uppercase().flex_1().text_color(color::muted_foreground))
+                .child(typeset(text(move || name(i)), text::CAPTION).flex_1().text_color(color::muted_foreground))
                 .child(typeset(text(move || format!("{:.1}%", share(i))), text::LABEL).text_color(color::foreground))
         }))
     });
@@ -120,14 +120,14 @@ pub fn PieChart(props: PieChartProps, cx: Scope<PieChartEvent>) -> impl IntoElem
         .flex_shrink(1.0)
         .min_h(auto())
         .max_w(relative(1.0))
-        .child(typeset(text(props.label), text::LABEL).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .items_center()
-                .gap(space::S5)
+                .gap(space::S6)
                 .child(disc)
-                .child(view().flex_1().min_w(space::S9 * 2.0).child(legend)),
+                .child(view().flex_1().min_w(space::S16 * 2.0).child(legend)),
         )
 }

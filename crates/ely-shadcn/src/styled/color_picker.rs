@@ -75,7 +75,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
             None
         }
     };
-    let picked = signal(parse(&props.value.get_untracked()).unwrap_or_else(|| nsh_core::prelude::color(color::accent())));
+    let picked = signal(parse(&props.value.get_untracked()).unwrap_or_else(|| nsh_core::prelude::color(color::primary())));
     effect(move || {
         if let Some(c) = parse(&props.value.get()) {
             picked.set(c);
@@ -94,8 +94,8 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
             .w_full()
             .h(touch_height(size::CONTROL_SMALL))
             .justify_center()
-            .track_style(|s| s.h(space::S3).rounded(radius::NONE).border(stroke::HAIRLINE).border_color(color::foreground))
-            .thumb_style(move |s| thumb(s).h(space::S5).w(space::S2))
+            .track_style(|s| s.h(space::S3).rounded(radius::NONE).border(stroke::BORDER).border_color(color::foreground))
+            .thumb_style(move |s| thumb(s).h(space::S6).w(space::S2))
     };
     let swatches = move || {
         view()
@@ -110,10 +110,10 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                 nsh_base::color_swatch()
                     .color(Some(paint))
                     .size(touch_height(size::CONTROL_SMALL))
-                    .rounded(radius::KEY)
-                    .border(stroke::HAIRLINE)
+                    .rounded(radius::SM)
+                    .border(stroke::BORDER)
                     .border_color(color::border)
-                    .selected_style(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .selected_style(|s| s.border(stroke::BORDER).border_color(color::ring))
             }))
     };
     let field = move || {
@@ -125,7 +125,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                 .min_w(space::S0)
                 .h(touch_height(size::CONTROL))
                 .px(space::S2)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::input)
                 .bg(color::card)
@@ -143,10 +143,10 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
             .gap(space::S2)
             .child(typeset(text(move || word(6).replace("{n}", &format!("{:.1}", ratio.get()))), text::LABEL).text_color(color::foreground))
             .child(state_transition(
-                typeset(text(move || word(if pass() { 7 } else { 8 })), text::MICRO)
+                typeset(text(move || word(if pass() { 7 } else { 8 })), text::CAPTION)
                     .px(space::S1)
-                    .rounded(radius::KEY)
-                    .border(stroke::HAIRLINE)
+                    .rounded(radius::SM)
+                    .border(stroke::BORDER)
                     .border_color(move || if pass() { color::foreground() } else { color::destructive() })
                     .bg(move || if pass() { color::foreground() } else { AdaptiveColor::TRANSPARENT })
                     .text_color(move || if pass() { color::background() } else { color::destructive() }),
@@ -179,14 +179,14 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                         .flex_row()
                         .items_center()
                         .gap(space::S3)
-                        .child(view().size(size::CONTROL_LARGE).rounded(radius::MICRO).border(stroke::BORDER).border_color(color::foreground).bg(move || AdaptiveColor::from(picked.get())).bind_transform(TransformKind::Scale, &swell))
+                        .child(view().size(size::CONTROL_LARGE).rounded(radius::MD).border(stroke::BORDER).border_color(color::foreground).bg(move || AdaptiveColor::from(picked.get())).bind_transform(TransformKind::Scale, &swell))
                         .child(badge()),
                 )
                 .child(when(panel, move || {
                     nsh_base::color_area()
                         .accessibility_label(move || Some(props.label.get()))
                         .w_full()
-                        .h(space::S9 * 2.5)
+                        .h(space::S16 * 2.5)
                         .panel_style(|s| s.rounded(radius::NONE).border(stroke::BORDER).border_color(color::foreground))
                         .thumb_style(move |s| thumb(s).bg(color::card))
                 }))
@@ -213,7 +213,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                                 .size(touch_height(size::CONTROL))
                                 .items_center()
                                 .justify_center()
-                                .rounded(radius::MICRO)
+                                .rounded(radius::MD)
                                 .border(stroke::BORDER)
                                 .border_color(color::foreground)
                                 .child(icon().glyph(IconGlyph::Eyedropper).size(Size::Small)),

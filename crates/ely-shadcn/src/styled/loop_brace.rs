@@ -62,9 +62,9 @@ enum Part {
 #[component]
 pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S7.0,
-        Size::Default => space::S8.0 + space::S4.0,
-        Size::Large => space::S9.0,
+        Size::Small => space::S10.0,
+        Size::Default => space::S12.0 + space::S4.0,
+        Size::Large => space::S16.0,
     };
     let ink = move || props.variant.get() == LoopBraceVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -117,13 +117,13 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
         let (s, e) = span.get();
         (word(2).replace("{start}", &(s + 1).to_string()).replace("{end}", &e.to_string()), word(3).replace("{n}", &(e - s).to_string()))
     };
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let ruler = canvas(move || {
         let (w, h, n) = (wide.get(), tall(), total());
-        let line = if ink() { color::inverse_foreground() } else { color::foreground() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0).begin_path().move_to(0.0, h - stroke::HAIRLINE.0).line_to(w, h - stroke::HAIRLINE.0).stroke();
+        let line = if ink() { color::card_foreground() } else { color::foreground() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h - stroke::BORDER.0).line_to(w, h - stroke::BORDER.0).stroke();
         for k in 0..=n {
-            let x = (k as f32 * w / n as f32).min(w - stroke::HAIRLINE.0);
+            let x = (k as f32 * w / n as f32).min(w - stroke::BORDER.0);
             let tick = if k % 4 == 0 { h * 0.5 } else { h * 0.25 };
             p = p.begin_path().move_to(x, h - tick).line_to(x, h).stroke();
         }
@@ -133,7 +133,7 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
     .inset(space::S0);
     let numbers = move || {
         let (n, u) = (total(), unit());
-        view().absolute().inset(space::S0).children((0..n).step_by(4).map(move |k| typeset(text((k + 1).to_string()), text::MICRO).absolute().left(px(k as f32 * u + space::S1.0)).top(space::S0).text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() }))).into_element()
+        view().absolute().inset(space::S0).children((0..n).step_by(4).map(move |k| typeset(text((k + 1).to_string()), text::CAPTION).absolute().left(px(k as f32 * u + space::S1.0)).top(space::S0).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }))).into_element()
     };
     let handle = move |part: Part, value: AnimatedValue| {
         let at = value.add(&shift);
@@ -161,9 +161,9 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
                 let bar = (e.value_x.expect("a brace handle's pan binds X") / unit().max(1.0)).round() as i32;
                 if part == Part::In { place(bar, en as i32) } else { place(s as i32, bar) }
             })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(view().w(stroke::FOCUS).h_full().bg(lit))
-            .child(typeset(text(move || word(legend)), text::MICRO).absolute().whitespace_nowrap().top(space::S0).left(if part == Part::In { space::S3 } else { px(-space::S5.0) }).text_color(lit))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(view().w(stroke::BORDER).h_full().bg(lit))
+            .child(typeset(text(move || word(legend)), text::CAPTION).absolute().whitespace_nowrap().top(space::S0).left(if part == Part::In { space::S3 } else { px(-space::S6.0) }).text_color(lit))
     };
     let body = move || {
         let w = wide.get().max(1.0);
@@ -190,10 +190,10 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
             shift.set(0.0);
             nudge(Part::Body, bars);
         })
-        .bg(color::hatch)
-        .border_t(stroke::FOCUS)
+        .bg(color::border)
+        .border_t(stroke::BORDER)
         .border_color(lit)
-        .focus_visible(|s| s.bg(color::accent))
+        .focus_visible(|s| s.bg(color::primary))
         .into_element()
     };
     view()
@@ -213,10 +213,10 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
                 .relative()
                 .w_full()
                 .h(move || touch_height(px(tall())))
-                .rounded(radius::KEY)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .bg(move || if ink() { color::inverse() } else { color::card() })
+                .bg(move || if ink() { color::card() } else { color::card() })
                 .on_layout(move |bounds: &Bounds<Points>| wide.set(bounds.size.width.0))
                 .child(ruler)
                 .child(dynamic(numbers))

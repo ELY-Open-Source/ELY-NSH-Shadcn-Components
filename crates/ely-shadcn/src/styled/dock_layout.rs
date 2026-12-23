@@ -77,10 +77,10 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .h(size::CONTROL)
             .pl(space::S3)
             .pr(space::S1)
-            .border_r(stroke::HAIRLINE)
+            .border_r(stroke::BORDER)
             .border_color(color::border)
             .bg(move || if on && !flush() { color::foreground() } else { color::card() })
-            .child(typeset(text(name(i)), text::LABEL).uppercase().number_of_lines(1).text_color(move || if on && !flush() { color::background() } else if on { color::foreground() } else { color::muted_foreground() }))
+            .child(typeset(text(name(i)), text::LABEL).number_of_lines(1).text_color(move || if on && !flush() { color::background() } else if on { color::foreground() } else { color::muted_foreground() }))
             .child(when(move || closable, move || {
                 let panel = panel.clone();
                 state_transition(nsh_base::button())
@@ -93,13 +93,13 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
                     .size(size::CONTROL_SMALL)
                     .items_center()
                     .justify_center()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .text_color(move || if on && !flush() { color::background() } else { color::muted_foreground() })
                     .hover(|s| s.bg(color::muted).text_color(color::foreground))
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(icon().glyph(IconGlyph::Close).size(Size::Small))
             }))
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(move || if on && flush() { color::accent() } else { AdaptiveColor::TRANSPARENT }))
+            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(move || if on && flush() { color::primary() } else { AdaptiveColor::TRANSPARENT }))
     };
     let panel = move |p: &DockPanel| {
         let i = index(&p.id);
@@ -110,7 +110,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .bg(color::card)
             .border_t(stroke::BORDER)
             .border_color(color::foreground)
-            .child(typeset(text(name(i)), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(name(i)), text::CAPTION).text_color(color::muted_foreground))
             .child(typeset(text(props.bodies.with(|b| b.get(i).cloned().unwrap_or_default())), text::BODY).text_color(color::card_foreground))
     };
     let target = move |_: &DockDropIndicator| {
@@ -120,9 +120,9 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .justify_center()
             .border(stroke::BORDER)
             .border_dashed()
-            .border_color(color::accent)
+            .border_color(color::primary)
             .bg(color::muted)
-            .child(typeset(text(word(1)), text::MICRO).uppercase().px(space::S2).bg(color::card).text_color(color::accent))
+            .child(typeset(text(word(1)), text::CAPTION).px(space::S2).bg(color::card).text_color(color::primary))
     };
     view()
         .accessible(true)
@@ -130,7 +130,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
         .label(props.label)
         .w_full()
         .h(size::CONTROL_LARGE * 9.0)
-        .border(move || if flush() { stroke::HAIRLINE } else { stroke::BORDER })
+        .border(move || if flush() { stroke::BORDER } else { stroke::BORDER })
         .border_color(move || if flush() { color::border() } else { color::foreground() })
         .bg(color::background)
         .overflow_hidden()

@@ -55,7 +55,7 @@ pub enum GanttChartEvent {
 }
 
 /// The width of a day.
-const DAY: f32 = space::S6.0;
+const DAY: f32 = space::S8.0;
 /// Days between scale labels.
 const EVERY: u32 = 5;
 
@@ -81,7 +81,7 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         view()
             .relative()
             .h(row_height)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .child(
                 state_transition(nsh_base::button())
@@ -98,14 +98,14 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
                     .bottom(space::S2)
                     .left(move || Length::from(px(DAY * (start(i) - 1) as f32)))
                     .w(move || Length::from(px(DAY * length(i) as f32)))
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .border(stroke::BORDER)
-                    .border_color(move || if on() { color::accent() } else { color::foreground() })
+                    .border_color(move || if on() { color::primary() } else { color::foreground() })
                     .bg(move || if ruled() { color::card() } else { color::foreground() })
                     .origin_left()
                     .bind_transform(TransformKind::ScaleX, &grow)
                     .focus_visible(|s| s.border_color(color::ring))
-                    .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&glow)),
+                    .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&glow)),
             )
     };
     let scale = move || {
@@ -113,9 +113,9 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
             view()
                 .w(Length::from(px(DAY)))
                 .h_full()
-                .border_l(stroke::HAIRLINE)
+                .border_l(stroke::BORDER)
                 .border_color(move || if d % EVERY == 1 || ruled() { color::border() } else { AdaptiveColor::TRANSPARENT })
-                .child(typeset(text(mark(1).replace("{n}", &d.to_string())), text::MICRO).absolute().left(space::S1).whitespace_nowrap().text_color(color::muted_foreground).style_when(move || d % EVERY != 1, |s| s.hidden()))
+                .child(typeset(text(mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1).whitespace_nowrap().text_color(color::muted_foreground).style_when(move || d % EVERY != 1, |s| s.hidden()))
         }))
     };
     let today = view()
@@ -124,9 +124,9 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         .bottom(space::S0)
         .left(move || Length::from(px(DAY * (props.today.get().max(1) - 1) as f32 + DAY / 2.0)))
         .w(stroke::BORDER)
-        .bg(color::accent)
+        .bg(color::primary)
         .style_when(move || props.today.get() == 0, |s| s.hidden())
-        .child(typeset(text(move || mark(0)), text::MICRO).absolute().whitespace_nowrap().top(space::S0).left(stroke::BORDER).px(space::S1).bg(color::accent).text_color(color::accent_foreground));
+        .child(typeset(text(move || mark(0)), text::CAPTION).absolute().whitespace_nowrap().top(space::S0).left(stroke::BORDER).px(space::S1).bg(color::primary).text_color(color::primary_foreground));
     let names = view()
         .w(size::CONTROL * 4.0)
         .flex_shrink(0.0)
@@ -136,14 +136,13 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         .child(dynamic(move || {
             view().children((0..props.tasks.with(Vec::len)).map(move |i| {
                 typeset(text(move || name(i)), text::LABEL)
-                    .uppercase()
                     .number_of_lines(1)
                     .h(row_height)
                     .px(space::S2)
                     .py(space::S3)
-                    .border_b(stroke::HAIRLINE)
+                    .border_b(stroke::BORDER)
                     .border_color(color::border)
-                    .text_color(move || if selected.get() == Some(i) { color::accent() } else { color::foreground() })
+                    .text_color(move || if selected.get() == Some(i) { color::primary() } else { color::foreground() })
             }))
         }));
     view()
@@ -152,7 +151,7 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         .label(props.label)
         .w_full()
         .flex_row()
-        .rounded(move || if ruled() { radius::NONE } else { radius::MICRO })
+        .rounded(move || if ruled() { radius::NONE } else { radius::MD })
         .border(move || if ruled() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(color::card)

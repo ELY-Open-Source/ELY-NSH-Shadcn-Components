@@ -73,8 +73,8 @@ pub fn Timeline(props: TimelineProps, cx: Scope<TimelineEvent>) -> impl IntoElem
         let node = view()
             .size(space::S3)
             .border(stroke::BORDER)
-            .border_color(move || if state().is_eq() { color::accent() } else { color::foreground() })
-            .bg(move || if state().is_lt() { color::foreground() } else if state().is_eq() { color::accent() } else { color::card() })
+            .border_color(move || if state().is_eq() { color::primary() } else { color::foreground() })
+            .bg(move || if state().is_lt() { color::foreground() } else if state().is_eq() { color::primary() } else { color::card() })
             .bind_opacity(&pulse.interpolate(&[0.35, 1.0], &[0.35, 1.0]))
             .style_when(move || !state().is_eq(), |s| s.opacity(1.0));
         let tall = signal(0.0_f32);
@@ -116,16 +116,16 @@ pub fn Timeline(props: TimelineProps, cx: Scope<TimelineEvent>) -> impl IntoElem
                     .min_w(space::S0)
                     .pb(space::S3)
                     .gap(space::S1)
-                    .border_b(move || if ledger() { stroke::HAIRLINE } else { space::S0 })
+                    .border_b(move || if ledger() { stroke::BORDER } else { space::S0 })
                     .border_color(color::border)
-                    .child(typeset(text(time), text::MICRO).text_color(color::muted_foreground).style_when(move || !ledger(), |s| s.hidden()))
+                    .child(typeset(text(time), text::CAPTION).text_color(color::muted_foreground).style_when(move || !ledger(), |s| s.hidden()))
                     .child(
                         view()
                             .flex_row()
                             .items_center()
                             .gap(space::S2)
-                            .child(typeset(text(title), text::LABEL).uppercase().number_of_lines(1).flex_shrink(1.0).min_w(space::S0).text_color(move || if state().is_gt() { color::muted_foreground() } else { color::foreground() }))
-                            .child(typeset(text(props.now), text::MICRO).uppercase().px(space::S1).bg(color::accent).text_color(color::accent_foreground).style_when(move || !state().is_eq(), |s| s.hidden())),
+                            .child(typeset(text(title), text::LABEL).number_of_lines(1).flex_shrink(1.0).min_w(space::S0).text_color(move || if state().is_gt() { color::muted_foreground() } else { color::foreground() }))
+                            .child(typeset(text(props.now), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground).style_when(move || !state().is_eq(), |s| s.hidden())),
                     )
                     .child(
                         typeset(text(detail), text::BODY)

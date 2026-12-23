@@ -116,7 +116,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             .items_center()
             .gap(space::S2)
             .py(space::S1)
-            .border_t(stroke::HAIRLINE)
+            .border_t(stroke::BORDER)
             .border_color(color::border)
             .bind_opacity(&enter)
             .bind_transform(TransformKind::TranslateY, &enter.interpolate(&[0.0, 1.0], &[-space::S2.0, 0.0]))
@@ -125,8 +125,8 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
                     .flex_grow(1.0)
                     .basis(space::S0)
                     .h(touch_height(size::CONTROL_SMALL))
-                    .bg(move || if ink() { color::inverse() } else { color::card() })
-                    .child(entry(key, Prop::from(Size::Small), Prop::bind(bad)).text_color(move || if ink() { color::inverse_foreground() } else { color::card_foreground() })),
+                    .bg(move || if ink() { color::card() } else { color::card() })
+                    .child(entry(key, Prop::from(Size::Small), Prop::bind(bad)).text_color(move || if ink() { color::card_foreground() } else { color::card_foreground() })),
             )
             .child(typeset(text(JOIN.to_string()), text::LABEL).text_color(color::muted_foreground))
             .child(field_box(view(), Prop::from(Size::Small), Prop::from(false), Prop::from(false)).flex_grow(1.5).basis(space::S0).h(touch_height(size::CONTROL_SMALL)).child(entry(value, Prop::from(Size::Small), Prop::from(false))))
@@ -153,8 +153,8 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             view()
                 .role(AccessibilityRole::Table)
                 .p(space::S2)
-                .rounded(radius::MICRO)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::MD)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(color::card)
                 .child(
@@ -162,7 +162,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
                         .flex_row()
                         .gap(space::S2)
                         .pb(space::S1)
-                        .pr(space::S8)
+                        .pr(space::S12)
                         .child(caption(text(props.key_label)).flex_grow(1.0).basis(space::S0))
                         .child(caption(text(props.value_label)).flex_grow(1.5).basis(space::S0).pl(space::S4)),
                 )

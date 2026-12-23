@@ -27,7 +27,7 @@ fn folded_replies_unroll() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
     assert!(!app.screen().matches("label:bo, t1: c1").unwrap());
-    app.press("text:2 MORE").unwrap();
+    app.press("text:2 more").unwrap();
     assert!(app.settle());
     assert!(app.screen().matches("label:bo, t1: c1").unwrap());
 }
@@ -35,14 +35,14 @@ fn folded_replies_unroll() {
 #[test]
 fn reply_and_resolve_report() {
     let (mut app, _) = start::<Probe>();
-    app.press("text:REPLY").unwrap();
+    app.press("text:reply").unwrap();
     assert!(app.settle());
     app.type_text("label:add a reply", "looks good").unwrap();
-    app.press("text:REPLY").unwrap();
+    app.press("text:reply").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:reply looks good"), "{:?}", app.screen().texts());
-    app.press("text:RESOLVE").unwrap();
+    app.press("text:resolve").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:resolve"), "{:?}", app.screen().texts());
-    assert!(app.shows("RESOLVED"), "{:?}", app.screen().texts());
+    assert!(app.shows("resolved"), "{:?}", app.screen().texts());
 }

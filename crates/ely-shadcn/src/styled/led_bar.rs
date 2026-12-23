@@ -59,10 +59,10 @@ pub fn LedBar(props: LedBarProps) -> impl IntoElement {
         let n = props.segments.get().clamp(4, 32) as usize;
         view()
             .flex_row()
-            .gap(move || if dot() { space::S1 } else { stroke::HAIRLINE })
+            .gap(move || if dot() { space::S1 } else { stroke::BORDER })
             .children((0..n).map(move |i| {
                 let at = (i + 1) as f32 / n as f32;
-                let ink = move || if at > 0.9 { color::destructive() } else if at > 0.7 { color::accent() } else { color::signal() };
+                let ink = move || if at > 0.9 { color::destructive() } else if at > 0.7 { color::primary() } else { color::success() };
                 let glow = level.interpolate(&[at - 1.0 / n as f32, at], &[0.0, 1.0]);
                 view()
                     .relative()
@@ -71,18 +71,18 @@ pub fn LedBar(props: LedBarProps) -> impl IntoElement {
                     .flex_shrink(1.0)
                     .min_w(space::S0)
                     .on_layout(move |b: &Bounds<Points>| if i == 0 { fit.set(Some(b.size.width.0)) })
-                    .rounded(move || if dot() { radius::PILL } else { radius::NONE })
-                    .bg(color::led_off)
-                    .child(view().absolute().inset(space::S0).rounded(move || if dot() { radius::PILL } else { radius::NONE }).bg(ink).bind_opacity(&glow))
+                    .rounded(move || if dot() { radius::FULL } else { radius::NONE })
+                    .bg(color::muted)
+                    .child(view().absolute().inset(space::S0).rounded(move || if dot() { radius::FULL } else { radius::NONE }).bg(ink).bind_opacity(&glow))
             }))
             .into_element()
     };
     let bezel = canvas(move || {
         let n = props.segments.get().clamp(4, 32);
-        let step = led() + if dot() { space::S1.0 } else { stroke::HAIRLINE.0 };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::muted_foreground())).line_width(stroke::HAIRLINE.0);
+        let step = led() + if dot() { space::S1.0 } else { stroke::BORDER.0 };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::muted_foreground())).line_width(stroke::BORDER.0);
         for i in (0..=n).step_by(4) {
-            let x = i as f32 * step - stroke::HAIRLINE.0;
+            let x = i as f32 * step - stroke::BORDER.0;
             p = p.begin_path().move_to(x.max(0.0), 0.0).line_to(x.max(0.0), space::S1.0).stroke();
         }
         p
@@ -103,7 +103,7 @@ pub fn LedBar(props: LedBarProps) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap(space::S3)
-                .child(view().flex_shrink(1.0).min_w(space::S0).p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::KEY).child(dynamic(row)).child(bezel))
+                .child(view().flex_shrink(1.0).min_w(space::S0).p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::SM).child(dynamic(row)).child(bezel))
                 .child(typeset(text(readout), text::LABEL).text_color(color::foreground)),
         )
 }

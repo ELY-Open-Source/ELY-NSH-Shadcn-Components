@@ -79,7 +79,7 @@ const TONES: [(EmojiSkinTone, &str); 6] = [
 const RECENT: usize = 16;
 
 /// The highlighted cell's class: ink under the pointer and the keys.
-const HOT: &str = "focus:bg-ely-inverse focus:text-ely-inverse-foreground hover:bg-muted";
+const HOT: &str = "focus:bg-card focus:text-card-foreground hover:bg-muted";
 
 /// Cells to a row at `size`.
 fn columns(size: Size) -> u32 {
@@ -125,8 +125,8 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
                 .justify_center()
                 .hover(|s| s.bg(color::muted))
                 .focus(|s| s.bg(color::ring))
-                .child(typeset(text(move || name(at).unwrap_or_default()), text::MICRO).text_color(move || if on() { color::foreground() } else { color::muted_foreground() }))
-                .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S0).h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
+                .child(typeset(text(move || name(at).unwrap_or_default()), text::CAPTION).text_color(move || if on() { color::foreground() } else { color::muted_foreground() }))
+                .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
         )
     };
     let tabs = move || {
@@ -148,8 +148,8 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
             .size(touch_height(size::CONTROL))
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(color::border)
             .hover(|s| s.bg(color::muted))
             .focus(|s| s.bg(color::ring))
@@ -166,7 +166,7 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         .border_color(color::foreground)
         .child(typeset(text(move || lit.with(|e| e.as_ref().map(|e| e.emoji.clone()).unwrap_or_default())), text::H2).bind_transform(TransformKind::Scale, &jump))
         .child(typeset(text(move || lit.with(|e| e.as_ref().map(|e| e.label.to_uppercase()).unwrap_or_default())), text::LABEL).flex_1().number_of_lines(1).text_color(color::muted_foreground))
-            .child(view().w(space::S2).h(space::S2).bg(color::accent).style_when(move || lit.with(Option::is_none), |s| s.opacity(0.0)))
+            .child(view().w(space::S2).h(space::S2).bg(color::primary).style_when(move || lit.with(Option::is_none), |s| s.opacity(0.0)))
     };
     let picker = nsh_base::emoji_picker()
         .component_ref(&target)
@@ -197,16 +197,16 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         .search_style(|s| s.flex_1().font_family(text::INPUT.font).text_size(text::INPUT.size).text_color(color::foreground))
         .search_prefix(icon().glyph(IconGlyph::Search).size(Size::Small))
         .search_suffix(tone_key)
-        .list_style(|s| s.h(space::S9 * 4.0).px(space::S2))
+        .list_style(|s| s.h(space::S16 * 4.0).px(space::S2))
         .item_class(Some(SharedString::from(HOT)))
-        .item_style(|s| s.flex_1().h(touch_height(size::CONTROL)).items_center().justify_center().rounded(radius::KEY).text_size(text::H2.size))
+        .item_style(|s| s.flex_1().h(touch_height(size::CONTROL)).items_center().justify_center().rounded(radius::SM).text_size(text::H2.size))
         .group_style(|s| s.px(space::S1).pt(space::S3).pb(space::S1).text_color(color::muted_foreground))
-        .render_group(|g: &EmojiGroup| typeset(text(g.label.clone()), text::MICRO).uppercase())
+        .render_group(|g: &EmojiGroup| typeset(text(g.label.clone()), text::CAPTION))
         .empty(typeset(text(move || word(0).replace("{query}", &query.get())), text::BODY).p(space::S4).text_center().text_color(color::muted_foreground))
         .header(when(panel, tabs))
         .footer(when(panel, readout))
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)

@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
                 .label("log")
                 .rows(vec!["FRAME #1".into(), "FRAME #2".into()])
                 .details(vec!["one".into(), "two".into()])
-                .labels(["LOADING", "END OF LOG", "RETRY"].map(SharedString::from).to_vec())
+                .labels(["LOADING", "END OF LOG", "retry"].map(SharedString::from).to_vec())
                 .error(move || error.get())
                 .done(move || done.get())
                 .on_retry(move || {
@@ -32,7 +32,7 @@ fn retry_clears_the_failure() {
     assert!(app.settle());
     assert!(app.shows("FRAME #2"), "{:?}", app.screen().texts());
     assert!(app.shows("could not load"), "{:?}", app.screen().texts());
-    app.press("text:RETRY").unwrap();
+    app.press("text:retry").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:retry"), "{:?}", app.screen().texts());
     assert!(app.shows("END OF LOG"), "{:?}", app.screen().texts());

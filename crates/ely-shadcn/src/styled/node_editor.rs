@@ -69,9 +69,9 @@ struct Wire {
 }
 
 /// Module width.
-const WIDTH: f32 = space::S9.0 * 2.0;
+const WIDTH: f32 = space::S16.0 * 2.0;
 /// Module header height and port row height.
-const ROW: f32 = space::S6.0;
+const ROW: f32 = space::S8.0;
 /// The zoom steps.
 const ZOOMS: [f32; 3] = [1.0, 0.75, 0.5];
 
@@ -92,7 +92,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
     let blueprint = move || props.variant.get() == NodeEditorVariant::Blueprint;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let port_name = move |at: usize| props.ports.with(|p| p.get(at).cloned().unwrap_or_default());
-    let ink = move || if blueprint() { color::inverse_foreground() } else { color::foreground() };
+    let ink = move || if blueprint() { color::card_foreground() } else { color::foreground() };
     let width = signal(0.0_f32);
     let (nodes, wires) = (signal(Vec::<Node>::new()), signal(Vec::<Wire>::new()));
     let next_id = signal(0u32);
@@ -103,9 +103,9 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             return;
         }
         laid.set(true);
-        let columns = ((w - space::S4.0) / (WIDTH + space::S6.0)).floor().max(1.0) as usize;
+        let columns = ((w - space::S4.0) / (WIDTH + space::S8.0)).floor().max(1.0) as usize;
         let kinds = props.nodes.with_untracked(Vec::len);
-        nodes.set((0..kinds).map(|k| Node { id: k as u32, kind: k, x: space::S4.0 + (k % columns) as f32 * (WIDTH + space::S6.0), y: space::S4.0 + (k / columns) as f32 * (ROW * 3.0 + space::S5.0) }).collect());
+        nodes.set((0..kinds).map(|k| Node { id: k as u32, kind: k, x: space::S4.0 + (k % columns) as f32 * (WIDTH + space::S8.0), y: space::S4.0 + (k / columns) as f32 * (ROW * 3.0 + space::S6.0) }).collect());
         wires.set((1..kinds).map(|k| Wire { from: k as u32 - 1, output: 0, to: k as u32, input: 0 }).collect());
         next_id.set(kinds as u32);
     });
@@ -139,7 +139,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         let id = next_id.get_untracked();
         next_id.set(id + 1);
         let count = nodes.with_untracked(Vec::len) as f32;
-        nodes.update(|all| all.push(Node { id, kind: id as usize % kinds, x: space::S4.0 + (count * space::S5.0) % (width.get_untracked() - WIDTH).max(1.0), y: space::S4.0 + count * space::S3.0 }));
+        nodes.update(|all| all.push(Node { id, kind: id as usize % kinds, x: space::S4.0 + (count * space::S6.0) % (width.get_untracked() - WIDTH).max(1.0), y: space::S4.0 + count * space::S3.0 }));
         chosen.set(Some(id));
         report();
     };
@@ -164,23 +164,23 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
     let cables = canvas(move || {
         let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
         let mut g = Painter::new();
-        let (w, h) = (width.get(), space::S9.0 * 6.0);
-        g = g.fill_color(paint(if blueprint() { color::inverse_line() } else { color::border() }));
+        let (w, h) = (width.get(), space::S16.0 * 6.0);
+        g = g.fill_color(paint(if blueprint() { color::border() } else { color::border() }));
         let mut y = dot::PITCH.0 * 2.0;
         while y < h {
             let mut x = dot::PITCH.0 * 2.0;
             while x < w {
-                g = g.fill_rect(x, y, stroke::HAIRLINE.0, stroke::HAIRLINE.0);
+                g = g.fill_rect(x, y, stroke::BORDER.0, stroke::BORDER.0);
                 x += dot::PITCH.0 * 2.0;
             }
             y += dot::PITCH.0 * 2.0;
         }
-        g = g.line_width(stroke::BORDER.0).stroke_color(paint(ink()));
+        g = g.line_width(stroke::LINE.0).stroke_color(paint(ink()));
         for wire in wires.get() {
             let (Some(a), Some(b)) = (find(wire.from), find(wire.to)) else { continue };
             let lit = chosen.get().is_some_and(|c| c == wire.from || c == wire.to);
             let pts = route(port(&a, true, wire.output), port(&b, false, wire.input));
-            g = g.stroke_color(paint(if lit { color::accent() } else { ink() })).begin_path().move_to(pts[0].0, pts[0].1);
+            g = g.stroke_color(paint(if lit { color::primary() } else { ink() })).begin_path().move_to(pts[0].0, pts[0].1);
             for p in &pts[1..] {
                 g = g.line_to(p.0, p.1);
             }
@@ -189,7 +189,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         if let (Some((id, output)), Some(to)) = (armed.get(), drag.get()) {
             if let Some(a) = find(id) {
                 let pts = route(port(&a, true, output), to);
-                g = g.stroke_color(paint(color::accent())).line_dash(&[space::S1, space::S1]).begin_path().move_to(pts[0].0, pts[0].1);
+                g = g.stroke_color(paint(color::primary())).line_dash(&[space::S1, space::S1]).begin_path().move_to(pts[0].0, pts[0].1);
                 for p in &pts[1..] {
                     g = g.line_to(p.0, p.1);
                 }
@@ -214,7 +214,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             tx.keyframes(pts.map(|p| Keyframe::new(p.0 - half)), timing.clone());
             ty.keyframes(pts.map(|p| Keyframe::new(p.1 - half)), timing);
         });
-        view().absolute().top(space::S0).left(space::S0).size(space::S2).bg(color::accent).pointer_events(PointerEvents::None).bind_transform(TransformKind::TranslateX, &tx).bind_transform(TransformKind::TranslateY, &ty)
+        view().absolute().top(space::S0).left(space::S0).size(space::S2).bg(color::primary).pointer_events(PointerEvents::None).bind_transform(TransformKind::TranslateX, &tx).bind_transform(TransformKind::TranslateY, &ty)
     };
     let socket = move |id: u32, output: bool, row: usize| {
         let name = move || port_name(if output { row * 2 + 1 } else { row * 2 });
@@ -271,8 +271,8 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                     drag.set(None);
                     armed.set(None);
                 })
-                .child(view().size(space::S3).ml(if output { space::S0 } else { -space::S2 }).mr(if output { -space::S2 } else { space::S0 }).border(stroke::BORDER).border_color(ink).bg(move || if hot() { color::accent() } else if blueprint() { color::inverse() } else { color::card() }))
-                .child(typeset(text(name), text::MICRO).text_color(move || if blueprint() { color::inverse_line() } else { color::muted_foreground() })),
+                .child(view().size(space::S3).ml(if output { space::S0 } else { -space::S2 }).mr(if output { -space::S2 } else { space::S0 }).border(stroke::BORDER).border_color(ink).bg(move || if hot() { color::primary() } else if blueprint() { color::card() } else { color::card() }))
+                .child(typeset(text(name), text::CAPTION).text_color(move || if blueprint() { color::border() } else { color::muted_foreground() })),
         )
     };
     let module = move |id: u32| {
@@ -287,8 +287,8 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             .top(move || px(find(id).map_or(0.0, |n| n.y)))
             .w(px(WIDTH))
             .border(stroke::BORDER)
-            .border_color(move || if lit() { color::accent() } else { ink() })
-            .bg(move || if blueprint() { color::inverse() } else { color::card() })
+            .border_color(move || if lit() { color::primary() } else { ink() })
+            .bg(move || if blueprint() { color::card() } else { color::card() })
             .bind_transform(TransformKind::Scale, &pop)
             .child(
                 view()
@@ -297,7 +297,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                     .justify_between()
                     .h(px(ROW))
                     .px(space::S2)
-                    .bg(move || if lit() { color::accent() } else { ink() })
+                    .bg(move || if lit() { color::primary() } else { ink() })
                     .accessible(true)
                     .role(AccessibilityRole::Button)
                     .label(kind)
@@ -313,7 +313,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                     .on_responder_move(move |e: &ResponderEvent| {
                         let (x0, y0) = start.get_untracked();
                         let k = ZOOMS[zoom.get_untracked()];
-                        let (x, y) = ((x0 + e.gesture.delta.x.0 / k).clamp(0.0, (width.get_untracked() / k - WIDTH).max(0.0)), (y0 + e.gesture.delta.y.0 / k).clamp(0.0, space::S9.0 * 6.0 / k - ROW * 3.0));
+                        let (x, y) = ((x0 + e.gesture.delta.x.0 / k).clamp(0.0, (width.get_untracked() / k - WIDTH).max(0.0)), (y0 + e.gesture.delta.y.0 / k).clamp(0.0, space::S16.0 * 6.0 / k - ROW * 3.0));
                         nodes.update(|all| {
                             if let Some(n) = all.iter_mut().find(|n| n.id == id) {
                                 n.x = x;
@@ -321,8 +321,8 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                             }
                         });
                     })
-                    .child(typeset(text(kind), text::LABEL).text_color(move || if blueprint() && !lit() { color::inverse() } else { color::inverse_foreground() }))
-                    .child(typeset(text(format!("{:02}", id + 1)), text::MICRO).text_color(move || if lit() { color::inverse_foreground() } else { color::inverse_line() })),
+                    .child(typeset(text(kind), text::LABEL).text_color(move || if blueprint() && !lit() { color::card() } else { color::card_foreground() }))
+                    .child(typeset(text(format!("{:02}", id + 1)), text::CAPTION).text_color(move || if lit() { color::card_foreground() } else { color::border() })),
             )
             .child(view().flex_row().justify_between().child(view().child(socket(id, false, 0)).child(socket(id, false, 1))).child(view().child(socket(id, true, 0)).child(socket(id, true, 1))))
     };
@@ -344,11 +344,11 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             view()
                 .relative()
                 .w_full()
-                .h(space::S9 * 6.0)
-                .min_h(touch_height(space::S9))
+                .h(space::S16 * 6.0)
+                .min_h(touch_height(space::S16))
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .bg(move || if blueprint() { color::inverse() } else { color::card() })
+                .bg(move || if blueprint() { color::card() } else { color::card() })
                 .overflow_hidden()
                 .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
                 // Lets go of the module and the cable, as Escape does; neither a Tab stop nor an element screen readers meet, so its modules are read on their own.
@@ -366,5 +366,5 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                         .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::BoxNone).child(each(move || nodes.with(|all| all.iter().map(|n| n.id).collect::<Vec<_>>()), |id: &u32| *id, move |id: ReadSignal<u32>, _: ReadSignal<usize>| module(id.get_untracked())))),
                 ),
         )
-        .child(typeset(text(move || word(2)), text::BODY).text_color(move || if armed.get().is_some() { color::accent() } else { color::muted_foreground() }))
+        .child(typeset(text(move || word(2)), text::BODY).text_color(move || if armed.get().is_some() { color::primary() } else { color::muted_foreground() }))
 }

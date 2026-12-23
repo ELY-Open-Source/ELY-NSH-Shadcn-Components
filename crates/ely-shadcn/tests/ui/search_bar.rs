@@ -34,7 +34,7 @@ fn searches_by_scope() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("sent:0:slot 04"), "{:?}", app.screen().texts());
     app.press("label:logs").unwrap();
-    app.press("GO").unwrap();
+    app.press("go").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:1:slot 04"), "{:?}", app.screen().texts());
 }

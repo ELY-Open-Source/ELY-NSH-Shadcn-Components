@@ -21,8 +21,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn legend_picks_a_slice() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("25.0%") && app.shows("75.0%") && app.shows("4.0 PCT") && app.shows("100.0%"), "{:?}", app.screen().texts());
+    assert!(app.shows("25.0%") && app.shows("75.0%") && app.shows("4.0 pct") && app.shows("100.0%"), "{:?}", app.screen().texts());
     app.press("label:idle").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(1)") && app.shows("IDLE"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("idle"), "{:?}", app.screen().texts());
 }

@@ -21,8 +21,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_picks_a_cell() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("C3") && app.shows("R2") && app.shows("HOT"), "{:?}", app.screen().texts());
+    assert!(app.shows("c3") && app.shows("r2") && app.shows("hot"), "{:?}", app.screen().texts());
     app.press("label:r2 c2 5.0").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:4") && app.shows("R2 · C2"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:4") && app.shows("r2 · c2"), "{:?}", app.screen().texts());
 }

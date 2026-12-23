@@ -72,10 +72,10 @@ fn chip_height(size: Size) -> Points {
 /// Fill, border and text of a chip in `variant`, gray while `disabled`.
 fn chip_colors(variant: TagInputVariant, disabled: bool) -> (AdaptiveColor, AdaptiveColor, AdaptiveColor) {
     match (disabled, variant) {
-        (true, _) => (color::background(), color::disabled(), color::disabled()),
+        (true, _) => (color::background(), color::muted_foreground(), color::muted_foreground()),
         (false, TagInputVariant::Outline) => (color::card(), color::foreground(), color::card_foreground()),
         (false, TagInputVariant::Ink) => (color::primary(), color::primary(), color::primary_foreground()),
-        (false, TagInputVariant::Accent) => (color::accent(), color::accent(), color::accent_foreground()),
+        (false, TagInputVariant::Accent) => (color::primary(), color::primary(), color::primary_foreground()),
     }
 }
 
@@ -133,7 +133,7 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
                 .pl(space::S2)
                 .pr(space::S1)
                 .h(move || chip_height(size.get()))
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .border(stroke::BORDER)
                 .bg(move || colors().0)
                 .border_color(move || colors().1)
@@ -151,7 +151,7 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
                             let glyph = side(Size::Small);
                             touch_slop(nsh_core::Size::new(glyph, glyph))
                         })
-                        .rounded(radius::KEY)
+                        .rounded(radius::SM)
                         .focus(|s| s.bg(color::ring))
                         .child(icon().glyph(IconGlyph::Close).size(Size::Small)),
                 ))
@@ -192,11 +192,11 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
                         view()
                             .flex_row()
                             .items_center()
-                            .w(space::S9 + space::S9)
+                            .w(space::S16 + space::S16)
                             .h(move || touch_height(chip_height(size.get())))
                             .px(space::S2)
-                            .rounded(radius::KEY)
-                            .border(stroke::FOCUS)
+                            .rounded(radius::SM)
+                            .border(stroke::BORDER)
                             .border_color(color::ring)
                             .bg(color::card)
                             .child(entry(field, size, Prop::from(false)))
@@ -207,12 +207,12 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
                                 .accessibility_label(move || Some(props.add.get()))
                                 .disabled(disabled)
                                 .on_press(move || adding.set(true))
-                                .hit_slop(move || touch_slop(nsh_core::Size::new(space::S9, chip_height(size.get()))))
+                                .hit_slop(move || touch_slop(nsh_core::Size::new(space::S16, chip_height(size.get()))))
                                 .flex_row()
                                 .items_center()
                                 .h(move || chip_height(size.get()))
                                 .px(space::S2)
-                                .rounded(radius::KEY)
+                                .rounded(radius::SM)
                                 .border(stroke::BORDER)
                                 .border_dashed()
                                 .border_color(color::foreground)
@@ -220,10 +220,9 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
                                 .font_family(label.font)
                                 .font_weight(FontWeight(label.weight))
                                 .text_size(label.size)
-                                .uppercase()
                                 .hover(|s| s.bg(color::muted))
                                 .focus(|s| s.border_color(color::ring))
-                                .disabled_style(|s| s.border_color(color::disabled).text_color(color::disabled))
+                                .disabled_style(|s| s.border_color(color::muted_foreground).text_color(color::muted_foreground))
                                 .child(text(props.add).number_of_lines(1)),
                         )
                         .into_element()

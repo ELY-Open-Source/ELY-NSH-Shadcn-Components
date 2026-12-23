@@ -68,7 +68,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
     let inner = move || touch_height(height(size.get())) - stroke::BORDER - stroke::BORDER;
     let label = text::LABEL;
     let widest = signal(0.0_f32);
-    effect(move || widest.set(props.items.with(|v| v.iter().map(|w| measure(&w.to_uppercase(), label)).fold(0.0, f32::max))));
+    effect(move || widest.set(props.items.with(|v| v.iter().map(|w| measure(w, label)).fold(0.0, f32::max))));
     let room = signal(0.0_f32);
     let pad = move || {
         if room.get() > 0.0 && room.get() < (widest.get() + space::S3.0 * 2.0) * props.items.with(Vec::len) as f32 {
@@ -83,7 +83,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
         let on = move || chosen.get() as usize == index.get();
         let ink = move || {
             if disabled.get() {
-                color::disabled()
+                color::muted_foreground()
             } else if on() && !solid() {
                 color::primary_foreground()
             } else if on() {
@@ -104,7 +104,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 })
                 .flex_grow(1.0)
                 .flex_shrink(1.0)
-                .min_w(move || px(name.with(|n| measure(&n.to_uppercase(), label)) + pad().0 * 2.0 + stroke::BORDER.0))
+                .min_w(move || px(name.with(|n| measure(n, label)) + pad().0 * 2.0 + stroke::BORDER.0))
                 .h(inner)
                 .on_layout(move |frame: &Bounds<Points>| {
                     let at = index.get_untracked();
@@ -118,7 +118,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 .items_center()
                 .justify_center()
                 .px(pad)
-                .border_l(move || if index.get() > 0 && !solid() { stroke::HAIRLINE } else { space::S0 })
+                .border_l(move || if index.get() > 0 && !solid() { stroke::BORDER } else { space::S0 })
                 .border_color(color::border)
                 .text_color(ink)
                 .hover(move |s| s.text_color(move || if on() && !solid() { color::primary_foreground() } else { color::foreground() }))
@@ -129,7 +129,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                         .font_family(label.font)
                         .font_weight(FontWeight(label.weight))
                         .text_size(label.size)
-                        .uppercase(),
+                        ,
                 ),
         )
     };
@@ -151,16 +151,16 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
         })
         .border(move || if solid() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
-        .rounded(move || if solid() { radius::KEY } else { radius::NONE })
+        .rounded(move || if solid() { radius::SM } else { radius::NONE })
         .bind_transform(TransformKind::TranslateX, &shift)
         .bind_transform(TransformKind::ScaleX, &stretch);
     view().gap(space::S2).flex_shrink(1.0).min_h(auto()).child(caption(text(props.label).number_of_lines(1))).child(
         view()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(move || {
                 if disabled.get() {
-                    color::disabled()
+                    color::muted_foreground()
                 } else if solid() {
                     color::muted()
                 } else {

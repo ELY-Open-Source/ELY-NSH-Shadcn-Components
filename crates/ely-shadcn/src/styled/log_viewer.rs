@@ -91,7 +91,7 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
         let tag = move || split(&line()).0.to_uppercase();
         let edge = move || match tag().as_str() {
             "ERROR" => color::destructive(),
-            "WARN" => color::accent(),
+            "WARN" => color::primary(),
             _ => AdaptiveColor::TRANSPARENT,
         };
         view()
@@ -104,8 +104,8 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
             .px(space::S2)
             .border_l(stroke::BORDER)
             .border_color(edge)
-            .child(typeset(text(move || format!("{:06}", source() + 1)), text::MICRO).text_color(color::muted_foreground).style_when(bare, |s| s.hidden()))
-            .child(typeset(text(tag), text::MICRO).min_w(space::S8).flex_shrink(0.0).number_of_lines(1).text_color(move || if tag() == "DEBUG" { color::muted_foreground() } else { color::foreground() }))
+            .child(typeset(text(move || format!("{:06}", source() + 1)), text::CAPTION).text_color(color::muted_foreground).style_when(bare, |s| s.hidden()))
+            .child(typeset(text(tag), text::CAPTION).min_w(space::S12).flex_shrink(0.0).number_of_lines(1).text_color(move || if tag() == "DEBUG" { color::muted_foreground() } else { color::foreground() }))
             .child(typeset(text(move || split(&line()).1.to_string()), text::BODY).flex_1().min_w(space::S0).text_color(color::foreground))
     })
     .estimated_item_size(size::CONTROL_SMALL)
@@ -117,7 +117,7 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .rounded(move || if bare() { radius::NONE } else { radius::MICRO })
+        .rounded(move || if bare() { radius::NONE } else { radius::MD })
         .border(move || if bare() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(color::card)

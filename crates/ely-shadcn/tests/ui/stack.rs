@@ -23,15 +23,15 @@ fn looks_lay_children_out() {
         assert_eq!(a.origin.y, b.origin.y, "{left} and {right} are not in a row");
         b.origin.x - (a.origin.x + a.size.width)
     };
-    assert_eq!(gap("A", "B"), px(4.0));
-    assert_eq!(gap("C", "D"), px(16.0));
-    assert!(at("F").origin.y > at("E").origin.y, "the fold look did not stack on a 390 pt screen");
-    assert_eq!(at("G").origin.y, at("H").origin.y, "the grid look lost its columns");
+    assert_eq!(gap("a", "b"), px(4.0));
+    assert_eq!(gap("c", "d"), px(16.0));
+    assert!(at("f").origin.y > at("e").origin.y, "the fold look did not stack on a 390 pt screen");
+    assert_eq!(at("g").origin.y, at("h").origin.y, "the grid look lost its columns");
 }
 
 #[component]
 fn NarrowCards() -> impl IntoElement {
-    view().px(ely_nsh_shadcn::tokens::space::S6).child(
+    view().px(ely_nsh_shadcn::tokens::space::S8).child(
         stack()
             .variant(StackVariant::Grid)
             .columns(3)
@@ -44,5 +44,5 @@ fn NarrowCards() -> impl IntoElement {
 #[test]
 fn three_column_grid_folds_on_narrow_phone_for_wide_cards() {
     let (app, _) = start::<NarrowCards>();
-    assert!(app.shows("PRODUCTION") && app.shows("STAGING") && app.shows("PREVIEW"), "{:?}", app.screen().texts());
+    assert!(app.shows("production") && app.shows("staging") && app.shows("preview"), "{:?}", app.screen().texts());
 }

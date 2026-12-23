@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     motion::animate,
     styled::text::typeset,
-    tokens::{color, icon, motion, space, text},
+    tokens::{color, motion, space, text},
 };
 
 /// The props of [`Label`].
@@ -31,8 +31,8 @@ pub fn Label(props: LabelProps) -> impl IntoElement {
     let needed = move || !props.required.with(|r| r.is_empty());
     let mark = animated_value(if needed() { 1.0 } else { 0.0 });
     effect(move || animate(&mark, if needed() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let ink = move || if disabled.get() { color::disabled() } else { color::foreground() };
-    let flag = move || if disabled.get() { color::disabled() } else { color::accent() };
+    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
+    let flag = move || if disabled.get() { color::muted_foreground() } else { color::primary() };
     let label = text::LABEL;
     view()
         .flex_row()
@@ -52,7 +52,7 @@ pub fn Label(props: LabelProps) -> impl IntoElement {
                 .items_center()
                 .gap(space::S1)
                 .bind_opacity(&mark)
-                .child(view().size(icon::INDICATOR).bg(flag).bind_transform(TransformKind::Scale, &mark))
-                .child(typeset(text(props.required), text::MICRO).uppercase().text_color(flag)),
+                .child(view().size(space::S1).bg(flag).bind_transform(TransformKind::Scale, &mark))
+                .child(typeset(text(props.required), text::CAPTION).text_color(flag)),
         )
 }

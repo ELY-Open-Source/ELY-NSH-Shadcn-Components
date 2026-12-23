@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
             keyboard_toolbar()
                 .label("fields")
                 .fields(vec!["name".into(), "gain".into(), "notes".into()])
-                .labels(["previous", "next", "DONE"].map(SharedString::from).to_vec())
+                .labels(["previous", "next", "done"].map(SharedString::from).to_vec())
                 .on_change(move |e: &ely_nsh_shadcn::KeyboardToolbarEvent| {
                     if let ely_nsh_shadcn::KeyboardToolbarEvent::Change(f, t) = e {
                         said.set(format!("change {f} {t}"));
@@ -34,7 +34,7 @@ fn next_steps_and_done_reports() {
     app.press("label:next").unwrap();
     assert!(app.settle());
     assert!(app.shows("02 / 03"), "{:?}", app.screen().texts());
-    app.press("label:DONE").unwrap();
+    app.press("label:done").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:done"), "{:?}", app.screen().texts());
 }

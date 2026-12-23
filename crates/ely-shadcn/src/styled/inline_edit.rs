@@ -61,7 +61,7 @@ fn face(variant: InlineEditVariant) -> TypeStyle {
 
 /// `element` in capitals when `upper`.
 fn case<E: Styled>(element: E, upper: bool) -> E {
-    if upper { element.uppercase() } else { element }
+    if upper { element } else { element }
 }
 
 /// Text with a hairline that draws under it and a muted pencil that darkens on hover; a press opens a field over it with the text selected.
@@ -110,7 +110,7 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
     };
     view()
         .self_start()
-        .min_w(space::S9)
+        .min_w(space::S16)
         .child(dynamic(move || {
             let title = variant.get() == InlineEditVariant::Title;
             if editing.get() {
@@ -129,9 +129,9 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
                         .items_center()
                         .h(height)
                         .px(space::S1)
-                        .rounded(radius::KEY)
+                        .rounded(radius::SM)
                         .bg(color::card)
-                        .border(stroke::FOCUS)
+                        .border(stroke::BORDER)
                         .border_color(color::ring),
                 )
                 .child(case(entry(field, Prop::from(Size::Default), Prop::from(false)).text_size(move || typeface().size), title))
@@ -148,7 +148,7 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
                             .flex_row()
                             .items_center()
                             .gap(space::S2)
-                            .rounded(radius::KEY)
+                            .rounded(radius::SM)
                             .text_color(move || if shown.with(String::is_empty) { color::muted_foreground() } else { color::foreground() })
                             .focus(|s| s.text_color(color::ring))
                             .child(
@@ -163,5 +163,5 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
                     .into_element()
             }
         }))
-        .child(view().h(stroke::HAIRLINE).bg(color::ring).origin_left().bind_transform(TransformKind::ScaleX, &line))
+        .child(view().h(stroke::BORDER).bg(color::ring).origin_left().bind_transform(TransformKind::ScaleX, &line))
 }

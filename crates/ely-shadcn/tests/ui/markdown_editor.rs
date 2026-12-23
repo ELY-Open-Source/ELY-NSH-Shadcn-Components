@@ -19,8 +19,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_preview_key_renders_the_text() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("4 WORDS"), "{:?}", app.screen().texts());
-    app.press("text:PREVIEW").unwrap();
+    assert!(app.shows("4 words"), "{:?}", app.screen().texts());
+    app.press("text:preview").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("Bench") && app.shows("three word line"), "{:?}", app.screen().texts());
 }

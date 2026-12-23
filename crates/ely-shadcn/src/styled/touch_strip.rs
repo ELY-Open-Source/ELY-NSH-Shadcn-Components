@@ -58,7 +58,7 @@ const CELLS: usize = 24;
 #[component]
 pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let long = signal(space::S9.0 * 4.0);
+    let long = signal(space::S16.0 * 4.0);
     let x = animated_value(0.0);
     let (at, mode, held, panned) = (signal(props.value.get_untracked()), signal(props.mode.get_untracked()), signal(false), signal(false));
     effect(move || at.set(props.value.get()));
@@ -97,11 +97,11 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
             .absolute()
             .inset(space::S1)
             .flex_row()
-            .gap(stroke::HAIRLINE)
+            .gap(stroke::BORDER)
             .children((0..CELLS).map(|i| {
                 let mid = (i as f32 + 0.5) * step;
                 let lit = if center && mid < len / 2.0 { x.interpolate(&[mid, mid + step], &[1.0, 0.15]) } else { x.interpolate(&[mid - step, mid], &[0.15, 1.0]) };
-                view().flex_1().h_full().bg(color::accent).bind_opacity(&lit)
+                view().flex_1().h_full().bg(color::primary).bind_opacity(&lit)
             }))
             .style_when(ribbon, |s| s.hidden())
             .into_element()
@@ -110,10 +110,10 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
         .relative()
         .w_full()
         .h(touch_height(size::CONTROL_LARGE))
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ribbon() { color::inverse() } else { color::led_off() })
+        .bg(move || if ribbon() { color::card() } else { color::muted() })
         .overflow_hidden()
         .on_layout(move |b: &Bounds<Points>| long.set(b.size.width.0))
         .hit_slop(move || touch_slop(nsh_core::Size::new(px(long.get()), touch_height(size::CONTROL_LARGE))))
@@ -138,7 +138,7 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
         .on_pan_start(move |_: &PanEvent| panned.set(true))
         .on_pan_end(move |e: &PanEvent| settle(e.value_x.expect("a touch strip's pan binds its position")))
         .child(dynamic(cells))
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(move || px(long.get() / 2.0)).w(stroke::HAIRLINE).bg(color::foreground).style_when(move || !bend(), |s| s.hidden()))
+        .child(view().absolute().top(space::S0).bottom(space::S0).left(move || px(long.get() / 2.0)).w(stroke::BORDER).bg(color::foreground).style_when(move || !bend(), |s| s.hidden()))
         .child(dynamic(move || {
             let len = long.get();
             view()
@@ -146,8 +146,8 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
                 .top(space::S0)
                 .bottom(space::S0)
                 .left(space::S0)
-                .w(stroke::FOCUS)
-                .bg(move || if ribbon() { color::signal() } else { color::foreground() })
+                .w(stroke::BORDER)
+                .bg(move || if ribbon() { color::success() } else { color::foreground() })
                 .bind_transform(TransformKind::TranslateX, &x.interpolate(&[0.0, len], &[0.0, len]))
                 .into_element()
         }));
@@ -165,13 +165,13 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
             .h(touch_height(size::CONTROL_SMALL))
             .px(space::S2)
             .justify_center()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .bg(move || if mode.get() == i { color::foreground() } else { color::card() })
             .text_color(move || if mode.get() == i { color::background() } else { color::foreground() })
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(typeset(text(move || props.modes.with(|m| m.get(i as usize).cloned().unwrap_or_default())), text::MICRO).uppercase())
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(typeset(text(move || props.modes.with(|m| m.get(i as usize).cloned().unwrap_or_default())), text::CAPTION))
     };
     let hold = state_transition(nsh_base::button())
         .accessibility_label(move || Some(word(0)))
@@ -182,12 +182,12 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
         .gap(space::S1)
         .h(touch_height(size::CONTROL_SMALL))
         .px(space::S2)
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S1).bg(move || if held.get() { color::signal() } else { color::led_off() }))
-        .child(typeset(text(move || word(0)), text::MICRO).uppercase().text_color(color::foreground));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S1).bg(move || if held.get() { color::success() } else { color::muted() }))
+        .child(typeset(text(move || word(0)), text::CAPTION).text_color(color::foreground));
     let shown = move || if bend() { format!("{:+.0}", at.get() * 200.0 - 100.0) } else { format!("{:.0}", at.get() * 100.0) };
     view()
         .w_full()
@@ -200,7 +200,7 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
                 .child(key(0))
                 .child(key(1))
                 .child(view().flex_1())
-                .child(typeset(text(move || word(1).replace("{value}", &shown())), text::READOUT).text_size(text::LABEL.size).line_height(text::LABEL.line_height).text_color(color::foreground))
+                .child(typeset(text(move || word(1).replace("{value}", &shown())), text::STAT).text_size(text::LABEL.size).line_height(text::LABEL.line_height).text_color(color::foreground))
                 .child(hold),
         )
         .child(strip)

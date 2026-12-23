@@ -13,6 +13,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_tag_joins_the_label() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("GAIN") && app.shows("DB") && app.shows("REQUIRED"), "{:?}", app.screen().texts());
+    assert!(app.shows("gain") && app.shows("db") && app.shows("required"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:gain db required").unwrap());
 }

@@ -58,7 +58,7 @@ pub fn Tab(props: TabProps, cx: Scope<TabEvent>) -> impl IntoElement {
     let folder = move || variant.get() == TabVariant::Folder;
     let ink = move || {
         if disabled.get() {
-            color::disabled()
+            color::muted_foreground()
         } else if selected.get() && block() {
             color::primary_foreground()
         } else if selected.get() {
@@ -78,10 +78,10 @@ pub fn Tab(props: TabProps, cx: Scope<TabEvent>) -> impl IntoElement {
         .items_center()
         .justify_center()
         .overflow_hidden()
-        .rounded_t(move || if folder() { radius::KEY } else { radius::NONE })
-        .border_t(move || if folder() { stroke::HAIRLINE } else { space::S0 })
-        .border_l(move || if folder() { stroke::HAIRLINE } else { space::S0 })
-        .border_r(move || if folder() { stroke::HAIRLINE } else { space::S0 })
+        .rounded_t(move || if folder() { radius::SM } else { radius::NONE })
+        .border_t(move || if folder() { stroke::BORDER } else { space::S0 })
+        .border_l(move || if folder() { stroke::BORDER } else { space::S0 })
+        .border_r(move || if folder() { stroke::BORDER } else { space::S0 })
         .border_color(move || if folder() && selected.get() { color::foreground() } else { color::border() })
         .bg(move || if folder() && selected.get() { color::card() } else { AdaptiveColor::TRANSPARENT })
         .text_color(ink)
@@ -94,7 +94,7 @@ pub fn Tab(props: TabProps, cx: Scope<TabEvent>) -> impl IntoElement {
                 .right(space::S0)
                 .bottom(space::S0)
                 .h(stroke::BORDER)
-                .bg(color::accent)
+                .bg(color::primary)
                 .bind_transform(TransformKind::ScaleX, &on)
                 .into_element(),
             TabVariant::Folder => view()
@@ -103,7 +103,7 @@ pub fn Tab(props: TabProps, cx: Scope<TabEvent>) -> impl IntoElement {
                 .right(space::S0)
                 .top(space::S0)
                 .h(stroke::BORDER)
-                .bg(color::accent)
+                .bg(color::primary)
                 .origin_left()
                 .bind_transform(TransformKind::ScaleX, &on)
                 .into_element(),

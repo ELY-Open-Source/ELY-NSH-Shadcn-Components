@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn it_reads_as_a_heading() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("ROUTING") && app.shows("01"), "{:?}", app.screen().texts());
+    assert!(app.shows("routing") && app.shows("01"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("role:header[routing]").unwrap());
 }
 
@@ -26,6 +26,6 @@ fn a_display_number_sits_beside_its_title_until_the_title_would_not_fit() {
     let (app, _) = start::<Probe>();
     let nodes = app.screen().layout_nodes();
     let top = |s: &str| nodes.iter().filter(|n| n.text.as_ref().is_some_and(|t| t.text.text == s)).map(|n| n.bounds.origin.y).last().unwrap_or_else(|| panic!("no {s:?}"));
-    assert_eq!(top("ARRIVAL"), top("01"));
-    assert!(top("POWER OUTAGE") > top("SUBSTATION 4"), "{} {}", top("POWER OUTAGE").0, top("SUBSTATION 4").0);
+    assert_eq!(top("Arrival"), top("01"));
+    assert!(top("Power Outage") > top("Substation 4"), "{} {}", top("Power Outage").0, top("Substation 4").0);
 }

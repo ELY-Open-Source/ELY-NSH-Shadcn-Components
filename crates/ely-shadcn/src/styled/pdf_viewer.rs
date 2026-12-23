@@ -83,7 +83,7 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
         page.set(next);
         cx.emit(PdfViewerEvent::Page(next));
         if single() {
-            swing.set(if next > from { space::S6.0 } else { -space::S6.0 });
+            swing.set(if next > from { space::S8.0 } else { -space::S8.0 });
             animate(&swing, 0.0, motion::BASE, motion::OUT);
         } else {
             pane.scroll_to(Point::new(px(0.0), px(pitch() * next as f32)), !reduce_motion());
@@ -103,13 +103,13 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
             .w(move || px(sheet_w()))
             .aspect_ratio(props.ratio)
             .bg(color::background)
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .child(nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src.clone())).absolute().inset(space::S0).object_fit(ResizeMode::Contain).fade_duration(motion::SLOW).on_error(move |message: &str| {
                 log::error!("pdf page {i} failed: {message}");
                 failed.set(true);
             }))
-            .child(view().absolute().right(space::S0).bottom(space::S0).px(space::S1).bg(color::inverse).child(typeset(text(format!("{:02}", i + 1)), text::MICRO).text_color(color::inverse_foreground)))
+            .child(view().absolute().right(space::S0).bottom(space::S0).px(space::S1).bg(color::card).child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(color::card_foreground)))
     };
     let counter = move || SharedString::from(name(0).replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &total().to_string()));
     let tools = view()
@@ -121,7 +121,7 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
         .border_b(stroke::BORDER)
         .border_color(color::foreground)
         .child(icon_button().glyph(IconGlyph::Previous).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || page.get() == 0)).on_press(move || go(page.get_untracked().saturating_sub(1))))
-        .child(typeset(text(counter), text::LABEL).text_color(color::foreground).min_w(space::S9))
+        .child(typeset(text(counter), text::LABEL).text_color(color::foreground).min_w(space::S16))
         .child(icon_button().glyph(IconGlyph::Next).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || page.get() as usize + 1 >= total())).on_press(move || go(page.get_untracked() + 1)))
         .child(view().flex_1())
         .child(icon_button().glyph(IconGlyph::Minus).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || zoom.get() <= ZOOM.0)).on_press(move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
@@ -129,18 +129,18 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
         .child(icon_button().glyph(IconGlyph::Plus).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || zoom.get() >= ZOOM.1)).on_press(move || set_zoom(zoom.get_untracked() + ZOOM.2)))
         .child(button().label(Prop::bind(move || name(5))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || set_zoom(100)));
     let rail = dynamic(move || {
-        scroll().w(space::S9).children((0..total()).map(move |i| {
+        scroll().w(space::S16).children((0..total()).map(move |i| {
             let src = props.pages.with(|p| p.get(i).cloned().unwrap_or_default());
             state_transition(nsh_base::button())
                 .accessibility_label(Some(SharedString::from(format!("{:02}", i + 1))))
                 .on_press(move || go(i as u32))
                 .p(space::S1)
-                .min_h(touch_height(space::S6))
+                .min_h(touch_height(space::S8))
                 .border_l(stroke::BORDER * 2.0)
-                .border_color(move || if page.get() as usize == i { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                .border_color(move || if page.get() as usize == i { color::primary() } else { AdaptiveColor::TRANSPARENT })
                 .focus_visible(|s| s.bg(color::muted))
-                .child(view().w_full().aspect_ratio(props.ratio).bg(color::background).border(stroke::HAIRLINE).border_color(color::border).child(nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src.clone())).size_full().object_fit(ResizeMode::Contain)))
-                .child(typeset(text(format!("{:02}", i + 1)), text::MICRO).text_color(color::muted_foreground))
+                .child(view().w_full().aspect_ratio(props.ratio).bg(color::background).border(stroke::BORDER).border_color(color::border).child(nsh_core::element::image(move || nsh_core::element::ImageSrc::from(src.clone())).size_full().object_fit(ResizeMode::Contain)))
+                .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(color::muted_foreground))
         }).collect::<Vec<_>>())
     });
     let stack = dynamic(move || view().items_center().gap(space::S4).py(space::S4).children((0..total()).map(sheet).collect::<Vec<_>>()));
@@ -151,9 +151,9 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
     let document = scroll()
         .element_ref(&pane)
         .flex_1()
-        .h(space::S9 * 8.0)
+        .h(space::S16 * 8.0)
         .bg(color::muted)
-        .on_layout(move |b: &Bounds<Points>| width.set((b.size.width.0 - space::S8.0).max(0.0)))
+        .on_layout(move |b: &Bounds<Points>| width.set((b.size.width.0 - space::S12.0).max(0.0)))
         .on_scroll(move |e: &ScrollEvent| {
             if single() || pitch() <= 0.0 {
                 return;
@@ -173,7 +173,7 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
         .gap(space::S1)
         .bg(color::muted)
         .style_when(move || total() > 0 && !failed.get(), |s| s.hidden())
-        .child(typeset(text(move || if failed.get() { name(7) } else { name(6) }), text::TITLE).text_color(move || if failed.get() { color::accent() } else { color::foreground() }))
+        .child(typeset(text(move || if failed.get() { name(7) } else { name(6) }), text::TITLE).text_color(move || if failed.get() { color::primary() } else { color::foreground() }))
         .child(typeset(text(move || name(8)), text::BODY).text_color(color::muted_foreground).style_when(move || !failed.get(), |s| s.hidden()));
     let thumbs = view()
         .accessible(true)

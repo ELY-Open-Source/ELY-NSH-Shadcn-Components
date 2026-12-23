@@ -54,7 +54,7 @@ pub fn MenuItem(props: MenuItemProps, cx: Scope<MenuItemEvent>) -> impl IntoElem
     effect(move || animate(&tick, if hot.get() && !disabled.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
     let ink = move || {
         if disabled.get() {
-            color::disabled()
+            color::muted_foreground()
         } else if props.variant.get() == MenuItemVariant::Destructive {
             color::destructive()
         } else {
@@ -81,7 +81,7 @@ pub fn MenuItem(props: MenuItemProps, cx: Scope<MenuItemEvent>) -> impl IntoElem
         .text_color(ink)
         .hover(|s| s.bg(color::muted))
         .focus(|s| s.bg(color::muted))
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::accent).opacity(0.0).group_hover(|s| s.opacity(1.0)).group_focus_visible(|s| s.opacity(1.0)).bind_transform(TransformKind::TranslateX, &tick.interpolate(&[0.0, 1.0], &[-stroke::BORDER.0, 0.0])))
+        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::primary).opacity(0.0).group_hover(|s| s.opacity(1.0)).group_focus_visible(|s| s.opacity(1.0)).bind_transform(TransformKind::TranslateX, &tick.interpolate(&[0.0, 1.0], &[-stroke::BORDER.0, 0.0])))
         .child(
             view()
                 .flex_grow(1.0)
@@ -97,7 +97,7 @@ pub fn MenuItem(props: MenuItemProps, cx: Scope<MenuItemEvent>) -> impl IntoElem
             (!props.shortcut.with(|k| k.is_empty())).then(|| {
                 typeset(text(props.shortcut), text::BODY)
                     .px(space::S1)
-                    .border(stroke::HAIRLINE)
+                    .border(stroke::BORDER)
                     .border_color(color::border)
                     .text_color(color::muted_foreground)
             })

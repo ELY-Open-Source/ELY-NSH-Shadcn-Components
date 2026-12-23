@@ -28,8 +28,8 @@ fn Probe() -> impl IntoElement {
 fn keys_report() {
     let (mut app, _) = start::<Probe>();
     assert!(app.shows("bench 4 calibrated"), "{:?}", app.screen().texts());
-    app.press("3 NEW").unwrap();
-    app.press("MORE").unwrap();
+    app.press("3 new").unwrap();
+    app.press("more").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:rm"), "{:?}", app.screen().texts());
 }

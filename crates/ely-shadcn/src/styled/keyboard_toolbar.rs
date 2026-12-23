@@ -68,7 +68,7 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let count = move || props.fields.with(Vec::len);
     let ink = move || props.variant.get() == KeyboardToolbarVariant::Ink;
-    let fore = move || if ink() { color::inverse_foreground() } else { color::foreground() };
+    let fore = move || if ink() { color::card_foreground() } else { color::foreground() };
     let (focused, want) = (signal(None::<usize>), signal((0_usize, 0_u32)));
     let rail = animated_value(0.0);
     let pitch = text::LABEL.line_height.0 + space::S1.0 + touch_height(size::CONTROL).0 + space::S3.0;
@@ -121,10 +121,10 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
             .size(size::CONTROL)
             .items_center()
             .justify_center()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .text_color(fore)
             .disabled_style(|s| s.opacity(0.3))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(icon().glyph(glyph).size(Size::Small))
     };
     let bar = move || {
@@ -140,11 +140,11 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
             .px(space::S2)
             .border_t(stroke::BORDER)
             .border_color(fore)
-            .bg(move || if ink() { color::inverse() } else { color::card() })
+            .bg(move || if ink() { color::card() } else { color::card() })
             .child(step(0, IconGlyph::ChevronUp, -1))
             .child(step(1, IconGlyph::ChevronDown, 1))
             .child(
-                typeset(text(move || focused.get().map(|f| format!("{:02} / {:02}", f + 1, count())).unwrap_or_default()), text::READOUT)
+                typeset(text(move || focused.get().map(|f| format!("{:02} / {:02}", f + 1, count())).unwrap_or_default()), text::STAT)
                     .flex_1()
                     .px(space::S2)
                     .text_color(fore),
@@ -160,10 +160,10 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
                     .h(size::CONTROL)
                     .px(space::S3)
                     .justify_center()
-                    .rounded(radius::MICRO)
-                    .bg(color::accent)
-                    .text_color(color::accent_foreground)
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .rounded(radius::MD)
+                    .bg(color::primary)
+                    .text_color(color::primary_foreground)
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(typeset(text(move || word(2)), text::LABEL)),
             )
     };
@@ -182,7 +182,7 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
                         .top(space::S0)
                         .w(space::S1)
                         .h(px(pitch - space::S3.0))
-                        .bg(color::accent)
+                        .bg(color::primary)
                         .style_when(move || focused.get().is_none(), |s| s.hidden())
                         .bind_transform(TransformKind::TranslateY, &rail),
                 )

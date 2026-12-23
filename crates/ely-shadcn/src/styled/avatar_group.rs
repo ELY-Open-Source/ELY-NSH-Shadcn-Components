@@ -80,7 +80,7 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
             .flex_row()
             .h(side)
             .w(pitch * n as f32 - space::S1)
-            .child(view().absolute().left(space::S0).right(space::S0).top(side() / 2.0).h(stroke::HAIRLINE).bg(color::border).bind_opacity(&fan))
+            .child(view().absolute().left(space::S0).right(space::S0).top(side() / 2.0).h(stroke::BORDER).bg(color::border).bind_opacity(&fan))
             .children(
                 (0..n)
                     .map(|i| {
@@ -92,12 +92,12 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                                 .size(side())
                                 .text_center()
                                 .pt((side() - metrics(size.get()).1.line_height) / 2.0)
-                                .rounded(radius::KEY)
+                                .rounded(radius::SM)
                                 .bg(color::foreground)
                                 .text_color(color::background)
                                 .into_element()
                         };
-                        view().absolute().left(pitch * i as f32).p(stroke::HAIRLINE).m(-stroke::HAIRLINE).bg(color::background).rounded(radius::KEY).bind_transform(TransformKind::TranslateX, &shift).child(face)
+                        view().absolute().left(pitch * i as f32).p(stroke::BORDER).m(-stroke::BORDER).bg(color::background).rounded(radius::SM).bind_transform(TransformKind::TranslateX, &shift).child(face)
                     })
                     .collect::<Vec<_>>(),
             )
@@ -113,9 +113,9 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
         .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
         .min_w(touch_min())
         .self_start()
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .focus_visible(|s| s.border_color(color::ring))
-        .border(stroke::FOCUS)
+        .border(stroke::BORDER)
         .border_color(AdaptiveColor::TRANSPARENT)
         .child(row)
 }

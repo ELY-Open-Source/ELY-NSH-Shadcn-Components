@@ -161,7 +161,7 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
     let played = move || if length.get() > 0.0 { (position.get() / length.get()).clamp(0.0, 1.0) } else { 0.0 };
     let waveform = move |tall: Points, seek: Rc<dyn Fn(f64)>| {
         let count = props.peaks.with(Vec::len).max(1);
-        let bars = view().absolute().inset(space::S0).flex_row().items_center().gap(stroke::HAIRLINE).pointer_events(PointerEvents::None).children((0..count).map(move |i| {
+        let bars = view().absolute().inset(space::S0).flex_row().items_center().gap(stroke::BORDER).pointer_events(PointerEvents::None).children((0..count).map(move |i| {
             let grow = animated_value(0.0);
             if reduce_motion() {
                 grow.set(1.0);
@@ -174,7 +174,7 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
                 .flex_grow(1.0)
                 .basis(space::S0)
                 .h(tall * peak)
-                .bg(move || if past() { color::accent() } else { color::foreground() })
+                .bg(move || if past() { color::primary() } else { color::foreground() })
                 .opacity(move || if past() { 1.0_f32 } else { 0.4_f32 })
                 .bind_transform(TransformKind::ScaleY, &grow)
         }).collect::<Vec<_>>());
@@ -187,10 +187,10 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
             .on_change(move |next: &SliderValue| seek(next.end()))
             .w_full()
             .track_style(move |s| s.w_full().h(touch_height(tall)).justify_center())
-            .indicator_style(|s| s.w_full().h(stroke::HAIRLINE).bg(AdaptiveColor::TRANSPARENT))
+            .indicator_style(|s| s.w_full().h(stroke::BORDER).bg(AdaptiveColor::TRANSPARENT))
             .range_style(|s| s.bg(AdaptiveColor::TRANSPARENT))
             .thumb_style(move |s| s.w(stroke::BORDER).h(tall))
-            .thumb_class(Some(SharedString::from(format!("bg-accent focus-visible:outline-[{}px] focus-visible:outline-ring", stroke::BORDER.0))));
+            .thumb_class(Some(SharedString::from(format!("bg-primary focus-visible:outline-[{}px] focus-visible:outline-ring", stroke::BORDER.0))));
         view().relative().w_full().child(bars).child(scrub)
     };
     let time = move |remaining: bool| {
@@ -213,10 +213,10 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
             .size(touch_height(side))
             .items_center()
             .justify_center()
-            .rounded(radius::PILL)
-            .bg(move || if playing.get() { color::accent() } else { color::foreground() })
-            .text_color(move || if playing.get() { color::accent_foreground() } else { color::background() })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .rounded(radius::FULL)
+            .bg(move || if playing.get() { color::primary() } else { color::foreground() })
+            .text_color(move || if playing.get() { color::primary_foreground() } else { color::background() })
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(move || if playing.get() { IconGlyph::Pause } else { IconGlyph::Play }).size(Size::Large)))
     };
     let (toggle, seek, flip_loop): (Rc<dyn Fn()>, Rc<dyn Fn(f64)>, Rc<dyn Fn()>) = (Rc::new(toggle), Rc::new(seek), Rc::new(flip_loop));
@@ -227,8 +227,8 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
                 .flex_row()
                 .items_center()
                 .gap(space::S3)
-                .child(play_key(space::S7, toggle.clone()))
-                .child(view().flex_1().gap(space::S0).child(title).child(waveform(space::S6, seek.clone())))
+                .child(play_key(space::S10, toggle.clone()))
+                .child(view().flex_1().gap(space::S0).child(title).child(waveform(space::S8, seek.clone())))
                 .child(time(false))
                 .into_element();
         }
@@ -239,7 +239,7 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
             .justify_center()
             .gap(space::S3)
             .child(icon_button().glyph(IconGlyph::Previous).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Quiet).size(Size::Large).on_press(move || cx.emit(AudioPlayerEvent::Previous)))
-            .child(play_key(space::S8, toggle.clone()))
+            .child(play_key(space::S12, toggle.clone()))
             .child(icon_button().glyph(IconGlyph::Next).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Quiet).size(Size::Large).on_press(move || cx.emit(AudioPlayerEvent::Next)))
             .child(
                 state_transition(nsh_base::toggle())
@@ -250,22 +250,22 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
                     .size(size::CONTROL_LARGE)
                     .items_center()
                     .justify_center()
-                    .rounded(radius::MICRO)
-                    .text_color(move || if looped.get() { color::accent() } else { color::muted_foreground() })
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .rounded(radius::MD)
+                    .text_color(move || if looped.get() { color::primary() } else { color::muted_foreground() })
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(icon().glyph(IconGlyph::Loop)),
             );
         view()
             .gap(space::S3)
-            .child(view().gap(space::S0).child(title).child(typeset(text(props.source), text::MICRO).number_of_lines(1).text_color(color::muted_foreground)))
-            .child(waveform(space::S9, seek.clone()))
+            .child(view().gap(space::S0).child(title).child(typeset(text(props.source), text::CAPTION).number_of_lines(1).text_color(color::muted_foreground)))
+            .child(waveform(space::S16, seek.clone()))
             .child(view().flex_row().justify_between().child(time(false)).child(time(true)))
             .child(transport)
             .into_element()
     });
     view()
         .p(move || if props.variant.get() == AudioPlayerVariant::Strip { space::S2 } else { space::S4 })
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)

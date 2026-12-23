@@ -57,11 +57,11 @@ pub enum WeekViewEvent {
 }
 
 /// The height of an hour.
-const HOUR: Points = space::S8;
+const HOUR: Points = space::S12;
 /// The hours shown without bookings.
 const HOURS: (u32, u32) = (8, 18);
 /// The narrowest a day column gets; a week wider than its frame scrolls sideways.
-const DAY_LEAST: f32 = space::S9.0 * 1.25;
+const DAY_LEAST: f32 = space::S16.0 * 1.5;
 
 /// A booking read from its fields.
 #[derive(Clone, PartialEq)]
@@ -116,7 +116,7 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
     let today = computed(move || now.get().date());
     let chosen = signal(None::<usize>);
     let weekday = move |date: NaiveDate| props.weekdays.with(|w| w.get(date.weekday().num_days_from_sunday() as usize).cloned().unwrap_or_default());
-    let gutter = space::S8;
+    let gutter = space::S12;
     let head = move |i: usize| {
         let date = first() + Days::new(i as u64);
         let today = date == today.get();
@@ -124,10 +124,10 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
             .flex_1()
             .items_center()
             .py(space::S1)
-            .border_l(stroke::HAIRLINE)
+            .border_l(stroke::BORDER)
             .border_color(color::border)
-            .child(typeset(text(weekday(date)), text::MICRO).uppercase().text_color(color::muted_foreground))
-            .child(typeset(text(date.day().to_string()), text::LABEL).px(space::S1).rounded(radius::KEY).bg(if today { color::accent() } else { color::card() }).text_color(if today { color::accent_foreground() } else { color::foreground() }))
+            .child(typeset(text(weekday(date)), text::CAPTION).text_color(color::muted_foreground))
+            .child(typeset(text(date.day().to_string()), text::LABEL).px(space::S1).rounded(radius::SM).bg(if today { color::primary() } else { color::card() }).text_color(if today { color::primary_foreground() } else { color::foreground() }))
     };
     let block = move |i: usize, b: Booking, order: usize| {
         let (lo, _) = range();
@@ -156,15 +156,15 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
             .py(space::S1)
             .gap(space::S0)
             .overflow_hidden()
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(move || if on() { color::primary() } else { color::card() })
             .origin_top()
             .bind_transform(TransformKind::ScaleY, &grow)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::accent))
-            .child(typeset(text(span_text), text::MICRO).text_color(move || if on() { color::primary_foreground() } else { color::muted_foreground() }))
-            .child(typeset(text(b.title), text::LABEL).uppercase().number_of_lines(1).text_color(move || if on() { color::primary_foreground() } else { color::foreground() }))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::primary))
+            .child(typeset(text(span_text), text::CAPTION).text_color(move || if on() { color::primary_foreground() } else { color::muted_foreground() }))
+            .child(typeset(text(b.title), text::LABEL).number_of_lines(1).text_color(move || if on() { color::primary_foreground() } else { color::foreground() }))
             .child(typeset(text(b.detail), text::BODY).number_of_lines(1).text_color(move || if on() { color::primary_foreground() } else { color::muted_foreground() }))
     };
     let line = animated_value(0.0);
@@ -181,9 +181,9 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
         view()
             .relative()
             .flex_1()
-            .border_l(stroke::HAIRLINE)
+            .border_l(stroke::BORDER)
             .border_color(color::border)
-            .children((lo..hi).map(|_| view().h(HOUR).border_b(stroke::HAIRLINE).border_color(color::border)))
+            .children((lo..hi).map(|_| view().h(HOUR).border_b(stroke::BORDER).border_color(color::border)))
             .children(blocks.into_iter().map(|(at, b)| {
                 order += 1;
                 block(at, b, order - 1)
@@ -198,17 +198,17 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
                     .left(space::S0)
                     .right(space::S0)
                     .h(stroke::BORDER)
-                    .bg(color::accent)
+                    .bg(color::primary)
                     .bind_transform(TransformKind::TranslateY, &line)
                     .style_when(move || !today || now.get().hour() < lo || now.get().hour() >= hi, |s| s.hidden())
-                    .child(view().absolute().left(-space::S1).top(-space::S1).size(space::S2 + stroke::BORDER).rounded(radius::PILL).bg(color::accent)),
+                    .child(view().absolute().left(-space::S1).top(-space::S1).size(space::S2 + stroke::BORDER).rounded(radius::FULL).bg(color::primary)),
             )
     };
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
@@ -223,7 +223,7 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
                         let (lo, hi) = range();
                         view()
                             .flex_row()
-                            .child(view().w(gutter).children((lo..hi).map(|h| typeset(text(format!("{h:02}:00")), text::MICRO).h(HOUR).px(space::S1).text_color(color::muted_foreground))))
+                            .child(view().w(gutter).children((lo..hi).map(|h| typeset(text(format!("{h:02}:00")), text::CAPTION).h(HOUR).px(space::S1).text_color(color::muted_foreground))))
                             .children((0..span()).map(column))
                     }))),
             ),

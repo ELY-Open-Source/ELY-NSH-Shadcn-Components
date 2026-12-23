@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
             spreadsheet_grid()
                 .label("levels")
                 .columns(vec!["ch".into(), "db".into()])
-                .rows(vec![vec!["A".into(), "2".into()], vec!["B".into(), "3".into()], vec!["SUM".into(), "=SUM(B1:B2)".into()]])
+                .rows(vec![vec!["A".into(), "2".into()], vec!["B".into(), "3".into()], vec!["sum".into(), "=SUM(B1:B2)".into()]])
                 .labels(vec!["sheet".into(), "formula".into(), "cell {name}".into(), "sum".into(), "avg".into()])
                 .on_select(move |e: &ely_nsh_shadcn::SpreadsheetGridEvent| said.update(|s| *s += &format!("{e:?};")))
                 .on_edit(move |e: &ely_nsh_shadcn::SpreadsheetGridEvent| said.update(|s| *s += &format!("{e:?};"))),

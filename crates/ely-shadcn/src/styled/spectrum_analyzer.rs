@@ -96,9 +96,9 @@ fn legend_hertz(legend: &str) -> Option<f32> {
 #[component]
 pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzerEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0 + space::S6.0,
-        Size::Default => space::S9.0 * 2.0,
-        Size::Large => space::S9.0 * 3.0,
+        Size::Small => space::S16.0 + space::S8.0,
+        Size::Default => space::S16.0 * 2.0,
+        Size::Large => space::S16.0 * 3.0,
     };
     let inverse = move || props.variant.get() == SpectrumAnalyzerVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -106,8 +106,8 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
     let (mode, frozen, cursor, wide) = (signal(0u32), signal(false), signal(None::<usize>), signal(0.0f32));
     let morph = animated_value(0.0);
     effect(move || animate(&morph, mode.get() as f32, motion::BASE, motion::OUT));
-    let bar = move || if inverse() { color::signal() } else { color::foreground() };
-    let cap = move || if inverse() { color::inverse_accent() } else { color::accent() };
+    let bar = move || if inverse() { color::success() } else { color::foreground() };
+    let cap = move || if inverse() { color::primary() } else { color::primary() };
     let band = move |i: usize| {
         let level = props.values.with(|v| v.get(i).copied().unwrap_or(0.0)).clamp(0.0, 1.0);
         let (value, peak) = (animated_value(level), animated_value(level));
@@ -145,8 +145,8 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
             .relative()
             .flex_1()
             .h_full()
-            .child(view().absolute().left(stroke::HAIRLINE).right(stroke::HAIRLINE).bottom(space::S0).h(px(h)).origin_bottom().bg(bar).bind_opacity(&morph.interpolate(&[0.0, 1.0], &[1.0, 0.0])).bind_transform(TransformKind::ScaleY, &value))
-            .child(view().absolute().left(stroke::HAIRLINE).right(stroke::HAIRLINE).top(space::S0).h(space::S1).rounded(radius::PILL).bg(bar).bind_opacity(&morph).bind_transform(TransformKind::TranslateY, &value.interpolate(&[0.0, 1.0], &[h - space::S1.0, 0.0])))
+            .child(view().absolute().left(stroke::BORDER).right(stroke::BORDER).bottom(space::S0).h(px(h)).origin_bottom().bg(bar).bind_opacity(&morph.interpolate(&[0.0, 1.0], &[1.0, 0.0])).bind_transform(TransformKind::ScaleY, &value))
+            .child(view().absolute().left(stroke::BORDER).right(stroke::BORDER).top(space::S0).h(space::S1).rounded(radius::FULL).bg(bar).bind_opacity(&morph).bind_transform(TransformKind::TranslateY, &value.interpolate(&[0.0, 1.0], &[h - space::S1.0, 0.0])))
             .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(cap).bind_transform(TransformKind::TranslateY, &peak.interpolate(&[0.0, 1.0], &[h - stroke::BORDER.0, 0.0])))
     };
     let bands = move || {
@@ -154,8 +154,8 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
     };
     let grid = canvas(move || {
         let (w, h) = (wide.get(), tall());
-        let line = if inverse() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0).line_dash(&[space::S1, space::S1]).begin_path();
+        let line = if inverse() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).line_dash(&[space::S1, space::S1]).begin_path();
         for k in 1..4 {
             let y = h * k as f32 / 4.0;
             p = p.move_to(0.0, y).line_to(w, y);
@@ -209,17 +209,17 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
         .w_full()
         .h(move || touch_height(px(tall())))
         .overflow_hidden()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if inverse() { color::inverse() } else { color::card() })
+        .bg(move || if inverse() { color::card() } else { color::card() })
         .focus_visible(|s| s.border_color(color::ring))
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .on_press_up(move |e: &PressEvent| pick(Some((e.position.x.0 / wide.get_untracked().max(1.0) * count() as f32) as usize)))
         .child(grid)
         .child(dynamic(bands))
         .child(dynamic(move || {
-            cursor.get().map(|_| view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(wide.get() / count().max(1) as f32)).border(stroke::HAIRLINE).border_color(cap).bind_transform(TransformKind::TranslateX, &slot))
+            cursor.get().map(|_| view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(wide.get() / count().max(1) as f32)).border(stroke::BORDER).border_color(cap).bind_transform(TransformKind::TranslateX, &slot))
         }));
     let axis = move || {
         let legends = props.bands.get();
@@ -227,13 +227,13 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
             .relative()
             .w_full()
             .h(space::S3)
-            .child(typeset(text(move || word(0)), text::MICRO).absolute().top(space::S0).right(space::S0).text_color(color::muted_foreground))
+            .child(typeset(text(move || word(0)), text::CAPTION).absolute().top(space::S0).right(space::S0).text_color(color::muted_foreground))
             .children(legends.into_iter().filter_map(move |l| {
                 let Some(hz) = legend_hertz(&l) else {
                     log::warn!(target: "ely::spectrum", "the band legend {l:?} is not a frequency");
                     return None;
                 };
-                Some(typeset(text(l), text::MICRO).absolute().whitespace_nowrap().top(space::S0).left(px(place(hz) * wide.get())).text_color(color::muted_foreground))
+                Some(typeset(text(l), text::CAPTION).absolute().whitespace_nowrap().top(space::S0).left(px(place(hz) * wide.get())).text_color(color::muted_foreground))
             }))
             .into_element()
     };

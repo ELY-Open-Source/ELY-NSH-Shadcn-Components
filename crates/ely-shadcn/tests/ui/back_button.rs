@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn press_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("BACK") && app.shows("RACK A1"), "{:?}", app.screen().texts());
+    assert!(app.shows("back") && app.shows("rack a1"), "{:?}", app.screen().texts());
     app.press("label:go back").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("back:1"), "{:?}", app.screen().texts());

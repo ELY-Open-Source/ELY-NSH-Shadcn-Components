@@ -67,15 +67,15 @@ pub fn CheckboxGroup(props: CheckboxGroupProps, cx: Scope<CheckboxGroupEvent>) -
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
     let card = move || variant.get() == CheckboxGroupVariant::Card;
-    let (title_type, micro) = (text::TITLE, text::MICRO);
+    let (title_type, micro) = (text::TITLE, text::CAPTION);
     let cell = move |name: ReadSignal<SharedString>, _index: ReadSignal<usize>| {
         let lit = animated_value(0.0);
         effect(move || animate(&lit, if chosen.with(|c| c.contains(&name.get())) { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
         view()
             .flex_grow(1.0)
             .h(space::S1)
-            .bg(color::led_off)
-            .child(view().size_full().bg(move || if disabled.get() { color::disabled() } else { color::accent() }).origin_bottom().bind_transform(TransformKind::ScaleY, &lit))
+            .bg(color::muted)
+            .child(view().size_full().bg(move || if disabled.get() { color::muted_foreground() } else { color::primary() }).origin_bottom().bind_transform(TransformKind::ScaleY, &lit))
     };
     let option = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let on = move || chosen.with(|c| c.contains(&name.get()));
@@ -104,21 +104,19 @@ pub fn CheckboxGroup(props: CheckboxGroupProps, cx: Scope<CheckboxGroupEvent>) -
                                 .font_weight(FontWeight(title_type.weight))
                                 .text_size(title_type.size)
                                 .line_height(title_type.line_height)
-                                .uppercase()
-                                .text_color(move || if disabled.get() { color::disabled() } else { color::foreground() }),
+                                .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() }),
                         ),
                     )
                     .child(hint(text(hint_text)))
                     .child(
                         text(meta_text)
                             .pt(space::S2)
-                            .border_t(stroke::HAIRLINE)
+                            .border_t(stroke::BORDER)
                             .border_color(color::border)
                             .font_family(micro.font)
                             .font_weight(FontWeight(micro.weight))
                             .text_size(micro.size)
                             .line_height(micro.line_height)
-                            .uppercase()
                             .text_color(move || if on() && !disabled.get() { color::foreground() } else { color::muted_foreground() }),
                     )
                     .into_element()
@@ -154,19 +152,19 @@ pub fn CheckboxGroup(props: CheckboxGroupProps, cx: Scope<CheckboxGroupEvent>) -
                 .flex_row()
                 .flex_grow(move || if card() { 1.0_f32 } else { 0.0 })
                 .flex_shrink(1.0)
-                .min_w(move || if card() { size::PANEL_HEADER * 5.0 } else { space::S0 })
+                .min_w(move || if card() { size::HEADER * 5.0 } else { space::S0 })
                 .w(move || if card() { Length::Auto } else { Length::from(relative(1.0)) })
                 .min_h(move || touch_height(size::CONTROL))
-                .rounded(move || if card() { radius::MICRO } else { radius::NONE })
+                .rounded(move || if card() { radius::MD } else { radius::NONE })
                 .border(move || if card() { stroke::BORDER } else { space::S0 })
-                .border_b(move || if card() { stroke::BORDER } else { stroke::HAIRLINE })
+                .border_b(move || if card() { stroke::BORDER } else { stroke::BORDER })
                 .border_color(move || if card() && on() && !disabled.get() { color::foreground() } else { color::border() })
                 .bg(color::card)
                 .overflow_hidden()
                 .hover(|s| s.border_color(color::foreground))
                 .focus_visible(|s| s.border_color(color::ring))
                 .child(dynamic(move || {
-                    card().then(|| view().w(space::S1).bg(move || if disabled.get() { color::disabled() } else { color::accent() }).origin_top().bind_transform(TransformKind::ScaleY, &rail))
+                    card().then(|| view().w(space::S1).bg(move || if disabled.get() { color::muted_foreground() } else { color::primary() }).origin_top().bind_transform(TransformKind::ScaleY, &rail))
                 }))
                 .child(body),
         )
@@ -178,13 +176,13 @@ pub fn CheckboxGroup(props: CheckboxGroupProps, cx: Scope<CheckboxGroupEvent>) -
         .role(AccessibilityRole::Group)
         .label(props.label)
         .child(caption(text(props.label).number_of_lines(1)))
-        .child(view().flex_row().gap(stroke::HAIRLINE).child(each(props.items, SharedString::clone, cell)))
+        .child(view().flex_row().gap(stroke::BORDER).child(each(props.items, SharedString::clone, cell)))
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .gap(move || if card() { space::S3 } else { space::S0 })
-                .border_t(move || if card() { space::S0 } else { stroke::HAIRLINE })
+                .border_t(move || if card() { space::S0 } else { stroke::BORDER })
                 .border_color(color::border)
                 .child(each(props.items, SharedString::clone, option)),
         )

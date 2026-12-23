@@ -27,7 +27,7 @@ fn own_messages_show_delivery_and_others_their_author() {
     assert!(app.screen().matches("label:bo, 09:00: one").unwrap());
     assert!(app.screen().matches("label:09:01: two: read").unwrap());
     assert!(app.screen().matches("label:09:02: three: delivered").unwrap());
-    assert!(app.shows("TODAY"), "{:?}", app.screen().texts());
+    assert!(app.shows("today"), "{:?}", app.screen().texts());
 }
 
 #[test]

@@ -36,9 +36,9 @@ pub struct ScrollAreaProps {
 /// The height at `size`.
 fn height(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 3.0,
-        Size::Default => space::S9 * 5.0,
-        Size::Large => space::S9 * 8.0,
+        Size::Small => space::S16 * 3.0,
+        Size::Default => space::S16 * 5.0,
+        Size::Large => space::S16 * 8.0,
     }
 }
 
@@ -51,7 +51,7 @@ pub fn ScrollArea(props: ScrollAreaProps) -> impl IntoElement {
     let carriage = dynamic(move || {
         let (seen, whole) = (seen.get(), whole.get());
         (rail() && whole > seen && seen > 0.0).then(|| {
-            let length = (seen * seen / whole).max(space::S5.0);
+            let length = (seen * seen / whole).max(space::S6.0);
             let travel = offset.interpolate(&[0.0, whole - seen], &[0.0, seen - length]);
             view()
                 .absolute()
@@ -60,16 +60,16 @@ pub fn ScrollArea(props: ScrollAreaProps) -> impl IntoElement {
                 .bottom(space::S0)
                 .w(space::S2)
                 .items_center()
-                .border_l(stroke::HAIRLINE)
+                .border_l(stroke::BORDER)
                 .border_color(color::border)
-                .child(view().absolute().top(space::S0).bottom(space::S0).w(stroke::HAIRLINE).bg(color::border))
-                .child(view().absolute().top(space::S0).w(space::S1).h(px(length)).rounded(radius::KEY).bg(color::accent).bind_transform(TransformKind::TranslateY, &travel))
+                .child(view().absolute().top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::border))
+                .child(view().absolute().top(space::S0).w(space::S1).h(px(length)).rounded(radius::SM).bg(color::primary).bind_transform(TransformKind::TranslateY, &travel))
         })
     });
     view()
         .relative()
         .h(move || height(props.size.get()))
-        .border(stroke::HAIRLINE)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
         .child(
             scroll()

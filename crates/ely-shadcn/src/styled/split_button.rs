@@ -64,7 +64,7 @@ pub fn SplitButton(props: SplitButtonProps, cx: Scope<SplitButtonEvent>) -> impl
         SplitButtonVariant::Accent => ButtonVariant::Accent,
     };
     let inner = move || height(props.size.get()) - stroke::BORDER - stroke::BORDER;
-    let corner = radius::MICRO - stroke::BORDER;
+    let corner = radius::MD - stroke::BORDER;
     let main = face(
         nsh_base::button()
             .disabled(props.disabled)
@@ -95,7 +95,7 @@ pub fn SplitButton(props: SplitButtonProps, cx: Scope<SplitButtonEvent>) -> impl
     .rounded(radius::NONE)
     .rounded_r(corner)
     .border(space::S0)
-    .border_l(stroke::HAIRLINE)
+    .border_l(stroke::BORDER)
     .border_color(move || colors(look()).2)
     .child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small));
     let label = text::LABEL;
@@ -107,7 +107,7 @@ pub fn SplitButton(props: SplitButtonProps, cx: Scope<SplitButtonEvent>) -> impl
             .items_center()
             .h(move || touch_height(height(props.size.get())))
             .px(space::S4)
-            .border_t(move || if index.get() > 0 { stroke::HAIRLINE } else { space::S0 })
+            .border_t(move || if index.get() > 0 { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .text_color(color::card_foreground)
             .hover(|s| s.bg(color::muted))
@@ -118,21 +118,21 @@ pub fn SplitButton(props: SplitButtonProps, cx: Scope<SplitButtonEvent>) -> impl
                     .font_family(label.font)
                     .font_weight(FontWeight(label.weight))
                     .text_size(label.size)
-                    .uppercase(),
+                    ,
             )
     };
     let menu = nsh_base::menu()
         .offset(space::S1)
-        .popup_style(move |s| s.bg(color::card()).border(stroke::BORDER).border_color(color::border()).rounded(radius::MICRO).overflow_hidden())
+        .popup_style(move |s| s.bg(color::card()).border(stroke::BORDER).border_color(color::border()).rounded(radius::MD).overflow_hidden())
         .backdrop_style(|s| s.bg(color::background()).opacity(0.6))
         .trigger(chevron)
         .child(each(props.items, SharedString::clone, item));
     view()
         .flex_row()
         .self_start()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if props.disabled.get() { color::disabled() } else { colors(look()).1 })
+        .border_color(move || if props.disabled.get() { color::muted_foreground() } else { colors(look()).1 })
         .child(main)
         .child(menu)
 }

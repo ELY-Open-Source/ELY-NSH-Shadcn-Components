@@ -22,16 +22,16 @@ fn Probe() -> impl IntoElement {
 fn it_shows_its_title_and_body_while_open() {
     let (mut app, _) = start::<Probe>();
     assert!(!app.shows("body"));
-    app.press("OPEN").unwrap();
+    app.press("open").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("DELETE RECORD") && app.shows("body"), "{:?}", app.screen().texts());
+    assert!(app.shows("delete record") && app.shows("body"), "{:?}", app.screen().texts());
 }
 
 #[test]
 fn escape_asks_it_to_close() {
     let (mut app, _) = start::<Probe>();
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
-    app.press("OPEN").unwrap();
+    app.press("open").unwrap();
     assert!(app.settle());
     app.press_key("escape").unwrap();
     assert!(app.settle());
@@ -55,9 +55,9 @@ fn DimProbe() -> impl IntoElement {
 fn the_dim_backdrop_shows_it_and_escape_closes_it() {
     let (mut app, _) = start::<DimProbe>();
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
-    app.press("OPEN").unwrap();
+    app.press("open").unwrap();
     assert!(app.settle());
-    assert!(app.shows("DISCARD CHANGES") && app.shows("body"), "{:?}", app.screen().texts());
+    assert!(app.shows("discard changes") && app.shows("body"), "{:?}", app.screen().texts());
     app.press_key("escape").unwrap();
     assert!(app.settle());
     assert!(app.shows("closed:1") && !app.shows("body"), "{:?}", app.screen().texts());

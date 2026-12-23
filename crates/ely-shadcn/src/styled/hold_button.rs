@@ -51,7 +51,7 @@ pub enum HoldButtonEvent {
 }
 
 /// The radius of the emergency head.
-const HEAD: Points = space::S9;
+const HEAD: Points = space::S16;
 
 /// A pointer held on it for `motion::HOLD` fills the bar and confirms; let go early and the bar runs back. Enter and a screen reader's activation confirm at once.
 #[component]
@@ -95,9 +95,9 @@ pub fn HoldButton(props: HoldButtonProps, cx: Scope<HoldButtonEvent>) -> impl In
     };
     let (bar, glyph) = (
         move || match variant.get() {
-            HoldButtonVariant::Confirm => color::accent(),
+            HoldButtonVariant::Confirm => color::primary(),
             HoldButtonVariant::Erase => color::foreground(),
-            HoldButtonVariant::Emergency => color::inverse(),
+            HoldButtonVariant::Emergency => color::card(),
         },
         move || match (done.get(), variant.get()) {
             (true, _) => Some(IconGlyph::Check),
@@ -127,19 +127,18 @@ pub fn HoldButton(props: HoldButtonProps, cx: Scope<HoldButtonEvent>) -> impl In
         .gap(space::S1)
         .px(space::S3)
         .border(stroke::BORDER)
-        .rounded(move || if emergency() { radius::PILL } else { radius::MICRO })
+        .rounded(move || if emergency() { radius::FULL } else { radius::MD })
         .size(move || if emergency() { Length::from(HEAD + HEAD) } else { Length::Auto })
         .min_h(move || height(props.size.get()) + space::S2)
         .bg(move || if emergency() { color::destructive() } else { color::card() })
-        .border_color(move || if emergency() { color::inverse() } else { color::border() })
-        .text_color(move || if emergency() { color::inverse_foreground() } else { color::card_foreground() })
+        .border_color(move || if emergency() { color::card() } else { color::border() })
+        .text_color(move || if emergency() { color::card_foreground() } else { color::card_foreground() })
         .font_family(label.font)
         .font_weight(FontWeight(label.weight))
         .text_size(label.size)
         .line_height(label.line_height)
-        .uppercase()
         .focus(|s| s.border_color(color::ring))
-        .disabled_style(|s| s.bg(color::background).border(stroke::HAIRLINE).border_dashed().border_color(color::disabled).text_color(color::disabled))
+        .disabled_style(|s| s.bg(color::background).border(stroke::BORDER).border_dashed().border_color(color::muted_foreground).text_color(color::muted_foreground))
         .child(
             view()
                 .flex_row()

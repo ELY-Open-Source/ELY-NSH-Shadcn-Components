@@ -17,10 +17,10 @@ fn Probe() -> impl IntoElement {
 fn shows_document_and_drops_the_mark_on_save() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("CONSOLE"), "{:?}", app.screen().texts());
+    assert!(app.shows("console"), "{:?}", app.screen().texts());
     assert!(app.shows("rack / slot.toml"), "{:?}", app.screen().texts());
-    assert!(app.shows("MODIFIED"), "{:?}", app.screen().texts());
+    assert!(app.shows("modified"), "{:?}", app.screen().texts());
     app.press("id:save").unwrap();
     assert!(app.settle());
-    assert!(!app.shows("MODIFIED"), "{:?}", app.screen().texts());
+    assert!(!app.shows("modified"), "{:?}", app.screen().texts());
 }

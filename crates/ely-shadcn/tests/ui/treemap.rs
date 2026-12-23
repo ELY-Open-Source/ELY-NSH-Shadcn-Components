@@ -21,8 +21,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_chip_picks_a_tile() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("30") && app.shows("DRUMS"), "{:?}", app.screen().texts());
+    assert!(app.shows("30") && app.shows("drums"), "{:?}", app.screen().texts());
     app.press("label:bass").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(1)") && app.shows("10.0 GB · 25.0%"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("10.0 gb · 25.0%"), "{:?}", app.screen().texts());
 }

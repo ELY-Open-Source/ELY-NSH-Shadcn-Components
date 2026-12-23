@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 fn the_label_follows_the_value() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("label:bus -3.5 dbfs").unwrap(), "{:?}", app.screen().texts());
-    app.press("RAISE").unwrap();
+    app.press("raise").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().matches("label:bus +12.0 dbfs").unwrap(), "{:?}", app.screen().texts());
 }

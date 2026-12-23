@@ -77,7 +77,7 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
     let head = move |s: usize, at: usize| {
         let pinned = y.interpolate(&[top(at) - 1.0, top(at)], &[0.0, 1.0]);
         let name = move || props.sections.with(|n| n.get(s).cloned().unwrap_or_default());
-        let fore = move || if band() { color::inverse_foreground() } else { color::foreground() };
+        let fore = move || if band() { color::card_foreground() } else { color::foreground() };
         view()
             .accessible(true)
             .role(AccessibilityRole::Header)
@@ -87,15 +87,15 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
             .gap(space::S2)
             .h(head_h)
             .pl(space::S4)
-            .pr(space::S8)
-            .bg(move || if band() { color::inverse() } else { color::background() })
-            .border_b(move || if band() { space::S0 } else { stroke::FOCUS })
+            .pr(space::S12)
+            .bg(move || if band() { color::card() } else { color::background() })
+            .border_b(move || if band() { space::S0 } else { stroke::BORDER })
             .border_color(color::foreground)
-            .child(view().size(space::S2).bg(color::signal).bind_opacity(&pinned.interpolate(&[0.0, 1.0], &[0.2, 1.0])))
-            .child(typeset(text(format!("{:02}", s + 1)), text::MICRO).text_color(fore))
+            .child(view().size(space::S2).bg(color::success).bind_opacity(&pinned.interpolate(&[0.0, 1.0], &[0.2, 1.0])))
+            .child(typeset(text(format!("{:02}", s + 1)), text::CAPTION).text_color(fore))
             .child(typeset(text(name), text::LABEL).flex_1().text_color(fore))
-            .child(typeset(text(move || props.counts.with(|c| c.get(s).copied().unwrap_or_default()).to_string()), text::MICRO).text_color(fore))
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(-space::S1).h(space::S1).bg(color::hatch).bind_opacity(&pinned))
+            .child(typeset(text(move || props.counts.with(|c| c.get(s).copied().unwrap_or_default()).to_string()), text::CAPTION).text_color(fore))
+            .child(view().absolute().left(space::S0).right(space::S0).bottom(-space::S1).h(space::S1).bg(color::border).bind_opacity(&pinned))
     };
     let row = move |r: usize| {
         let line = move || props.rows.with(|v| v.get(r).cloned().unwrap_or_default());
@@ -107,12 +107,12 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
             .gap(space::S3)
             .h(row_h)
             .pl(space::S4)
-            .pr(space::S8)
-            .border_b(stroke::HAIRLINE)
+            .pr(space::S12)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .bg(color::card)
             .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(view().w(stroke::BORDER).h(space::S4).bg(color::border))
             .child(typeset(text(line), text::BODY).flex_1().number_of_lines(1).text_color(color::card_foreground))
     };
@@ -139,13 +139,13 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
             .size(size::CONTROL_SMALL)
             .items_center()
             .justify_center()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .bg(color::card)
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .hover(|s| s.bg(color::foreground).text_color(color::background))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(typeset(text(format!("{:02}", s + 1)), text::MICRO))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(typeset(text(format!("{:02}", s + 1)), text::CAPTION))
     };
     view()
         .accessible(true)

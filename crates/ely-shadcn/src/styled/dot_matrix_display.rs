@@ -110,7 +110,7 @@ const ADVANCE: usize = 6;
 #[component]
 pub fn DotMatrixDisplay(props: DotMatrixDisplayProps, cx: Scope<DotMatrixDisplayEvent>) -> impl IntoElement {
     let pitch = move || match props.size.get() {
-        Size::Small => space::S1.0 - stroke::HAIRLINE.0,
+        Size::Small => space::S1.0 - stroke::BORDER.0,
         Size::Default => space::S1.0,
         Size::Large => space::S2.0 - space::S1.0 / 2.0,
     };
@@ -133,13 +133,13 @@ pub fn DotMatrixDisplay(props: DotMatrixDisplayProps, cx: Scope<DotMatrixDisplay
         on_key_with("right", keys.clone(), move |_| step(1));
         on_key_with("left", keys.clone(), move |_| step(-1));
     });
-    let (on, off) = (move || if paper() { color::foreground() } else { color::inverse_accent() }, move || if paper() { color::led_off() } else { color::inverse_line() });
+    let (on, off) = (move || if paper() { color::foreground() } else { color::primary() }, move || if paper() { color::muted() } else { color::border() });
     let window = move || COLUMNS as f32 * pitch();
     let ghost = canvas(move || {
         let (d, mut p) = (pitch(), Painter::new().fill_color(nsh_core::prelude::color(off())));
         for row in 0..7 {
             for col in 0..COLUMNS {
-                p = p.fill_rect(col as f32 * d, row as f32 * d, d - stroke::HAIRLINE.0, d - stroke::HAIRLINE.0);
+                p = p.fill_rect(col as f32 * d, row as f32 * d, d - stroke::BORDER.0, d - stroke::BORDER.0);
             }
         }
         p
@@ -160,7 +160,7 @@ pub fn DotMatrixDisplay(props: DotMatrixDisplayProps, cx: Scope<DotMatrixDisplay
                 for (row, bits) in glyph(*c).iter().enumerate() {
                     for col in 0..5 {
                         if bits & (0x10 >> col) != 0 {
-                            p = p.fill_rect(((i * ADVANCE + col) as f32) * d, row as f32 * d, d - stroke::HAIRLINE.0, d - stroke::HAIRLINE.0);
+                            p = p.fill_rect(((i * ADVANCE + col) as f32) * d, row as f32 * d, d - stroke::BORDER.0, d - stroke::BORDER.0);
                         }
                     }
                 }
@@ -186,10 +186,10 @@ pub fn DotMatrixDisplay(props: DotMatrixDisplayProps, cx: Scope<DotMatrixDisplay
         .justify_center()
         .min_h(touch_height(px(0.0)))
         .p(space::S2)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if paper() { color::foreground() } else { color::inverse() })
-        .bg(move || if paper() { color::card() } else { color::inverse() })
+        .border_color(move || if paper() { color::foreground() } else { color::card() })
+        .bg(move || if paper() { color::card() } else { color::card() })
         .focus_visible(|s| s.border_color(color::ring))
         .child(view().relative().overflow_hidden().w(move || px(window())).h(move || px(7.0 * pitch())).child(ghost).child(dynamic(strip)))
 }

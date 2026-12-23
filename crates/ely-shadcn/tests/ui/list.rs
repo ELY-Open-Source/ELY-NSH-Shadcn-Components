@@ -30,7 +30,7 @@ fn texts(seen: &Seen) -> usize {
 #[test]
 fn only_items_near_the_screen_exist() {
     let (mut app, seen) = start::<Probe>();
-    assert!(app.shows("NOTHING HERE") && app.shows("000001"), "{:?}", app.screen().texts());
+    assert!(app.shows("nothing here") && app.shows("000001"), "{:?}", app.screen().texts());
     assert!(texts(&seen) < 200, "{} texts made for {ITEMS} items", texts(&seen));
     app.press("label:preset 2").unwrap();
     assert!(app.settle(), "the app never settled");

@@ -54,9 +54,9 @@ pub enum TagEvent {
 /// The height and type at `size`.
 fn metrics(size: Size) -> (Points, TypeStyle) {
     match size {
-        Size::Small => (space::S4 + space::S1, text::MICRO),
-        Size::Default => (space::S5, text::LABEL),
-        Size::Large => (space::S6, text::LABEL),
+        Size::Small => (space::S4 + space::S1, text::CAPTION),
+        Size::Default => (space::S6, text::LABEL),
+        Size::Large => (space::S8, text::LABEL),
     }
 }
 
@@ -66,7 +66,7 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let gone = animated_value(1.0);
     let ink = move || variant.get() == TagVariant::Ink;
-    let tone = move || if disabled.get() { color::disabled() } else if ink() { color::background() } else { color::foreground() };
+    let tone = move || if disabled.get() { color::muted_foreground() } else if ink() { color::background() } else { color::foreground() };
     let key = move || {
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(SharedString::from(props.remove.with(|r| r.replace("{label}", &props.label.get())))))
@@ -79,9 +79,9 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
             .size(move || metrics(size.get()).0 - stroke::BORDER)
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .text_color(tone)
-            .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
+            .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
             .focus_visible(|s| s.bg(color::ring).text_color(color::background))
             .child(icon().glyph(IconGlyph::Close).size(Size::Small))
     };
@@ -91,13 +91,13 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         .gap(space::S1)
         .h(move || metrics(size.get()).0)
         .pl(space::S2)
-        .pr(move || if props.remove.with(|r| r.is_empty()) { space::S2 } else { stroke::HAIRLINE })
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
-        .border_l(move || if variant.get() == TagVariant::Rail { stroke::BORDER * 2.0 } else { stroke::HAIRLINE })
+        .pr(move || if props.remove.with(|r| r.is_empty()) { space::S2 } else { stroke::BORDER })
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
+        .border_l(move || if variant.get() == TagVariant::Rail { stroke::BORDER * 2.0 } else { stroke::BORDER })
         .border_color(move || match variant.get() {
-            _ if disabled.get() => color::disabled(),
-            TagVariant::Rail => color::accent(),
+            _ if disabled.get() => color::muted_foreground(),
+            TagVariant::Rail => color::primary(),
             _ => color::foreground(),
         })
         .bg(move || match variant.get() {
@@ -107,6 +107,6 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         })
         .bind_transform(TransformKind::Scale, &gone)
         .bind_opacity(&gone)
-        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).uppercase().text_color(tone)))
+        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).text_color(tone)))
         .child(dynamic(move || (!props.remove.with(|r| r.is_empty())).then(key)))
 }

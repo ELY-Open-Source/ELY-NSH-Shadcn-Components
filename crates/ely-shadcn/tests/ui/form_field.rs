@@ -16,7 +16,7 @@ fn Probe() -> impl IntoElement {
 fn hint_marker_and_error() {
     let (app, _) = start::<Probe>();
     assert!(app.screen().matches("label:serial").unwrap());
-    assert!(app.shows("REQUIRED") && app.shows("on the plate") && app.shows("control"), "{:?}", app.screen().texts());
+    assert!(app.shows("required") && app.shows("on the plate") && app.shows("control"), "{:?}", app.screen().texts());
     assert!(app.shows("not supported") && !app.shows("clock"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:rate, not supported").unwrap());
 }

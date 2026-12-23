@@ -27,14 +27,14 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn accepts_after_the_box() {
     let (mut app, _) = start::<Probe>();
-    assert!(!app.screen().enabled("text:ACCEPT").unwrap());
+    assert!(!app.screen().enabled("text:accept").unwrap());
     app.press("label:i accept").unwrap();
     app.press("label:send logs").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("ACCEPT").unwrap();
+    app.press("accept").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:accept true"), "{:?}", app.screen().texts());
-    app.press("DECLINE").unwrap();
+    app.press("decline").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:decline"));
 }

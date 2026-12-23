@@ -73,22 +73,22 @@ pub fn Heatmap(props: HeatmapProps, cx: Scope<HeatmapEvent>) -> impl IntoElement
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
-                .child(typeset(text(format!("{} · {}", name(props.rows, r), name(props.columns, c))), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(format!("{} · {}", name(props.rows, r), name(props.columns, c))), text::CAPTION).text_color(color::muted_foreground))
                 .child(typeset(text(reading(value(r, c), "")), text::LABEL).text_color(color::foreground))
         }))
     });
     let grid = dynamic(move || {
         let dots = props.variant.get() == HeatmapVariant::Dots;
         let (height, width) = (props.rows.with(Vec::len), props.columns.with(Vec::len));
-        let head = view().flex_row().gap(space::S1).child(view().w(space::S9)).children((0..width).map(|c| typeset(text(name(props.columns, c)), text::MICRO).uppercase().flex_1().text_center().number_of_lines(1).text_color(color::muted_foreground)));
+        let head = view().flex_row().gap(space::S1).child(view().w(space::S16)).children((0..width).map(|c| typeset(text(name(props.columns, c)), text::CAPTION).flex_1().text_center().number_of_lines(1).text_color(color::muted_foreground)));
         view().gap(space::S1).child(head).children((0..height).map(move |r| {
-            view().flex_row().items_center().gap(space::S1).child(typeset(text(name(props.rows, r)), text::MICRO).uppercase().w(space::S9).number_of_lines(1).text_color(color::muted_foreground)).children((0..width).map(move |c| {
+            view().flex_row().items_center().gap(space::S1).child(typeset(text(name(props.rows, r)), text::CAPTION).w(space::S16).number_of_lines(1).text_color(color::muted_foreground)).children((0..width).map(move |c| {
                 let on = move || picked.get() == Some((r, c));
                 let shown = animated_value(1.0);
                 if !reduce_motion() {
                     shown.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::SLOW).delay(motion::FAST / 2.0 * (r + c) as f32).easing(motion::OUT));
                 }
-                let dab = view().bg(color::chart_1).rounded(if dots { radius::PILL } else { radius::NONE });
+                let dab = view().bg(color::chart_1).rounded(if dots { radius::FULL } else { radius::NONE });
                 let fill = if dots {
                     dab.size(space::S4).bind_transform(TransformKind::Scale, &shown.interpolate(&[0.0, 1.0], &[0.0, density(r, c).sqrt()]))
                 } else {
@@ -101,16 +101,16 @@ pub fn Heatmap(props: HeatmapProps, cx: Scope<HeatmapEvent>) -> impl IntoElement
                         picked.set(Some((r, c)));
                         cx.emit(HeatmapEvent::Select((r * width + c) as u32));
                     })
-                    .hit_slop(touch_slop(nsh_core::Size::new(space::S5, space::S5)))
+                    .hit_slop(touch_slop(nsh_core::Size::new(space::S6, space::S6)))
                     .relative()
                     .flex_1()
-                    .h(touch_height(space::S5))
+                    .h(touch_height(space::S6))
                     .items_center()
                     .justify_center()
                     .overflow_hidden()
                     .rounded(radius::NONE)
                     .border(stroke::BORDER)
-                    .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                    .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                     .focus_visible(|s| s.border_color(color::ring))
                     .bg(color::card)
                     .child(fill)
@@ -121,9 +121,9 @@ pub fn Heatmap(props: HeatmapProps, cx: Scope<HeatmapEvent>) -> impl IntoElement
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(typeset(text(move || name(props.legend, 0)), text::MICRO).uppercase().text_color(color::muted_foreground))
-        .child(view().flex_row().border(stroke::HAIRLINE).border_color(color::border).children((0..RAMP).map(|i| view().w(space::S4).h(space::S2).bg(color::chart_1).opacity(FLOOR + (1.0 - FLOOR) * i as f32 / (RAMP - 1) as f32))))
-        .child(typeset(text(move || name(props.legend, 1)), text::MICRO).uppercase().text_color(color::muted_foreground));
+        .child(typeset(text(move || name(props.legend, 0)), text::CAPTION).text_color(color::muted_foreground))
+        .child(view().flex_row().border(stroke::BORDER).border_color(color::border).children((0..RAMP).map(|i| view().w(space::S4).h(space::S2).bg(color::chart_1).opacity(FLOOR + (1.0 - FLOOR) * i as f32 / (RAMP - 1) as f32))))
+        .child(typeset(text(move || name(props.legend, 1)), text::CAPTION).text_color(color::muted_foreground));
     view()
         .role(AccessibilityRole::Grid)
         .label(props.label)

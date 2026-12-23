@@ -16,10 +16,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_flips_it() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("IDLE"));
+    assert!(app.shows("idle"));
     app.press("label:phantom").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("on:true"), "{:?}", app.screen().texts());
-    assert!(app.shows("LIVE"));
+    assert!(app.shows("live"));
     assert_eq!(app.screen().accessibility_state("label:phantom").unwrap().checked, Some(nsh_core::Checked::True));
 }

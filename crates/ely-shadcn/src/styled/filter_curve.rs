@@ -96,9 +96,9 @@ fn response(kind: u32, ratio: f32, q: f32) -> f32 {
 #[component]
 pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0 + space::S6.0,
-        Size::Default => space::S9.0 * 2.0,
-        Size::Large => space::S9.0 * 3.0,
+        Size::Small => space::S16.0 + space::S8.0,
+        Size::Default => space::S16.0 * 2.0,
+        Size::Large => space::S16.0 * 3.0,
     };
     let inverse = move || props.variant.get() == FilterCurveVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -123,11 +123,11 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         animate(&settle, 1.0, motion::SLOW, motion::OUT);
         cx.emit(FilterCurveEvent::Change(hertz(c), quality(r)));
     };
-    let line = move || if inverse() { color::inverse_accent() } else { color::foreground() };
+    let line = move || if inverse() { color::primary() } else { color::foreground() };
     let grid = canvas(move || {
         let (w, h) = (wide.get(), tall());
-        let tone = if inverse() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::HAIRLINE.0).begin_path();
+        let tone = if inverse() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::BORDER.0).begin_path();
         for decade in [100.0f32, 1000.0, 10000.0] {
             let x = (decade / LOW).ln() / (HIGH / LOW).ln() * w;
             p = p.move_to(x, 0.0).line_to(x, h);
@@ -150,12 +150,12 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         canvas(move || {
             let steps = (w / stroke::BORDER.0).max(2.0) as usize * 2;
             let ratio = |x: f32| ((x - w) / w * span).exp();
-            let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::hatch())).begin_path().move_to(0.0, h).line_to(0.0, y_of(response(k, ratio(0.0), q)));
+            let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::border())).begin_path().move_to(0.0, h).line_to(0.0, y_of(response(k, ratio(0.0), q)));
             for s in 1..=steps {
                 let x = s as f32 / steps as f32 * w * 2.0;
                 p = p.line_to(x, y_of(response(k, ratio(x), q)));
             }
-            p = p.line_to(w * 2.0, h).close_path().fill().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::BORDER.0).begin_path().move_to(0.0, y_of(response(k, ratio(0.0), q)));
+            p = p.line_to(w * 2.0, h).close_path().fill().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::LINE.0).begin_path().move_to(0.0, y_of(response(k, ratio(0.0), q)));
             for s in 1..=steps {
                 let x = s as f32 / steps as f32 * w * 2.0;
                 p = p.line_to(x, y_of(response(k, ratio(x), q)));
@@ -188,7 +188,7 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         let freq = if hz >= 1000.0 { format!("{:.2}K", hz / 1000.0) } else { format!("{hz:.0}") };
         SharedString::from(word(2).replace("{freq}", &freq).replace("{q}", &format!("{:.2}", quality(reso.get()))))
     };
-    let lit = move || if inverse() { color::signal() } else { color::accent() };
+    let lit = move || if inverse() { color::success() } else { color::primary() };
     let dot = space::S4.0;
     let node = state_transition(view())
         .role(AccessibilityRole::Adjustable)
@@ -201,12 +201,12 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         .left(px(-dot / 2.0) + stroke::BORDER)
         .top(px(-dot / 2.0) + stroke::BORDER)
         .size(px(dot))
-        .rounded(radius::PILL)
+        .rounded(radius::FULL)
         .border(stroke::BORDER)
         .border_color(lit)
-        .bg(move || if inverse() { color::inverse() } else { color::card() })
+        .bg(move || if inverse() { color::card() } else { color::card() })
         .hit_slop(touch_slop(nsh_core::Size::new(px(dot), px(dot))))
-        .focus_visible(|s| s.bg(color::accent).border_color(color::ring))
+        .focus_visible(|s| s.bg(color::primary).border_color(color::ring))
         .bind_transform(TransformKind::TranslateX, &node_x)
         .bind_transform(TransformKind::TranslateY, &node_y)
         .pan_values(Some(&node_x), Some(&node_y))
@@ -219,14 +219,14 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         .w_full()
         .h(move || px(tall()))
         .overflow_hidden()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if inverse() { color::inverse() } else { color::card() })
+        .bg(move || if inverse() { color::card() } else { color::card() })
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(grid)
         .child(dynamic(curve))
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::HAIRLINE).bg(lit).bind_transform(TransformKind::TranslateX, &node_x));
+        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(lit).bind_transform(TransformKind::TranslateX, &node_x));
     let screen = view().relative().w_full().child(plot).child(node);
     let dial = move |legend: usize, value: Signal<f32>, other: Signal<f32>, cut: bool| {
         knob()

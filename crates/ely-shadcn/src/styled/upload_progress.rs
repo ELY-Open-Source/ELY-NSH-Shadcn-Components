@@ -83,9 +83,9 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
     let finished = move || (0..count()).filter(|&i| state(i) == DONE).count();
     let overall = move || if count() == 0 { 0.0 } else { (0..count()).map(share).sum::<f64>() / count() as f64 };
     let tone = move |i: usize| match state(i) {
-        FAILED => color::accent(),
+        FAILED => color::primary(),
         DONE => color::foreground(),
-        UPLOADING => color::accent(),
+        UPLOADING => color::primary(),
         _ => color::border(),
     };
     let fill = move |i: usize| {
@@ -115,7 +115,7 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
         .border_b(stroke::BORDER)
         .border_color(color::foreground)
         .child(typeset(text(move || SharedString::from(name(8).replace("{n}", &finished().to_string()).replace("{total}", &count().to_string()))), text::LABEL).text_color(color::foreground))
-        .child(typeset(text(move || SharedString::from(format!("{:03.0}%", overall() * 100.0))), text::READOUT).text_color(color::foreground));
+        .child(typeset(text(move || SharedString::from(format!("{:03.0}%", overall() * 100.0))), text::STAT).text_color(color::foreground));
     let row = move |i: usize| {
         let stamp = animated_value(1.0);
         effect(move || {
@@ -130,10 +130,10 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
         };
         let tag = view()
             .px(space::S1)
-            .border(stroke::HAIRLINE)
-            .rounded(radius::MICRO)
+            .border(stroke::BORDER)
+            .rounded(radius::MD)
             .border_color(move || tone(i))
-            .child(typeset(text(move || name(state(i).min(FAILED) as usize)), text::MICRO).text_color(move || if state(i) == QUEUED { color::muted_foreground() } else { tone(i) }));
+            .child(typeset(text(move || name(state(i).min(FAILED) as usize)), text::CAPTION).text_color(move || if state(i) == QUEUED { color::muted_foreground() } else { tone(i) }));
         let end = view()
             .flex_row()
             .items_center()
@@ -152,7 +152,7 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
         view()
             .gap(space::S1)
             .py(space::S2)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .child(
                 view()
@@ -163,13 +163,13 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
                     .child(tag)
                     .child(end),
             )
-            .child(view().flex_row().items_center().gap(space::S2).child(fill(i)).child(typeset(text(move || SharedString::from(format!("{:03.0}%", share(i) * 100.0))), text::MICRO).text_color(color::muted_foreground)))
-            .child(typeset(text(speed), text::MICRO).text_color(color::muted_foreground).style_when(move || state(i) != UPLOADING, |s| s.hidden()))
+            .child(view().flex_row().items_center().gap(space::S2).child(fill(i)).child(typeset(text(move || SharedString::from(format!("{:03.0}%", share(i) * 100.0))), text::CAPTION).text_color(color::muted_foreground)))
+            .child(typeset(text(speed), text::CAPTION).text_color(color::muted_foreground).style_when(move || state(i) != UPLOADING, |s| s.hidden()))
     };
     let rows = dynamic(move || view().children((0..count()).map(move |i| view().style_when(move || summary() && state(i) != FAILED, |s| s.hidden()).child(row(i))).collect::<Vec<_>>()));
     let cells = dynamic(move || view().flex_row().gap(stroke::BORDER).children((0..count()).map(move |i| fill(i).h(space::S3)).collect::<Vec<_>>()));
     let tally = view().flex_row().flex_wrap().gap(space::S3).children((0..4_u32).map(move |s| {
-        typeset(text(move || SharedString::from(format!("{} {}", name(s as usize), (0..count()).filter(|&i| state(i) == s).count()))), text::MICRO).text_color(if s == FAILED { color::accent } else { color::muted_foreground })
+        typeset(text(move || SharedString::from(format!("{} {}", name(s as usize), (0..count()).filter(|&i| state(i) == s).count()))), text::CAPTION).text_color(if s == FAILED { color::primary } else { color::muted_foreground })
     }).collect::<Vec<_>>());
     let strip = view().gap(space::S2).style_when(move || !summary(), |s| s.hidden()).child(cells).child(tally);
     view()

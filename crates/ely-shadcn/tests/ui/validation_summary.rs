@@ -25,7 +25,7 @@ fn Probe() -> impl IntoElement {
 fn counts_and_jumps() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("role:alert[summary]").unwrap());
-    assert!(app.shows("2 ERRORS"), "{:?}", app.screen().texts());
+    assert!(app.shows("2 errors"), "{:?}", app.screen().texts());
     app.press("label:go to rate").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("went:1"), "{:?}", app.screen().texts());

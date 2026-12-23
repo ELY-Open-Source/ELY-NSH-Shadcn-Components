@@ -79,8 +79,8 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
         .w_full()
         .gap(space::S4)
         .p(move || if sheet() { space::S4 } else { space::S0 })
-        .rounded(radius::MICRO)
-        .border(move || if sheet() { stroke::HAIRLINE } else { space::S0 })
+        .rounded(radius::MD)
+        .border(move || if sheet() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
         .bg(move || if sheet() { color::card() } else { AdaptiveColor::TRANSPARENT })
         .child(
@@ -88,7 +88,7 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(view().w(space::S1).h(text::TITLE.line_height).bg(move || if sheet() { color::foreground() } else { color::accent() }))
+                .child(view().w(space::S1).h(text::TITLE.line_height).bg(move || if sheet() { color::foreground() } else { color::primary() }))
                 .child(typeset(text(props.title).number_of_lines(1), text::TITLE).text_color(color::foreground)),
         )
         .child(view().gap(space::S4).child(props.children))
@@ -110,10 +110,10 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
                             .absolute()
                             .top(space::S0)
                             .left(space::S0)
-                            .w(space::S9)
+                            .w(space::S16)
                             .h(stroke::BORDER)
-                            .bg(color::accent)
-                            .bind_transform(TransformKind::TranslateX, &sweep.interpolate(&[0.0, 1.0], &[-space::S9.0, wide.get()]))
+                            .bg(color::primary)
+                            .bind_transform(TransformKind::TranslateX, &sweep.interpolate(&[0.0, 1.0], &[-space::S16.0, wide.get()]))
                     })
                 })),
         )
@@ -126,7 +126,7 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
                 .child(
                     typeset(text(props.message), text::BODY)
                         .flex_grow(1.0)
-                        .basis(space::S9)
+                        .basis(space::S16)
                         .text_color(move || if invalid.get() { color::destructive() } else { color::muted_foreground() })
                         .bind_opacity(&drop)
                         .bind_transform(TransformKind::TranslateX, &offset),

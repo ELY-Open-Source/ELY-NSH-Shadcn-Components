@@ -72,9 +72,9 @@ enum Cue {
 #[component]
 pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S7.0,
-        Size::Default => space::S8.0,
-        Size::Large => space::S8.0 + space::S4.0,
+        Size::Small => space::S10.0,
+        Size::Default => space::S12.0,
+        Size::Large => space::S12.0 + space::S4.0,
     };
     let ink = move || props.variant.get() == ClipLauncherVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -121,7 +121,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             });
         });
     });
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let slot = move |t: usize, s: usize| {
         let empty = move || clip(t, s).is_empty();
         let on = move || playing.with(|p| p.get(t).copied().flatten() == Some(s as u32));
@@ -138,11 +138,11 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .px(space::S2)
             .h(move || touch_height(px(tall())))
             .overflow_hidden()
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
-            .border_color(move || if on() || waiting() { lit() } else if ink() { color::inverse_line() } else { color::foreground() })
-            .bg(move || if empty() { color::hatch() } else if ink() { color::inverse() } else { color::card() })
-            .focus_visible(|st| st.border(stroke::FOCUS).border_color(color::ring))
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(move || if on() || waiting() { lit() } else if ink() { color::border() } else { color::foreground() })
+            .bg(move || if empty() { color::border() } else if ink() { color::card() } else { color::card() })
+            .focus_visible(|st| st.border(stroke::BORDER).border_color(color::ring))
             .child(dynamic(move || {
                 (!empty()).then(|| {
                     view()
@@ -151,7 +151,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
                         .child(icon().glyph(IconGlyph::Play).size(Size::Small))
                 })
             }))
-            .child(typeset(text(move || if empty() { word(1) } else { clip(t, s) }), text::MICRO).number_of_lines(1).flex_1().text_color(move || if empty() { color::muted_foreground() } else if ink() { color::inverse_foreground() } else { color::foreground() }))
+            .child(typeset(text(move || if empty() { word(1) } else { clip(t, s) }), text::CAPTION).number_of_lines(1).flex_1().text_color(move || if empty() { color::muted_foreground() } else if ink() { color::card_foreground() } else { color::foreground() }))
             .child(dynamic(move || on().then(|| view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(lit).origin_left().bind_transform(TransformKind::ScaleX, &sweep))))
     };
     let stop = move |t: usize| {
@@ -162,11 +162,11 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .items_center()
             .justify_center()
             .h(touch_height(size::CONTROL_SMALL))
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .text_color(move || if waiting() { color::destructive() } else { color::foreground() })
-            .focus_visible(|st| st.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|st| st.border(stroke::BORDER).border_color(color::ring))
             .child(view().bind_opacity(&blink.interpolate(&[0.2, 1.0], &[if waiting() { 0.2 } else { 1.0 }, 1.0])).child(icon().glyph(IconGlyph::Stop).size(Size::Small)))
     };
     let scene = move |s: usize| {
@@ -183,11 +183,11 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .justify_center()
             .px(space::S2)
             .h(move || touch_height(px(tall())))
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .focus_visible(|st| st.border_color(color::ring))
-            .child(typeset(text(move || word(0).replace("{n}", &(s + 1).to_string())), text::MICRO).text_color(color::foreground))
+            .child(typeset(text(move || word(0).replace("{n}", &(s + 1).to_string())), text::CAPTION).text_color(color::foreground))
     };
     let grid = move || {
         let (nt, ns) = (tracks(), scenes());
@@ -198,12 +198,12 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
                 view()
                     .flex_1()
                     .gap(space::S1)
-                    .child(typeset(text(move || track(t)), text::MICRO).number_of_lines(1).text_color(color::muted_foreground))
+                    .child(typeset(text(move || track(t)), text::CAPTION).number_of_lines(1).text_color(color::muted_foreground))
                     .children((0..ns).map(move |s| slot(t, s)))
                     .child(stop(t))
                     .into_element()
             }))
-            .child(view().gap(space::S1).child(view().h(text::MICRO.line_height)).children((0..ns).map(scene)))
+            .child(view().gap(space::S1).child(view().h(text::CAPTION.line_height)).children((0..ns).map(scene)))
             .into_element()
     };
     view().role(AccessibilityRole::Group).label(props.label).w_full().child(dynamic(grid))

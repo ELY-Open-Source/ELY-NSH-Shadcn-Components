@@ -66,9 +66,9 @@ const STEP: f32 = 0.04;
 #[component]
 pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S8.0 + space::S4.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S4.0,
+        Size::Small => space::S12.0 + space::S4.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S4.0,
     };
     let ink = move || props.variant.get() == SwingControlVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -97,12 +97,12 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
     });
     let percent = move || (50.0 + amount.get() * 25.0).round();
     let readout = move || if amount.get() == 0.0 { word(1) } else { SharedString::from(word(0).replace("{value}", &format!("{:.0}", percent()))) };
-    let note = move || if ink() { color::inverse_accent() } else { color::foreground() };
+    let note = move || if ink() { color::primary() } else { color::foreground() };
     let staff = canvas(move || {
         let (w, h, n) = (wide.get(), tall(), pairs());
         let slot = w / n as f32;
-        let line = if ink() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0).stroke();
+        let line = if ink() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0).stroke();
         for k in 0..n {
             let x = k as f32 * slot;
             p = p.begin_path().move_to(x, space::S2.0).line_to(x, h - space::S2.0).stroke().begin_path().move_to(x + slot * 0.75, h - space::S3.0).line_to(x + slot * 0.75, h - space::S2.0).stroke();
@@ -126,7 +126,7 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
                     .top(px(tall() / 2.0 - space::S2.0))
                     .w(px(slot * 0.4))
                     .h(space::S4)
-                    .bg(color::accent)
+                    .bg(color::primary)
                     .bind_transform(TransformKind::TranslateX, &shift)
             }))
             .into_element()
@@ -142,10 +142,10 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
         .w_full()
         .h(move || touch_height(px(tall())))
         .overflow_hidden()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .focus_visible(|s| s.border_color(color::ring))
         .hit_slop(move || touch_slop(nsh_core::Size::new(px(wide.get()), px(tall()))))
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
@@ -161,7 +161,7 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
                 .flex_row()
                 .justify_between()
                 .items_center()
-                .child(typeset(text(readout), text::READOUT).text_color(move || if amount.get() == 0.0 { color::muted_foreground() } else { color::foreground() }))
+                .child(typeset(text(readout), text::STAT).text_color(move || if amount.get() == 0.0 { color::muted_foreground() } else { color::foreground() }))
                 .child(
                     segmented_control()
                         .label(props.label)

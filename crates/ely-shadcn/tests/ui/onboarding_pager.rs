@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
             onboarding_pager()
                 .titles(vec!["CONNECT".into(), "READY".into()])
                 .bodies(vec!["plug in".into(), "record".into()])
-                .labels(["SKIP", "NEXT", "START", "page {n} of {total}"].map(SharedString::from).to_vec())
+                .labels(["skip", "NEXT", "start", "page {n} of {total}"].map(SharedString::from).to_vec())
                 .on_change(move |i: &u32| said.set(format!("change {i}")))
                 .on_skip(move || said.set("skip".into()))
                 .on_start(move || said.set("start".into())),
@@ -24,13 +24,13 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn next_turns_into_start() {
     let (mut app, _) = start::<Probe>();
-    app.press("text:SKIP").unwrap();
+    app.press("text:skip").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:skip"), "{:?}", app.screen().texts());
     app.press("text:NEXT").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 1"), "{:?}", app.screen().texts());
-    app.press("text:START").unwrap();
+    app.press("text:start").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:start"), "{:?}", app.screen().texts());
 }

@@ -197,7 +197,7 @@ pub struct IconProps {
 pub(crate) fn side(size: Size) -> Points {
     match size {
         Size::Small => size::ICON_SMALL,
-        Size::Default => icon::LIVE,
+        Size::Default => icon::DEFAULT,
         Size::Large => size::ICON,
     }
 }
@@ -294,11 +294,11 @@ pub fn Icon(props: IconProps) -> impl IntoElement {
         let (strokes, fills) = shape(props.glyph.get());
         let mut p = Painter::new()
             .scale(scale, scale)
-            .line_width(stroke::ICON.0 / scale)
+            .line_width(stroke::LINE.0 / scale)
             .line_cap(LineCap::Round)
             .line_join(LineJoin::Round);
         let fixed = match (props.glyph.get(), props.variant.get()) {
-            (IconGlyph::Record, _) | (_, IconVariant::Accent) => Some(color::accent()),
+            (IconGlyph::Record, _) | (_, IconVariant::Accent) => Some(color::primary()),
             (_, IconVariant::Muted) => Some(color::muted_foreground()),
             (_, IconVariant::Current) => None,
         };

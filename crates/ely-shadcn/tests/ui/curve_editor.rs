@@ -22,7 +22,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_preset_and_the_keys_report_points() {
     let (mut app, _) = start::<Probe>();
-    app.press("text:HARD").unwrap();
+    app.press("text:hard").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:3 points 0.00 0.00"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();

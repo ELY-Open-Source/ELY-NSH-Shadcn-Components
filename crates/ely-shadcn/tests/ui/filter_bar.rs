@@ -29,14 +29,14 @@ fn Probe() -> impl IntoElement {
 fn reports_each_key() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("role:toolbar[filters]").unwrap());
-    assert!(app.shows("12 HITS"), "{:?}", app.screen().texts());
+    assert!(app.shows("12 hits"), "{:?}", app.screen().texts());
     app.press("label:drop bus").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:remove 1"), "{:?}", app.screen().texts());
-    app.press("ADD").unwrap();
+    app.press("add").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:add"));
-    app.press("CLEAR").unwrap();
+    app.press("clear").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:clear"));
 }

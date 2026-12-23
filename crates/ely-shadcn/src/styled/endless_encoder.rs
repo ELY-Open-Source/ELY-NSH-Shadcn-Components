@@ -57,9 +57,9 @@ const LAMPS: usize = 16;
 
 fn face(size: Size) -> f32 {
     match size {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S6.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S8.0,
     }
 }
 
@@ -90,27 +90,27 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
     let dial = canvas(move || {
         let (mid, r) = (total() / 2.0, face(props.size.get()) / 2.0);
         let lamp = r + space::S2.0;
-        let (fill, line) = if ring() { (color::card(), color::foreground()) } else { (color::inverse(), color::inverse_line()) };
+        let (fill, line) = if ring() { (color::card(), color::foreground()) } else { (color::card(), color::border()) };
         let mut p = Painter::new();
         if ring() {
-            p = p.fill_color(paint(color::led_off()));
+            p = p.fill_color(paint(color::muted()));
             for i in 0..LAMPS {
                 let a = i as f32 * 2.0 * PI / LAMPS as f32 - PI / 2.0;
-                p = p.begin_path().arc(mid + lamp * a.cos(), mid + lamp * a.sin(), space::S1.0 / 2.0 + stroke::HAIRLINE.0, 0.0, 2.0 * PI).fill();
+                p = p.begin_path().arc(mid + lamp * a.cos(), mid + lamp * a.sin(), space::S1.0 / 2.0 + stroke::BORDER.0, 0.0, 2.0 * PI).fill();
             }
         }
-        p = p.fill_color(paint(fill)).stroke_color(paint(line)).line_width(stroke::BORDER.0).begin_path().arc(mid, mid, r, 0.0, 2.0 * PI).fill().stroke();
-        p = p.save().translate(mid, mid).rotate(&angle).stroke_color(paint(line)).line_width(stroke::HAIRLINE.0);
+        p = p.fill_color(paint(fill)).stroke_color(paint(line)).line_width(stroke::LINE.0).begin_path().arc(mid, mid, r, 0.0, 2.0 * PI).fill().stroke();
+        p = p.save().translate(mid, mid).rotate(&angle).stroke_color(paint(line)).line_width(stroke::BORDER.0);
         for i in 0..LAMPS * 2 {
             let a = i as f32 * PI / LAMPS as f32;
             p = p.begin_path().move_to((r - space::S2.0) * a.cos(), (r - space::S2.0) * a.sin()).line_to((r - stroke::BORDER.0) * a.cos(), (r - stroke::BORDER.0) * a.sin()).stroke();
         }
-        p = p.fill_color(paint(color::accent())).fill_rect(-space::S1.0 / 2.0, -r + space::S2.0, space::S1.0, r * 0.4);
+        p = p.fill_color(paint(color::primary())).fill_rect(-space::S1.0 / 2.0, -r + space::S2.0, space::S1.0, r * 0.4);
         if ring() {
-            p = p.fill_color(paint(color::accent()));
+            p = p.fill_color(paint(color::primary()));
             for k in 0..3 {
                 let a = -PI / 2.0 - k as f32 * 2.0 * PI / LAMPS as f32;
-                p = p.global_alpha(1.0 - k as f32 * 0.3).begin_path().arc(lamp * a.cos(), lamp * a.sin(), space::S1.0 / 2.0 + stroke::HAIRLINE.0, 0.0, 2.0 * PI).fill();
+                p = p.global_alpha(1.0 - k as f32 * 0.3).begin_path().arc(lamp * a.cos(), lamp * a.sin(), space::S1.0 / 2.0 + stroke::BORDER.0, 0.0, 2.0 * PI).fill();
             }
         }
         p.restore()
@@ -150,8 +150,8 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
             step(by);
         })
         .hit_slop(move || touch_slop(nsh_core::Size::new(px(total()), px(total()))))
-        .rounded(radius::PILL)
-        .border(stroke::FOCUS)
+        .rounded(radius::FULL)
+        .border(stroke::BORDER)
         .border_color(AdaptiveColor::TRANSPARENT)
         .focus(|s| s.border_color(color::ring))
         .child(dial);
@@ -159,7 +159,7 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
         view()
             .flex_row()
             .gap(stroke::BORDER)
-            .children((0..count() as u32).map(|i| view().w(space::S3).h(space::S1).bg(move || if at.get() == i { color::accent() } else { color::led_off() })))
+            .children((0..count() as u32).map(|i| view().w(space::S3).h(space::S1).bg(move || if at.get() == i { color::primary() } else { color::muted() })))
             .into_element()
     };
     view()

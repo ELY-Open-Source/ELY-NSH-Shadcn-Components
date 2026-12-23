@@ -46,9 +46,9 @@ pub struct MonoReadoutProps {
 /// The digit type at `size`, always the mono face.
 fn face(size: Size) -> TypeStyle {
     match size {
-        Size::Small => TypeStyle { upper: false, ..text::LEAD },
-        Size::Default => text::READOUT,
-        Size::Large => TypeStyle { font: text::READOUT.font, ..text::READOUT_XL },
+        Size::Small => TypeStyle { ..text::H3 },
+        Size::Default => text::STAT,
+        Size::Large => TypeStyle { font: text::STAT.font, ..text::STAT_LARGE },
     }
 }
 
@@ -63,7 +63,7 @@ fn ghost(value: &str, places: usize) -> String {
 #[component]
 pub fn MonoReadout(props: MonoReadoutProps) -> impl IntoElement {
     let lcd = move || props.variant.get() == MonoReadoutVariant::Lcd;
-    let style = move || TypeStyle { weight: text::READOUT.weight, upper: false, ..face(props.size.get()) };
+    let style = move || TypeStyle { weight: text::STAT.weight, ..face(props.size.get()) };
     let ghosted = move || SharedString::from(props.value.with(|v| ghost(v, props.places.get() as usize)));
     let room = signal(f32::INFINITY);
     let fit = computed(move || {
@@ -74,17 +74,17 @@ pub fn MonoReadout(props: MonoReadoutProps) -> impl IntoElement {
         let k = move || if lit.is_some() { fit.get() } else { 1.0 };
         text(content)
             .font_family(move || style().font)
-            .font_weight(FontWeight(text::READOUT.weight))
+            .font_weight(FontWeight(text::STAT.weight))
             .text_size(move || style().size * k())
             .line_height(move || style().line_height * k())
             .whitespace_nowrap()
             .text_right()
             .style_when(move || lit.is_none(), |s| s.invisible())
             .text_color(move || match (lit, lcd()) {
-                (Some(true), true) => color::inverse_accent(),
+                (Some(true), true) => color::primary(),
                 (Some(true), false) => color::foreground(),
-                (_, true) => color::inverse_line(),
-                (_, false) => color::led_off(),
+                (_, true) => color::border(),
+                (_, false) => color::muted(),
             })
     };
     let layer = move |content: Box<dyn Fn() -> SharedString>, lit: bool| view().absolute().left(space::S0).right(space::S0).bottom(space::S0).child(digits(content, Some(lit)));
@@ -105,10 +105,10 @@ pub fn MonoReadout(props: MonoReadoutProps) -> impl IntoElement {
                 .gap(space::S2)
                 .px(space::S3)
                 .py(space::S1)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
-                .border_color(move || if lcd() { color::inverse() } else { color::foreground() })
-                .bg(move || if lcd() { color::inverse() } else { color::card() })
+                .border_color(move || if lcd() { color::card() } else { color::foreground() })
+                .bg(move || if lcd() { color::card() } else { color::card() })
                 .accessibility_elements_hidden(true)
                 .child(
                     view()
@@ -122,7 +122,7 @@ pub fn MonoReadout(props: MonoReadoutProps) -> impl IntoElement {
                         .child(layer(Box::new(move || props.value.get()), true)),
                 )
                 .child(dynamic(move || {
-                    (!props.unit.with(|u| u.is_empty())).then(|| typeset(text(props.unit), text::LABEL).pb(space::S1).text_color(move || if lcd() { color::inverse_foreground() } else { color::muted_foreground() }))
+                    (!props.unit.with(|u| u.is_empty())).then(|| typeset(text(props.unit), text::LABEL).pb(space::S1).text_color(move || if lcd() { color::card_foreground() } else { color::muted_foreground() }))
                 })),
         )
 }

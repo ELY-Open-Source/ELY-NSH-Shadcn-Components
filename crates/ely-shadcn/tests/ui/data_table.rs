@@ -38,10 +38,10 @@ fn only_rows_near_the_screen_exist() {
 #[test]
 fn a_header_press_sorts_and_a_second_reverses() {
     let (mut app, _) = start::<Probe>();
-    app.press("QTY").unwrap();
+    app.press("qty").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("R000000") && app.shows("QTY ▲"), "{:?}", app.screen().texts());
-    app.press("QTY ▲").unwrap();
+    assert!(app.shows("R000000") && app.shows("qty ▲"), "{:?}", app.screen().texts());
+    app.press("qty ▲").unwrap();
     assert!(app.settle());
     assert!(app.shows("99999") && !app.shows("R000000"), "{:?}", app.screen().texts());
 }
@@ -65,7 +65,7 @@ fn Ledger() -> impl IntoElement {
 #[test]
 fn the_ledger_numbers_rows_and_no_rows_says_so() {
     let (app, _) = start::<Ledger>();
-    assert!(app.shows("NO ROWS"), "{:?}", app.screen().texts());
+    assert!(app.shows("no rows"), "{:?}", app.screen().texts());
     assert!(app.shows("000001") && app.shows("R1"), "{:?}", app.screen().texts());
 }
 
@@ -100,9 +100,9 @@ fn LateWide() -> impl IntoElement {
 #[test]
 fn columns_size_to_rows_past_the_first_256() {
     let (mut app, _) = start::<LateWide>();
-    app.press("QTY").unwrap();
+    app.press("qty").unwrap();
     assert!(app.settle());
-    app.press("QTY ▲").unwrap();
+    app.press("qty ▲").unwrap();
     assert!(app.settle());
     assert!(app.shows("Z-ORDER-IDENTIFIER-PAST-256-000001") && app.shows("999999999999999"), "{:?}", app.screen().texts());
     let broken = broken_words(&app);

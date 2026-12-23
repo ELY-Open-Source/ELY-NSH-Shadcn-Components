@@ -97,7 +97,7 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
                     .h(side())
                     .items_center()
                     .justify_center()
-                    .border(stroke::HAIRLINE)
+                    .border(stroke::BORDER)
                     .border_color(move || if current() { color::primary() } else { color::border() })
                     .bg(move || if current() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                     .text_color(move || if current() { color::primary_foreground() } else { color::muted_foreground() })
@@ -106,7 +106,7 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
                     .child(typeset(text(format!("{number:02}")), text::LABEL))
                     .child(dynamic(move || {
                         current().then(|| {
-                            view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).origin_bottom().bind_transform(TransformKind::ScaleY, &bar)
+                            view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_bottom().bind_transform(TransformKind::ScaleY, &bar)
                         })
                     }))
                     .into_element()
@@ -125,9 +125,9 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
             .h(side())
             .items_center()
             .justify_center()
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::border)
-            .text_color(move || if blocked() { color::disabled() } else { color::foreground() })
+            .text_color(move || if blocked() { color::muted_foreground() } else { color::foreground() })
             .hover(|s| s.border_color(color::foreground))
             .focus_visible(|s| s.border_color(color::ring))
             .child(icon().glyph(IconGlyph::ArrowRight).size(Size::Small).scale_x(if forward { 1.0 } else { -1.0 }))
@@ -155,7 +155,7 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
                     .items_center()
                     .child(typeset(text(move || format!("{:02} / {:02}", page.get(), last())), text::LABEL).text_color(color::foreground))
                     .child(dynamic(move || {
-                        let (n, pitch) = (cells(), stroke::BORDER.0 + stroke::HAIRLINE.0);
+                        let (n, pitch) = (cells(), stroke::BORDER.0 + stroke::BORDER.0);
                         let wide = n as f32 * pitch;
                         let strip = move |tone: fn() -> AdaptiveColor| {
                             canvas(move || {
@@ -173,7 +173,7 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
                             .h(space::S1)
                             .overflow_hidden()
                             .child(strip(color::border))
-                            .child(strip(color::accent).bind_transform(TransformKind::TranslateX, &shown.interpolate(&[0.0, 1.0], &[-wide, 0.0])))
+                            .child(strip(color::primary).bind_transform(TransformKind::TranslateX, &shown.interpolate(&[0.0, 1.0], &[-wide, 0.0])))
                     }))
             })
         }))

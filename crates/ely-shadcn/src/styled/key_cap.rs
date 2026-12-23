@@ -71,7 +71,7 @@ pub fn KeyCap(props: KeyCapProps, cx: Scope<KeyCapEvent>) -> impl IntoElement {
         KeyCapVariant::Outline => ButtonVariant::Outline,
         KeyCapVariant::Primary => ButtonVariant::Primary,
     })
-    .rounded(radius::KEY)
+    .rounded(radius::SM)
     .border(stroke::BORDER)
     .child(text(props.label).number_of_lines(1))
     .child(dynamic(move || props.glyph.get().map(|g| icon().glyph(g).size(Size::Small))))

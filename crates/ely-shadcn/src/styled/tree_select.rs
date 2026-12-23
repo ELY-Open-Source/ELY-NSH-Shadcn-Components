@@ -81,9 +81,9 @@ pub(crate) fn picker<E: Styled>(element: E, size: Size, open: Signal<bool>, disa
         .gap(space::S2)
         .h(touch_height(field_height(size)))
         .px(if size == Size::Small { space::S2 } else { space::S3 })
-        .rounded(radius::MICRO)
-        .border(move || if disabled.get() { stroke::HAIRLINE } else { stroke::BORDER })
-        .border_color(move || if disabled.get() { color::disabled() } else if open.get() { color::ring() } else { color::input() })
+        .rounded(radius::MD)
+        .border(move || if disabled.get() { stroke::BORDER } else { stroke::BORDER })
+        .border_color(move || if disabled.get() { color::muted_foreground() } else if open.get() { color::ring() } else { color::input() })
         .bg(move || if disabled.get() { color::background() } else { color::card() })
 }
 
@@ -95,7 +95,7 @@ pub(crate) fn shown<E: Styled>(element: E, size: Size, empty: impl Fn() -> bool 
         .flex_shrink(1.0)
         .font_family(entry.font)
         .text_size(entry.size)
-        .text_color(move || if disabled.get() { color::disabled() } else if empty() { color::muted_foreground() } else { color::card_foreground() })
+        .text_color(move || if disabled.get() { color::muted_foreground() } else if empty() { color::muted_foreground() } else { color::card_foreground() })
 }
 
 /// A drop-down tree: arrows walk and fold it without choosing; Return or a press on a leaf chooses it and closes the list.

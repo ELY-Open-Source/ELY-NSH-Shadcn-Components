@@ -63,8 +63,8 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
     let mine = signal(props.mine.get_untracked());
     effect(move || mine.set(props.mine.get()));
     let height = move || match props.size.get() {
-        Size::Small => space::S6,
-        Size::Default => space::S7,
+        Size::Small => space::S8,
+        Size::Default => space::S10,
         Size::Large => size::CONTROL,
     };
     let key = move |i: usize| {
@@ -96,9 +96,9 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
             .gap(space::S1)
             .h(move || touch_height(height()))
             .px(space::S2)
-            .rounded(move || if strip() { radius::NONE } else { radius::PILL })
+            .rounded(move || if strip() { radius::NONE } else { radius::FULL })
             .border(move || if strip() { space::S0 } else { stroke::BORDER })
-            .border_color(move || if on() { color::accent() } else { color::border() })
+            .border_color(move || if on() { color::primary() } else { color::border() })
             .bg(move || if on() && !strip() { color::muted() } else { AdaptiveColor::TRANSPARENT })
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.border_color(color::ring))
@@ -109,7 +109,7 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
                     .overflow_hidden()
                     .child(
                         typeset(text(move || SharedString::from(count().to_string())), text::LABEL)
-                            .text_color(move || if on() { color::accent() } else { color::muted_foreground() })
+                            .text_color(move || if on() { color::primary() } else { color::muted_foreground() })
                             .bind_opacity(&roll.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0]))
                             .bind_transform(TransformKind::TranslateY, &roll.interpolate(&[-1.0, 1.0], &[-text::LABEL.line_height.0, text::LABEL.line_height.0])),
                     ),
@@ -123,7 +123,7 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
         .flex_wrap()
         .items_center()
         .gap(move || if strip() { space::S0 } else { space::S1 })
-        .style_when(strip, |s| s.border_t(stroke::HAIRLINE).border_b(stroke::HAIRLINE).border_color(color::border))
+        .style_when(strip, |s| s.border_t(stroke::BORDER).border_b(stroke::BORDER).border_color(color::border))
         .child(dynamic(move || view().flex_row().flex_wrap().gap(if strip() { space::S0 } else { space::S1 }).children((0..props.emojis.with(Vec::len)).map(key).collect::<Vec<_>>())))
         .child(icon_button().glyph(IconGlyph::Smile).label(move || word(0)).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(ReactionBarEvent::Add)))
 }

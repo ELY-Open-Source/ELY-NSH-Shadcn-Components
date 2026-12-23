@@ -79,7 +79,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
     let last = signal(depth());
     effect(move || {
         let now = depth();
-        let from = if now >= last.get_untracked() { space::S6.0 } else { -space::S6.0 };
+        let from = if now >= last.get_untracked() { space::S8.0 } else { -space::S8.0 };
         last.set(now);
         slide.set(from);
         shown.set(0.0);
@@ -100,12 +100,12 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                         .disabled(here)
                         .on_press(move || cx.emit(FileBrowserEvent::Navigate(d as u32 + 1)))
                         .px(space::S1)
-                        .min_h(touch_height(space::S6))
+                        .min_h(touch_height(space::S8))
                         .justify_center()
-                        .rounded(radius::MICRO)
+                        .rounded(radius::MD)
                         .hover(|s| s.bg(color::muted))
                         .focus_visible(|s| s.bg(color::muted))
-                        .child(typeset(text(part), text::LABEL).text_color(if here { color::accent } else { color::foreground })),
+                        .child(typeset(text(part), text::LABEL).text_color(if here { color::primary } else { color::foreground })),
                 )
         }).collect::<Vec<_>>())
     });
@@ -136,25 +136,25 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         let title = if folder { props.folders.with(|f| f.get(k).cloned().unwrap_or_default()) } else { cell(r, 0) };
         let press = move || if folder { cx.emit(FileBrowserEvent::Enter(k as u32)) } else { cx.emit(FileBrowserEvent::Open(r as u32)) };
         let glyph = icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Accent } else { IconVariant::Muted }).size(Size::Small);
-        let detail = move |c: usize| typeset(text(if folder || c == 0 { SharedString::default() } else if c == 1 { size(r) } else { cell(r, c) }), text::MICRO).text_color(color::muted_foreground).flex_1().number_of_lines(1);
+        let detail = move |c: usize| typeset(text(if folder || c == 0 { SharedString::default() } else if c == 1 { size(r) } else { cell(r, c) }), text::CAPTION).text_color(color::muted_foreground).flex_1().number_of_lines(1);
         let stamp = view()
             .w_full()
             .aspect_ratio(1.0)
             .items_center()
             .justify_center()
             .gap(space::S1)
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::border)
             .bg(color::muted)
             .child(icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Accent } else { IconVariant::Current }).size(Size::Large))
-            .child(typeset(text(if folder { String::new() } else { extension(&title) }), text::MICRO).text_color(color::muted_foreground));
+            .child(typeset(text(if folder { String::new() } else { extension(&title) }), text::CAPTION).text_color(color::muted_foreground));
         state_transition(nsh_base::button())
             .accessibility_label(Some(title.clone()))
             .on_press(press)
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted).border_color(color::ring))
-            .style_when(move || !grid.get(), |s| s.flex_row().items_center().gap(space::S2).px(space::S2).min_h(touch_height(space::S7)).border_b(stroke::HAIRLINE).border_color(color::border))
+            .style_when(move || !grid.get(), |s| s.flex_row().items_center().gap(space::S2).px(space::S2).min_h(touch_height(space::S10)).border_b(stroke::BORDER).border_color(color::border))
             .style_when(move || grid.get(), |s| s.gap(space::S1).p(space::S1).basis(relative(1.0 / if is_desktop() { COLUMNS.0 } else { COLUMNS.1 } as f32)))
             .child(view().style_when(move || grid.get(), |s| s.hidden()).child(glyph))
             .child(view().w_full().style_when(move || !grid.get(), |s| s.hidden()).child(stamp))
@@ -165,11 +165,11 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         .flex_row()
         .gap(space::S2)
         .px(space::S2)
-        .pl(space::S2 + space::S5)
+        .pl(space::S2 + space::S6)
         .py(space::S1)
         .style_when(move || grid.get() || !is_desktop(), |s| s.hidden())
-        .child(typeset(text(move || column(0)), text::MICRO).text_color(color::muted_foreground).basis(relative(0.4)))
-        .child(view().flex_1().flex_row().gap(space::S2).children((1..4).map(move |c| typeset(text(move || column(c)), text::MICRO).text_color(color::muted_foreground).flex_1()).collect::<Vec<_>>()));
+        .child(typeset(text(move || column(0)), text::CAPTION).text_color(color::muted_foreground).basis(relative(0.4)))
+        .child(view().flex_1().flex_row().gap(space::S2).children((1..4).map(move |c| typeset(text(move || column(c)), text::CAPTION).text_color(color::muted_foreground).flex_1()).collect::<Vec<_>>()));
     let listing = dynamic(move || {
         view()
             .style_when(move || grid.get(), |s| s.flex_row().flex_wrap())
@@ -178,7 +178,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
     let empty = view()
         .items_center()
         .justify_center()
-        .py(space::S8)
+        .py(space::S12)
         .style_when(move || entries() > 0, |s| s.hidden())
         .child(typeset(text(move || name(4)), text::BODY).text_color(color::muted_foreground));
     view()

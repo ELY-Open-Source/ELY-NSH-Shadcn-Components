@@ -23,7 +23,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_clear_key_reports_clear() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("UNLINKED"), "{:?}", app.screen().texts());
+    assert!(app.shows("unlinked"), "{:?}", app.screen().texts());
     app.press("label:clear").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:clear"), "{:?}", app.screen().texts());

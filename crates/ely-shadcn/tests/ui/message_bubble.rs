@@ -19,5 +19,5 @@ fn reads_author_time_text_and_delivery() {
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().matches("label:ada, 09:41: hello").unwrap());
     assert!(app.screen().matches("label:09:42: on it: read").unwrap());
-    assert!(app.shows("RENAMED"), "{:?}", app.screen().texts());
+    assert!(app.shows("renamed"), "{:?}", app.screen().texts());
 }

@@ -16,9 +16,9 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_powers_it() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("STANDBY"));
+    assert!(app.shows("standby"));
     app.press("label:power").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("on:true"));
-    assert!(app.shows("ONLINE"), "{:?}", app.screen().texts());
+    assert!(app.shows("online"), "{:?}", app.screen().texts());
 }

@@ -76,7 +76,7 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
             cx.emit(ModeSelectorEvent::Change(to as u32));
         }
     };
-    let lit = move || if ink() { color::accent() } else { color::signal() };
+    let lit = move || if ink() { color::primary() } else { color::success() };
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
@@ -107,8 +107,8 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
             .pl(space::S4)
             .pr(space::S2)
             .focus_visible(|s| s.bg(color::muted))
-            .child(view().relative().size(space::S2).rounded(radius::PILL).bg(color::led_off).child(view().absolute().inset(space::S0).rounded(radius::PILL).bg(lit).bind_opacity(&glow)))
-            .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() }))
+            .child(view().relative().size(space::S2).rounded(radius::FULL).bg(color::muted).child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(lit).bind_opacity(&glow)))
+            .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
     };
     let column = move || {
         view()
@@ -137,10 +137,10 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
         .items_center()
         .gap(space::S4)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .child(dynamic(column))
         .child(key)
 }

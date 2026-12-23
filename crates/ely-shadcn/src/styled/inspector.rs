@@ -80,14 +80,14 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
         };
         view()
             .flex_1()
-            .min_w(space::S9 * 2.0)
+            .min_w(space::S16 * 2.0)
             .gap(space::S1)
             .p(space::S2)
-            .border_r(stroke::HAIRLINE)
-            .border_b(stroke::HAIRLINE)
+            .border_r(stroke::BORDER)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .focus_within(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(name), text::CAPTION).text_color(color::muted_foreground))
             .child(
                 nsh_base::input()
                     .value(draft)
@@ -96,13 +96,13 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
                     .on_submit(move |_: &str| commit())
                     .on_blur(move || commit())
                     .h(touch_height(size::CONTROL_SMALL))
-                    .font_family(text::READOUT.font)
-                    .font_weight(FontWeight(text::READOUT.weight))
-                    .text_size(text::READOUT.size)
+                    .font_family(text::STAT.font)
+                    .font_weight(FontWeight(text::STAT.weight))
+                    .text_size(text::STAT.size)
                     .text_color(color::card_foreground)
                     .caret_color(move || nsh_core::prelude::color(color::ring())),
             )
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).bind_opacity(&flash))
+            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).bind_opacity(&flash))
     };
     let section = move |g: usize| {
         let open = signal(true);
@@ -130,15 +130,15 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
                     .gap(space::S2)
                     .h(touch_height(size::CONTROL))
                     .px(space::S3)
-                    .border_b(move || if flush() { stroke::HAIRLINE } else { stroke::BORDER })
+                    .border_b(move || if flush() { stroke::BORDER } else { stroke::BORDER })
                     .border_color(move || if flush() { color::border() } else { color::foreground() })
                     .bg(color::background)
                     .hover(|s| s.bg(color::muted))
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)))
-                    .child(typeset(text(SharedString::from(format!("{:02}", g + 1))), text::READOUT).text_color(color::accent))
-                    .child(typeset(text(heading), text::LABEL).uppercase().flex_1().text_color(color::foreground).role(AccessibilityRole::Header))
-                    .child(typeset(text(SharedString::from(count.to_string())), text::MICRO).text_color(color::muted_foreground)),
+                    .child(typeset(text(SharedString::from(format!("{:02}", g + 1))), text::STAT).text_color(color::primary))
+                    .child(typeset(text(heading), text::LABEL).flex_1().text_color(color::foreground).role(AccessibilityRole::Header))
+                    .child(typeset(text(SharedString::from(count.to_string())), text::CAPTION).text_color(color::muted_foreground)),
             )
             .child(when(move || open.get(), cells))
     };

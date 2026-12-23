@@ -25,7 +25,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_product_press_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("16") && app.shows("BEST"), "{:?}", app.screen().texts());
+    assert!(app.shows("16") && app.shows("best"), "{:?}", app.screen().texts());
     app.press("label:rack best").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(1)"), "{:?}", app.screen().texts());

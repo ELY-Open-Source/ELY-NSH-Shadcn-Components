@@ -67,7 +67,7 @@ pub fn SplitPane(props: SplitPaneProps, cx: Scope<SplitPaneEvent>) -> impl IntoE
                 view()
                     .px(space::S3)
                     .py(space::S2)
-                    .border_b(stroke::HAIRLINE)
+                    .border_b(stroke::BORDER)
                     .border_color(color::border)
                     .child(progress_bar().label(title).value(move || f64::from(share(i))).format("{value}%").variant(ProgressBarVariant::Cells).size(Size::Small)),
             )
@@ -81,16 +81,16 @@ pub fn SplitPane(props: SplitPaneProps, cx: Scope<SplitPaneEvent>) -> impl IntoE
             .size_full()
             .items_center()
             .justify_center()
-            .bg(if hot { color::accent() } else { color::foreground() })
+            .bg(if hot { color::primary() } else { color::foreground() })
             .child(
                 view()
-                    .w(if row { space::S2 } else { space::S6 })
-                    .h(if row { space::S6 } else { space::S2 })
-                    .rounded(radius::KEY)
+                    .w(if row { space::S2 } else { space::S8 })
+                    .h(if row { space::S8 } else { space::S2 })
+                    .rounded(radius::SM)
                     .border(stroke::BORDER)
-                    .border_color(if hot { color::accent() } else { color::foreground() })
-                    .bg(if held { color::accent() } else { color::card() })
-                    .hit_slop(touch_slop(if row { nsh_core::Size::new(space::S2, space::S6) } else { nsh_core::Size::new(space::S6, space::S2) })),
+                    .border_color(if hot { color::primary() } else { color::foreground() })
+                    .bg(if held { color::primary() } else { color::card() })
+                    .hit_slop(touch_slop(if row { nsh_core::Size::new(space::S2, space::S8) } else { nsh_core::Size::new(space::S8, space::S2) })),
             )
     };
     let report = move |_: &Vec<Points>| cx.emit(SplitPaneEvent::Resize(share(0)));

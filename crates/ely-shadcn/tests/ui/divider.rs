@@ -13,6 +13,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn label_is_a_header() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("AUX BUS"), "{:?}", app.screen().texts());
+    assert!(app.shows("aux bus"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("role:header[aux bus]").unwrap());
 }

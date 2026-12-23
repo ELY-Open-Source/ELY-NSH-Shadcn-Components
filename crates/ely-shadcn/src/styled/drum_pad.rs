@@ -52,9 +52,9 @@ const KEYED: u32 = 100;
 
 fn tall(size: Size) -> f32 {
     match size {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S6.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S8.0,
     }
 }
 
@@ -65,7 +65,7 @@ pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement
     let name = move |i: usize| props.pads.with(|p| p.get(i).cloned().unwrap_or_default());
     let last = signal(None::<(usize, u32)>);
     let ink = move || props.variant.get() == DrumPadVariant::Ink;
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let (focused, strike) = (signal(0_u32), signal(None::<(usize, u64)>));
     effect(move || {
         if focused.get() == 0 {
@@ -117,19 +117,19 @@ pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement
             .flex_1()
             .h(move || touch_height(px(h())))
             .p(space::S2)
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
-            .bg(move || if ink() { color::inverse() } else { color::card() })
+            .bg(move || if ink() { color::card() } else { color::card() })
             .overflow_hidden()
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(
                 canvas(move || {
-                    let dot = if ink() { color::inverse_line() } else { color::border() };
+                    let dot = if ink() { color::border() } else { color::border() };
                     let mut p = Painter::new().fill_color(nsh_core::prelude::color(dot));
                     for row in 0..8 {
                         for col in 0..16 {
-                            p = p.fill_rect(space::S2.0 + col as f32 * space::S3.0, space::S5.0 + row as f32 * space::S3.0, stroke::HAIRLINE.0, stroke::HAIRLINE.0);
+                            p = p.fill_rect(space::S2.0 + col as f32 * space::S3.0, space::S6.0 + row as f32 * space::S3.0, stroke::BORDER.0, stroke::BORDER.0);
                         }
                     }
                     p
@@ -147,15 +147,15 @@ pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement
                     .child(
                         view()
                             .size(move || px(h() * 0.6))
-                            .rounded(radius::PILL)
+                            .rounded(radius::FULL)
                             .border(stroke::BORDER)
                             .border_color(lit)
                             .bind_transform(TransformKind::Scale, &ring.interpolate(&[0.0, 1.0], &[0.4, 1.8]))
                             .bind_opacity(&ring.interpolate(&[0.0, 0.1, 1.0], &[0.0, 1.0, 0.0])),
                     ),
             )
-            .child(typeset(text(move || name(i)), text::MICRO).uppercase().text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() }))
-            .child(typeset(text(format!("{:02}", i + 1)), text::MICRO).absolute().right(space::S2).bottom(space::S2).text_color(color::muted_foreground))
+            .child(typeset(text(move || name(i)), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
+            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).absolute().right(space::S2).bottom(space::S2).text_color(color::muted_foreground))
     };
     let rows = move || {
         let count = props.pads.with(Vec::len);

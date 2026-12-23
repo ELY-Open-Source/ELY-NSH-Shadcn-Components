@@ -99,8 +99,8 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
         let at = size.get_untracked();
         let rows = props.items.with_untracked(|items| trail.with_untracked(|t| level(items, &t[..depth.min(t.len())])));
         view()
-            .w(size::PANEL_HEADER * 4.0)
-            .border_l(if depth > 0 { stroke::HAIRLINE } else { space::S0 })
+            .w(size::HEADER * 4.0)
+            .border_l(if depth > 0 { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .role(AccessibilityRole::List)
             .bind_transform(TransformKind::TranslateX, &enter)
@@ -141,7 +141,7 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
                         .font_family(label.font)
                         .font_weight(FontWeight(label.weight))
                         .text_size(label.size)
-                        .uppercase(),
+                        ,
                 )
                 .child(branch.then(|| icon().glyph(IconGlyph::ArrowRight).size(Size::Small)))
             }))
@@ -159,7 +159,7 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
                 .items_center()
                 .h(touch_height(field_height(size.get_untracked())))
                 .px(space::S3)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .focus(|s| s.bg(color::muted)),
         )

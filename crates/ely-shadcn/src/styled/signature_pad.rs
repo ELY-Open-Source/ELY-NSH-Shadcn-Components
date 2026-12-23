@@ -65,9 +65,9 @@ type Stroke = Vec<(f32, f32)>;
 pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> impl IntoElement {
     let grid = move || props.variant.get() == SignaturePadVariant::Grid;
     let tall = move || match props.size.get() {
-        Size::Small => space::S9 * 2.0,
-        Size::Default => space::S9 * 3.0,
-        Size::Large => space::S9 * 4.0,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 3.0,
+        Size::Large => space::S16 * 4.0,
     };
     let (strokes, drawing, area) = (signal(Vec::<Stroke>::new()), signal(false), signal((0.0_f32, 0.0_f32)));
     let count = move || strokes.with(Vec::len) as u32;
@@ -77,7 +77,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
     let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     let ink = canvas(move || {
         let (w, h) = area.get();
-        let line = h - space::S7.0;
+        let line = h - space::S10.0;
         let mut p = Painter::new();
         if grid() {
             p = p.fill_color(paint(color::border()));
@@ -85,7 +85,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
             while y < h {
                 let mut x = dot::PITCH.0;
                 while x < w {
-                    p = p.fill_rect(x, y, stroke::HAIRLINE.0, stroke::HAIRLINE.0);
+                    p = p.fill_rect(x, y, stroke::BORDER.0, stroke::BORDER.0);
                     x += dot::PITCH.0;
                 }
                 y += dot::PITCH.0;
@@ -94,9 +94,9 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
         let (mark, at) = (space::S2.0, space::S4.0);
         p = p
             .fill_color(paint(color::foreground()))
-            .fill_rect(at, line, w - 2.0 * at, stroke::HAIRLINE.0)
-            .line_width(stroke::BORDER.0)
-            .stroke_color(paint(color::accent()))
+            .fill_rect(at, line, w - 2.0 * at, stroke::BORDER.0)
+            .line_width(stroke::LINE.0)
+            .stroke_color(paint(color::primary()))
             .begin_path()
             .move_to(at, line - space::S3.0)
             .line_to(at + mark, line - space::S3.0 + mark)
@@ -109,7 +109,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
             let last = all.len().saturating_sub(1);
             for (i, s) in all.iter().enumerate() {
                 let live = drawing.get() && i == last;
-                p = p.stroke_color(paint(if live { color::accent() } else { color::foreground() })).begin_path();
+                p = p.stroke_color(paint(if live { color::primary() } else { color::foreground() })).begin_path();
                 if let Some(&(x, y)) = s.first() {
                     p = p.move_to(x, y).line_to(x, y);
                 }
@@ -156,7 +156,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                 .relative()
                 .w_full()
                 .h(tall)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(move || if drawing.get() { color::ring() } else { color::foreground() })
                 .bg(color::card)
@@ -167,7 +167,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                         .top(space::S0)
                         .left(space::S0)
                         .right(space::S0)
-                        .bottom(space::S7)
+                        .bottom(space::S10)
                         .items_center()
                         .justify_center()
                         .pointer_events(PointerEvents::None)
@@ -176,8 +176,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                         .child(typeset(text(props.prompt), text::BODY).text_color(color::muted_foreground)),
                 )
                 .child(
-                    typeset(text(props.baseline), text::MICRO)
-                        .uppercase()
+                    typeset(text(props.baseline), text::CAPTION)
                         .absolute()
                         .left(space::S4)
                         .bottom(space::S4)
@@ -195,7 +194,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                 .child(
                     typeset(text(props.signed), text::BODY)
                         .flex_grow(1.0)
-                        .basis(space::S9)
+                        .basis(space::S16)
                         .text_color(color::foreground)
                         .bind_opacity(&empty.interpolate(&[0.0, 1.0], &[1.0, 0.0])),
                 )

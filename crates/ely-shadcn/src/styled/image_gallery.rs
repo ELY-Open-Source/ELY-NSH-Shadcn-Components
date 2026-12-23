@@ -62,7 +62,7 @@ pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> i
     let strip = move || props.variant.get() == ImageGalleryVariant::Strip;
     let side = move || {
         if strip() {
-            return space::S9 * 3.0;
+            return space::S16 * 3.0;
         }
         let columns = if is_desktop() { COLUMNS.0 } else { COLUMNS.1 };
         px(((wide.get() - space::S2.0 * (columns - 1.0)) / columns).max(0.0))
@@ -79,18 +79,18 @@ pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> i
             .on_mouse_enter(move |_: &MouseEvent| animate(&lift, 1.0, motion::FAST, motion::OUT))
             .on_mouse_leave(move |_: &MouseEvent| animate(&lift, 0.0, motion::FAST, motion::OUT))
             .w(side)
-            .min_h(touch_height(space::S7))
+            .min_h(touch_height(space::S10))
             .relative()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .overflow_hidden()
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::border)
             .hover(|s| s.border_color(color::foreground))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(image().src(move || props.images.with(|s| s.get(i).cloned().unwrap_or_default())).alt(note(i)).ratio(if strip() { 4.0 / 3.0 } else { 1.0 }).variant(ImageVariant::Bleed))
-            .child(typeset(text(format!("{:02}", i + 1)), text::MICRO).absolute().top(space::S1).left(space::S1).px(space::S1).bg(color::inverse).text_color(color::inverse_foreground))
+            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).absolute().top(space::S1).left(space::S1).px(space::S1).bg(color::card).text_color(color::card_foreground))
             .child(
-                typeset(text(note(i)), text::MICRO)
+                typeset(text(note(i)), text::CAPTION)
                     .absolute()
                     .left(space::S0)
                     .right(space::S0)
@@ -98,8 +98,8 @@ pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> i
                     .px(space::S1)
                     .py(space::S1)
                     .number_of_lines(1)
-                    .bg(color::accent)
-                    .text_color(color::accent_foreground)
+                    .bg(color::primary)
+                    .text_color(color::primary_foreground)
                     .bind_opacity(&lift)
                     .bind_transform(TransformKind::TranslateY, &lift.interpolate(&[0.0, 1.0], &[space::S3.0, 0.0])),
             )

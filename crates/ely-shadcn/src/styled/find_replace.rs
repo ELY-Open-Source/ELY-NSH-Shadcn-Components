@@ -110,7 +110,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
             .items_center()
             .h(touch_height(size::CONTROL))
             .px(space::S2)
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .bg(color::card)
             .border_color(move || if first && none() { color::destructive() } else { color::input() })
@@ -157,11 +157,11 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
                 .size(touch_height(size::CONTROL_SMALL))
                 .items_center()
                 .justify_center()
-                .rounded(radius::KEY)
-                .border(stroke::HAIRLINE)
-                .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
+                .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                 .bg(move || if on() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                .text_color(move || if on() { color::accent() } else { color::muted_foreground() })
+                .text_color(move || if on() { color::primary() } else { color::muted_foreground() })
                 .focus(|s| s.bg(color::ring))
                 .child(icon().glyph(glyph).size(Size::Small)),
         )
@@ -180,7 +180,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
             }),
             text::LABEL,
         )
-        .min_w(space::S9)
+        .min_w(space::S16)
         .text_right()
         .text_color(move || if none() { color::destructive() } else { color::foreground() })
         .bind_transform(TransformKind::TranslateY, &flip)
@@ -201,7 +201,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
                     .size(touch_height(size::CONTROL_SMALL))
                     .items_center()
                     .justify_center()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .focus(|s| s.bg(color::ring))
                     .child(view().bind_transform(TransformKind::Rotate, &fold.interpolate(&[0.0, 1.0], &[-90.0, 0.0])).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small))),
             ),
@@ -234,7 +234,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
     };
     view()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .overflow_hidden()

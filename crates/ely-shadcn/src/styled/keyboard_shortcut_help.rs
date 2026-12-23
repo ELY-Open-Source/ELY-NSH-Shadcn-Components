@@ -101,7 +101,7 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
             .px(space::S3)
             .py(space::S1)
             .border_l(stroke::BORDER)
-            .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
             .child(
                 kbd()
                     .keys(move || props.keys.with(|k| k.get(i).map(|c| c.split('+').map(|p| SharedString::from(p.trim().to_string())).collect::<Vec<_>>()).unwrap_or_default()))
@@ -119,7 +119,7 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
                     .role(AccessibilityRole::Group)
                     .label(move || props.groups.with(|h| h.get(g).cloned().unwrap_or_default()))
                     .gap(space::S1)
-                    .child(typeset(text(move || props.groups.with(|h| h.get(g).cloned().unwrap_or_default())), text::MICRO).uppercase().px(space::S3).pt(space::S2).text_color(color::muted_foreground))
+                    .child(typeset(text(move || props.groups.with(|h| h.get(g).cloned().unwrap_or_default())), text::CAPTION).px(space::S3).pt(space::S2).text_color(color::muted_foreground))
                     .child(dynamic(move || view().gap(space::S1).children(rows().into_iter().map(row)).into_element()))
             },
         )
@@ -162,7 +162,7 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
             .items_center()
             .justify_center()
             .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(icon().glyph(IconGlyph::Close).size(Size::Small))
     };
     dynamic(move || {
@@ -177,12 +177,12 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
                         .flex_row()
                         .items_center()
                         .gap(space::S2)
-                        .h(size::PANEL_HEADER)
+                        .h(size::HEADER)
                         .px(space::S3)
                         .border_b(stroke::BORDER)
                         .border_color(color::foreground)
                         .child(icon().glyph(IconGlyph::Keyboard).size(Size::Default))
-                        .child(typeset(text(move || word(0)), text::TITLE).uppercase().flex_1().text_color(color::card_foreground).role(AccessibilityRole::Header))
+                        .child(typeset(text(move || word(0)), text::TITLE).flex_1().text_color(color::card_foreground).role(AccessibilityRole::Header))
                         .child(close()),
                 )
                 .child(body().p(space::S3))

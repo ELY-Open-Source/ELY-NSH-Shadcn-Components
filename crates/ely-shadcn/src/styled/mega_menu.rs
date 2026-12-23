@@ -77,7 +77,7 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
             .justify_center()
             .focus_visible(|s| s.bg(color::muted))
             .child(typeset(text(name), text::BODY).text_color(color::foreground))
-            .child(view().h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &under))
+            .child(view().h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &under))
     };
     let column = move |t: usize, c: usize| {
         let at = first(t) + c;
@@ -88,9 +88,9 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
             .role(AccessibilityRole::Group)
             .label(heading)
             .flex_1()
-            .min_w(space::S9 * 3.0)
+            .min_w(space::S16 * 3.0)
             .gap(space::S1)
-            .child(typeset(text(heading), text::MICRO).uppercase().pb(space::S1).border_b(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground))
+            .child(typeset(text(heading), text::CAPTION).pb(space::S1).border_b(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
             .children((0..count).map(move |i| link(at, i)))
     };
     let panel = move |t: usize| {
@@ -98,21 +98,21 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
         view()
             .flex_row()
             .flex_wrap()
-            .gap(space::S5)
+            .gap(space::S6)
             .p(space::S4)
-            .max_w(space::S9 * 16.0)
+            .max_w(space::S16 * 16.0)
             .children((0..count).map(move |c| column(t, c)))
             .child(
                 view()
-                    .min_w(space::S9 * 4.0)
+                    .min_w(space::S16 * 4.0)
                     .flex_1()
                     .gap(space::S2)
                     .p(space::S4)
-                    .rounded(radius::MICRO)
+                    .rounded(radius::MD)
                     .bg(color::foreground)
                     .style_when(plain, |s| s.hidden())
-                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::accent))
-                    .child(typeset(text(move || note(0)), text::TITLE).uppercase().text_color(color::background))
+                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::primary))
+                    .child(typeset(text(move || note(0)), text::TITLE).text_color(color::background))
                     .child(typeset(text(move || note(1)), text::BODY).text_color(color::background))
                     .child(button().label(Prop::bind(move || note(2))).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || cx.emit(MegaMenuEvent::Feature))),
             )
@@ -131,10 +131,10 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
             .h(touch_height(size::CONTROL_LARGE))
             .px(space::S3)
             .border_b(stroke::BORDER)
-            .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::LABEL).uppercase().text_color(color::foreground))
+            .child(typeset(text(name), text::LABEL).text_color(color::foreground))
             .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
         nsh_base::popover()
             .open(move || Some(on()))

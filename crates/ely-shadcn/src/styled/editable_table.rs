@@ -90,8 +90,8 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
             props.columns.with(|titles| {
                 (0..titles.len())
                     .map(|c| {
-                        let body = rows.iter().filter_map(|row| row.get(c)).map(|v| if c == 0 { measure(v, text::LABEL) } else { (measure(v, text::INPUT) + space::S1.0 * 2.0 + space::S2.0 + space::S4.0).max(space::S9.0) });
-                        (body.fold(measure(&titles[c], text::LABEL), f32::max) + space::S3.0 * 2.0 + stroke::HAIRLINE.0).ceil()
+                        let body = rows.iter().filter_map(|row| row.get(c)).map(|v| if c == 0 { measure(v, text::LABEL) } else { (measure(v, text::INPUT) + space::S1.0 * 2.0 + space::S2.0 + space::S4.0).max(space::S16.0) });
+                        (body.fold(measure(&titles[c], text::LABEL), f32::max) + space::S3.0 * 2.0 + stroke::BORDER.0).ceil()
                     })
                     .collect::<Vec<f32>>()
             })
@@ -118,7 +118,6 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
                             .min_w(move || least(c))
                             .px(space::S3)
                             .py(space::S2)
-                            .uppercase()
                             .number_of_lines(1)
                             .map(|t| if c == 0 { t.text_left() } else { t.text_right() })
                             .text_color(move || if sheet() { color::background() } else { color::muted_foreground() })
@@ -134,7 +133,7 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
                 .flex_row()
                 .items_center()
                 .min_h(size::TOUCH_MIN)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .bg(move || if !sheet() && r % 2 == 1 { color::muted() } else { color::card() })
                 .children((0..width).map(move |c| {
@@ -147,12 +146,12 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
                         .h_full()
                         .justify_center()
                         .px(space::S3)
-                        .border_l(if c == 0 { space::S0 } else { stroke::HAIRLINE })
+                        .border_l(if c == 0 { space::S0 } else { stroke::BORDER })
                         .border_color(color::border)
                         .map(|v| if c == 0 { v.items_start() } else { v.items_end() })
-                        .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&glow).style_when(move || !hot(), |s| s.hidden()))
+                        .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&glow).style_when(move || !hot(), |s| s.hidden()))
                         .child(if c == 0 {
-                            typeset(text(move || cell(r, 0)), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground).into_element()
+                            typeset(text(move || cell(r, 0)), text::LABEL).number_of_lines(1).text_color(color::foreground).into_element()
                         } else {
                             dynamic(move || {
                                 revision.get();
@@ -176,7 +175,7 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
                 .accessible(true)
                 .role(AccessibilityRole::Table)
                 .label(props.label)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(move || if sheet() { space::S0 } else { stroke::BORDER })
                 .border_color(color::foreground)
                 .bg(color::card)

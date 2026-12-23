@@ -120,13 +120,13 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
             .text_color(color::card_foreground)
             .hover(|s| s.bg(color::muted))
             .focus(|s| s.bg(color::muted))
-            .child(view().size(space::S2).bg(move || if on(pick) { color::accent() } else { AdaptiveColor::TRANSPARENT }))
+            .child(view().size(space::S2).bg(move || if on(pick) { color::primary() } else { AdaptiveColor::TRANSPARENT }))
             .child(typeset(text(move || named(pick)), text::LABEL))
     };
     let trigger = picker(nsh_base::button(), Size::Small, open, Prop::from(false))
         .accessibility_label(move || Some(SharedString::from(props.trigger.with(|t| t.replace("{name}", &name()).replace("{field}", &way())))))
         .style_when(bare, |s| s.border(space::S0).bg(AdaptiveColor::TRANSPARENT))
-        .child(typeset(text(props.label), text::MICRO).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(props.label), text::CAPTION).text_color(color::muted_foreground))
         .child(typeset(text(name).number_of_lines(1), text::LABEL).flex_shrink(1.0))
         .child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Accent).size(Size::Small)));
     nsh_base::popover()
@@ -146,10 +146,10 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
         .child(
             view()
                 .role(AccessibilityRole::Menu)
-                .min_w(space::S9 * 3.0)
+                .min_w(space::S16 * 3.0)
                 .py(space::S1)
                 .child(each(props.keys, SharedString::clone, move |_: ReadSignal<SharedString>, i: ReadSignal<usize>| row(Pick::Key(i.get_untracked() as u32))))
-                .child(view().h(stroke::HAIRLINE).my(space::S1).bg(color::border))
+                .child(view().h(stroke::BORDER).my(space::S1).bg(color::border))
                 .child(row(Pick::Up))
                 .child(row(Pick::Down)),
         )

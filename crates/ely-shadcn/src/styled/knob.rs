@@ -58,9 +58,9 @@ pub enum KnobEvent {
 
 fn face(size: Size) -> f32 {
     match size {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S6.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S8.0,
     }
 }
 
@@ -92,22 +92,22 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
         let off = props.disabled.get();
         let inverse = props.variant.get() == KnobVariant::Inverse;
         let (fill, line) = if inverse {
-            (color::inverse(), color::inverse_line())
+            (color::card(), color::border())
         } else {
             (color::card(), color::border())
         };
         let ink = if off {
-            color::disabled()
+            color::muted_foreground()
         } else {
             color::foreground()
         };
         let accent = if off {
-            color::disabled()
+            color::muted_foreground()
         } else {
-            color::accent()
+            color::primary()
         };
         let ticks = (dial::SWEEP_DEGREES / dial::TICK_DEGREES) as u32;
-        let mut p = Painter::new().line_width(stroke::HAIRLINE.0);
+        let mut p = Painter::new().line_width(stroke::BORDER.0);
         for i in 0..=ticks {
             let a = start() + (i as f32 * dial::TICK_DEGREES).to_radians();
             let major = i % 3 == 0;
@@ -132,8 +132,8 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
             .begin_path()
             .arc(mid, mid, r, 0.0, 2.0 * PI)
             .fill()
-            .stroke_color(paint(if off { color::disabled() } else { line }))
-            .line_width(stroke::BORDER.0)
+            .stroke_color(paint(if off { color::muted_foreground() } else { line }))
+            .line_width(stroke::LINE.0)
             .stroke()
             .stroke_color(paint(color::muted()))
             .line_width(space::S1.0)
@@ -145,7 +145,7 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
             .arc(mid, mid, band, start(), &angle)
             .stroke()
             .stroke_color(paint(color::muted_foreground()))
-            .line_width(stroke::HAIRLINE.0)
+            .line_width(stroke::BORDER.0)
             .begin_path()
             .move_to(mid - space::S1.0, mid)
             .line_to(mid + space::S1.0, mid)
@@ -158,7 +158,7 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
             .fill_color(paint(accent))
             .fill_rect(r * 0.35, -bar / 2.0, r * 0.5, bar)
             .stroke_color(paint(ink))
-            .line_width(stroke::HAIRLINE.0)
+            .line_width(stroke::BORDER.0)
             .stroke_rect(bounds(
                 point(px(r * 0.35), px(-bar / 2.0)),
                 size(px(r * 0.5), px(bar)),
@@ -167,8 +167,8 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
     })
     .size(move || px(total()))
     .hit_slop(move || touch_slop(nsh_core::Size::new(px(total()), px(total()))))
-    .rounded(radius::PILL)
-    .border(stroke::FOCUS)
+    .rounded(radius::FULL)
+    .border(stroke::BORDER)
     .border_color(AdaptiveColor::TRANSPARENT)
     .focus(|s| s.border_color(color::ring));
     dial.control(

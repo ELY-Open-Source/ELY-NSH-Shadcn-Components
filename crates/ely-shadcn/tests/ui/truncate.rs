@@ -16,10 +16,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_key_opens_and_closes() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("MORE"));
+    assert!(app.shows("more"));
     app.press("label:more").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("open:true") && app.shows("LESS"), "{:?}", app.screen().texts());
+    assert!(app.shows("open:true") && app.shows("less"), "{:?}", app.screen().texts());
     app.press("label:less").unwrap();
     assert!(app.settle());
     assert!(app.shows("open:false"), "{:?}", app.screen().texts());

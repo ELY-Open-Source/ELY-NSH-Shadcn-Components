@@ -92,9 +92,9 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
                     .bind_transform(TransformKind::Scale, &pop)
                     .bind_transform(TransformKind::ScaleX, &squeeze)
                     .bind_opacity(&squeeze)
-                    .border(stroke::HAIRLINE)
+                    .border(stroke::BORDER)
                     .border_color(color::foreground)
-                    .rounded(radius::MICRO)
+                    .rounded(radius::MD)
                     .bg(color::card)
                     .child(
                         state_transition(nsh_base::button())
@@ -105,15 +105,15 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
                             .gap(space::S2)
                             .pl(space::S1)
                             .pr(space::S2)
-                            .min_h(touch_height(space::S7))
+                            .min_h(touch_height(space::S10))
                             .hover(|s| s.bg(color::muted))
                             .focus_visible(|s| s.bg(color::muted))
-                            .child(view().px(space::S1).bg(color::inverse).rounded(radius::MICRO).child(typeset(text(extension(&file())), text::MICRO).text_color(color::inverse_accent)))
-                            .child(typeset(text(file()), text::LABEL).number_of_lines(1).max_w(space::S9 * 2.0).text_color(color::foreground))
-                            .child(typeset(text(size), text::MICRO).text_color(color::muted_foreground)),
+                            .child(view().px(space::S1).bg(color::card).rounded(radius::MD).child(typeset(text(extension(&file())), text::CAPTION).text_color(color::primary)))
+                            .child(typeset(text(file()), text::LABEL).number_of_lines(1).max_w(space::S16 * 2.0).text_color(color::foreground))
+                            .child(typeset(text(size), text::CAPTION).text_color(color::muted_foreground)),
                     )
                     .child(
-                        view().border_l(stroke::HAIRLINE).border_color(color::border).child(
+                        view().border_l(stroke::BORDER).border_color(color::border).child(
                             icon_button()
                                 .glyph(IconGlyph::Close)
                                 .label(Prop::bind(move || SharedString::from(name(1).replace("{name}", &file()))))
@@ -131,15 +131,15 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
                     .accessibility_label(Some(SharedString::from(name(3).replace("{n}", &hidden.to_string()))))
                     .on_press(move || opened.set(true))
                     .px(space::S3)
-                    .min_h(touch_height(space::S7))
+                    .min_h(touch_height(space::S10))
                     .justify_center()
-                    .border(stroke::HAIRLINE)
-                    .border_color(color::accent)
-                    .rounded(radius::MICRO)
+                    .border(stroke::BORDER)
+                    .border_color(color::primary)
+                    .rounded(radius::MD)
                     .hover(|s| s.bg(color::muted))
                     .focus_visible(|s| s.bg(color::muted))
                     .style_when(move || hidden == 0, |s| s.hidden())
-                    .child(typeset(text(name(3).replace("{n}", &hidden.to_string())), text::LABEL).text_color(color::accent)),
+                    .child(typeset(text(name(3).replace("{n}", &hidden.to_string())), text::LABEL).text_color(color::primary)),
             )
     });
     let lead = view()
@@ -156,7 +156,7 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
         .items_start()
         .gap(space::S3)
         .py(space::S2)
-        .border_t(stroke::HAIRLINE)
+        .border_t(stroke::BORDER)
         .border_color(color::border)
         .child(lead)
         .child(view().flex_1().min_w(space::S0).child(when(move || rail(), move || scroll().horizontal().child(chips()))).child(when(move || !rail(), chips)))

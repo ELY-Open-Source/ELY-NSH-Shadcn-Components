@@ -84,9 +84,9 @@ pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -
                 .items_center()
                 .gap(space::S2)
                 .pl(space::S3)
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .border(stroke::BORDER)
-                .border_color(move || if danger() { color::accent() } else { color::foreground() })
+                .border_color(move || if danger() { color::primary() } else { color::foreground() })
                 .bg(color::card)
                 .bind_transform(TransformKind::TranslateX, &enter)
                 .child(typeset(text(props.prompt), text::BODY).text_color(color::foreground))
@@ -111,8 +111,8 @@ pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -
                     .flex_row()
                     .items_center()
                     .gap(space::S2)
-                    .child(view().text_color(color::accent).bind_transform(TransformKind::Scale, &stamp).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
-                    .child(typeset(text(props.done), text::LABEL).uppercase().text_color(color::foreground))
+                    .child(view().text_color(color::primary).bind_transform(TransformKind::Scale, &stamp).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
+                    .child(typeset(text(props.done), text::LABEL).text_color(color::foreground))
                     .into_element()
             }
         }

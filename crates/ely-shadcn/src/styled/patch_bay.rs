@@ -80,9 +80,9 @@ fn tint(i: usize) -> AdaptiveColor {
 #[component]
 pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElement {
     let pitch = move || match props.size.get() {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S4.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S4.0,
     };
     let ink = move || props.variant.get() == PatchBayVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -129,7 +129,7 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
     let curve = move |p: Painter, o: usize, i: usize, h: f32| {
         let (x0, x1, y0) = (cx_of(o), cx_of(i), pitch() / 2.0);
         let steps = 20;
-        let mut p = p.stroke_color(nsh_core::prelude::color(tint(o))).line_width(stroke::BORDER.0 * 2.0).begin_path().move_to(x0, y0);
+        let mut p = p.stroke_color(nsh_core::prelude::color(tint(o))).line_width(stroke::LINE.0 * 2.0).begin_path().move_to(x0, y0);
         for s in 1..=steps {
             let t = s as f32 / steps as f32;
             p = p.line_to(x0 + (x1 - x0) * t, y0 + (h - y0) * t + pitch() * 0.6 * 4.0 * t * (1.0 - t));
@@ -170,19 +170,19 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
             .child(
                 view()
                     .relative()
-                    .size(space::S6)
+                    .size(space::S8)
                     .items_center()
                     .justify_center()
-                    .rounded(radius::PILL)
+                    .rounded(radius::FULL)
                     .border(stroke::BORDER)
                     .border_color(ring)
                     .bg(color::card)
-                    .child(view().size(space::S3).rounded(radius::PILL).bg(move || if busy() { ring() } else { color::foreground() }))
-                    .child(dynamic(move || (output && armed.get() == Some(i)).then(|| view().absolute().inset(px(-space::S1.0)).rounded(radius::PILL).border(stroke::BORDER).border_color(color::accent).bind_opacity(&blink)))),
+                    .child(view().size(space::S3).rounded(radius::FULL).bg(move || if busy() { ring() } else { color::foreground() }))
+                    .child(dynamic(move || (output && armed.get() == Some(i)).then(|| view().absolute().inset(px(-space::S1.0)).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bind_opacity(&blink)))),
             )
-            .child(typeset(text(name), text::MICRO).text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() }))
+            .child(typeset(text(name), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
     };
-    let legend = move |i: usize| typeset(text(move || word(i)), text::MICRO).text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() });
+    let legend = move |i: usize| typeset(text(move || word(i)), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() });
     let field = view()
         .relative()
         .gap(move || px(row_gap() - pitch()))
@@ -196,10 +196,10 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
         .max_w(relative(1.0))
         .gap(space::S2)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .child(view().flex_row().justify_between().items_center().gap(space::S4).child(legend(0)).child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || word(4))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || {
             links.set(Vec::new());
             armed.set(None);

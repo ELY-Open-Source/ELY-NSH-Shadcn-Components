@@ -67,11 +67,11 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
         let was = from.get_untracked();
         from.set(now);
         if now != was && !reduce_motion() {
-            let side = if now > was { space::S6.0 } else { -space::S6.0 };
+            let side = if now > was { space::S8.0 } else { -space::S8.0 };
             slide.keyframes([Keyframe::new(side), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
         }
     });
-    let shown = slide.interpolate(&[-space::S6.0, 0.0, space::S6.0], &[0.0, 1.0, 0.0]);
+    let shown = slide.interpolate(&[-space::S8.0, 0.0, space::S8.0], &[0.0, 1.0, 0.0]);
     let go = move |to: u32| {
         at.set(to);
         cx.emit(FormWizardEvent::Change(to));
@@ -95,9 +95,9 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
                 .items_center()
                 .gap(space::S2)
                 .pb(space::S2)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::foreground)
-                .child(typeset(text(move || format!("{:02}/{:02}", at.get() + 1, count())), text::MICRO).text_color(color::accent))
+                .child(typeset(text(move || format!("{:02}/{:02}", at.get() + 1, count())), text::CAPTION).text_color(color::primary))
                 .child(typeset(text(move || props.steps.with(|s| s.get(at.get() as usize).cloned().unwrap_or_default())).number_of_lines(1), text::TITLE)),
         )
         .child(view().gap(space::S3).bind_opacity(&shown).bind_transform(TransformKind::TranslateX, &slide).child(props.children))

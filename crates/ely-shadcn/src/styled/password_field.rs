@@ -81,7 +81,7 @@ fn strength(password: &str) -> usize {
 fn lit(score: usize) -> AdaptiveColor {
     match score {
         0 | 1 => color::destructive(),
-        SEGMENTS => color::signal(),
+        SEGMENTS => color::success(),
         _ => color::foreground(),
     }
 }
@@ -135,7 +135,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
             let glyph = side(Size::Small);
             touch_slop(nsh_core::Size::new(glyph, glyph))
         })
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .text_color(color::muted_foreground)
         .hover(|s| s.text_color(color::foreground))
         .focus(|s| s.text_color(color::ring))
@@ -148,7 +148,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
                 .items_center()
                 .gap(space::S2)
                 .child(caption(text(props.label).number_of_lines(1)))
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &mark)),
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &mark)),
         )
         .child(
             field_box(view(), size, invalid, props.disabled)
@@ -174,7 +174,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
                         view()
                             .flex_grow(1.0)
                             .h(space::S1)
-                            .bg(color::led_off)
+                            .bg(color::muted)
                             .overflow_hidden()
                             .child(view().size_full().bg(move || lit(score.get())).origin_left().bind_transform(TransformKind::ScaleX, &fill))
                     }))

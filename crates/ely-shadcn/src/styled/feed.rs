@@ -83,9 +83,9 @@ pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
             .flex_row()
             .gap(space::S3)
             .p(space::S3)
-            .rounded(move || if cards() { radius::MICRO } else { radius::NONE })
+            .rounded(move || if cards() { radius::MD } else { radius::NONE })
             .border(move || if cards() { stroke::BORDER } else { space::S0 })
-            .border_b(move || if cards() { stroke::BORDER } else { stroke::HAIRLINE })
+            .border_b(move || if cards() { stroke::BORDER } else { stroke::BORDER })
             .border_color(move || if cards() { color::foreground() } else { color::border() })
             .bg(color::card)
             .bind_opacity(&shown)
@@ -95,7 +95,7 @@ pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
                     .size(size::CONTROL)
                     .items_center()
                     .justify_center()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .bg(color::foreground)
                     .child(typeset(text(move || initials(&author())), text::LABEL).text_color(color::background)),
             )
@@ -109,8 +109,8 @@ pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
                             .flex_row()
                             .justify_between()
                             .gap(space::S2)
-                            .child(typeset(text(author), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground))
-                            .child(typeset(text(time), text::MICRO).uppercase().text_color(color::muted_foreground)),
+                            .child(typeset(text(author), text::LABEL).number_of_lines(1).text_color(color::foreground))
+                            .child(typeset(text(time), text::CAPTION).text_color(color::muted_foreground)),
                     )
                     .child(typeset(text(body), text::BODY).text_color(color::foreground)),
             )

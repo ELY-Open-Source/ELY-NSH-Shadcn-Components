@@ -71,9 +71,9 @@ fn lamp(at: u32) -> StatusDotVariant {
 fn corner(at: u32) -> AdaptiveColor {
     match at {
         1 => color::muted_foreground(),
-        2 => color::accent(),
+        2 => color::primary(),
         3 => color::border(),
-        _ => color::signal(),
+        _ => color::success(),
     }
 }
 
@@ -109,8 +109,8 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
             .items_center()
             .gap(space::S2)
             .ml(move || if roster() || i == 0 { space::S0 } else { -(side() / 3.0) })
-            .rounded(radius::KEY)
-            .border(stroke::FOCUS)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(AdaptiveColor::TRANSPARENT)
             .focus_visible(|s| s.border_color(color::ring))
             .bind_opacity(&enter)
@@ -119,28 +119,27 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
             .child(
                 view()
                     .relative()
-                    .p(stroke::HAIRLINE)
+                    .p(stroke::BORDER)
                     .bg(color::background)
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .style_when(move || status(i) == 3, |s| s.opacity(0.5))
                     .child(avatar().name(move || name(i)).variant(AvatarVariant::Square).size(props.size))
-                    .child(when(move || !roster(), move || view().absolute().right(-stroke::BORDER).bottom(-stroke::BORDER).size(space::S2).border(stroke::HAIRLINE).border_color(color::background).bg(move || corner(status(i))))),
+                    .child(when(move || !roster(), move || view().absolute().right(-stroke::BORDER).bottom(-stroke::BORDER).size(space::S2).border(stroke::BORDER).border_color(color::background).bg(move || corner(status(i))))),
             )
             .child(when(roster, move || {
                 view()
                     .flex_1()
-                    .child(typeset(text(move || name(i)), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground))
+                    .child(typeset(text(move || name(i)), text::LABEL).number_of_lines(1).text_color(color::foreground))
                     .child(status_dot().label(move || word(status(i) as usize)).variant(move || lamp(status(i))).size(Size::Small))
             }))
             .child(when(move || near.get() == Some(i) && !roster(), move || {
-                typeset(text(move || name(i)), text::MICRO)
-                    .uppercase()
+                typeset(text(move || name(i)), text::CAPTION)
                     .absolute()
                     .top(side() + space::S2)
                     .left(space::S0)
                     .px(space::S1)
-                    .bg(color::inverse)
-                    .text_color(color::inverse_foreground)
+                    .bg(color::card)
+                    .text_color(color::card_foreground)
                     .number_of_lines(1)
                     .bind_opacity(&lift)
             }))
@@ -153,11 +152,11 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
             .ml(move || if roster() { space::S0 } else { -(side() / 3.0) })
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::foreground)
-            .hover(|s| s.bg(color::accent).border_color(color::accent))
+            .hover(|s| s.bg(color::primary).border_color(color::primary))
             .focus_visible(|s| s.border_color(color::ring))
             .child(typeset(text(move || SharedString::from(word(4).replace("{n}", &rest().to_string()))), metrics(props.size.get()).1).text_color(color::background))
     };

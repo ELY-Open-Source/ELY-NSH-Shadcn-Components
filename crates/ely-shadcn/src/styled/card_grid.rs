@@ -43,7 +43,7 @@ pub enum CardGridEvent {
 }
 
 /// The narrowest a column gets.
-const COLUMN: f32 = space::S9.0 * 2.5;
+const COLUMN: f32 = space::S16.0 * 2.5;
 /// Characters of body type per line of a card, for packing.
 const PER_LINE: f32 = 24.0;
 
@@ -82,7 +82,7 @@ pub fn CardGrid(props: CardGridProps, cx: Scope<CardGridEvent>) -> impl IntoElem
             .gap(space::S2)
             .p(space::S3)
             .min_h(touch_height(size::CONTROL))
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(move || if on() { color::foreground() } else { color::card() })
@@ -96,14 +96,13 @@ pub fn CardGrid(props: CardGridProps, cx: Scope<CardGridEvent>) -> impl IntoElem
                     .size(space::S4)
                     .border_t(stroke::BORDER)
                     .border_r(stroke::BORDER)
-                    .border_color(color::accent)
+                    .border_color(color::primary)
                     .origin_top_right()
                     .bind_transform(TransformKind::Scale, &corner),
             )
-            .child(typeset(text(move || format!("{:02}", i + 1)), text::MICRO).text_color(move || if on() { color::background() } else { color::muted_foreground() }))
+            .child(typeset(text(move || format!("{:02}", i + 1)), text::CAPTION).text_color(move || if on() { color::background() } else { color::muted_foreground() }))
             .child(
                 typeset(text(title), text::LABEL)
-                    .uppercase()
                     .text_color(move || if on() { color::background() } else { color::foreground() })
                     .style_when(move || !masonry(), |s| s.number_of_lines(1)),
             )

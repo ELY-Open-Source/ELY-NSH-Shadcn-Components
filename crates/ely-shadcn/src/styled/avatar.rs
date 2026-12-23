@@ -39,9 +39,9 @@ pub struct AvatarProps {
 /// The side and initials type at `size`.
 pub(crate) fn metrics(size: Size) -> (Points, TypeStyle) {
     match size {
-        Size::Small => (space::S5, text::MICRO),
-        Size::Default => (space::S6, text::LABEL),
-        Size::Large => (space::S8, text::TITLE),
+        Size::Small => (space::S6, text::CAPTION),
+        Size::Default => (space::S8, text::LABEL),
+        Size::Large => (space::S12, text::TITLE),
     }
 }
 
@@ -69,8 +69,8 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
         .size(side)
         .items_center()
         .justify_center()
-        .rounded(move || if variant.get() == AvatarVariant::Round { radius::PILL } else { radius::KEY })
-        .border(stroke::HAIRLINE)
+        .rounded(move || if variant.get() == AvatarVariant::Round { radius::FULL } else { radius::SM })
+        .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(move || if ink() { color::foreground() } else { color::card() })
         .overflow_hidden()
@@ -88,5 +88,5 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
                     })
             })
         }))
-        .child(dynamic(move || (variant.get() == AvatarVariant::Square).then(|| view().absolute().top(space::S0).right(space::S0).size(space::S1).bg(color::accent))))
+        .child(dynamic(move || (variant.get() == AvatarVariant::Square).then(|| view().absolute().top(space::S0).right(space::S0).size(space::S1).bg(color::primary))))
 }

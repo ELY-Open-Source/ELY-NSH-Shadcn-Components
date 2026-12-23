@@ -111,23 +111,23 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
-                .pl(space::S6)
+                .pl(space::S8)
                 .child(icon().glyph(IconGlyph::Alert).variant(IconVariant::Accent).size(Size::Small))
-                .child(typeset(text(move || SharedString::from(name(4).replace("{name}", &file()).replace("{limit}", &shown(props.limit.get())))), text::MICRO).text_color(color::accent));
+                .child(typeset(text(move || SharedString::from(name(4).replace("{name}", &file()).replace("{limit}", &shown(props.limit.get())))), text::CAPTION).text_color(color::primary));
             view()
                 .origin_top()
                 .bind_opacity(&rise)
                 .bind_transform(TransformKind::ScaleY, &fold)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .border_l(move || if over(i) { stroke::BORDER * 2.0 } else { space::S0 })
-                .border_l_color(color::accent)
+                .border_l_color(color::primary)
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .gap(space::S2)
-                        .min_h(touch_height(space::S7))
+                        .min_h(touch_height(space::S10))
                         .px(space::S2)
                         .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
                         .child(
@@ -136,9 +136,9 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                                 .relative()
                                 .justify_center()
                                 .child(typeset(text(file()), text::LABEL).number_of_lines(1).text_color(move || if over(i) { color::muted_foreground() } else { color::foreground() }))
-                                .child(view().absolute().left(space::S0).right(space::S0).h(stroke::HAIRLINE).bg(color::accent).style_when(move || !over(i), |s| s.hidden())),
+                                .child(view().absolute().left(space::S0).right(space::S0).h(stroke::BORDER).bg(color::primary).style_when(move || !over(i), |s| s.hidden())),
                         )
-                        .child(typeset(text(move || SharedString::from(shown(size_of(i)))), text::MICRO).text_color(color::muted_foreground))
+                        .child(typeset(text(move || SharedString::from(shown(size_of(i)))), text::CAPTION).text_color(color::muted_foreground))
                         .child(
                             icon_button()
                                 .glyph(IconGlyph::Close)
@@ -158,7 +158,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
         .gap(space::S2)
         .style_when(move || compact(), |s| s.hidden())
         .child(choose())
-        .child(typeset(text(move || name(2)), text::MICRO).text_color(color::muted_foreground))
+        .child(typeset(text(move || name(2)), text::CAPTION).text_color(color::muted_foreground))
         .child(rows);
     let line = view()
         .flex_row()

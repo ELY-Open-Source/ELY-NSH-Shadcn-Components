@@ -21,10 +21,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_chip_reads_a_node() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("XLR") && app.shows("BUS"), "{:?}", app.screen().texts());
+    assert!(app.shows("xlr") && app.shows("bus"), "{:?}", app.screen().texts());
     app.press("label:bus").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(2)") && app.shows("10.0 CH"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(2)") && app.shows("10.0 ch"), "{:?}", app.screen().texts());
 }
 
 #[component]

@@ -52,9 +52,9 @@ pub enum IndicatorEvent {
 /// The key height at `size`.
 fn key(size: Size) -> Points {
     match size {
-        Size::Small => space::S5,
-        Size::Default => space::S6,
-        Size::Large => space::S7,
+        Size::Small => space::S6,
+        Size::Default => space::S8,
+        Size::Large => space::S10,
     }
 }
 
@@ -79,16 +79,16 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
         SharedString::from(if n > most { format!("{most}+") } else { n.to_string() })
     };
     let mark = dynamic(move || match variant.get() {
-        IndicatorVariant::Count => typeset(text(shown), text::MICRO)
+        IndicatorVariant::Count => typeset(text(shown), text::CAPTION)
             .min_w(space::S4)
             .h(space::S4)
             .px(space::S1)
             .text_center()
-            .rounded(radius::KEY)
-            .bg(color::accent)
-            .text_color(color::accent_foreground)
+            .rounded(radius::SM)
+            .bg(color::primary)
+            .text_color(color::primary_foreground)
             .into_element(),
-        IndicatorVariant::Dot => view().size(space::S2).rounded(radius::PILL).bg(color::accent).border(stroke::HAIRLINE).border_color(color::background).into_element(),
+        IndicatorVariant::Dot => view().size(space::S2).rounded(radius::FULL).bg(color::primary).border(stroke::BORDER).border_color(color::background).into_element(),
     });
     state_transition(nsh_base::button())
         .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.label.get(), props.announce.with(|a| a.replace("{n}", &props.count.get().to_string()))).trim().to_string())))
@@ -98,7 +98,7 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
         .flex_row()
         .items_center()
         .px(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)

@@ -139,23 +139,23 @@ pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoE
                 .min_h(touch_height(size::CONTROL_LARGE))
                 .px(space::S3)
                 .py(space::S1)
-                .style_when(grid, |s| s.basis(relative(0.5)).border_b(stroke::HAIRLINE).border_r(stroke::HAIRLINE).border_color(color::border))
-                .bg(move || if hot() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
+                .style_when(grid, |s| s.basis(relative(0.5)).border_b(stroke::BORDER).border_r(stroke::BORDER).border_color(color::border))
+                .bg(move || if hot() { color::card() } else { AdaptiveColor::TRANSPARENT })
                 .hover(|s| s.bg(color::muted))
-                .child(typeset(text(format!("{:02}", index + 1)), text::MICRO).w(space::S5).text_color(move || if hot() { color::inverse_accent() } else { color::muted_foreground() }))
+                .child(typeset(text(format!("{:02}", index + 1)), text::CAPTION).w(space::S6).text_color(move || if hot() { color::primary() } else { color::muted_foreground() }))
                 .child(
                     view()
                         .flex_1()
                         .min_w(space::S0)
-                        .child(typeset(text(move || props.commands.with(|c| c.get(index).cloned().unwrap_or_default())), text::LABEL).text_color(move || if hot() { color::inverse_foreground() } else { color::foreground() }))
-                        .child(typeset(text(move || props.descriptions.with(|d| d.get(index).cloned().unwrap_or_default())), text::BODY).number_of_lines(1).text_color(move || if hot() { color::inverse_line() } else { color::muted_foreground() })),
+                        .child(typeset(text(move || props.commands.with(|c| c.get(index).cloned().unwrap_or_default())), text::LABEL).text_color(move || if hot() { color::card_foreground() } else { color::foreground() }))
+                        .child(typeset(text(move || props.descriptions.with(|d| d.get(index).cloned().unwrap_or_default())), text::BODY).number_of_lines(1).text_color(move || if hot() { color::border() } else { color::muted_foreground() })),
                 )
-                .child(view().px(space::S1).rounded(radius::KEY).border(stroke::HAIRLINE).border_color(color::inverse_line).text_color(color::inverse_foreground).style_when(move || !hot(), |s| s.hidden()).child(icon().glyph(IconGlyph::Enter).size(Size::Small))),
+                .child(view().px(space::S1).rounded(radius::SM).border(stroke::BORDER).border_color(color::border).text_color(color::card_foreground).style_when(move || !hot(), |s| s.hidden()).child(icon().glyph(IconGlyph::Enter).size(Size::Small))),
         )
     };
     let menu = move || {
         view()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::popover)
@@ -171,11 +171,11 @@ pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoE
                     .items_center()
                     .justify_between()
                     .px(space::S3)
-                    .h(space::S6)
+                    .h(space::S8)
                     .border_b(stroke::BORDER)
                     .border_color(color::foreground)
-                    .child(typeset(text(move || format!("/{}", query.get().map(|q| q.1).unwrap_or_default())), text::LABEL).text_color(color::accent))
-                    .child(typeset(text(move || format!("{:02}", matches.with(Vec::len))), text::MICRO).text_color(color::muted_foreground)),
+                    .child(typeset(text(move || format!("/{}", query.get().map(|q| q.1).unwrap_or_default())), text::LABEL).text_color(color::primary))
+                    .child(typeset(text(move || format!("{:02}", matches.with(Vec::len))), text::CAPTION).text_color(color::muted_foreground)),
             )
             .child(view().style_when(grid, |s| s.flex_row().flex_wrap()).child(each(move || matches.get(), |i: &usize| *i, command)))
             .child(when(move || matches.with(Vec::is_empty), move || typeset(text(props.empty), text::BODY).p(space::S3).text_color(color::muted_foreground)))
@@ -184,6 +184,6 @@ pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoE
         .w_full()
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
-        .child(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)).child(typeset(text("/"), text::LABEL).text_color(move || if query.get().is_some() { color::accent() } else { color::muted_foreground() })).child(input))
+        .child(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)).child(typeset(text("/"), text::LABEL).text_color(move || if query.get().is_some() { color::primary() } else { color::muted_foreground() })).child(input))
         .child(when(move || query.get().is_some(), menu))
 }

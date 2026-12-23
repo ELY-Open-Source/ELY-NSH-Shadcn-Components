@@ -23,8 +23,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn retries_and_cancels_report() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("1 OF 3") && app.shows("057%") && app.shows("2.0 KB/s  01:15 left"), "{:?}", app.screen().texts());
-    app.press("text:RETRY").unwrap();
+    assert!(app.shows("1 of 3") && app.shows("057%") && app.shows("2.0 KB/s  01:15 left"), "{:?}", app.screen().texts());
+    app.press("text:retry").unwrap();
     assert!(app.shows("said:retry 2"));
     app.press("label:stop b >> nth=0").unwrap();
     assert!(app.shows("said:cancel 1"), "{:?}", app.screen().texts());

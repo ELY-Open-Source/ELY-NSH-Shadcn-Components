@@ -50,9 +50,9 @@ const LOW: f32 = 0.2;
 #[component]
 pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
     let wide = move || match props.size.get() {
-        Size::Small => space::S8.0 + space::S4.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 * 1.5,
+        Size::Small => space::S12.0 + space::S4.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 * 1.5,
     };
     let bar = move || props.variant.get() == BatteryGaugeVariant::Bar;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -88,15 +88,15 @@ pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
             .gap(stroke::BORDER)
             .children((0..n).map(move |i| {
                 let (from, to) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
-                let ink = move || if low() { color::destructive() } else { color::signal() };
+                let ink = move || if low() { color::destructive() } else { color::success() };
                 let sweep = chase.interpolate(&[from, (from + to) / 2.0, to], &[0.0, 0.6, 0.0]);
                 view()
                     .relative()
                     .flex_1()
-                    .bg(color::led_off)
+                    .bg(color::muted)
                     .overflow_hidden()
                     .child(view().absolute().inset(space::S0).bg(ink).bind_opacity(&level.interpolate(&[from, to], &[if bar() { 1.0 } else { 0.0 }, 1.0])).bind_transform(TransformKind::TranslateX, &level.interpolate(&[0.0, 1.0], &[if bar() { -inner } else { 0.0 }, 0.0])))
-                    .child(view().absolute().inset(space::S0).bg(color::signal).bind_opacity(&sweep))
+                    .child(view().absolute().inset(space::S0).bg(color::success).bind_opacity(&sweep))
                     .child(view().absolute().inset(space::S0).bg(color::card).bind_opacity(&blink.interpolate(&[0.2, 1.0], &[if i == 0 { 0.7 } else { 0.0 }, 0.0])))
             }))
             .into_element()
@@ -105,7 +105,7 @@ pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
         let h = wide() * 0.4;
         let w = h * 0.5;
         Painter::new()
-            .fill_color(nsh_core::prelude::color(if props.charging.get() { color::accent() } else { color::led_off() }))
+            .fill_color(nsh_core::prelude::color(if props.charging.get() { color::primary() } else { color::muted() }))
             .begin_path()
             .move_to(w * 0.6, 0.0)
             .line_to(0.0, h * 0.56)
@@ -130,14 +130,14 @@ pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
             view()
                 .flex_row()
                 .items_center()
-                .child(view().flex_row().w(move || px(wide())).h(move || px(wide() * 0.48)).p(stroke::BORDER).gap(stroke::BORDER).rounded(radius::KEY).border(stroke::BORDER).border_color(color::foreground).child(dynamic(cells)))
-                .child(view().w(space::S1).h(move || px(wide() * 0.2)).bg(color::foreground).rounded(radius::KEY)),
+                .child(view().flex_row().w(move || px(wide())).h(move || px(wide() * 0.48)).p(stroke::BORDER).gap(stroke::BORDER).rounded(radius::SM).border(stroke::BORDER).border_color(color::foreground).child(dynamic(cells)))
+                .child(view().w(space::S1).h(move || px(wide() * 0.2)).bg(color::foreground).rounded(radius::SM)),
         )
         .child(bolt)
         .child(
             view()
                 .gap(space::S0)
                 .child(typeset(text(readout), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(state), text::MICRO).text_color(move || if low() { color::destructive() } else { color::muted_foreground() })),
+                .child(typeset(text(state), text::CAPTION).text_color(move || if low() { color::destructive() } else { color::muted_foreground() })),
         )
 }

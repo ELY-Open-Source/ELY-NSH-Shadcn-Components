@@ -64,7 +64,7 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
         Size::Default => space::S2 - stroke::BORDER,
         Size::Large => space::S2,
     };
-    let style = move || if props.size.get() == Size::Large { text::LABEL } else { text::MICRO };
+    let style = move || if props.size.get() == Size::Large { text::LABEL } else { text::CAPTION };
     let shown = animated_value(0.0);
     effect(move || {
         let on = props.names.with(|n| !n.is_empty());
@@ -77,7 +77,7 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
             .gap(space::S1)
             .px(space::S2)
             .py(space::S2)
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::card)
@@ -100,11 +100,11 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
         }
         view()
             .relative()
-            .w(space::S9 * 2.0)
+            .w(space::S16 * 2.0)
             .h(stroke::BORDER)
             .bg(color::border)
             .overflow_hidden()
-            .child(view().absolute().top(space::S0).left(space::S0).h_full().w(space::S7).bg(color::accent).bind_transform(TransformKind::TranslateX, &run.interpolate(&[0.0, 1.0], &[-space::S7.0, space::S9.0 * 2.0])))
+            .child(view().absolute().top(space::S0).left(space::S0).h_full().w(space::S10).bg(color::primary).bind_transform(TransformKind::TranslateX, &run.interpolate(&[0.0, 1.0], &[-space::S10.0, space::S16.0 * 2.0])))
     };
     view()
         .accessible(true)
@@ -114,16 +114,16 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
         .bind_opacity(&shown)
         .style_when(move || props.names.with(Vec::is_empty), |s| s.hidden())
         .child(dynamic(move || {
-            let words = typeset(text(said), style()).uppercase().number_of_lines(1).text_color(color::muted_foreground);
+            let words = typeset(text(said), style()).number_of_lines(1).text_color(color::muted_foreground);
             if props.variant.get() == TypingIndicatorVariant::Bar {
-                view().gap(space::S1).child(view().flex_row().items_center().gap(space::S1).child(view().text_color(color::accent).child(icon().glyph(IconGlyph::Pen).size(Size::Small))).child(words)).child(bar()).into_element()
+                view().gap(space::S1).child(view().flex_row().items_center().gap(space::S1).child(view().text_color(color::primary).child(icon().glyph(IconGlyph::Pen).size(Size::Small))).child(words)).child(bar()).into_element()
             } else {
                 let faces = props.names.with(|n| n.iter().take(FACES).cloned().collect::<Vec<_>>());
                 view()
                     .flex_row()
                     .items_center()
                     .gap(space::S2)
-                    .child(view().flex_row().children(faces.into_iter().enumerate().map(|(i, name)| view().ml(if i == 0 { space::S0 } else { -space::S2 }).p(stroke::HAIRLINE).bg(color::background).child(avatar().name(name).variant(AvatarVariant::Square).size(Size::Small))).collect::<Vec<_>>()))
+                    .child(view().flex_row().children(faces.into_iter().enumerate().map(|(i, name)| view().ml(if i == 0 { space::S0 } else { -space::S2 }).p(stroke::BORDER).bg(color::background).child(avatar().name(name).variant(AvatarVariant::Square).size(Size::Small))).collect::<Vec<_>>()))
                     .child(dots())
                     .child(words)
                     .into_element()

@@ -122,7 +122,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                     .text_size(entry.size)
                     .text_color(move || if empty() { color::muted_foreground() } else { color::card_foreground() }),
             )
-            .child(dynamic(move || (!empty() && key(2).is_some()).then(|| view().w(space::S5))))
+            .child(dynamic(move || (!empty() && key(2).is_some()).then(|| view().w(space::S6))))
             .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(glyph_size(at))));
         let glyph = side(Size::Small);
         nsh_base::date_picker()
@@ -135,7 +135,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .cleanable(move || key(2).is_some())
             .clear_button_accessibility_label(move || key(2))
             .clear_button(icon().glyph(IconGlyph::Close).variant(IconVariant::Muted).size(Size::Small))
-            .clear_button_style(|s| s.absolute().top(space::S0).bottom(space::S0).right(space::S6).items_center().justify_center())
+            .clear_button_style(|s| s.absolute().top(space::S0).bottom(space::S0).right(space::S8).items_center().justify_center())
             .clear_button_class("hover:text-foreground")
             .previous_accessibility_label(move || key(0))
             .next_accessibility_label(move || key(1))
@@ -152,7 +152,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .item_class(Some(SharedString::from(ITEM)))
             .item_style(|s| cell(s, true))
             .render_item(move |e: &CalendarEntry| item(e, props.weekdays, props.months))
-            .time_label(typeset(text(move || key(3).unwrap_or_default()), text::LABEL).uppercase().text_color(color::muted_foreground))
+            .time_label(typeset(text(move || key(3).unwrap_or_default()), text::LABEL).text_color(color::muted_foreground))
             .time_accessibility_label(move || key(3))
             .time_style(|s| s.flex_row().items_center().justify_between().pt(space::S2))
             .time_field_style(|s| s.flex_row().items_center())

@@ -16,8 +16,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn it_takes_no_presses_while_loading() {
     let (mut app, _) = start::<Probe>();
-    app.press("SUBMIT").unwrap();
+    app.press("submit").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("presses:1"));
-    assert!(!app.screen().enabled("SUBMIT").unwrap());
+    assert!(!app.screen().enabled("submit").unwrap());
 }

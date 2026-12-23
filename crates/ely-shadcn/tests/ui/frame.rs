@@ -13,5 +13,5 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn tag_and_content_show() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("UNIT 04") && app.shows("preamp") && app.shows("ruled"), "{:?}", app.screen().texts());
+    assert!(app.shows("unit 04") && app.shows("preamp") && app.shows("ruled"), "{:?}", app.screen().texts());
 }

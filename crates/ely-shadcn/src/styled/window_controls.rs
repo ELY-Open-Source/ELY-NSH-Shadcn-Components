@@ -76,17 +76,17 @@ pub fn WindowControls(props: WindowControlsProps, cx: Scope<WindowControlsEvent>
             .items_center()
             .justify_center()
             .text_color(color::foreground)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .hit_slop(move || touch_slop(nsh_core::Size::new(space::S4, space::S4)))
             .h(move || if lamps() { space::S4 } else { touch_height(height()) })
             .w(move || if lamps() { space::S4 } else { height() * 1.5 })
-            .hover(move |h| if close { h.bg(color::accent()).text_color(color::accent_foreground()) } else { h.bg(color::muted()) })
+            .hover(move |h| if close { h.bg(color::primary()).text_color(color::primary_foreground()) } else { h.bg(color::muted()) })
             .style_when(lamps, move |s| {
-                s.rounded(radius::KEY)
+                s.rounded(radius::SM)
                     .border(stroke::BORDER)
-                    .border_color(if close { color::accent() } else { color::foreground() })
-                    .bg(if close { color::accent() } else { color::card() })
-                    .text_color(if close { color::accent_foreground() } else { color::foreground() })
+                    .border_color(if close { color::primary() } else { color::foreground() })
+                    .bg(if close { color::primary() } else { color::card() })
+                    .text_color(if close { color::primary_foreground() } else { color::foreground() })
             })
             .child(view().window_control(control).size_full().items_center().justify_center().child(dynamic(move || {
                 if lamps() {

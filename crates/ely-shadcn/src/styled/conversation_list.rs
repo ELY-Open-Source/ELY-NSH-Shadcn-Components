@@ -95,8 +95,8 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
             parts.retain(|p| !p.is_empty());
             parts.join(", ")
         };
-        let ink = move || if here() { color::inverse_foreground() } else { color::foreground() };
-        let faint = move || if here() { color::inverse_line() } else { color::muted_foreground() };
+        let ink = move || if here() { color::card_foreground() } else { color::foreground() };
+        let faint = move || if here() { color::border() } else { color::muted_foreground() };
         let lines = view()
             .flex_1()
             .min_w(space::S0)
@@ -106,9 +106,9 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
                     .flex_row()
                     .items_center()
                     .gap(space::S2)
-                    .child(typeset(text(move || name(i)), text::LABEL).uppercase().flex_1().number_of_lines(1).text_color(ink))
+                    .child(typeset(text(move || name(i)), text::LABEL).flex_1().number_of_lines(1).text_color(ink))
                     .child(when(muted, move || view().text_color(faint).child(icon().glyph(IconGlyph::MicOff).variant(IconVariant::Muted).size(Size::Small))))
-                    .child(typeset(text(move || props.times.with(|t| t.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(faint)),
+                    .child(typeset(text(move || props.times.with(|t| t.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(faint)),
             )
             .child(when(move || !dense(), move || {
                 view()
@@ -129,18 +129,18 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
             .flex_row()
             .items_center()
             .gap(space::S3)
-            .min_h(move || touch_height(if dense() { size::CONTROL } else { space::S9 + space::S3 }))
+            .min_h(move || touch_height(if dense() { size::CONTROL } else { space::S16 + space::S3 }))
             .px(space::S3)
             .py(space::S2)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
-            .bg(move || if here() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
+            .bg(move || if here() { color::card() } else { AdaptiveColor::TRANSPARENT })
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.border_color(color::ring))
-            .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER * 2.0).bg(color::accent).origin_top().bind_transform(TransformKind::ScaleY, &bar))
+            .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER * 2.0).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &bar))
             .child(dynamic(move || {
                 if dense() {
-                    view().size(space::S2).bg(move || if unread(i) > 0 { color::accent() } else { color::border() }).into_element()
+                    view().size(space::S2).bg(move || if unread(i) > 0 { color::primary() } else { color::border() }).into_element()
                 } else {
                     avatar().name(move || name(i)).variant(AvatarVariant::Square).size(Size::Default).into_element()
                 }
@@ -152,7 +152,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
             let rows = shown(pinned);
             (!rows.is_empty()).then(|| {
                 view()
-                    .child(when(move || pinned, move || typeset(text(move || word(1)), text::MICRO).uppercase().px(space::S3).py(space::S1).bg(color::muted).text_color(color::muted_foreground)))
+                    .child(when(move || pinned, move || typeset(text(move || word(1)), text::CAPTION).px(space::S3).py(space::S1).bg(color::muted).text_color(color::muted_foreground)))
                     .children(rows.into_iter().map(row).collect::<Vec<_>>())
             })
         })

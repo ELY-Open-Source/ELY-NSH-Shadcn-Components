@@ -7,7 +7,7 @@ use nsh_core::{prelude::*, time::unix_ms};
 use crate::{
     motion::{animate, state_transition},
     styled::text::typeset,
-    tokens::{color, icon, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`RelativeTime`]; `inline` is the zero value.
@@ -79,13 +79,13 @@ pub fn RelativeTime(props: RelativeTimeProps) -> impl IntoElement {
         animate(&blink, 0.0, motion::EMPHASIS, motion::OUT);
     });
     let stamp = move || props.variant.get() == RelativeTimeVariant::Stamp;
-    let led = move || view().size(icon::INDICATOR * 2.0).rounded(radius::PILL).bg(color::led_off).child(view().size_full().rounded(radius::PILL).bg(color::accent).bind_opacity(&blink));
+    let led = move || view().size(space::S2).rounded(radius::FULL).bg(color::muted).child(view().size_full().rounded(radius::FULL).bg(color::primary).bind_opacity(&blink));
     let reading = move |face| view().flex_row().items_center().gap(space::S2).child(led()).child(typeset(text(move || SharedString::from(words.get())), face).text_color(color::foreground));
     let caption = move || typeset(text(props.label), text::LABEL).text_color(color::muted_foreground);
     let fill = computed(move || (progress(now.get() - props.time.get()) * CELLS as f64).ceil() as usize);
-    let cells = view().flex_row().gap(stroke::HAIRLINE).children(
+    let cells = view().flex_row().gap(stroke::BORDER).children(
         (0..CELLS)
-            .map(|i| state_transition(view()).w(space::S1).h(space::S1 / 2.0).bg(move || if i < fill.get() { color::foreground() } else { color::led_off() }))
+            .map(|i| state_transition(view()).w(space::S1).h(space::S1 / 2.0).bg(move || if i < fill.get() { color::foreground() } else { color::muted() }))
             .collect::<Vec<_>>(),
     );
     view()

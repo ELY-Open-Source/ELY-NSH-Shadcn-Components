@@ -172,7 +172,7 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
                 .px(space::S3)
                 .bg(move || if hot() { color::muted() } else { AdaptiveColor::TRANSPARENT })
                 .hover(|s| s.bg(color::muted))
-                .child(typeset(text(move || initials(&name())), text::LABEL).size(size::CONTROL).text_center().line_height(size::CONTROL).rounded(radius::KEY).bg(move || if hot() { color::accent() } else { color::inverse() }).text_color(move || if hot() { color::accent_foreground() } else { color::inverse_foreground() }))
+                .child(typeset(text(move || initials(&name())), text::LABEL).size(size::CONTROL).text_center().line_height(size::CONTROL).rounded(radius::SM).bg(move || if hot() { color::primary() } else { color::card() }).text_color(move || if hot() { color::primary_foreground() } else { color::card_foreground() }))
                 .child(
                     view()
                         .flex_1()
@@ -180,7 +180,7 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
                             view()
                                 .flex_row()
                                 .child(typeset(text(move || parts().0), text::LABEL).text_color(color::foreground))
-                                .child(typeset(text(move || parts().1), text::LABEL).text_color(color::accent))
+                                .child(typeset(text(move || parts().1), text::LABEL).text_color(color::primary))
                                 .child(typeset(text(move || parts().2), text::LABEL).text_color(color::foreground)),
                         )
                         .child(typeset(text(move || props.roles.with(|r| r.get(index).cloned().unwrap_or_default())), text::BODY).text_color(color::muted_foreground)),
@@ -190,7 +190,7 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
     let list = move || {
         view()
             .py(space::S1)
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::popover)
@@ -215,12 +215,12 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
                 .items_center()
                 .gap(space::S1)
                 .pr(space::S2)
-                .rounded(radius::KEY)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bind_transform(TransformKind::TranslateY, &drop)
-                .child(view().w(stroke::BORDER).h(space::S5).bg(color::accent))
-                .child(typeset(text(move || props.people.with(|p| p.get(index).cloned().unwrap_or_default())), text::MICRO).text_color(color::foreground))
+                .child(view().w(stroke::BORDER).h(space::S6).bg(color::primary))
+                .child(typeset(text(move || props.people.with(|p| p.get(index).cloned().unwrap_or_default())), text::CAPTION).text_color(color::foreground))
         },
     );
     let open = move || query.get().is_some();

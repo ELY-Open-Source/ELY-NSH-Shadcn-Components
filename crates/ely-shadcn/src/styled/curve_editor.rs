@@ -71,9 +71,9 @@ const SAMPLES: usize = 64;
 /// The plot side at `size`.
 fn side(size: Size) -> f32 {
     match size {
-        Size::Small => space::S9.0 * 3.0,
-        Size::Default => space::S9.0 * 4.0,
-        Size::Large => space::S9.0 * 5.0,
+        Size::Small => space::S16.0 * 3.0,
+        Size::Default => space::S16.0 * 4.0,
+        Size::Large => space::S16.0 * 5.0,
     }
 }
 
@@ -159,12 +159,12 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
     let plot = canvas(move || {
         let (s, p) = (span(), points.get());
         let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-        let mut g = Painter::new().line_width(stroke::HAIRLINE.0).stroke_color(paint(color::border()));
+        let mut g = Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::border()));
         if dots() {
             g = g.fill_color(paint(color::border()));
             for i in 1..8 {
                 for j in 1..8 {
-                    g = g.fill_rect(s * i as f32 / 8.0, s * j as f32 / 8.0, stroke::HAIRLINE.0, stroke::HAIRLINE.0);
+                    g = g.fill_rect(s * i as f32 / 8.0, s * j as f32 / 8.0, stroke::BORDER.0, stroke::BORDER.0);
                 }
             }
         } else {
@@ -180,7 +180,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
             g = g.line_to(x * s, s - monotone(&p, x) * s);
         }
         g = g.line_to(s, s).close_path().fill();
-        g = g.line_width(stroke::BORDER.0).stroke_color(paint(color::foreground())).begin_path();
+        g = g.line_width(stroke::LINE.0).stroke_color(paint(color::foreground())).begin_path();
         for k in 0..=SAMPLES {
             let x = k as f32 / SAMPLES as f32;
             let y = s - monotone(&p, x) * s;
@@ -189,7 +189,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
         g = g.stroke();
         if let (Some(i), true) = (chosen.get(), dragging.get()) {
             if let Some(&(x, y)) = p.get(i) {
-                g = g.line_width(stroke::HAIRLINE.0).stroke_color(paint(color::accent())).begin_path().move_to(x * s, s - y * s).line_to(x * s, s).move_to(x * s, s - y * s).line_to(0.0, s - y * s).stroke();
+                g = g.line_width(stroke::BORDER.0).stroke_color(paint(color::primary())).begin_path().move_to(x * s, s - y * s).line_to(x * s, s).move_to(x * s, s - y * s).line_to(0.0, s - y * s).stroke();
             }
         }
         g
@@ -265,8 +265,8 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
                 view()
                     .size(space::S3)
                     .border(stroke::BORDER)
-                    .border_color(move || if lit() { color::accent() } else { color::foreground() })
-                    .bg(move || if lit() { color::accent() } else { color::card() })
+                    .border_color(move || if lit() { color::primary() } else { color::foreground() })
+                    .bg(move || if lit() { color::primary() } else { color::card() })
                     .bind_transform(TransformKind::Scale, &grip),
             )
     };
@@ -275,12 +275,12 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
     };
     view()
         .gap(space::S2)
-        .child(view().flex_row().items_center().justify_between().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(typeset(text(readout), text::BODY).text_color(color::accent)))
+        .child(view().flex_row().items_center().justify_between().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(typeset(text(readout), text::BODY).text_color(color::primary)))
         .child(
             view()
                 .flex_row()
                 .gap(space::S2)
-                .child(typeset(text(move || word(1)), text::MICRO).text_color(color::muted_foreground))
+                .child(typeset(text(move || word(1)), text::CAPTION).text_color(color::muted_foreground))
                 .child(
                     view()
                         .relative()
@@ -295,7 +295,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
                         .child(dynamic(move || view().absolute().inset(space::S0).pointer_events(PointerEvents::BoxNone).children((0..points.with(Vec::len)).map(handle)))),
                 ),
         )
-        .child(typeset(text(move || word(0)), text::MICRO).pl(space::S5).text_color(color::muted_foreground))
+        .child(typeset(text(move || word(0)), text::CAPTION).pl(space::S6).text_color(color::muted_foreground))
         .child(
             view()
                 .flex_row()

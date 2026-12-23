@@ -15,5 +15,5 @@ fn announcement_replaces_the_label() {
     let (app, _) = start::<Probe>();
     assert!(app.screen().matches("label:12 alerts").unwrap());
     assert!(app.screen().matches("label:new").unwrap());
-    assert!(app.shows("NEW"), "{:?}", app.screen().texts());
+    assert!(app.shows("new"), "{:?}", app.screen().texts());
 }

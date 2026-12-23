@@ -91,19 +91,19 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
             .h(touch_height(size::CONTROL))
             .min_w(touch_height(size::CONTROL))
             .px(move || if key() { space::S0 } else { space::S3 })
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
-            .border_color(move || if open.get() { color::accent() } else { color::foreground() })
-            .bg(color::inverse)
+            .border_color(move || if open.get() { color::primary() } else { color::foreground() })
+            .bg(color::card)
             .focus_visible(|s| s.border_color(color::ring))
-            .child(view().size(space::S2).bg(color::signal).bind_opacity(&lamp))
-            .child(when(move || !key(), move || typeset(text(props.title), text::BODY).text_color(color::inverse_foreground)))
-            .child(when(move || !key(), move || view().bind_transform(TransformKind::Rotate, &turn).text_color(color::inverse_foreground).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small))))
+            .child(view().size(space::S2).bg(color::success).bind_opacity(&lamp))
+            .child(when(move || !key(), move || typeset(text(props.title), text::BODY).text_color(color::card_foreground)))
+            .child(when(move || !key(), move || view().bind_transform(TransformKind::Rotate, &turn).text_color(color::card_foreground).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small))))
     };
     let rows = move || {
         let count = props.items.with(Vec::len);
         view()
-            .min_w(space::S9 * 3.0)
+            .min_w(space::S16 * 3.0)
             .py(space::S1)
             .child(when(key, move || {
                 view()
@@ -112,15 +112,15 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
                     .gap(space::S2)
                     .px(space::S3)
                     .py(space::S2)
-                    .border_b(stroke::HAIRLINE)
+                    .border_b(stroke::BORDER)
                     .border_color(color::border)
-                    .child(view().size(space::S2).bg(color::accent))
+                    .child(view().size(space::S2).bg(color::primary))
                     .child(typeset(text(props.title), text::INPUT).text_color(color::foreground))
             }))
             .children((0..count).map(move |i| {
                 let last = i + 1 == count && i > 0;
                 view()
-                    .border_t(if last { stroke::HAIRLINE } else { space::S0 })
+                    .border_t(if last { stroke::BORDER } else { space::S0 })
                     .border_color(color::border)
                     .child(
                         menu_item()

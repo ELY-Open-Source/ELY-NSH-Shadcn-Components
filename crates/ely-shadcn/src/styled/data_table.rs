@@ -160,7 +160,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
         .h(move || row_height(props.size.get()))
         .border_b(stroke::BORDER)
         .border_color(color::border)
-        .child(view().w(gutter).h_full().border_r(move || if ledger() { stroke::HAIRLINE } else { space::S0 }).border_color(color::border))
+        .child(view().w(gutter).h_full().border_r(move || if ledger() { stroke::BORDER } else { space::S0 }).border_color(color::border))
         .child(dynamic(move || {
             props.columns.with(|columns| {
                 columns
@@ -205,7 +205,6 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
                                         .font_weight(FontWeight(label.weight))
                                         .text_size(label.size)
                                         .line_height(label.line_height)
-                                        .uppercase()
                                         .text_color(color::muted_foreground)
                                         .number_of_lines(1),
                                 ),
@@ -234,7 +233,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
                 .flex_row()
                 .items_center()
                 .h(move || row_height(props.size.get()))
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .bg(fill)
                 .hover(move |s| s.bg(move || if selected.get() == Some(index()) { color::primary() } else { color::muted() }))
@@ -248,7 +247,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
                         .h_full()
                         .pr(move || if ledger() { space::S2 } else { space::S0 })
                         .text_right()
-                        .border_r(move || if ledger() { stroke::HAIRLINE } else { space::S0 })
+                        .border_r(move || if ledger() { stroke::BORDER } else { space::S0 })
                         .border_color(color::border)
                         .font_family(body.font)
                         .font_weight(FontWeight(body.weight))
@@ -294,7 +293,6 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
             .font_family(label.font)
             .font_weight(FontWeight(label.weight))
             .text_size(label.size)
-            .uppercase()
             .text_color(color::muted_foreground),
     )
     .flex_1()
@@ -312,7 +310,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
     view()
         .h(move || px(row_height(props.size.get()).0 * (VISIBLE + 1.0)))
         .max_w(relative(1.0))
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::card)

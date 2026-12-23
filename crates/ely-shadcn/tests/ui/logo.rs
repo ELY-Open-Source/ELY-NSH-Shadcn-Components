@@ -13,6 +13,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn mark_look_hides_the_words() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("ELY-01") && app.shows("INSTRUMENT") && !app.shows("HIDDEN"), "{:?}", app.screen().texts());
+    assert!(app.shows("ELY-01") && app.shows("instrument") && !app.shows("HIDDEN"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:ely console").unwrap());
 }

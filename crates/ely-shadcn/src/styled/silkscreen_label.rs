@@ -49,23 +49,23 @@ pub fn SilkscreenLabel(props: SilkscreenLabelProps) -> impl IntoElement {
         ink.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(duration(motion::BASE)()).delay(duration(motion::FAST)()).easing(motion::OUT));
     });
     let style = move || match props.size.get() {
-        Size::Small => text::MICRO,
+        Size::Small => text::CAPTION,
         Size::Default => text::LABEL,
         Size::Large => text::TITLE,
     };
     let (wide, tall, legend_w) = (signal(0.0f32), signal(0.0f32), signal(0.0f32));
     let lines = canvas(move || {
         let (w, h, tw) = (wide.get(), tall.get(), legend_w.get());
-        let p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::HAIRLINE.0).begin_path();
+        let p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::BORDER.0).begin_path();
         let (tick, gap) = (space::S2.0, space::S2.0);
         match props.variant.get() {
-            SilkscreenLabelVariant::Rule => p.move_to(0.0, h - stroke::HAIRLINE.0).line_to(w, h - stroke::HAIRLINE.0).stroke(),
+            SilkscreenLabelVariant::Rule => p.move_to(0.0, h - stroke::BORDER.0).line_to(w, h - stroke::BORDER.0).stroke(),
             SilkscreenLabelVariant::Bracket => {
                 let (l, r) = ((w - tw) / 2.0 - gap, (w + tw) / 2.0 + gap);
                 p.move_to(0.0, h).line_to(0.0, h / 2.0).line_to(l.max(0.0), h / 2.0).move_to(r.min(w), h / 2.0).line_to(w, h / 2.0).line_to(w, h).stroke()
             }
             SilkscreenLabelVariant::Arrow => p.move_to(tw + gap, h / 2.0).line_to(w, h / 2.0).move_to(w - tick, h / 2.0 - tick / 2.0).line_to(w, h / 2.0).line_to(w - tick, h / 2.0 + tick / 2.0).stroke(),
-            SilkscreenLabelVariant::Boxed => p.stroke_rect(bounds(point(px(0.0), px(0.0)), size(px(w - stroke::HAIRLINE.0), px(h - stroke::HAIRLINE.0)))),
+            SilkscreenLabelVariant::Boxed => p.stroke_rect(bounds(point(px(0.0), px(0.0)), size(px(w - stroke::BORDER.0), px(h - stroke::BORDER.0)))),
         }
     })
     .absolute()
@@ -74,8 +74,8 @@ pub fn SilkscreenLabel(props: SilkscreenLabelProps) -> impl IntoElement {
     .bind_transform(TransformKind::ScaleX, &print);
     let pad = move || match props.variant.get() {
         SilkscreenLabelVariant::Rule => (space::S0, space::S0, space::S1),
-        SilkscreenLabelVariant::Bracket => (space::S5, space::S5, space::S2),
-        SilkscreenLabelVariant::Arrow => (space::S0, space::S8, space::S0),
+        SilkscreenLabelVariant::Bracket => (space::S6, space::S6, space::S2),
+        SilkscreenLabelVariant::Arrow => (space::S0, space::S12, space::S0),
         SilkscreenLabelVariant::Boxed => (space::S2, space::S2, space::S1),
     };
     view()

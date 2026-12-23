@@ -22,7 +22,7 @@ fn draws_and_undoes() {
     app.drag("label:pad", point(px(80.0), px(10.0)), DragOptions::default()).unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("strokes:1"), "{:?}", app.screen().texts());
-    app.press("UNDO").unwrap();
+    app.press("undo").unwrap();
     assert!(app.settle());
     assert!(app.shows("strokes:0"), "{:?}", app.screen().texts());
 }

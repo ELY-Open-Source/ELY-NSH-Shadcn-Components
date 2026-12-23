@@ -6,7 +6,7 @@ use crate::{
     Size,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    tokens::{color, icon, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`ToggleChip`] while on; `accent` is the zero value.
@@ -49,7 +49,7 @@ pub enum ToggleChipEvent {
 fn chip_height(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
-        Size::Default => space::S5,
+        Size::Default => space::S6,
         Size::Large => size::CONTROL,
     }
 }
@@ -79,21 +79,21 @@ pub fn ToggleChip(props: ToggleChipProps, cx: Scope<ToggleChipEvent>) -> impl In
             .h(move || chip_height(size.get()))
             .min_h(move || touch_height(chip_height(size.get())))
             .px(space::S2)
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
-            .border_color(move || if disabled.get() { color::disabled() } else if on.get() && !ink() { color::accent() } else if ink() { color::primary() } else { color::input() })
+            .border_color(move || if disabled.get() { color::muted_foreground() } else if on.get() && !ink() { color::primary() } else if ink() { color::primary() } else { color::input() })
             .bg(move || if ink() { color::primary() } else { color::card() })
-            .text_color(move || if disabled.get() { color::disabled() } else if ink() { color::primary_foreground() } else { color::card_foreground() })
+            .text_color(move || if disabled.get() { color::muted_foreground() } else if ink() { color::primary_foreground() } else { color::card_foreground() })
             .hover(|s| s.border_color(color::foreground))
             .focus_visible(|s| s.border_color(color::ring))
             .child(
                 view()
-                    .size(icon::INDICATOR * 2.0)
-                    .rounded(radius::PILL)
-                    .border(stroke::HAIRLINE)
-                    .border_color(move || if disabled.get() { color::disabled() } else if ink() { color::primary_foreground() } else { color::foreground() })
-                    .bg(color::led_off)
-                    .child(view().size_full().rounded(radius::PILL).bg(move || if ink() { color::primary_foreground() } else { color::accent() }).bind_transform(TransformKind::Scale, &led)),
+                    .size(space::S2)
+                    .rounded(radius::FULL)
+                    .border(stroke::BORDER)
+                    .border_color(move || if disabled.get() { color::muted_foreground() } else if ink() { color::primary_foreground() } else { color::foreground() })
+                    .bg(color::muted)
+                    .child(view().size_full().rounded(radius::FULL).bg(move || if ink() { color::primary_foreground() } else { color::primary() }).bind_transform(TransformKind::Scale, &led)),
             )
             .child(
                 text(props.label)
@@ -102,7 +102,7 @@ pub fn ToggleChip(props: ToggleChipProps, cx: Scope<ToggleChipEvent>) -> impl In
                     .font_family(label.font)
                     .font_weight(FontWeight(label.weight))
                     .text_size(label.size)
-                    .uppercase(),
+                    ,
             ),
     )
 }

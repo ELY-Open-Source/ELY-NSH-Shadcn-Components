@@ -15,6 +15,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn shows_header_and_body() {
     let (app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
-    assert!(app.shows("SIGNAL MATRIX") && app.shows("8x8") && app.shows("routes"), "{:?}", app.screen().texts());
+    assert!(app.shows("signal matrix") && app.shows("8x8") && app.shows("routes"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:signal matrix").unwrap());
 }

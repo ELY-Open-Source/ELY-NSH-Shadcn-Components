@@ -55,7 +55,7 @@ pub fn Link(props: LinkProps, cx: Scope<LinkEvent>) -> impl IntoElement {
     let rule = animated_value(0.0);
     effect(move || animate(&rule, if hot.get() && !disabled.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
     let face = move || if external() { text::LABEL } else { text::BODY };
-    let ink = move || if disabled.get() { color::disabled() } else { color::foreground() };
+    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
     state_transition(nsh_base::link())
         .group()
         .href(move || props.href.with(|h| (!h.is_empty()).then(|| h.clone())))
@@ -74,8 +74,8 @@ pub fn Link(props: LinkProps, cx: Scope<LinkEvent>) -> impl IntoElement {
             view()
                 .relative()
                 .child(dynamic(move || typeset(text(props.text), face()).text_color(ink)))
-                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::HAIRLINE).bg(ink).group_focus_visible(|s| s.bg(color::ring)))
-                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
+                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(ink).group_focus_visible(|s| s.bg(color::ring)))
+                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
         )
         .child(dynamic(move || {
             external().then(|| {

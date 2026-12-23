@@ -11,7 +11,7 @@ use crate::{
         copy_button::{CopyButtonVariant, copy_button},
         text::typeset,
     },
-    tokens::{color, icon, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`CodeEditor`]; `panel` is the zero value.
@@ -88,7 +88,7 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
         });
     };
     let mut classes = nsh_base::EditorClasses::default();
-    classes.active_line_number = Some(SharedString::from("text-accent"));
+    classes.active_line_number = Some(SharedString::from("text-primary"));
     classes.gutter = Some(SharedString::from("border-r border-border"));
     let editor = nsh_base::editor()
         .value(move || Some(SharedString::from(source.get())))
@@ -115,9 +115,9 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
     let stamped = move || {
         typeset(text(move || word(3)), text::LABEL)
             .px(space::S2)
-            .border(stroke::HAIRLINE)
-            .border_color(color::accent)
-            .text_color(color::accent)
+            .border(stroke::BORDER)
+            .border_color(color::primary)
+            .text_color(color::primary)
             .opacity(0.0)
             .bind_opacity(&stamp)
             .bind_transform(TransformKind::TranslateX, &stamp.interpolate(&[0.0, 1.0], &[space::S4.0, 0.0]))
@@ -125,7 +125,7 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
     let copier = move |quiet: bool| copy_button().value(move || SharedString::from(source.get())).label(move || word(2)).variant(if quiet { CopyButtonVariant::Quiet } else { CopyButtonVariant::Outline }).size(Size::Small).on_copy(copied);
     view()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(move || if panel() { color::foreground() } else { color::border() })
         .overflow_hidden()
@@ -134,21 +134,21 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
                 .flex_row()
                 .items_end()
                 .justify_between()
-                .h(size::PANEL_HEADER)
+                .h(size::HEADER)
                 .pl(space::S2)
                 .pr(space::S3)
-                .bg(color::inverse)
+                .bg(color::card)
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .gap(space::S2)
-                        .h(space::S6)
+                        .h(space::S8)
                         .px(space::S3)
-                        .rounded(radius::KEY)
+                        .rounded(radius::SM)
                         .bg(color::card)
                         .child(typeset(text(props.filename), text::LABEL).text_color(color::foreground))
-                        .child(view().size(icon::INDICATOR * 2.0).rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &dot)),
+                        .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &dot)),
                 )
                 .child(view().flex_row().items_center().gap(space::S2).h_full().child(stamped()).child(copier(false)))
         }))
@@ -158,12 +158,12 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .h(space::S6)
+                .h(space::S8)
                 .px(space::S3)
-                .border_t(stroke::HAIRLINE)
+                .border_t(stroke::BORDER)
                 .border_color(color::border)
                 .bg(move || if panel() { color::muted() } else { color::card() })
                 .child(position())
-                .child(typeset(text(move || word(1)), text::MICRO).px(space::S1).border(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground)),
+                .child(typeset(text(move || word(1)), text::CAPTION).px(space::S1).border(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground)),
         )
 }

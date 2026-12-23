@@ -74,7 +74,7 @@ pub fn ScatterChart(props: ScatterChartProps, cx: Scope<ScatterChartEvent>) -> i
                 .items_center()
                 .gap(space::S1)
                 .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(s)))
-                .child(typeset(text(props.series.with(|n| n.get(s).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(props.series.with(|n| n.get(s).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
                 .child(typeset(text(format!("{} · {}", reading(p[1], &unit(0)), reading(p[2], &unit(1)))), text::LABEL).text_color(color::foreground))
         }))
     });
@@ -94,7 +94,7 @@ pub fn ScatterChart(props: ScatterChartProps, cx: Scope<ScatterChartEvent>) -> i
         view()
             .relative()
             .ml(move || props.points.with(|p| axis_room(p.iter().filter_map(|q| q.get(2).copied()), 4)))
-            .mb(text::MICRO.line_height)
+            .mb(text::CAPTION.line_height)
             .child(
                 nsh_base::plot::plot()
                     .data(move || {
@@ -113,14 +113,14 @@ pub fn ScatterChart(props: ScatterChartProps, cx: Scope<ScatterChartEvent>) -> i
                     .appear_generation(Some(AppearKey::from(0u32)))
                     .w_full()
                     .h(touch_height(HEIGHT))
-                    .cross_line_style(|s| s.w(stroke::HAIRLINE).bg(color::accent))
+                    .cross_line_style(|s| s.w(stroke::BORDER).bg(color::primary))
                     .on_hover_change(move |index: &Option<u32>| report(*index))
-                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::HAIRLINE))
+                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
                     .children((0..groups.get()).map(move |s| {
-                        let mark = nsh_base::plot::dot().value(RowAccessor::key(key(s))).stagger(Percentage(0.6)).inactive_opacity(Some(Percentage(0.3))).fill_color(move || ink(s)).stroke_color(color::card).stroke_width(stroke::HAIRLINE);
+                        let mark = nsh_base::plot::dot().value(RowAccessor::key(key(s))).stagger(Percentage(0.6)).inactive_opacity(Some(Percentage(0.3))).fill_color(move || ink(s)).stroke_color(color::card).stroke_width(stroke::BORDER);
                         if bubble {
                             let mut sizes = RadiusScale::default();
-                            sizes.range = [space::S1, space::S5];
+                            sizes.range = [space::S1, space::S6];
                             mark.r(DotRadius::Row(RowAccessor::key(key(groups.get() + 1)))).r_scale(Some(sizes)).opacity(0.8)
                         } else {
                             mark.r(DotRadius::Points(space::S1))

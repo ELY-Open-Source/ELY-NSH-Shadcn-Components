@@ -62,8 +62,8 @@ pub enum SwitchEvent {
 fn track(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
-        Size::Default => space::S5 - space::S1,
-        Size::Large => space::S5,
+        Size::Default => space::S6 - space::S1,
+        Size::Large => space::S6,
     }
 }
 
@@ -111,20 +111,20 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .p(stroke::BORDER)
-                        .rounded(radius::PILL)
+                        .rounded(radius::FULL)
                         .border(stroke::BORDER)
-                        .border_color(move || if disabled.get() { color::disabled() } else if on.get() && !dot() { color::accent() } else { color::foreground() })
-                        .bg(move || if on.get() && !dot() && !disabled.get() { color::accent() } else { color::card() })
+                        .border_color(move || if disabled.get() { color::muted_foreground() } else if on.get() && !dot() { color::primary() } else { color::foreground() })
+                        .bg(move || if on.get() && !dot() && !disabled.get() { color::primary() } else { color::card() })
                         .group_hover(|s| s.border_color(color::foreground))
                         .group_focus_visible(|s| s.border_color(color::ring))
                 })
                 .thumb_style(move |s| {
                     s.size(knob)
                         .ml(pad)
-                        .rounded(radius::PILL)
+                        .rounded(radius::FULL)
                         .border(move || if dot() { space::S0 } else { stroke::BORDER })
-                        .border_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
-                        .bg(move || if disabled.get() { color::disabled() } else if dot() { color::foreground() } else { color::card() })
+                        .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
+                        .bg(move || if disabled.get() { color::muted_foreground() } else if dot() { color::foreground() } else { color::card() })
                         .translate_x(move || if on.get() { travel() } else { space::S0 })
                         .transition_transform()
                         .duration(duration(motion::BASE))
@@ -136,9 +136,8 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
                         .font_weight(FontWeight(state.weight))
                         .text_size(state.size)
                         .line_height(state.line_height)
-                        .min_w(size::PANEL_HEADER)
-                        .uppercase()
-                        .text_color(move || if disabled.get() { color::disabled() } else if on.get() { color::foreground() } else { color::muted_foreground() }),
+                        .min_w(size::HEADER)
+                        .text_color(move || if disabled.get() { color::muted_foreground() } else if on.get() { color::foreground() } else { color::muted_foreground() }),
                 ),
         )
         .child(dynamic(move || props.hint.with(|h| (!h.is_empty()).then(|| hint(text(h.clone()))))))

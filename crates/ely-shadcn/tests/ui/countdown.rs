@@ -19,6 +19,6 @@ fn the_units_split_and_a_past_moment_is_done() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle(), "the app never settled");
     let texts = app.screen().texts().join("|");
-    assert!(texts.contains("01|DAYS") && texts.contains("01|HRS") && texts.contains("01|MIN"), "{texts}");
-    assert!(app.shows("OVER"), "{texts}");
+    assert!(texts.contains("01|days") && texts.contains("01|hrs") && texts.contains("01|min"), "{texts}");
+    assert!(app.shows("over"), "{texts}");
 }

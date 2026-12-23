@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 fn keys_report() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("role:alert").unwrap());
-    app.press("INSPECT").unwrap();
+    app.press("inspect").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("last:action"), "{:?}", app.screen().texts());
     app.press("label:dismiss").unwrap();

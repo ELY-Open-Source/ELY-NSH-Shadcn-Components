@@ -89,8 +89,8 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
     let removed = move || lines.with(|l| l.iter().filter(|x| matches!(x, Line::Removed(_))).count());
     let side_w = computed(move || {
         let max_line = |lines: &[SharedString]| lines.iter().map(|s| measure(s, text::BODY)).fold(0.0_f32, f32::max);
-        let code = props.before.with(|a| max_line(a)).max(props.after.with(|b| max_line(b))) + stroke::BORDER.0 + space::S5.0 + space::S2.0 * 2.0;
-        let head = props.titles.with(|t| t.iter().map(|s| measure(s, text::MICRO)).fold(0.0_f32, f32::max)) + space::S2.0 * 2.0;
+        let code = props.before.with(|a| max_line(a)).max(props.after.with(|b| max_line(b))) + stroke::BORDER.0 + space::S6.0 + space::S2.0 * 2.0;
+        let head = props.titles.with(|t| t.iter().map(|s| measure(s, text::CAPTION)).fold(0.0_f32, f32::max)) + space::S2.0 * 2.0;
         code.max(head).ceil()
     });
     let text_of = move |side: bool, i: usize| if side { props.after.with(|t| t.get(i).cloned().unwrap_or_default()) } else { props.before.with(|t| t.get(i).cloned().unwrap_or_default()) };
@@ -105,12 +105,12 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
             .min_h(size::CONTROL_SMALL)
             .border_l(stroke::BORDER)
             .border_color(match kind {
-                Some(true) => color::accent(),
+                Some(true) => color::primary(),
                 Some(false) => color::muted_foreground(),
                 None => AdaptiveColor::TRANSPARENT,
             })
             .bg(if kind == Some(false) { color::muted() } else { color::card() })
-            .child(typeset(text(sign), text::BODY).w(space::S5).flex_shrink(0.0).text_center().text_color(color::muted_foreground))
+            .child(typeset(text(sign), text::BODY).w(space::S6).flex_shrink(0.0).text_center().text_color(color::muted_foreground))
             .child(
                 typeset(text(body), text::BODY)
                     .flex_1()
@@ -142,7 +142,7 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
             out
         };
         view().children(ordered.into_iter().map(move |l| {
-            let line = view().flex_row().gap(stroke::HAIRLINE).border_b(stroke::HAIRLINE).border_color(color::border);
+            let line = view().flex_row().gap(stroke::BORDER).border_b(stroke::BORDER).border_color(color::border);
             match (l, split) {
                 (Line::Kept(i, j), true) => line.child(row(" ", text_of(false, i), None)).child(row(" ", text_of(true, j), None)),
                 (Line::Kept(i, _), false) => line.child(row(" ", text_of(false, i), None)),
@@ -159,7 +159,7 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
@@ -178,8 +178,8 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
                     view()
                         .flex_row()
                         .gap(space::S2)
-                        .child(typeset(text(move || tally(0, added())), text::MICRO).uppercase().px(space::S1).bg(color::accent).text_color(color::accent_foreground))
-                        .child(typeset(text(move || tally(1, removed())), text::MICRO).uppercase().px(space::S1).bg(color::muted).text_color(color::foreground)),
+                        .child(typeset(text(move || tally(0, added())), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground))
+                        .child(typeset(text(move || tally(1, removed())), text::CAPTION).px(space::S1).bg(color::muted).text_color(color::foreground)),
                 )
                 .child(
                     segmented_control()
@@ -194,16 +194,16 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
             scroll().horizontal().w_full().child(
                 view()
                     .w_full()
-                    .min_w(move || px(if unified.get() { side_w.get() } else { side_w.get() * 2.0 + stroke::HAIRLINE.0 }))
+                    .min_w(move || px(if unified.get() { side_w.get() } else { side_w.get() * 2.0 + stroke::BORDER.0 }))
                     .child(
                         view()
                             .flex_row()
-                            .gap(stroke::HAIRLINE)
+                            .gap(stroke::BORDER)
                             .bg(color::muted)
-                            .border_b(stroke::HAIRLINE)
+                            .border_b(stroke::BORDER)
                             .border_color(color::border)
-                            .child(typeset(text(move || if unified.get() { format!("{} → {}", title(0), title(1)) } else { title(0).to_string() }), text::MICRO).flex_1().p(space::S2).uppercase().text_color(color::foreground))
-                            .child(typeset(text(move || title(1)), text::MICRO).flex_1().p(space::S2).uppercase().text_color(color::foreground).style_when(move || unified.get(), |s| s.hidden())),
+                            .child(typeset(text(move || if unified.get() { format!("{} → {}", title(0), title(1)) } else { title(0).to_string() }), text::CAPTION).flex_1().p(space::S2).text_color(color::foreground))
+                            .child(typeset(text(move || title(1)), text::CAPTION).flex_1().p(space::S2).text_color(color::foreground).style_when(move || unified.get(), |s| s.hidden())),
                     )
                     .child(body),
             ),

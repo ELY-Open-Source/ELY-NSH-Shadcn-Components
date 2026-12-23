@@ -51,12 +51,12 @@ pub(crate) fn check_box<E: Styled>(element: E, size: Prop<Size>, on: impl Fn() -
         .items_center()
         .justify_center()
         .rounded(radius::NONE)
-        .border(stroke::HAIRLINE)
-        .border_color(move || if disabled.get() { color::disabled() } else if invalid() { color::destructive() } else if on() { color::accent() } else { color::foreground() })
-        .bg(move || if on() && !disabled.get() { color::accent() } else { color::card() })
-        .text_color(move || if disabled.get() { color::disabled() } else { color::accent_foreground() })
+        .border(stroke::BORDER)
+        .border_color(move || if disabled.get() { color::muted_foreground() } else if invalid() { color::destructive() } else if on() { color::primary() } else { color::foreground() })
+        .bg(move || if on() && !disabled.get() { color::primary() } else { color::card() })
+        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::primary_foreground() })
         .group_hover(|s| s.border_color(color::foreground))
-        .group_focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .group_focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
 }
 
 /// The label type at `size`, upper case, gray while `disabled`.
@@ -66,8 +66,7 @@ pub(crate) fn option_label<E: Styled>(element: E, size: Prop<Size>, disabled: Pr
         .font_weight(FontWeight(text::LABEL.weight))
         .text_size(move || ring(size.get()).1.size)
         .line_height(move || ring(size.get()).1.line_height)
-        .uppercase()
-        .text_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
 }
 
 /// One option: Space or a press flips it; an error line under it is read after its name.

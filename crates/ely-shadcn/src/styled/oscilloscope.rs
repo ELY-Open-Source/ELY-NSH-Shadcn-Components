@@ -38,8 +38,8 @@ pub struct OscilloscopeProps {
 fn cell(size: Size) -> f32 {
     match size {
         Size::Small => space::S4.0,
-        Size::Default => space::S5.0,
-        Size::Large => space::S6.0,
+        Size::Default => space::S6.0,
+        Size::Large => space::S8.0,
     }
 }
 
@@ -70,17 +70,17 @@ pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
         let (c, w, h) = (cell(props.size.get()), width(), height());
         let inverse = props.variant.get() == OscilloscopeVariant::Inverse;
         let (grid, axis) = if inverse {
-            (color::inverse_line(), color::inverse_foreground())
+            (color::border(), color::card_foreground())
         } else {
             (color::border(), color::foreground())
         };
         let trace = if inverse {
-            color::inverse_accent()
+            color::primary()
         } else {
-            color::accent()
+            color::primary()
         };
         let mut p = Painter::new()
-            .line_width(stroke::HAIRLINE.0)
+            .line_width(stroke::BORDER.0)
             .stroke_color(paint(grid))
             .begin_path();
         for i in 0..=scope::COLUMNS {
@@ -110,7 +110,7 @@ pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
             .stroke()
             .line_dash(&[])
             .fill_color(paint(if inverse {
-                color::inverse()
+                color::card()
             } else {
                 color::card()
             }))
@@ -146,7 +146,7 @@ pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
             .translate(&phase.mul(-1.0), 0.0);
         p = p
             .stroke_color(paint(trace))
-            .line_width(stroke::BORDER.0)
+            .line_width(stroke::LINE.0)
             .line_join(LineJoin::Round)
             .begin_path()
             .move_to(0.0, at(0.0));
@@ -161,10 +161,10 @@ pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
     view()
         .self_start()
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .bg(move || {
             if props.variant.get() == OscilloscopeVariant::Inverse {
-                color::inverse()
+                color::card()
             } else {
                 color::card()
             }

@@ -83,7 +83,7 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
     };
     let mark = move |top: bool, left: bool| {
         let (x, y) = (if left { &inward } else { &spread }, if top { &inward } else { &spread });
-        let base = view().absolute().size(space::S4).bind_transform(TransformKind::TranslateX, x).bind_transform(TransformKind::TranslateY, y).border_color(move || if over.get() { color::accent() } else { color::foreground() });
+        let base = view().absolute().size(space::S4).bind_transform(TransformKind::TranslateX, x).bind_transform(TransformKind::TranslateY, y).border_color(move || if over.get() { color::primary() } else { color::foreground() });
         let edged = if top { base.top(space::S0).border_t(stroke::BORDER) } else { base.bottom(space::S0).border_b(stroke::BORDER) };
         if left { edged.left(space::S0).border_l(stroke::BORDER) } else { edged.right(space::S0).border_r(stroke::BORDER) }
     };
@@ -91,11 +91,11 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
     let words = view()
         .gap(space::S1)
         .items_center()
-        .style_when(move || strip(), |s| s.items_start().flex_1().min_w(size::PANEL_HEADER * 4.0))
-        .child(typeset(text(move || if over.get() { name(2) } else { name(0) }), text::TITLE).text_color(move || if over.get() { color::accent() } else { color::foreground() }))
+        .style_when(move || strip(), |s| s.items_start().flex_1().min_w(size::HEADER * 4.0))
+        .child(typeset(text(move || if over.get() { name(2) } else { name(0) }), text::TITLE).text_color(move || if over.get() { color::primary() } else { color::foreground() }))
         .child(typeset(text(move || name(1)), text::BODY).text_color(color::muted_foreground).text_center().style_when(move || strip(), |s| s.text_left()))
-        .child(typeset(text(move || name(5)), text::MICRO).text_color(color::muted_foreground))
-        .child(typeset(text(move || SharedString::from(name(4).replace("{n}", &refused.get().to_string()))), text::MICRO).text_color(color::accent).style_when(move || refused.get() == 0, |s| s.hidden()));
+        .child(typeset(text(move || name(5)), text::CAPTION).text_color(color::muted_foreground))
+        .child(typeset(text(move || SharedString::from(name(4).replace("{n}", &refused.get().to_string()))), text::CAPTION).text_color(color::primary).style_when(move || refused.get() == 0, |s| s.hidden()));
     let formats = dynamic(move || {
         view().flex_row().flex_wrap().gap(space::S1).children(props.accept.with(|a| a.iter().map(|x| SharedString::from(x.trim_start_matches('.').to_uppercase())).collect::<Vec<_>>()).into_iter().enumerate().map(move |(i, ext)| {
             let lit = animated_value(0.0);
@@ -109,27 +109,27 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
             view()
                 .relative()
                 .px(space::S1)
-                .border(stroke::HAIRLINE)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&lit))
-                .child(typeset(text(ext), text::MICRO).text_color(color::foreground))
+                .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&lit))
+                .child(typeset(text(ext), text::CAPTION).text_color(color::foreground))
         }).collect::<Vec<_>>())
     });
     let browse = button().label(Prop::bind(move || name(3))).variant(ButtonVariant::Outline).on_press(move || cx.emit(DropzoneEvent::Browse));
     let field = view()
         .relative()
         .w_full()
-        .p(space::S6)
+        .p(space::S8)
         .gap(space::S3)
         .items_center()
         .justify_center()
         .min_h(size::CONTROL_LARGE * 4.0)
         .style_when(move || strip(), |s| s.flex_row().flex_wrap().min_h(size::CONTROL_LARGE * 2.0).p(space::S4).gap(space::S4))
-        .border(stroke::HAIRLINE)
+        .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::card)
         .child(view().absolute().inset(space::S0).bind_opacity(&hatch).child(hatched()))
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).border(stroke::FOCUS).border_color(color::accent).bind_opacity(&pulse))
+        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).border(stroke::BORDER).border_color(color::primary).bind_opacity(&pulse))
         .child(mark(true, true))
         .child(mark(true, false))
         .child(mark(false, true))

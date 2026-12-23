@@ -41,8 +41,8 @@ pub struct BadgeProps {
 /// The height and type at `size`.
 fn metrics(size: Size) -> (Points, TypeStyle) {
     match size {
-        Size::Small => (space::S3, text::MICRO),
-        Size::Default => (space::S4, text::MICRO),
+        Size::Small => (space::S3, text::CAPTION),
+        Size::Default => (space::S4, text::CAPTION),
         Size::Large => (space::S4 + space::S1, text::LABEL),
     }
 }
@@ -67,22 +67,22 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
         .gap(space::S1)
         .h(move || metrics(size.get()).0)
         .px(space::S1)
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(move || match variant.get() {
-            BadgeVariant::Accent => color::accent(),
+            BadgeVariant::Accent => color::primary(),
             _ => color::foreground(),
         })
         .bg(move || match variant.get() {
             BadgeVariant::Ink => color::foreground(),
-            BadgeVariant::Accent => color::accent(),
+            BadgeVariant::Accent => color::primary(),
             _ => color::card(),
         })
-        .child(dynamic(move || (variant.get() == BadgeVariant::Live).then(|| view().size(dot::DIAMETER).rounded(radius::PILL).bg(color::accent).bind_opacity(&pulse))))
+        .child(dynamic(move || (variant.get() == BadgeVariant::Live).then(|| view().size(dot::DIAMETER).rounded(radius::FULL).bg(color::primary).bind_opacity(&pulse))))
         .child(dynamic(move || {
-            typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).uppercase().text_color(move || match variant.get() {
+            typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).text_color(move || match variant.get() {
                 BadgeVariant::Ink => color::background(),
-                BadgeVariant::Accent => color::accent_foreground(),
+                BadgeVariant::Accent => color::primary_foreground(),
                 _ => color::foreground(),
             })
         }))

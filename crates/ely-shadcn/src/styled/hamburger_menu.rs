@@ -60,7 +60,7 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
     effect(move || animate(&fold, if shown.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
     let reach = space::S1.0 + stroke::BORDER.0;
     let key = move || {
-        let bar = |shift: f32, turn: f32| view().w(space::S5).h(stroke::BORDER).bg(color::foreground).bind_transform(TransformKind::TranslateY, &fold.interpolate(&[0.0, 1.0], &[0.0, shift])).bind_transform(TransformKind::Rotate, &fold.interpolate(&[0.0, 1.0], &[0.0, turn]));
+        let bar = |shift: f32, turn: f32| view().w(space::S6).h(stroke::BORDER).bg(color::foreground).bind_transform(TransformKind::TranslateY, &fold.interpolate(&[0.0, 1.0], &[0.0, shift])).bind_transform(TransformKind::Rotate, &fold.interpolate(&[0.0, 1.0], &[0.0, turn]));
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(if shown.get() { props.close.get() } else { props.open.get() }))
             .on_press(move || shown.update(|s| *s = !*s))
@@ -68,11 +68,11 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
             .items_center()
             .justify_center()
             .gap(space::S1)
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
             .child(bar(reach, std::f32::consts::FRAC_PI_4))
-            .child(view().w(space::S5).h(stroke::BORDER).bg(color::accent).bind_opacity(&fold.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
+            .child(view().w(space::S6).h(stroke::BORDER).bg(color::primary).bind_opacity(&fold.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
             .child(bar(-reach, -std::f32::consts::FRAC_PI_4))
     };
     let entry = move |i: usize| {
@@ -90,13 +90,13 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
             .gap(space::S3)
             .h(touch_height(size::CONTROL_LARGE))
             .px(space::S4)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(format!("{:02}", i + 1)), text::MICRO).text_color(move || if here() { color::accent() } else { color::muted_foreground() }))
-            .child(typeset(text(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default())), text::LABEL).uppercase().flex_1().text_color(color::foreground))
-            .child(view().w(stroke::FOCUS).h(space::S4).bg(color::accent).style_when(move || !here(), |s| s.hidden()))
+            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(move || if here() { color::primary() } else { color::muted_foreground() }))
+            .child(typeset(text(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default())), text::LABEL).flex_1().text_color(color::foreground))
+            .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary).style_when(move || !here(), |s| s.hidden()))
     };
     let body = move || {
         view()
@@ -104,7 +104,7 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
             .role(AccessibilityRole::Navigation)
             .label(props.open)
             .child(dynamic(move || view().children((0..props.items.with(Vec::len)).map(entry))))
-            .child(typeset(text(props.footer), text::MICRO).uppercase().p(space::S4).text_color(color::muted_foreground))
+            .child(typeset(text(props.footer), text::CAPTION).p(space::S4).text_color(color::muted_foreground))
     };
     view()
         .w_full()
@@ -126,7 +126,7 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
                     }
                 })
                 .accessibility_label(move || Some(props.open.get()))
-                .popup_style(|s| s.w(space::S9 * 6.0).h_full().bg(color::card).border_r(stroke::BORDER).border_color(color::foreground))
+                .popup_style(|s| s.w(space::S16 * 6.0).h_full().bg(color::card).border_r(stroke::BORDER).border_color(color::foreground))
                 .backdrop_style(|s| s.bg(color::foreground).opacity(0.4))
                 .child(view().p(space::S2).border_b(stroke::BORDER).border_color(color::foreground).child(key()))
                 .child(body())

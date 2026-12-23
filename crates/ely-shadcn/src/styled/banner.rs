@@ -49,12 +49,12 @@ pub enum BannerEvent {
 #[component]
 pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
     let warn = move || props.variant.get() == BannerVariant::Warning;
-    let ink = move || if warn() { color::accent_foreground() } else { color::background() };
+    let ink = move || if warn() { color::primary_foreground() } else { color::background() };
     let drop = animated_value(0.0);
     let march = animated_value(0.0);
     if !reduce_motion() {
-        drop.keyframes([Keyframe::new(-space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        march.keyframes([Keyframe::new(0.0), Keyframe::new(-space::S6.0)], KeyframeTiming::new(motion::PULSE).infinite());
+        drop.keyframes([Keyframe::new(-space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+        march.keyframes([Keyframe::new(0.0), Keyframe::new(-space::S8.0)], KeyframeTiming::new(motion::PULSE).infinite());
     }
     let action = state_transition(nsh_base::button())
         .accessibility_label(move || Some(props.action.get()))
@@ -69,7 +69,7 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
         .hover(|s| s.opacity(0.8))
         .focus_visible(|s| s.opacity(0.8))
         .style_when(move || props.action.with(|a| a.is_empty()), |s| s.hidden())
-        .child(typeset(text(props.action), text::LABEL).uppercase().text_color(ink))
+        .child(typeset(text(props.action), text::LABEL).text_color(ink))
         .child(view().text_color(ink).child(icon().glyph(IconGlyph::ArrowRight).size(Size::Small)));
     let close = state_transition(nsh_base::button())
         .accessibility_label(move || Some(props.dismiss.get()))
@@ -80,7 +80,7 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
         .justify_center()
         .text_color(ink)
         .hover(|s| s.opacity(0.8))
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(ink))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(ink))
         .style_when(move || props.dismiss.with(|d| d.is_empty()), |s| s.hidden())
         .child(icon().glyph(IconGlyph::Close).size(Size::Small));
     view()
@@ -89,7 +89,7 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
         .label(props.message)
         .w_full()
         .overflow_hidden()
-        .bg(move || if warn() { color::accent() } else { color::foreground() })
+        .bg(move || if warn() { color::primary() } else { color::foreground() })
         .bind_transform(TransformKind::TranslateY, &drop)
         .child(
             view()
@@ -100,7 +100,7 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
                 .px(space::S4)
                 .py(space::S2)
                 .child(view().text_color(ink).child(icon().glyph(move || if warn() { IconGlyph::Alert } else { IconGlyph::Power }).size(Size::Small)))
-                .child(typeset(text(props.message), text::BODY).flex_1().min_w(space::S9 * 3.0).text_color(ink))
+                .child(typeset(text(props.message), text::BODY).flex_1().min_w(space::S16 * 3.0).text_color(ink))
                 .child(action)
                 .child(close),
         )
@@ -108,8 +108,8 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
             view()
                 .h(space::S1)
                 .overflow_hidden()
-                .bg(color::accent)
+                .bg(color::primary)
                 .style_when(move || !warn(), |s| s.hidden())
-                .child(view().flex_row().gap(space::S3).w(space::S9 * 40.0).bind_transform(TransformKind::TranslateX, &march).children((0..80).map(|_| view().w(space::S3).h(space::S1).bg(color::foreground)))),
+                .child(view().flex_row().gap(space::S3).w(space::S16 * 40.0).bind_transform(TransformKind::TranslateX, &march).children((0..80).map(|_| view().w(space::S3).h(space::S1).bg(color::foreground)))),
         )
 }

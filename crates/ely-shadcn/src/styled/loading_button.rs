@@ -71,7 +71,7 @@ pub fn LoadingButton(props: LoadingButtonProps, cx: Scope<LoadingButtonEvent>) -
                 KeyframeTiming::new(motion::PULSE).delay(motion::PULSE * i as f32 / DOTS as f32).infinite(),
             );
         });
-        view().size(dot::DIAMETER).rounded(radius::PILL).bg(move || colors(look()).2).bind_opacity(&pulse)
+        view().size(dot::DIAMETER).rounded(radius::FULL).bg(move || colors(look()).2).bind_opacity(&pulse)
     };
     let button = nsh_base::button()
         .disabled(props.loading)

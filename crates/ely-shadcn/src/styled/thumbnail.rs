@@ -55,9 +55,9 @@ pub enum ThumbnailEvent {
 /// The width and name type at `size`.
 fn metrics(size: Size) -> (Points, TypeStyle) {
     match size {
-        Size::Small => (space::S9 + space::S2, text::MICRO),
-        Size::Default => (space::S9 + space::S6, text::LABEL),
-        Size::Large => (space::S9 * 2.0, text::LABEL),
+        Size::Small => (space::S16 + space::S2, text::CAPTION),
+        Size::Default => (space::S16 + space::S8, text::LABEL),
+        Size::Large => (space::S16 * 2.0, text::LABEL),
     }
 }
 
@@ -69,7 +69,7 @@ pub fn Thumbnail(props: ThumbnailProps, cx: Scope<ThumbnailEvent>) -> impl IntoE
     let (reticle, zoom) = (animated_value(if props.selected.get_untracked() { 1.0 } else { 0.0 }), animated_value(1.0));
     effect(move || animate(&reticle, if props.selected.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
     let holes = move || {
-        view().flex_row().justify_between().px(space::S1).py(stroke::BORDER).children((0..6).map(|_| view().w(space::S1 + stroke::BORDER).h(space::S1).rounded(stroke::HAIRLINE).bg(color::inverse_line)).collect::<Vec<_>>())
+        view().flex_row().justify_between().px(space::S1).py(stroke::BORDER).children((0..6).map(|_| view().w(space::S1 + stroke::BORDER).h(space::S1).rounded(stroke::BORDER).bg(color::border)).collect::<Vec<_>>())
     };
     let shown = computed(move || !props.src.with(|s| s.is_empty()));
     let picture = view()
@@ -79,13 +79,13 @@ pub fn Thumbnail(props: ThumbnailProps, cx: Scope<ThumbnailEvent>) -> impl IntoE
         .overflow_hidden()
         .bg(color::muted)
         .child(dynamic(move || shown.get().then(|| nsh_core::element::image(move || nsh_core::element::ImageSrc::from(props.src.get())).absolute().inset(space::S0).object_fit(ResizeMode::Cover).fade_duration(motion::SLOW).bind_transform(TransformKind::Scale, &zoom).on_error(move |message: &str| log::error!("thumbnail {} failed: {message}", props.src.get_untracked())))))
-        .child(dynamic(move || (!props.duration.with(|d| d.is_empty())).then(|| typeset(text(props.duration), text::MICRO).absolute().right(space::S1).bottom(space::S1).px(space::S1).bg(color::foreground).text_color(color::background))))
+        .child(dynamic(move || (!props.duration.with(|d| d.is_empty())).then(|| typeset(text(props.duration), text::CAPTION).absolute().right(space::S1).bottom(space::S1).px(space::S1).bg(color::foreground).text_color(color::background))))
         .child(
             view()
                 .absolute()
                 .inset(space::S0)
                 .border(stroke::BORDER)
-                .border_color(color::accent)
+                .border_color(color::primary)
                 .bind_opacity(&reticle)
                 .bind_transform(TransformKind::Scale, &reticle.interpolate(&[0.0, 1.0], &[1.12, 1.0])),
         );
@@ -97,14 +97,14 @@ pub fn Thumbnail(props: ThumbnailProps, cx: Scope<ThumbnailEvent>) -> impl IntoE
         .hit_slop(move || touch_slop(nsh_core::Size::new(metrics(size.get()).0, metrics(size.get()).0)))
         .w(move || metrics(size.get()).0)
         .gap(space::S1)
-        .p(move || if film() { space::S0 } else { stroke::HAIRLINE })
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
-        .border_color(move || if props.selected.get() { color::accent() } else { color::foreground() })
-        .bg(move || if film() { color::inverse() } else { color::card() })
+        .p(move || if film() { space::S0 } else { stroke::BORDER })
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
+        .border_color(move || if props.selected.get() { color::primary() } else { color::foreground() })
+        .bg(move || if film() { color::card() } else { color::card() })
         .focus_visible(|s| s.border_color(color::ring))
         .child(dynamic(move || film().then(holes)))
         .child(picture)
         .child(dynamic(move || film().then(holes)))
-        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).uppercase().px(space::S1).pb(space::S1).text_color(move || if film() { color::inverse_foreground() } else { color::foreground() })))
+        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).px(space::S1).pb(space::S1).text_color(move || if film() { color::card_foreground() } else { color::foreground() })))
 }

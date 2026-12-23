@@ -54,8 +54,8 @@ const WHEELS: u32 = 4;
 pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
         Size::Small => space::S4.0,
-        Size::Default => space::S5.0 + space::S1.0,
-        Size::Large => space::S6.0 + space::S2.0,
+        Size::Default => space::S6.0 + space::S1.0,
+        Size::Large => space::S8.0 + space::S2.0,
     };
     let ink = move || props.variant.get() == TapeCounterVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -81,10 +81,10 @@ pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl
             animate(&roll, end as f32, if reduce_motion() { motion::INSTANT } else { motion::SLOW }, motion::OUT);
         });
         let h = tall();
-        let fig = move || if ink() { color::inverse_foreground() } else { color::foreground() };
+        let fig = move || if ink() { color::card_foreground() } else { color::foreground() };
         let shade = canvas(move || {
             let (w, h) = (tall() * 0.75, tall());
-            let shadow = if ink() { color::inverse() } else { color::foreground() };
+            let shadow = if ink() { color::card() } else { color::foreground() };
             let mut p = Painter::new().fill_color(nsh_core::prelude::color(shadow));
             for band in 0..4 {
                 let edge = h * 0.06 * (4 - band) as f32;
@@ -99,11 +99,11 @@ pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl
             .w(px(h * 0.75))
             .h(px(h))
             .overflow_hidden()
-            .bg(move || if ink() { color::inverse() } else { color::card() })
-            .border_r(stroke::HAIRLINE)
+            .bg(move || if ink() { color::card() } else { color::card() })
+            .border_r(stroke::BORDER)
             .border_color(color::foreground)
             .child(view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[0.0, 19.0], &[0.0, -19.0 * h])).children((0..20).map(move |d| {
-                view().h(px(h)).items_center().justify_center().child(text((d % 10).to_string()).font_family(text::READOUT.font).font_weight(FontWeight(text::READOUT.weight)).text_size(px(h * 0.72)).line_height(px(h)).text_color(fig))
+                view().h(px(h)).items_center().justify_center().child(text((d % 10).to_string()).font_family(text::STAT.font).font_weight(FontWeight(text::STAT.weight)).text_size(px(h * 0.72)).line_height(px(h)).text_color(fig))
             })))
             .child(shade)
     };
@@ -117,11 +117,11 @@ pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl
         .justify_center()
         .px(space::S2)
         .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(typeset(text(move || word(0)), text::MICRO).text_color(color::foreground));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(typeset(text(move || word(0)), text::CAPTION).text_color(color::foreground));
     view()
         .flex_row()
         .items_center()
@@ -133,7 +133,7 @@ pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl
                 .role(AccessibilityRole::Image)
                 .label(move || SharedString::from(format!("{} {}", props.label.get(), word(1).replace("{value}", &shown()))))
                 .flex_row()
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .overflow_hidden()

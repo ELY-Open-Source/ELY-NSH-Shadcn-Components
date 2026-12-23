@@ -60,9 +60,9 @@ pub enum ParameterReadoutEvent {
 #[component]
 pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadoutEvent>) -> impl IntoElement {
     let wide = move || match props.size.get() {
-        Size::Small => space::S9.0 * 2.5,
-        Size::Default => space::S9.0 * 3.5,
-        Size::Large => space::S9.0 * 5.0,
+        Size::Small => space::S16.0 * 2.5,
+        Size::Default => space::S16.0 * 3.5,
+        Size::Large => space::S16.0 * 5.0,
     };
     let paper = move || props.variant.get() == ParameterReadoutVariant::Paper;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -101,18 +101,18 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
         animate(&slide, 0.0, motion::BASE, motion::OUT);
     });
     effect(move || animate(&level, amount(), motion::SLOW, motion::OUT));
-    let ink = move || if paper() { color::foreground() } else { color::inverse_accent() };
+    let ink = move || if paper() { color::foreground() } else { color::primary() };
     let rail = move || wide() - space::S3.0 * 2.0;
     let ruler = canvas(move || {
         let w = rail();
-        let mut p = Painter::new().fill_color(nsh_core::prelude::color(if paper() { color::muted_foreground() } else { color::inverse_line() }));
+        let mut p = Painter::new().fill_color(nsh_core::prelude::color(if paper() { color::muted_foreground() } else { color::border() }));
         for k in 0..=10 {
             let tall = if k % 5 == 0 { space::S2.0 } else { space::S1.0 };
-            p = p.fill_rect((w - stroke::HAIRLINE.0) * k as f32 / 10.0, space::S2.0 - tall, stroke::HAIRLINE.0, tall);
+            p = p.fill_rect((w - stroke::BORDER.0) * k as f32 / 10.0, space::S2.0 - tall, stroke::BORDER.0, tall);
         }
         let x = (w - space::S2.0) * kept() + space::S1.0;
         p.stroke_color(nsh_core::prelude::color(color::destructive()))
-            .line_width(stroke::HAIRLINE.0)
+            .line_width(stroke::BORDER.0)
             .begin_path()
             .move_to(0.0, space::S2.0)
             .line_to(w, space::S2.0)
@@ -139,10 +139,10 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
         .min_h(touch_height(px(0.0)))
         .p(space::S3)
         .gap(space::S2)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if paper() { color::foreground() } else { color::inverse() })
-        .bg(move || if paper() { color::card() } else { color::inverse() })
+        .border_color(move || if paper() { color::foreground() } else { color::card() })
+        .bg(move || if paper() { color::card() } else { color::card() })
         .overflow_hidden()
         .focus_visible(|s| s.border_color(color::ring))
         .child(
@@ -150,14 +150,14 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
                 .flex_row()
                 .justify_between()
                 .items_center()
-                .child(typeset(text(readout), text::READOUT).number_of_lines(1).text_color(ink).bind_transform(TransformKind::TranslateX, &slide.interpolate(&[-1.0, 1.0], &[-space::S6.0, space::S6.0])).bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0])))
+                .child(typeset(text(readout), text::STAT).number_of_lines(1).text_color(ink).bind_transform(TransformKind::TranslateX, &slide.interpolate(&[-1.0, 1.0], &[-space::S8.0, space::S8.0])).bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0])))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .gap(space::S1)
-                        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if edited() { color::destructive() } else { color::led_off() }))
-                        .child(typeset(text(move || word(1)), text::MICRO).text_color(move || if edited() { color::destructive() } else if paper() { color::muted_foreground() } else { color::inverse_foreground() })),
+                        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if edited() { color::destructive() } else { color::muted() }))
+                        .child(typeset(text(move || word(1)), text::CAPTION).text_color(move || if edited() { color::destructive() } else if paper() { color::muted_foreground() } else { color::card_foreground() })),
                 ),
         )
         .child(
@@ -166,7 +166,7 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
                 .w(move || px(rail()))
                 .h(space::S2)
                 .overflow_hidden()
-                .bg(move || if paper() { color::led_off() } else { color::inverse_line() })
+                .bg(move || if paper() { color::muted() } else { color::border() })
                 .child(view().absolute().inset(space::S0).bg(ink).bind_transform(TransformKind::TranslateX, &level.interpolate(&[0.0, 1.0], &[-rail(), 0.0]))),
         )
         .child(ruler)

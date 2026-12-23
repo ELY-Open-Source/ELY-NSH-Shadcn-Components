@@ -43,9 +43,9 @@ pub struct ProgressRingProps {
 /// The ring side and readout type at `size`.
 fn metrics(size: Size) -> (f32, TypeStyle) {
     match size {
-        Size::Small => (space::S8.0, text::LABEL),
-        Size::Default => (space::S9.0, text::TITLE),
-        Size::Large => (space::S9.0 + space::S6.0, text::READOUT),
+        Size::Small => (space::S12.0, text::LABEL),
+        Size::Default => (space::S16.0, text::TITLE),
+        Size::Large => (space::S16.0 + space::S8.0, text::STAT),
     }
 }
 
@@ -65,7 +65,7 @@ pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
         let mut p = Painter::new();
         match variant.get() {
             ProgressRingVariant::Ticks => {
-                p = p.line_width(stroke::HAIRLINE.0);
+                p = p.line_width(stroke::BORDER.0);
                 for i in 0..60 {
                     let a = top + i as f32 * PI / 30.0;
                     let long = i % 5 == 0;
@@ -79,11 +79,11 @@ pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
                 }
                 let band = r - space::S3.0;
                 p.line_width(space::S1.0)
-                    .stroke_color(paint(color::led_off()))
+                    .stroke_color(paint(color::muted()))
                     .begin_path()
                     .arc(mid, mid, band, 0.0, 2.0 * PI)
                     .stroke()
-                    .stroke_color(paint(color::accent()))
+                    .stroke_color(paint(color::primary()))
                     .begin_path()
                     .arc(mid, mid, band, top, &end)
                     .stroke()
@@ -94,7 +94,7 @@ pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
                 for i in 0..12 {
                     let a = top + i as f32 * PI / 6.0;
                     p = p
-                        .stroke_color(paint(if i < lit { color::accent() } else { color::led_off() }))
+                        .stroke_color(paint(if i < lit { color::primary() } else { color::muted() }))
                         .begin_path()
                         .arc(mid, mid, r - space::S1.0, a + 0.06, a + PI / 6.0 - 0.06)
                         .stroke();

@@ -22,11 +22,11 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn drops_split_by_extension() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("DROP HERE") && app.shows("WAV") && app.shows("TOML"), "{:?}", app.screen().texts());
+    assert!(app.shows("drop here") && app.shows("WAV") && app.shows("TOML"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.drop_files("label:zone", vec!["file:///c/take%2001.wav".into(), "file:///c/fw.bin".into()]).unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said: reject 1 drop file:///c/take%2001.wav") && app.shows("1 refused"), "{:?}", app.screen().texts());
-    app.press("text:BROWSE >> nth=0").unwrap();
+    app.press("text:browse >> nth=0").unwrap();
     assert!(app.shows("said:browse"));
 }

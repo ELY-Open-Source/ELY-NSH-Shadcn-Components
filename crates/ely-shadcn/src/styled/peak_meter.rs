@@ -64,9 +64,9 @@ fn share(db: f32) -> f32 {
 #[component]
 pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0 * 1.5,
-        Size::Default => space::S9.0 * 2.5,
-        Size::Large => space::S9.0 * 3.75,
+        Size::Small => space::S16.0 * 1.5,
+        Size::Default => space::S16.0 * 2.5,
+        Size::Large => space::S16.0 * 3.75,
     };
     let mono = move || props.variant.get() == PeakMeterVariant::Mono;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -120,13 +120,13 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
         let zones = canvas(move || {
             let h = tall();
             let mut p = Painter::new();
-            let bands = [(FLOOR, ZONES[0], color::signal()), (ZONES[0], ZONES[1], if mono() { color::foreground() } else { color::accent() }), (ZONES[1], 0.0, color::destructive())];
+            let bands = [(FLOOR, ZONES[0], color::success()), (ZONES[0], ZONES[1], if mono() { color::foreground() } else { color::primary() }), (ZONES[1], 0.0, color::destructive())];
             for (from, to, ink) in bands {
                 let ink = if mono() && from < ZONES[1] { color::foreground() } else { ink };
                 p = p.fill_color(nsh_core::prelude::color(ink)).fill_rect(0.0, h * (1.0 - share(to)), space::S3.0, h * (share(to) - share(from)));
             }
             for db in (FLOOR as i32..=0).step_by(6) {
-                p = p.fill_color(nsh_core::prelude::color(color::card())).fill_rect(0.0, h * (1.0 - share(db as f32)), space::S3.0, stroke::HAIRLINE.0);
+                p = p.fill_color(nsh_core::prelude::color(color::card())).fill_rect(0.0, h * (1.0 - share(db as f32)), space::S3.0, stroke::BORDER.0);
             }
             p
         })
@@ -141,18 +141,18 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
                     .w(space::S3)
                     .h(move || px(tall()))
                     .overflow_hidden()
-                    .border(stroke::HAIRLINE)
+                    .border(stroke::BORDER)
                     .border_color(color::foreground)
                     .child(zones)
-                    .child(view().absolute().inset(space::S0).bg(color::led_off).bind_transform(TransformKind::TranslateY, &fill.interpolate(&[0.0, 1.0], &[0.0, -tall()])))
+                    .child(view().absolute().inset(space::S0).bg(color::muted).bind_transform(TransformKind::TranslateY, &fill.interpolate(&[0.0, 1.0], &[0.0, -tall()])))
                     .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(color::foreground).bind_transform(TransformKind::TranslateY, &tick.interpolate(&[0.0, 1.0], &[tall() - stroke::BORDER.0, 0.0]))),
             )
-            .child(typeset(text(move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
     };
     let scale = move || {
         let h = tall();
-        view().relative().w(space::S6).h(px(h)).children((FLOOR as i32..=0).step_by(12).map(move |db| {
-            typeset(text(db.to_string()), text::MICRO).absolute().right(space::S0).top(px(h * (1.0 - share(db as f32)) - space::S2.0)).text_color(color::muted_foreground)
+        view().relative().w(space::S8).h(px(h)).children((FLOOR as i32..=0).step_by(12).map(move |db| {
+            typeset(text(db.to_string()), text::CAPTION).absolute().right(space::S0).top(px(h * (1.0 - share(db as f32)) - space::S2.0)).text_color(color::muted_foreground)
         }))
         .into_element()
     };
@@ -165,12 +165,12 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
         .gap(space::S1)
         .px(space::S2)
         .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if clip.get() { color::destructive() } else { color::led_off() }))
-        .child(typeset(text(move || word(1)), text::MICRO).text_color(move || if clip.get() { color::destructive() } else { color::muted_foreground() }));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if clip.get() { color::destructive() } else { color::muted() }))
+        .child(typeset(text(move || word(1)), text::CAPTION).text_color(move || if clip.get() { color::destructive() } else { color::muted_foreground() }));
     view()
         .gap(space::S2)
         .self_start()
@@ -185,7 +185,7 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
                 .child(dynamic(scale))
                 .child(dynamic(move || view().flex_row().gap(space::S2).children((0..props.values.with(Vec::len).max(props.channels.with(Vec::len))).map(column)).into_element())),
         )
-        .child(typeset(text(move || word(0)), text::MICRO).text_color(color::muted_foreground))
+        .child(typeset(text(move || word(0)), text::CAPTION).text_color(color::muted_foreground))
         .child(typeset(text(readout), text::LABEL).text_color(color::foreground))
         .child(key)
 }

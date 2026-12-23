@@ -84,7 +84,6 @@ pub(crate) fn caption<E: Styled>(element: E) -> E {
         .font_weight(FontWeight(label.weight))
         .text_size(label.size)
         .line_height(label.line_height)
-        .uppercase()
         .text_color(color::foreground)
 }
 
@@ -106,13 +105,13 @@ pub(crate) fn field_box<E: Styled + Interactive>(element: E, size: Prop<Size>, i
         .items_center()
         .gap(space::S2)
         .px(move || if size.get() == Size::Small { space::S2 } else { space::S3 })
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .bg(color::card)
         .border_color(move || if invalid.get() { color::destructive() } else { color::input() })
         .focus_within(|s| s.border_color(color::ring))
         .disabled(disabled)
-        .disabled_style(|s| s.bg(color::background).border(stroke::HAIRLINE).border_dashed().border_color(color::disabled).text_color(color::disabled));
+        .disabled_style(|s| s.bg(color::background).border(stroke::BORDER).border_dashed().border_color(color::muted_foreground).text_color(color::muted_foreground));
     state_transition(element)
 }
 
@@ -192,7 +191,7 @@ pub fn TextField(props: TextFieldProps, cx: Scope<TextFieldEvent>) -> impl IntoE
                 .items_center()
                 .gap(space::S2)
                 .child(caption(text(props.label).number_of_lines(1)))
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &mark)),
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &mark)),
         )
         .child(
             field_box(view(), props.size, invalid, props.disabled)

@@ -64,7 +64,7 @@ pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl In
         sonar.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE * 2.0).infinite());
     }
     let plate = move || {
-        let side = if inline() { space::S9 } else { space::S9 * 2.0 };
+        let side = if inline() { space::S16 } else { space::S16 * 2.0 };
         let corner = move |top: bool, left: bool| place(view().absolute().size(space::S3).border_color(color::foreground), top, left);
         view()
             .relative()
@@ -75,22 +75,22 @@ pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl In
             .child(corner(true, false))
             .child(corner(false, true))
             .child(corner(false, false))
-            .child(view().absolute().size(side / 2.0).border(stroke::HAIRLINE).border_color(color::accent).bind_transform(TransformKind::Scale, &sonar.interpolate(&[0.0, 1.0], &[0.3, 1.6])).bind_opacity(&sonar.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
-            .child(view().absolute().w(side / 2.0).h(stroke::HAIRLINE).bg(color::muted_foreground))
-            .child(view().absolute().h(side / 2.0).w(stroke::HAIRLINE).bg(color::muted_foreground))
-            .child(view().size(dot::DIAMETER * 2.0).rounded(radius::PILL).bg(color::accent))
+            .child(view().absolute().size(side / 2.0).border(stroke::BORDER).border_color(color::primary).bind_transform(TransformKind::Scale, &sonar.interpolate(&[0.0, 1.0], &[0.3, 1.6])).bind_opacity(&sonar.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
+            .child(view().absolute().w(side / 2.0).h(stroke::BORDER).bg(color::muted_foreground))
+            .child(view().absolute().h(side / 2.0).w(stroke::BORDER).bg(color::muted_foreground))
+            .child(view().size(dot::DIAMETER * 2.0).rounded(radius::FULL).bg(color::primary))
     };
     let words = move || {
         align(view().gap(space::S2), inline())
             .child(typeset(text(props.title), text::TITLE).text_color(color::foreground))
-            .child(typeset(text(props.body), text::BODY).max_w(space::S9 * 5.0).text_color(color::muted_foreground))
+            .child(typeset(text(props.body), text::BODY).max_w(space::S16 * 5.0).text_color(color::muted_foreground))
             .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).variant(ButtonVariant::Primary).size(Size::Default).on_press(move || cx.emit(EmptyStateEvent::Action)))))
     };
     dynamic(move || {
         if inline() {
             view().flex_row().items_center().max_w(relative(1.0)).gap(space::S4).p(space::S4).child(plate()).child(words().flex_shrink(1.0)).into_element()
         } else {
-            view().items_center().max_w(relative(1.0)).gap(space::S5).p(space::S6).child(plate()).child(words()).into_element()
+            view().items_center().max_w(relative(1.0)).gap(space::S6).p(space::S8).child(plate()).child(words()).into_element()
         }
     })
 }

@@ -32,10 +32,10 @@ fn chooses_applies_and_resets() {
     app.press("label:midi").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 96,midi"), "{:?}", app.screen().texts());
-    app.press("SHOW 7").unwrap();
+    app.press("show 7").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:apply 96,midi"), "{:?}", app.screen().texts());
-    app.press("RESET").unwrap();
+    app.press("reset").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:reset"));
 }

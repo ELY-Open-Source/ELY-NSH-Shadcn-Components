@@ -58,9 +58,9 @@ fn noise(k: usize, s: u32) -> f32 {
 #[component]
 pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
     let side = move || match props.size.get() {
-        Size::Small => space::S9.0 * 2.0,
-        Size::Default => space::S9.0 * 2.0 + space::S6.0,
-        Size::Large => space::S9.0 * 3.0 + space::S6.0,
+        Size::Small => space::S16.0 * 2.0,
+        Size::Default => space::S16.0 * 2.0 + space::S8.0,
+        Size::Large => space::S16.0 * 3.0 + space::S8.0,
     };
     let inverse = move || props.variant.get() == GoniometerVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -86,12 +86,12 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
             animate(&warn, 0.0, motion::BASE, motion::OUT);
         }
     });
-    let dots = move || if inverse() { color::signal() } else { color::foreground() };
+    let dots = move || if inverse() { color::success() } else { color::foreground() };
     let axes = canvas(move || {
         let s = side();
-        let tone = if inverse() { color::inverse_line() } else { color::border() };
+        let tone = if inverse() { color::border() } else { color::border() };
         let c = s / 2.0;
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::HAIRLINE.0).begin_path().move_to(c, 0.0).line_to(s, c).line_to(c, s).line_to(0.0, c).close_path().stroke().begin_path().move_to(0.0, 0.0).line_to(s, s).move_to(s, 0.0).line_to(0.0, s).stroke().line_dash(&[space::S1, space::S1]).begin_path().move_to(c, 0.0).line_to(c, s).move_to(0.0, c).line_to(s, c).stroke().line_dash(&[]);
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::BORDER.0).begin_path().move_to(c, 0.0).line_to(s, c).line_to(c, s).line_to(0.0, c).close_path().stroke().begin_path().move_to(0.0, 0.0).line_to(s, s).move_to(s, 0.0).line_to(0.0, s).stroke().line_dash(&[space::S1, space::S1]).begin_path().move_to(c, 0.0).line_to(c, s).move_to(0.0, c).line_to(s, c).stroke().line_dash(&[]);
         for ring in [0.25f32, 0.5, 0.75] {
             p = p.begin_path().arc(c, c, c * ring, 0.0, 2.0 * PI).stroke();
         }
@@ -109,7 +109,7 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
             let l = 0.7 * t.sin() + 0.3 * noise(k, 1);
             let r = c * l + other * (0.7 * (t * 1.7).cos() + 0.3 * noise(k, 2));
             let (m, sd) = ((l + r) / 2.0, (l - r) / 2.0);
-            p = p.fill_rect(mid + sd * mid * 0.9 - stroke::HAIRLINE.0, mid - m * mid * 0.9 - stroke::HAIRLINE.0, stroke::BORDER.0, stroke::BORDER.0);
+            p = p.fill_rect(mid + sd * mid * 0.9 - stroke::BORDER.0, mid - m * mid * 0.9 - stroke::BORDER.0, stroke::BORDER.0, stroke::BORDER.0);
         }
         p
     })
@@ -118,7 +118,7 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
     .origin_center()
     .bind_transform(TransformKind::Scale, &breath)
     .bind_transform(TransformKind::Rotate, &sway);
-    let legend = move |i: usize| typeset(text(move || word(i)), text::MICRO).text_color(move || if inverse() { color::inverse_foreground() } else { color::muted_foreground() });
+    let legend = move |i: usize| typeset(text(move || word(i)), text::CAPTION).text_color(move || if inverse() { color::card_foreground() } else { color::muted_foreground() });
     let scope = view()
         .relative()
         .size(move || px(side()))
@@ -129,17 +129,17 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
         .child(legend(1).absolute().right(space::S1).top(space::S1));
     let meter = move || {
         let w = side();
-        let tone = if inverse() { color::inverse_line() } else { color::border() };
+        let tone = if inverse() { color::border() } else { color::border() };
         view()
             .relative()
             .w(px(w))
             .h(space::S3)
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(tone)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(px(w / 2.0)).w(stroke::HAIRLINE).bg(tone))
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(w / 2.0)).bg(color::hatch))
-            .child(view().absolute().top(px(-stroke::BORDER.0)).bottom(px(-stroke::BORDER.0)).left(px(-stroke::BORDER.0 / 2.0)).w(stroke::BORDER).bg(move || if inverse() { color::inverse_accent() } else { color::accent() }).bind_transform(TransformKind::TranslateX, &needle.interpolate(&[-1.0, 1.0], &[0.0, w])))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(px(w / 2.0)).w(stroke::BORDER).bg(tone))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(w / 2.0)).bg(color::border))
+            .child(view().absolute().top(px(-stroke::BORDER.0)).bottom(px(-stroke::BORDER.0)).left(px(-stroke::BORDER.0 / 2.0)).w(stroke::BORDER).bg(move || if inverse() { color::primary() } else { color::primary() }).bind_transform(TransformKind::TranslateX, &needle.interpolate(&[-1.0, 1.0], &[0.0, w])))
             .into_element()
     };
     let readout = move || SharedString::from(word(3).replace("{value}", &format!("{:+.2}", corr())));
@@ -150,12 +150,12 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
         .self_start()
         .gap(space::S2)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if inverse() { color::inverse() } else { color::card() })
+        .bg(move || if inverse() { color::card() } else { color::card() })
         .child(scope)
-        .child(view().flex_row().justify_between().items_center().child(legend(2)).child(typeset(text(readout), text::LABEL).text_color(move || if inverse() { color::inverse_foreground() } else { color::foreground() })))
+        .child(view().flex_row().justify_between().items_center().child(legend(2)).child(typeset(text(readout), text::LABEL).text_color(move || if inverse() { color::card_foreground() } else { color::foreground() })))
         .child(dynamic(meter))
         .child(
             view()
@@ -163,7 +163,7 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
                 .items_center()
                 .gap(space::S2)
                 .bind_opacity(&warn)
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::destructive))
-                .child(typeset(text(move || word(4)), text::MICRO).text_color(move || if inverse() { color::inverse_foreground() } else { color::foreground() })),
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::destructive))
+                .child(typeset(text(move || word(4)), text::CAPTION).text_color(move || if inverse() { color::card_foreground() } else { color::foreground() })),
         )
 }

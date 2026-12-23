@@ -119,19 +119,19 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
             .min_h(touch_height(size::CONTROL_LARGE))
             .px(space::S3)
             .py(space::S1)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .bg(move || if on() { color::primary() } else { color::card() })
             .hover(|s| s.border_color(color::foreground))
             .focus_visible(|s| s.border_color(color::ring))
             .bind_opacity(&shown)
             .bind_transform(TransformKind::TranslateX, &shown.interpolate(&[0.0, 1.0], &[space::S4.0, 0.0]))
-            .child(typeset(text(span), text::MICRO).w(space::S9).text_color(ink(color::muted_foreground)))
-            .child(view().w(stroke::BORDER).self_stretch().bg(color::accent))
+            .child(typeset(text(span), text::CAPTION).w(space::S16 * 1.5).text_color(ink(color::muted_foreground)))
+            .child(view().w(stroke::BORDER).self_stretch().bg(color::primary))
             .child(
                 view()
                     .flex_1()
-                    .child(typeset(text(e.title), text::LABEL).uppercase().number_of_lines(1).text_color(ink(color::foreground)))
+                    .child(typeset(text(e.title), text::LABEL).number_of_lines(1).text_color(ink(color::foreground)))
                     .child(typeset(text(e.detail), text::BODY).number_of_lines(1).text_color(ink(color::muted_foreground))),
             )
     };
@@ -143,18 +143,18 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::accent).bind_opacity(&lamp))
-                .child(typeset(text(props.today), text::MICRO).uppercase().text_color(color::accent))
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_opacity(&lamp))
+                .child(typeset(text(props.today), text::CAPTION).text_color(color::primary))
         });
         if ruled() {
             view()
-                .w(space::S9)
+                .w(space::S16 * 1.5)
                 .p(space::S2)
                 .gap(space::S1)
-                .border_r(stroke::HAIRLINE)
+                .border_r(stroke::BORDER)
                 .border_color(color::border)
-                .child(typeset(text(format!("{:02}", date.day())), text::READOUT).text_color(color::foreground))
-                .child(typeset(text(format!("{weekday} {month}")), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(format!("{:02}", date.day())), text::STAT).text_color(color::foreground))
+                .child(typeset(text(format!("{weekday} {month}")), text::CAPTION).text_color(color::muted_foreground))
                 .children(tag)
         } else {
             view()
@@ -164,14 +164,14 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
                 .px(space::S3)
                 .py(space::S1)
                 .bg(color::muted)
-                .child(typeset(text(format!("{weekday} {:02} {month}", date.day())), text::LABEL).uppercase().text_color(color::foreground))
+                .child(typeset(text(format!("{weekday} {:02} {month}", date.day())), text::LABEL).text_color(color::foreground))
                 .children(tag)
         }
     };
     let days = move || {
         let all = all.get();
         if all.is_empty() {
-            return view().p(space::S5).items_center().child(typeset(text(props.empty), text::BODY).text_color(color::muted_foreground)).into_element();
+            return view().p(space::S6).items_center().child(typeset(text(props.empty), text::BODY).text_color(color::muted_foreground)).into_element();
         }
         let mut order = 0;
         let mut groups: Vec<(NaiveDate, Vec<Entry>)> = Vec::new();
@@ -197,7 +197,7 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
         .role(AccessibilityRole::List)
         .label(props.label)
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)

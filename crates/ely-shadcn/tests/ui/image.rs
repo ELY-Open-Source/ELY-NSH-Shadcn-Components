@@ -25,11 +25,11 @@ fn Empty() -> impl IntoElement {
 fn reads_the_alt_and_fails_loudly() {
     let (app, _) = start::<Probe>();
     assert!(app.screen().matches("label:front panel").unwrap());
-    assert!(app.shows("CHASSIS"), "{:?}", app.screen().texts());
+    assert!(app.shows("chassis"), "{:?}", app.screen().texts());
 }
 
 #[test]
 fn an_empty_source_shows_the_fallback_without_loading() {
     let (app, _) = start::<Empty>();
-    assert!(app.shows("NOT TAKEN"), "{:?}", app.screen().texts());
+    assert!(app.shows("not taken"), "{:?}", app.screen().texts());
 }

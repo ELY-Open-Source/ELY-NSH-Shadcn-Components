@@ -56,7 +56,7 @@ pub enum ChipSelectEvent {
 fn chip_height(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
-        Size::Default => space::S5,
+        Size::Default => space::S6,
         Size::Large => size::CONTROL,
     }
 }
@@ -74,7 +74,7 @@ pub fn ChipSelect(props: ChipSelectProps, cx: Scope<ChipSelectEvent>) -> impl In
         effect(move || animate(&check, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
         let fill = move || match variant.get() {
             ChipSelectVariant::Outline => (color::primary(), color::primary_foreground()),
-            ChipSelectVariant::Accent => (color::accent(), color::accent_foreground()),
+            ChipSelectVariant::Accent => (color::primary(), color::primary_foreground()),
         };
         state_transition(
             nsh_base::toggle()
@@ -95,11 +95,11 @@ pub fn ChipSelect(props: ChipSelectProps, cx: Scope<ChipSelectEvent>) -> impl In
                 .h(move || chip_height(size.get()))
                 .min_h(move || touch_height(chip_height(size.get())))
                 .px(space::S2)
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .border(stroke::BORDER)
-                .border_color(move || if disabled.get() { color::disabled() } else if on() { fill().0 } else { color::input() })
+                .border_color(move || if disabled.get() { color::muted_foreground() } else if on() { fill().0 } else { color::input() })
                 .bg(move || if on() && !disabled.get() { fill().0 } else { color::card() })
-                .text_color(move || if disabled.get() { color::disabled() } else if on() { fill().1 } else { color::card_foreground() })
+                .text_color(move || if disabled.get() { color::muted_foreground() } else if on() { fill().1 } else { color::card_foreground() })
                 .hover(|s| s.border_color(color::foreground))
                 .focus_visible(|s| s.border_color(color::ring))
                 .child(view().w(move || if on() { size::ICON_SMALL } else { space::S0 }).overflow_hidden().bind_transform(TransformKind::Scale, &check).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
@@ -109,7 +109,7 @@ pub fn ChipSelect(props: ChipSelectProps, cx: Scope<ChipSelectEvent>) -> impl In
                         .font_family(label.font)
                         .font_weight(FontWeight(label.weight))
                         .text_size(label.size)
-                        .uppercase(),
+                        ,
                 ),
         )
     };

@@ -103,12 +103,12 @@ pub fn BoxPlot(props: BoxPlotProps, cx: Scope<BoxPlotEvent>) -> impl IntoElement
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(typeset(text(props.groups.with(|n| n.get(g).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
-                .child(view().flex_row().border(stroke::HAIRLINE).border_color(color::border).children((0..5).map(move |i| {
-                    let cell = typeset(text(format!("{:.1}", stat(i, g))), text::LABEL).px(space::S1).text_color(if i == 2 { color::accent } else { color::foreground });
-                    if i == 0 { cell } else { cell.border_l(stroke::HAIRLINE).border_color(color::border) }
+                .child(typeset(text(props.groups.with(|n| n.get(g).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
+                .child(view().flex_row().border(stroke::BORDER).border_color(color::border).children((0..5).map(move |i| {
+                    let cell = typeset(text(format!("{:.1}", stat(i, g))), text::LABEL).px(space::S1).text_color(if i == 2 { color::primary } else { color::foreground });
+                    if i == 0 { cell } else { cell.border_l(stroke::BORDER).border_color(color::border) }
                 })))
-                .child(typeset(text(unit), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(unit), text::CAPTION).text_color(color::muted_foreground))
         }))
     });
     let report = move |row: Option<u32>| {
@@ -124,7 +124,7 @@ pub fn BoxPlot(props: BoxPlotProps, cx: Scope<BoxPlotEvent>) -> impl IntoElement
         view()
             .relative()
             .ml(move || props.values.with(|v| axis_room(v.iter().flatten().copied(), 4)))
-            .mb(text::MICRO.line_height)
+            .mb(text::CAPTION.line_height)
             .child(
                 nsh_base::plot::plot()
                     .data(move || table.with(|t| rows(t)))
@@ -135,14 +135,14 @@ pub fn BoxPlot(props: BoxPlotProps, cx: Scope<BoxPlotEvent>) -> impl IntoElement
                     .appear_generation(Some(AppearKey::from(0u32)))
                     .w_full()
                     .h(touch_height(HEIGHT))
-                    .cross_line_style(|s| s.w(stroke::HAIRLINE).bg(color::accent))
+                    .cross_line_style(|s| s.w(stroke::BORDER).bg(color::primary))
                     .on_hover_change(move |index: &Option<u32>| report(*index))
-                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::HAIRLINE))
-                    .child(nsh_base::plot::rule().value(field(4)).base(BarBase::Row(field(0))).stagger(Percentage(0.5)).stroke_color(color::foreground).stroke_width(stroke::HAIRLINE))
-                    .children((!points).then(|| nsh_base::plot::bar().value(field(3)).base(BarBase::Row(field(1))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::BORDER)))
+                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
+                    .child(nsh_base::plot::rule().value(field(4)).base(BarBase::Row(field(0))).stagger(Percentage(0.5)).stroke_color(color::foreground).stroke_width(stroke::BORDER))
+                    .children((!points).then(|| nsh_base::plot::bar().value(field(3)).base(BarBase::Row(field(1))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::LINE)))
                     .children((0..DOTS).filter(|_| points).map(move |j| nsh_base::plot::dot().value(field(STATS + j)).r(DotRadius::Points(stroke::BORDER)).stagger(Percentage(0.6)).fill_color(color::foreground)))
-                    .children((0..DOTS).filter(|_| !points).map(move |j| nsh_base::plot::dot().value(field(STATS + DOTS + j)).r(DotRadius::Points(space::S1)).stagger(Percentage(0.6)).fill_color(color::card).stroke_color(color::accent).stroke_width(stroke::BORDER)))
-                    .child(nsh_base::plot::bar().value(field(6)).base(BarBase::Row(field(5))).stagger(Percentage(0.5)).fill_color(color::accent))
+                    .children((0..DOTS).filter(|_| !points).map(move |j| nsh_base::plot::dot().value(field(STATS + DOTS + j)).r(DotRadius::Points(space::S1)).stagger(Percentage(0.6)).fill_color(color::card).stroke_color(color::primary).stroke_width(stroke::LINE)))
+                    .child(nsh_base::plot::bar().value(field(6)).base(BarBase::Row(field(5))).stagger(Percentage(0.5)).fill_color(color::primary))
                     .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Left).ticks(4).label_style(tick_style()).line_style(|s| s.bg(color::foreground)))
                     .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Bottom).format(TickFormat::from_fn(move |_, i| props.groups.with(|g| g.get(i).cloned().unwrap_or_default()))).label_style(tick_style()).line_style(|s| s.bg(color::foreground))),
             )

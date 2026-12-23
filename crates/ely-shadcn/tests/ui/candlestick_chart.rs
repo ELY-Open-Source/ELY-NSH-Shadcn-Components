@@ -19,5 +19,5 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn readout_names_the_latest_period() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("T2") && app.shows("5.50 5.80 4.20 4.50 V") && app.shows("FALL") && app.shows("RISE"), "{:?}", app.screen().texts());
+    assert!(app.shows("t2") && app.shows("5.50 5.80 4.20 4.50 v") && app.shows("fall") && app.shows("rise"), "{:?}", app.screen().texts());
 }

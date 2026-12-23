@@ -71,9 +71,9 @@ fn steps(i: usize) -> u16 {
 #[component]
 pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S8.0 + space::S4.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S4.0,
+        Size::Small => space::S12.0 + space::S4.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S4.0,
     };
     let ink = move || props.variant.get() == PatternGridVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -112,11 +112,11 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
         let waiting = move || queued.get() == Some(i as u32);
         let thumb = canvas(move || {
             let (bits, w) = (steps(i), space::S2.0);
-            let (hit, rest) = if ink() { (color::inverse_accent(), color::inverse_line()) } else { (color::foreground(), color::border()) };
+            let (hit, rest) = if ink() { (color::primary(), color::border()) } else { (color::foreground(), color::border()) };
             let mut p = Painter::new();
             for s in 0..16 {
                 let lit = bits & (1 << s) != 0;
-                p = p.fill_color(nsh_core::prelude::color(if lit { hit } else { rest })).fill_rect((s % 8) as f32 * w, (s / 8) as f32 * w, w - stroke::HAIRLINE.0, w - stroke::HAIRLINE.0);
+                p = p.fill_color(nsh_core::prelude::color(if lit { hit } else { rest })).fill_rect((s % 8) as f32 * w, (s / 8) as f32 * w, w - stroke::BORDER.0, w - stroke::BORDER.0);
             }
             p
         })
@@ -141,25 +141,25 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
             .gap(space::S1)
             .justify_between()
             .overflow_hidden()
-            .rounded(radius::MICRO)
-            .border(move || if on() { stroke::BORDER } else { stroke::HAIRLINE })
-            .border_color(move || if on() { color::accent() } else if ink() { color::inverse_line() } else { color::foreground() })
-            .bg(move || if ink() { color::inverse() } else { color::card() })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .rounded(radius::MD)
+            .border(move || if on() { stroke::BORDER } else { stroke::BORDER })
+            .border_color(move || if on() { color::primary() } else if ink() { color::border() } else { color::foreground() })
+            .bg(move || if ink() { color::card() } else { color::card() })
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(
                 view()
                     .flex_row()
                     .justify_between()
                     .items_center()
-                    .child(typeset(text(move || props.patterns.with(|p| p.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() }))
-                    .child(dynamic(move || (on() || waiting()).then(|| view().size(space::S2).rounded(radius::PILL).bg(move || if on() { color::signal() } else { color::accent() }).bind_opacity(&blink.interpolate(&[0.2, 1.0], &[if waiting() { 0.2 } else { 1.0 }, 1.0]))))),
+                    .child(typeset(text(move || props.patterns.with(|p| p.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
+                    .child(dynamic(move || (on() || waiting()).then(|| view().size(space::S2).rounded(radius::FULL).bg(move || if on() { color::success() } else { color::primary() }).bind_opacity(&blink.interpolate(&[0.2, 1.0], &[if waiting() { 0.2 } else { 1.0 }, 1.0]))))),
             )
             .child(thumb)
             .child(dynamic(move || {
                 if on() {
-                    Some(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &sweep).into_element())
+                    Some(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &sweep).into_element())
                 } else if waiting() {
-                    Some(typeset(text(move || word(0)), text::MICRO).absolute().right(space::S2).bottom(space::S1).text_color(color::accent).bind_opacity(&blink).into_element())
+                    Some(typeset(text(move || word(0)), text::CAPTION).absolute().right(space::S2).bottom(space::S1).text_color(color::primary).bind_opacity(&blink).into_element())
                 } else {
                     None
                 }
@@ -172,5 +172,5 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
             .children((0..n.div_ceil(ROW)).map(move |r| view().flex_row().gap(space::S2).children((r * ROW..((r + 1) * ROW).min(n)).map(slot))))
             .into_element()
     };
-    view().accessible(false).w_full().gap(space::S2).child(typeset(text(props.label), text::MICRO).text_color(color::muted_foreground)).child(dynamic(grid))
+    view().accessible(false).w_full().gap(space::S2).child(typeset(text(props.label), text::CAPTION).text_color(color::muted_foreground)).child(dynamic(grid))
 }

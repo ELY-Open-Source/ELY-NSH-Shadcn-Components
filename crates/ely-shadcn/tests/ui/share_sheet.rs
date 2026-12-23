@@ -28,7 +28,7 @@ fn targets_copy_and_access_report() {
     app.press("label:email").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:share 1"), "{:?}", app.screen().texts());
-    app.press("text:EDIT").unwrap();
+    app.press("text:edit").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:access 2"), "{:?}", app.screen().texts());
     app.press("label:copy link").unwrap();

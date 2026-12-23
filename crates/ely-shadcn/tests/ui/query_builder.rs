@@ -29,7 +29,7 @@ fn builds_the_query() {
     app.type_text("label:channel is", "4").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:channel is 4"), "{:?}", app.screen().texts());
-    app.press("ADD RULE").unwrap();
+    app.press("add rule").unwrap();
     assert!(app.settle());
     app.press("label:or").unwrap();
     assert!(app.settle());

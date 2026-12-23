@@ -70,9 +70,9 @@ fn times(rate: f64) -> SharedString {
 /// The ruler length at `size`.
 fn length(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 3.0,
-        Size::Default => space::S9 * 4.0,
-        Size::Large => space::S9 * 5.0,
+        Size::Small => space::S16 * 3.0,
+        Size::Default => space::S16 * 4.0,
+        Size::Large => space::S16 * 5.0,
     }
 }
 
@@ -90,14 +90,14 @@ pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -
         .items_end()
         .justify_between()
         .gap(space::S2)
-        .child(typeset(text(props.label), text::LABEL).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
         .child(
             view()
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
                 .child(view().style_when(move || (rate.get() - 1.0).abs() > f64::EPSILON, |s| s.hidden()).child(badge().label(props.normal).variant(BadgeVariant::Ink).size(Size::Small)))
-                .child(typeset(text(move || times(rate.get())), text::LABEL).text_color(color::accent)),
+                .child(typeset(text(move || times(rate.get())), text::LABEL).text_color(color::primary)),
         );
     let body = dynamic(move || {
         let ruled = props.variant.get() == PlaybackSpeedVariant::Ruler;
@@ -111,7 +111,7 @@ pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -
             .absolute()
             .left(space::S0)
             .right(space::S0)
-            .top(touch_height(space::S7) / 2.0)
+            .top(touch_height(space::S10) / 2.0)
             .flex_row()
             .justify_between()
             .pointer_events(PointerEvents::None)
@@ -121,8 +121,8 @@ pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -
                     .w(space::S0)
                     .items_center()
                     .gap(space::S1)
-                    .child(view().w(stroke::HAIRLINE).h(if whole { space::S3 } else { space::S2 }).bg(move || if whole { color::foreground() } else { color::muted_foreground() }))
-                    .child(typeset(text(times(r)), text::MICRO).whitespace_nowrap().text_color(move || if (rate.get() - r).abs() < f64::EPSILON { color::accent() } else { color::muted_foreground() }))
+                    .child(view().w(stroke::BORDER).h(if whole { space::S3 } else { space::S2 }).bg(move || if whole { color::foreground() } else { color::muted_foreground() }))
+                    .child(typeset(text(times(r)), text::CAPTION).whitespace_nowrap().text_color(move || if (rate.get() - r).abs() < f64::EPSILON { color::primary() } else { color::muted_foreground() }))
             }).collect::<Vec<_>>());
         let ruler = view()
             .relative()
@@ -138,12 +138,12 @@ pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -
                     .accessibility_label(move || Some(props.label.get()))
                     .on_change(move |next: &SliderValue| pick(next.end()))
                     .w_full()
-                    .track_style(|s| s.w_full().h(touch_height(space::S7)).justify_center())
-                    .indicator_style(|s| s.h(stroke::HAIRLINE).w_full().bg(color::border))
+                    .track_style(|s| s.w_full().h(touch_height(space::S10)).justify_center())
+                    .indicator_style(|s| s.h(stroke::BORDER).w_full().bg(color::border))
                     .range_style(|s| s.bg(color::foreground))
-                    .thumb_style(|s| state_transition(s.w(space::S7).h(space::S5).rounded(radius::KEY).border(stroke::BORDER).items_center().justify_center()))
-                    .thumb_class(Some(SharedString::from("bg-card border-foreground data-dragging:border-accent focus-visible:border-ring")))
-                    .render_thumb(move |_: &SliderThumbContext| view().size_full().items_center().justify_center().child(typeset(text(move || times(rate.get())), text::MICRO).text_color(color::accent))),
+                    .thumb_style(|s| state_transition(s.w(space::S10).h(space::S6).rounded(radius::SM).border(stroke::BORDER).items_center().justify_center()))
+                    .thumb_class(Some(SharedString::from("bg-card border-foreground data-dragging:border-primary focus-visible:border-ring")))
+                    .render_thumb(move |_: &SliderThumbContext| view().size_full().items_center().justify_center().child(typeset(text(move || times(rate.get())), text::CAPTION).text_color(color::primary))),
             );
         if ruled { ruler.into_element() } else { segments.into_element() }
     });

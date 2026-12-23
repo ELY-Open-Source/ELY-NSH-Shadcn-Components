@@ -24,10 +24,10 @@ fn Probe() -> impl IntoElement {
 fn tabs_show_and_close_reports() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("MIXER"), "{:?}", app.screen().texts());
+    assert!(app.shows("mixer"), "{:?}", app.screen().texts());
     assert!(app.shows("strips"), "{:?}", app.screen().texts());
     app.press("label:close patchbay").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:close 1"), "{:?}", app.screen().texts());
-    assert!(!app.shows("PATCHBAY"), "{:?}", app.screen().texts());
+    assert!(!app.shows("patchbay"), "{:?}", app.screen().texts());
 }

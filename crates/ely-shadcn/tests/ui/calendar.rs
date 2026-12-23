@@ -17,10 +17,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_picks_and_a_range_takes_two() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("DE") && app.shows("SU"), "{:?}", app.screen().texts());
+    assert!(app.shows("de") && app.shows("su"), "{:?}", app.screen().texts());
     app.press("label:on").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("JA"), "{:?}", app.screen().texts());
+    assert!(app.shows("ja"), "{:?}", app.screen().texts());
     app.press("label:back").unwrap();
     assert!(app.settle(), "the app never settled");
     app.press("text:15").unwrap();

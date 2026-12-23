@@ -104,16 +104,15 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
             .child(
-                typeset(text(move || code(i)), text::MICRO)
-                    .uppercase()
-                    .w(space::S5)
+                typeset(text(move || code(i)), text::CAPTION)
+                    .w(space::S6)
                     .text_center()
-                    .rounded(radius::KEY)
-                    .border(stroke::HAIRLINE)
-                    .border_color(move || if on() { color::accent() } else { quiet() })
-                    .text_color(move || if on() { color::accent() } else { quiet() }),
+                    .rounded(radius::SM)
+                    .border(stroke::BORDER)
+                    .border_color(move || if on() { color::primary() } else { quiet() })
+                    .text_color(move || if on() { color::primary() } else { quiet() }),
             )
-            .child(typeset(text(move || name(i)), text::LABEL).uppercase().number_of_lines(1).flex_1().text_color(move || if on() { face() } else { quiet() }).bind_opacity(&names).style_when(folded, |s| s.hidden()))
+            .child(typeset(text(move || name(i)), text::LABEL).number_of_lines(1).flex_1().text_color(move || if on() { face() } else { quiet() }).bind_opacity(&names).style_when(folded, |s| s.hidden()))
     };
     let group = move |g: usize| {
         let heading = move || props.sections.with(|t| t.get(g).cloned().unwrap_or_default());
@@ -131,8 +130,8 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
                 })
             })
             .pt(space::S3)
-            .child(typeset(text(heading), text::MICRO).uppercase().px(space::S3).pb(space::S1).text_color(quiet).bind_opacity(&names).style_when(folded, |s| s.hidden()))
-            .child(view().mx(space::S3).h(stroke::HAIRLINE).bg(quiet).style_when(move || !folded.get(), |s| s.hidden()))
+            .child(typeset(text(heading), text::CAPTION).px(space::S3).pb(space::S1).text_color(quiet).bind_opacity(&names).style_when(folded, |s| s.hidden()))
+            .child(view().mx(space::S3).h(stroke::BORDER).bg(quiet).style_when(move || !folded.get(), |s| s.hidden()))
             .children(rows.into_iter().map(row))
     };
     view()
@@ -140,12 +139,12 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
         .role(AccessibilityRole::Navigation)
         .label(props.label)
         .h_full()
-        .w(move || if folded.get() { size::CONTROL_LARGE + space::S6 } else { space::S9 * 4.0 })
+        .w(move || if folded.get() { size::CONTROL_LARGE + space::S8 } else { space::S16 * 4.0 })
         .bg(move || if ink() { color::foreground() } else { color::card() })
         .border_r(stroke::BORDER)
         .border_color(color::foreground)
         .child(
-            view().flex_row().justify_end().p(space::S1).border_b(stroke::HAIRLINE).border_color(quiet).child(
+            view().flex_row().justify_end().p(space::S1).border_b(stroke::BORDER).border_color(quiet).child(
                 view().rotate(move || Radians(if folded.get() { 0.0 } else { std::f32::consts::PI })).child(
                     icon_button()
                         .glyph(IconGlyph::ArrowRight)
@@ -161,7 +160,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
                     .relative()
                     .pb(space::S3)
                     .child(dynamic(move || view().children((0..props.sections.with(Vec::len)).map(group))))
-                    .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(touch_height(size::CONTROL)).bg(color::accent).bind_transform(TransformKind::TranslateY, &y)),
+                    .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(touch_height(size::CONTROL)).bg(color::primary).bind_transform(TransformKind::TranslateY, &y)),
             ),
         )
         .child(
@@ -170,10 +169,10 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
                 .items_center()
                 .gap(space::S2)
                 .p(space::S3)
-                .border_t(stroke::HAIRLINE)
+                .border_t(stroke::BORDER)
                 .border_color(quiet)
                 .style_when(move || props.footer.with(|f| f.is_empty()), |s| s.hidden())
-                .child(view().size(space::S2).bg(color::accent))
-                .child(typeset(text(props.footer), text::MICRO).uppercase().number_of_lines(1).text_color(quiet).bind_opacity(&names).style_when(folded, |s| s.hidden())),
+                .child(view().size(space::S2).bg(color::primary))
+                .child(typeset(text(props.footer), text::CAPTION).number_of_lines(1).text_color(quiet).bind_opacity(&names).style_when(folded, |s| s.hidden())),
         )
 }

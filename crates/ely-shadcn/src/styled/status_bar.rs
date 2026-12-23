@@ -50,9 +50,9 @@ pub enum StatusBarEvent {
 #[component]
 pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoElement {
     let ink = move || props.variant.get() == StatusBarVariant::Ink;
-    let fore = move || if ink() { color::inverse_foreground() } else { color::foreground() };
-    let quiet = move || if ink() { color::inverse_line() } else { color::muted_foreground() };
-    let tag = move || if ink() { color::inverse_foreground() } else { color::muted_foreground() };
+    let fore = move || if ink() { color::card_foreground() } else { color::foreground() };
+    let quiet = move || if ink() { color::border() } else { color::muted_foreground() };
+    let tag = move || if ink() { color::card_foreground() } else { color::muted_foreground() };
     let (rise, lit) = (animated_value(0.0), animated_value(0.0));
     effect(move || {
         let _ = props.message.get();
@@ -83,13 +83,13 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
             .gap(space::S2)
             .h_full()
             .px(space::S3)
-            .border_l(stroke::HAIRLINE)
+            .border_l(stroke::BORDER)
             .border_color(quiet)
             .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(when(is_desktop, move || typeset(text(name), text::MICRO).uppercase().text_color(tag)))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(when(is_desktop, move || typeset(text(name), text::CAPTION).text_color(tag)))
             .child(typeset(text(value), text::BODY).number_of_lines(1).text_color(fore))
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::accent).bind_opacity(&flash))
+            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).bind_opacity(&flash))
     };
     view()
         .accessible(true)
@@ -101,7 +101,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .h(touch_height(size::CONTROL))
         .border_t(stroke::BORDER)
         .border_color(fore)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .overflow_hidden()
         .child(
             view()
@@ -114,8 +114,8 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                 .accessible(true)
                 .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
                 .bind_transform(TransformKind::TranslateY, &rise)
-                .child(view().size(space::S2).bg(move || if ink() { color::signal() } else { color::accent() }).bind_opacity(&lit))
-                .child(typeset(text(props.message), text::BODY).number_of_lines(1).flex_shrink(1.0).text_color(move || if ink() { color::signal() } else { color::foreground() })),
+                .child(view().size(space::S2).bg(move || if ink() { color::success() } else { color::primary() }).bind_opacity(&lit))
+                .child(typeset(text(props.message), text::BODY).number_of_lines(1).flex_shrink(1.0).text_color(move || if ink() { color::success() } else { color::foreground() })),
         )
         .child(dynamic(move || scroll().horizontal().flex_1().min_w(space::S0).h_full().child(view().flex_row().min_w(relative(1.0)).justify_end().h_full().children((0..props.values.with(Vec::len)).map(cell))).into_element()))
 }

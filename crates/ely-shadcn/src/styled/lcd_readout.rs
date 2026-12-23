@@ -89,9 +89,9 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
         animate(&glow, if on { 1.0 } else { 0.0 }, motion::SLOW, motion::OUT);
         cx.emit(LcdReadoutEvent::Backlight(on));
     };
-    let ink = move || if lit() { color::inverse_accent() } else { color::foreground() };
-    let ghost = move || if lit() { color::inverse_line() } else { color::led_off() };
-    let window = move || if lit() { color::inverse() } else { color::card() };
+    let ink = move || if lit() { color::primary() } else { color::foreground() };
+    let ghost = move || if lit() { color::border() } else { color::muted() };
+    let window = move || if lit() { color::card() } else { color::card() };
     let row = move |r: usize| {
         let sweep = animated_value(1.0);
         effect(move || {
@@ -117,10 +117,10 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
                             .h(px(c * 1.6))
                             .items_center()
                             .justify_center()
-                            .border(stroke::HAIRLINE)
+                            .border(stroke::BORDER)
                             .border_color(AdaptiveColor::TRANSPARENT)
                             .bg(ghost)
-                            .child(text(ch.to_string()).font_family(text::READOUT.font).font_weight(FontWeight(text::READOUT.weight)).text_size(px(c * 1.2)).line_height(px(c * 1.6)).text_color(ink))
+                            .child(text(ch.to_string()).font_family(text::STAT.font).font_weight(FontWeight(text::STAT.weight)).text_size(px(c * 1.2)).line_height(px(c * 1.6)).text_color(ink))
                     }))
                     .into_element()
             }))
@@ -137,13 +137,13 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
         .relative()
         .p(space::S2)
         .gap(space::S1)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if lit() { color::inverse() } else { color::foreground() })
+        .border_color(move || if lit() { color::card() } else { color::foreground() })
         .bg(window)
         .overflow_hidden()
         .focus_visible(|s| s.border_color(color::ring))
-        .child(view().absolute().inset(space::S0).bg(move || if lit() { color::signal() } else { color::accent() }).bind_opacity(&glow.interpolate(&[0.0, 1.0], &[0.0, 0.12])))
+        .child(view().absolute().inset(space::S0).bg(move || if lit() { color::success() } else { color::primary() }).bind_opacity(&glow.interpolate(&[0.0, 1.0], &[0.0, 0.12])))
         .child(row(0))
         .child(row(1));
     let lamp = state_transition(nsh_base::button())
@@ -153,10 +153,10 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
         .items_center()
         .justify_center()
         .size(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if backlight.get() { color::signal() } else { color::led_off() }));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if backlight.get() { color::success() } else { color::muted() }));
     view().flex_row().items_center().self_start().gap(space::S2).child(screen).child(lamp)
 }

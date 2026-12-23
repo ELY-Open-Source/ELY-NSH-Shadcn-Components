@@ -64,9 +64,9 @@ pub fn FunnelChart(props: FunnelChartProps, cx: Scope<FunnelChartEvent>) -> impl
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(typeset(text(props.stages.with(|s| s.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(props.stages.with(|s| s.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
                 .child(typeset(text(reading(value(i), &props.unit.get())), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(format!("−{drop:.1}%")), text::LABEL).text_color(color::accent))
+                .child(typeset(text(format!("−{drop:.1}%")), text::LABEL).text_color(color::primary))
         }))
     });
     let bars = dynamic(move || {
@@ -78,9 +78,9 @@ pub fn FunnelChart(props: FunnelChartProps, cx: Scope<FunnelChartEvent>) -> impl
                 grow.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::SLOW).delay(motion::FAST * i as f32).easing(motion::OUT));
             }
             let bar = view().h_full().w(move || relative(share(i))).bg(move || ink(i)).bind_transform(TransformKind::ScaleX, &grow);
-            let track = view().relative().flex_1().h(space::S5).justify_center();
+            let track = view().relative().flex_1().h(space::S6).justify_center();
             let lane = if steps {
-                let ghost = view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(move || relative(if i == 0 { share(0) } else { share(i - 1) })).border(stroke::HAIRLINE).border_color(color::border);
+                let ghost = view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(move || relative(if i == 0 { share(0) } else { share(i - 1) })).border(stroke::BORDER).border_color(color::border);
                 track.items_start().child(ghost).child(bar.origin_left())
             } else {
                 track.items_center().child(bar)
@@ -93,19 +93,19 @@ pub fn FunnelChart(props: FunnelChartProps, cx: Scope<FunnelChartEvent>) -> impl
                     picked.set(row);
                     cx.emit(FunnelChartEvent::Hover(row));
                 })
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S9 * 4.0, space::S5)))
+                .hit_slop(touch_slop(nsh_core::Size::new(space::S16 * 4.0, space::S6)))
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
                 .min_h(touch_height(size::CONTROL))
                 .px(space::S1)
                 .rounded(radius::NONE)
-                .border(stroke::HAIRLINE)
-                .border_color(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                .border(stroke::BORDER)
+                .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                 .focus_visible(|s| s.border_color(color::ring))
-                .child(typeset(text(move || props.stages.with(|s| s.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().w(space::S9 * 1.25).number_of_lines(1).text_color(color::muted_foreground))
+                .child(typeset(text(move || props.stages.with(|s| s.get(i).cloned().unwrap_or_default())), text::CAPTION).w(space::S16 * 1.25).number_of_lines(1).text_color(color::muted_foreground))
                 .child(lane)
-                .child(typeset(text(move || format!("{:.0}%", share(i) * 100.0)), text::LABEL).w(space::S7).text_right().text_color(color::foreground))
+                .child(typeset(text(move || format!("{:.0}%", share(i) * 100.0)), text::LABEL).w(space::S10).text_right().text_color(color::foreground))
         }))
     });
     view()

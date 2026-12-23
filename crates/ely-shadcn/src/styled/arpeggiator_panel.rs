@@ -90,9 +90,9 @@ fn pattern(mode: u32, octaves: u32) -> Vec<u32> {
 #[component]
 pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanelEvent>) -> impl IntoElement {
     let wide = move || match props.size.get() {
-        Size::Small => space::S9.0 * 3.0,
-        Size::Default => space::S9.0 * 4.0,
-        Size::Large => space::S9.0 * 5.0,
+        Size::Small => space::S16.0 * 3.0,
+        Size::Default => space::S16.0 * 4.0,
+        Size::Large => space::S16.0 * 5.0,
     };
     let ink = move || props.variant.get() == ArpeggiatorPanelVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -117,19 +117,19 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
     });
     let preview = move || canvas(move || {
         let (seq, w, g) = (notes(), wide(), gate.get());
-        let h = space::S9.0;
+        let h = space::S16.0;
         let (n, top) = (seq.len().max(1) as f32, (octaves.get() * 12) as f32);
         let col = w / n;
-        let line = if ink() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0);
+        let line = if ink() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0);
         for o in 0..=octaves.get() {
             let y = h - (o * 12) as f32 / top * (h - space::S2.0) - space::S1.0;
             p = p.begin_path().move_to(0.0, y).line_to(w, y).stroke();
         }
-        p = p.fill_color(nsh_core::prelude::color(if ink() { color::inverse_accent() } else { color::foreground() }));
+        p = p.fill_color(nsh_core::prelude::color(if ink() { color::primary() } else { color::foreground() }));
         for (i, semitone) in seq.iter().enumerate() {
             let y = h - *semitone as f32 / top * (h - space::S2.0) - space::S2.0;
-            p = p.fill_rect(i as f32 * col + stroke::HAIRLINE.0, y, (col * g - stroke::BORDER.0).max(stroke::BORDER.0), space::S1.0);
+            p = p.fill_rect(i as f32 * col + stroke::BORDER.0, y, (col * g - stroke::BORDER.0).max(stroke::BORDER.0), space::S1.0);
         }
         p
     })
@@ -141,16 +141,16 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         view()
             .relative()
             .w(px(wide()))
-            .h(space::S9)
+            .h(space::S16)
             .overflow_hidden()
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
-            .border_color(move || if ink() { color::inverse_line() } else { color::foreground() })
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(col)).bg(color::hatch).bind_transform(TransformKind::TranslateX, &head.interpolate(&[0.0, n], &[0.0, n * col])))
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(move || if ink() { color::border() } else { color::foreground() })
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(col)).bg(color::border).bind_transform(TransformKind::TranslateX, &head.interpolate(&[0.0, n], &[0.0, n * col])))
             .child(preview())
             .into_element()
     };
-    let caption = move |i: usize| typeset(text(move || word(i)), text::MICRO).text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() });
+    let caption = move |i: usize| typeset(text(move || word(i)), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() });
     let hold = state_transition(nsh_base::button())
         .accessibility_label(move || Some(word(2)))
         .selected(latch)
@@ -164,11 +164,11 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         .gap(space::S1)
         .px(space::S2)
         .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
-        .border_color(move || if ink() { color::inverse_line() } else { color::foreground() })
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if latch.get() { color::signal() } else { color::led_off() }))
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
+        .border_color(move || if ink() { color::border() } else { color::foreground() })
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if latch.get() { color::success() } else { color::muted() }))
         .child(caption(2));
     view()
         .role(AccessibilityRole::Group)
@@ -179,10 +179,10 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         .min_h(auto())
         .gap(space::S3)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if ink() { color::inverse() } else { color::foreground() })
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .border_color(move || if ink() { color::card() } else { color::foreground() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .child(dynamic(screen))
         .child(
             segmented_control()

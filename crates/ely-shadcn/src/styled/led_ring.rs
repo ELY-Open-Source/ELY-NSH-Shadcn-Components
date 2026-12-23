@@ -80,9 +80,9 @@ fn lights(mode: u32, i: usize) -> (Vec<f32>, Vec<f32>) {
 #[component]
 pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement {
     let wide = move || match props.size.get() {
-        Size::Small => space::S9.0,
-        Size::Default => space::S9.0 * 1.5,
-        Size::Large => space::S9.0 * 2.0,
+        Size::Small => space::S16.0,
+        Size::Default => space::S16.0 * 1.5,
+        Size::Large => space::S16.0 * 2.0,
     };
     let ink = move || props.variant.get() == LedRingVariant::Ink;
     let (at, mode) = (signal(props.value.get_untracked().clamp(0.0, 1.0)), signal(props.mode.get_untracked() % 3));
@@ -108,12 +108,12 @@ pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement
     });
     let name = move || props.modes.with(|m| m.get(mode.get() as usize).cloned().unwrap_or_default());
     let readout = move || props.readout.get().replace("{value}", &format!("{:.0}", at.get() * 100.0));
-    let lit = move || if ink() { color::inverse_accent() } else { color::signal() };
+    let lit = move || if ink() { color::primary() } else { color::success() };
     let track = canvas(move || {
         let (w, rad) = (wide(), |deg: f32| (deg - 90.0) * PI / 180.0);
         Painter::new()
-            .stroke_color(nsh_core::prelude::color(if ink() { color::inverse_line() } else { color::border() }))
-            .line_width(stroke::HAIRLINE.0)
+            .stroke_color(nsh_core::prelude::color(if ink() { color::border() } else { color::border() }))
+            .line_width(stroke::BORDER.0)
             .begin_path()
             .arc(w / 2.0, w / 2.0, w / 2.0 - space::S4.0, rad(-ARC), rad(ARC))
             .stroke()
@@ -135,9 +135,9 @@ pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement
                     .left(px(w / 2.0 + r * a.cos() - space::S2.0 / 2.0))
                     .top(px(w / 2.0 + r * a.sin() - space::S2.0 / 2.0))
                     .size(space::S2)
-                    .rounded(radius::PILL)
-                    .bg(color::led_off)
-                    .child(view().absolute().inset(space::S0).rounded(radius::PILL).bg(lit).bind_opacity(&level.interpolate(&stops, &glow)))
+                    .rounded(radius::FULL)
+                    .bg(color::muted)
+                    .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(lit).bind_opacity(&level.interpolate(&stops, &glow)))
             }))
             .into_element()
     };
@@ -159,13 +159,13 @@ pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement
         .min_w(touch_height(px(0.0)))
         .w(move || px(wide()))
         .h(move || px(wide()))
-        .rounded(radius::PILL)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .rounded(radius::FULL)
+        .bg(move || if ink() { color::card() } else { color::card() })
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .focus_visible(|s| s.border_color(color::ring))
         .child(track)
         .child(dynamic(ring))
-        .child(typeset(text(readout), text::LABEL).text_color(move || if ink() { color::inverse_foreground() } else { color::foreground() }))
-        .child(typeset(text(name), text::MICRO).text_color(move || if ink() { color::inverse_accent() } else { color::muted_foreground() }))
+        .child(typeset(text(readout), text::LABEL).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
+        .child(typeset(text(name), text::CAPTION).text_color(move || if ink() { color::primary() } else { color::muted_foreground() }))
 }

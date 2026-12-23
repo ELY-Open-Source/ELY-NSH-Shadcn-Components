@@ -63,13 +63,13 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(space::S3)
-        .min_h(touch_height(size::PANEL_HEADER))
+        .min_h(touch_height(size::HEADER))
         .pl(space::S4)
         .pr(space::S2)
         .border_b(stroke::BORDER)
         .border_color(color::foreground)
-        .child(view().w(stroke::FOCUS).h(space::S4).bg(color::accent))
-        .child(typeset(text(props.title), text::TITLE).uppercase().flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground))
+        .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary))
+        .child(typeset(text(props.title), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground))
         .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(DrawerEvent::Close)));
     nsh_base::sheet()
         .open(move || Some(props.open.get()))
@@ -82,14 +82,14 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .accessibility_label(move || Some(props.title.get()))
         .grabber(bottom)
         .grabber_accessibility_label(move || Some(props.grabber.get()))
-        .grabber_style(|s| s.self_center().w(space::S7).h(stroke::FOCUS).my(space::S2).rounded(radius::PILL).bg(color::muted_foreground))
+        .grabber_style(|s| s.self_center().w(space::S10).h(stroke::BORDER).my(space::S2).rounded(radius::FULL).bg(color::muted_foreground))
         .detents(move || if bottom() { vec![SheetDetent::Medium, SheetDetent::Large] } else { Vec::new() })
         .popup_style(move |s| {
             let s = s.bg(color::card).border_color(color::foreground);
             match props.variant.get() {
-                DrawerVariant::Right => s.w_full().max_w(space::S9 * 6.0).h_full().border_l(stroke::BORDER),
-                DrawerVariant::Left => s.w_full().max_w(space::S9 * 6.0).h_full().border_r(stroke::BORDER),
-                DrawerVariant::Bottom => s.w_full().border_t(stroke::BORDER).rounded_t(radius::STANDARD),
+                DrawerVariant::Right => s.w_full().max_w(space::S16 * 6.0).h_full().border_l(stroke::BORDER),
+                DrawerVariant::Left => s.w_full().max_w(space::S16 * 6.0).h_full().border_r(stroke::BORDER),
+                DrawerVariant::Bottom => s.w_full().border_t(stroke::BORDER).rounded_t(radius::XL),
             }
         })
         .backdrop_style(|s| s.bg(color::foreground).opacity(0.4))

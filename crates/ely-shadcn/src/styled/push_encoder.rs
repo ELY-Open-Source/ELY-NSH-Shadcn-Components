@@ -58,9 +58,9 @@ pub enum PushEncoderEvent {
 
 fn face(size: Size) -> f32 {
     match size {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S6.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S8.0,
     }
 }
 
@@ -96,22 +96,22 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
     let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     let body = canvas(move || {
         let (mid, r) = (side() / 2.0, side() / 2.0 - stroke::BORDER.0);
-        let mut p = Painter::new().fill_color(paint(color::card())).stroke_color(paint(color::foreground())).line_width(stroke::BORDER.0).begin_path().arc(mid, mid, r, 0.0, 2.0 * PI).fill().stroke();
+        let mut p = Painter::new().fill_color(paint(color::card())).stroke_color(paint(color::foreground())).line_width(stroke::LINE.0).begin_path().arc(mid, mid, r, 0.0, 2.0 * PI).fill().stroke();
         p = p.fill_color(paint(color::muted())).begin_path().arc(mid, mid, r * 0.55, 0.0, 2.0 * PI).fill();
-        p = p.save().translate(mid, mid).rotate(&angle).stroke_color(paint(color::muted_foreground())).line_width(stroke::HAIRLINE.0);
+        p = p.save().translate(mid, mid).rotate(&angle).stroke_color(paint(color::muted_foreground())).line_width(stroke::BORDER.0);
         for i in 0..20 {
             let a = i as f32 * PI / 10.0;
             p = p.begin_path().move_to(r * 0.7 * a.cos(), r * 0.7 * a.sin()).line_to((r - space::S1.0) * a.cos(), (r - space::S1.0) * a.sin()).stroke();
         }
-        p.fill_color(paint(color::accent())).fill_rect(-space::S1.0 / 2.0, -r + space::S1.0, space::S1.0, r * 0.35).restore()
+        p.fill_color(paint(color::primary())).fill_rect(-space::S1.0 / 2.0, -r + space::S1.0, space::S1.0, r * 0.35).restore()
     })
     .size(move || px(side()))
     .bind_transform(TransformKind::Scale, &dip);
     let control = knob
         .control(
             view()
-                .rounded(radius::PILL)
-                .border(stroke::FOCUS)
+                .rounded(radius::FULL)
+                .border(stroke::BORDER)
                 .border_color(AdaptiveColor::TRANSPARENT)
                 .focus(|s| s.border_color(color::ring))
                 .hit_slop(move || touch_slop(nsh_core::Size::new(px(side()), px(side()))))
@@ -134,28 +134,28 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .h(space::S5)
+            .h(space::S6)
             .px(space::S2)
-            .bg(move || if off == 0 { color::accent() } else { AdaptiveColor::TRANSPARENT })
-            .child(view().size(space::S1).bg(color::signal).style_when(move || loaded.get().map(i64::from) != Some(i()), |s| s.opacity(0.0)))
+            .bg(move || if off == 0 { color::primary() } else { AdaptiveColor::TRANSPARENT })
+            .child(view().size(space::S1).bg(color::success).style_when(move || loaded.get().map(i64::from) != Some(i()), |s| s.opacity(0.0)))
             .child(
                 typeset(text(move || option(i()).unwrap_or_default()), text::LABEL)
                     .number_of_lines(1)
                     .text_color(move || match (off == 0, panel()) {
-                        (true, _) => color::accent_foreground(),
+                        (true, _) => color::primary_foreground(),
                         (false, true) => color::muted_foreground(),
-                        (false, false) => color::inverse_line(),
+                        (false, false) => color::border(),
                     }),
             )
     };
     let window = view()
         .flex_1()
-        .min_w(space::S9)
+        .min_w(space::S16)
         .py(space::S1)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if panel() { color::card() } else { color::inverse() })
+        .bg(move || if panel() { color::card() } else { color::card() })
         .accessible(true)
         .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
         .child(line(-1))
@@ -165,7 +165,7 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(view().w(space::S1).h(space::S4).bg(color::accent).bind_opacity(&flash))
+        .child(view().w(space::S1).h(space::S4).bg(color::primary).bind_opacity(&flash))
         .child(typeset(text(move || loaded.get().map(|i| word(1).replace("{value}", &option(i as i64).unwrap_or_default())).unwrap_or_else(|| word(0).to_string())), text::LABEL).text_color(color::foreground));
     view().gap(space::S2).child(view().flex_row().items_center().gap(space::S3).child(control).child(window)).child(readout)
 }

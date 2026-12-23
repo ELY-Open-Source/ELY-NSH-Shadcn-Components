@@ -94,19 +94,19 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
             let hovered = signal(false);
             effect(move || animate(&rule, if hovered.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
             let tag = view()
-                .w(space::S7)
-                .h(space::S5)
+                .w(space::S10)
+                .h(space::S6)
                 .items_center()
                 .justify_center()
-                .border(stroke::HAIRLINE)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .rounded(radius::MICRO)
-                .child(typeset(text(extension(&file())), text::MICRO).text_color(color::foreground));
+                .rounded(radius::MD)
+                .child(typeset(text(extension(&file())), text::CAPTION).text_color(color::foreground));
             let meta = view()
                 .flex_row()
                 .gap(space::S3)
-                .child(typeset(text(size()), text::MICRO).text_color(color::muted_foreground).min_w(space::S9).text_right().style_when(move || stacked(), |s| s.min_w(space::S0).text_left()))
-                .child(typeset(text(when_changed()), text::MICRO).text_color(color::muted_foreground));
+                .child(typeset(text(size()), text::CAPTION).text_color(color::muted_foreground).min_w(space::S16).text_right().style_when(move || stacked(), |s| s.min_w(space::S0).text_left()))
+                .child(typeset(text(when_changed()), text::CAPTION).text_color(color::muted_foreground));
             let open = state_transition(nsh_base::button())
                 .accessibility_label(move || Some(SharedString::from(name(0).replace("{name}", &file()))))
                 .on_press(move || cx.emit(FileListEvent::Open(i as u32)))
@@ -116,7 +116,7 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
                 .flex_row()
                 .items_center()
                 .gap(space::S3)
-                .min_h(touch_height(space::S8))
+                .min_h(touch_height(space::S12))
                 .px(space::S2)
                 .hover(|s| s.bg(color::muted))
                 .focus_visible(|s| s.bg(color::muted))
@@ -134,9 +134,9 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
                 .flex_row()
                 .items_center()
                 .bind_transform(TransformKind::TranslateX, &slide)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
-                .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER * 2.0).bg(color::accent).origin_top().bind_transform(TransformKind::ScaleY, &rule))
+                .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER * 2.0).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &rule))
                 .child(open)
                 .child(
                     icon_button()

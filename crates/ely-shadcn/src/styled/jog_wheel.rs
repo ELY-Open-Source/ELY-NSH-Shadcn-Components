@@ -63,9 +63,9 @@ const DOTS: usize = 48;
 
 fn platter(size: Size) -> f32 {
     match size {
-        Size::Small => 2.0 * space::S9.0,
-        Size::Default => 3.0 * space::S9.0,
-        Size::Large => 4.0 * space::S9.0,
+        Size::Small => 2.0 * space::S16.0,
+        Size::Default => 3.0 * space::S16.0,
+        Size::Large => 4.0 * space::S16.0,
     }
 }
 
@@ -109,7 +109,7 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
     let disc = canvas(move || {
         let (mid, r) = (side() / 2.0, side() / 2.0 - stroke::BORDER.0);
         let angle = travel.mul(1.0 / r);
-        let (fill, rim, dot) = if ink() { (color::inverse(), color::card(), color::foreground()) } else { (color::card(), color::inverse(), color::inverse_foreground()) };
+        let (fill, rim, dot) = if ink() { (color::card(), color::card(), color::foreground()) } else { (color::card(), color::card(), color::card_foreground()) };
         let mut p = Painter::new()
             .fill_color(paint(rim))
             .begin_path()
@@ -117,7 +117,7 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
             .fill()
             .fill_color(paint(fill))
             .stroke_color(paint(color::foreground()))
-            .line_width(stroke::BORDER.0)
+            .line_width(stroke::LINE.0)
             .begin_path()
             .arc(mid, mid, r - space::S4.0, 0.0, 2.0 * PI)
             .fill()
@@ -127,12 +127,12 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
             let a = i as f32 * 2.0 * PI / DOTS as f32;
             p = p.fill_rect((r - space::S2.0) * a.cos() - stroke::BORDER.0 / 2.0, (r - space::S2.0) * a.sin() - stroke::BORDER.0 / 2.0, stroke::BORDER.0, stroke::BORDER.0);
         }
-        p.fill_color(paint(color::accent()))
-            .fill_rect(-space::S1.0 / 2.0, -(r - space::S4.0), space::S1.0, space::S5.0)
+        p.fill_color(paint(color::primary()))
+            .fill_rect(-space::S1.0 / 2.0, -(r - space::S4.0), space::S1.0, space::S6.0)
             .restore()
             .fill_color(paint(color::muted()))
             .begin_path()
-            .arc(mid, mid, space::S5.0, 0.0, 2.0 * PI)
+            .arc(mid, mid, space::S6.0, 0.0, 2.0 * PI)
             .fill()
             .stroke()
             .fill_color(paint(color::foreground()))
@@ -168,9 +168,9 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
             land(ended + coast, if coast == 0.0 { motion::FAST } else { motion::SLOW });
         })
         .hit_slop(move || touch_slop(nsh_core::Size::new(px(side()), px(side()))))
-        .rounded(radius::PILL)
-        .border(stroke::FOCUS)
-        .border_color(move || if touching.get() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+        .rounded(radius::FULL)
+        .border(stroke::BORDER)
+        .border_color(move || if touching.get() { color::primary() } else { AdaptiveColor::TRANSPARENT })
         .focus(|s| s.border_color(color::ring))
         .child(disc);
     let key = move |i: u32| {
@@ -186,13 +186,13 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
             .gap(space::S1)
             .h(touch_height(size::CONTROL_SMALL))
             .px(space::S2)
-            .rounded(radius::MICRO)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::card)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(view().size(space::S1).bg(move || if mode.get() == i { color::accent() } else { color::led_off() }))
-            .child(typeset(text(move || props.modes.with(|m| m.get(i as usize).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::foreground))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(view().size(space::S1).bg(move || if mode.get() == i { color::primary() } else { color::muted() }))
+            .child(typeset(text(move || props.modes.with(|m| m.get(i as usize).cloned().unwrap_or_default())), text::CAPTION).text_color(color::foreground))
     };
     view()
         .items_center()
@@ -201,9 +201,9 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
             view()
                 .px(space::S3)
                 .py(space::S1)
-                .rounded(radius::MICRO)
-                .bg(color::inverse)
-                .child(typeset(text(move || props.readout.get().replace("{value}", &format!("{:06}", frame.get()))), text::READOUT).text_color(color::signal)),
+                .rounded(radius::MD)
+                .bg(color::card)
+                .child(typeset(text(move || props.readout.get().replace("{value}", &format!("{:06}", frame.get()))), text::STAT).text_color(color::success)),
         )
         .child(wheel)
         .child(view().flex_row().gap(space::S2).child(key(0)).child(key(1)))

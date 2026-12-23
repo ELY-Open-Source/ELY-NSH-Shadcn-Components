@@ -84,11 +84,11 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
             .items_start()
             .gap(space::S3)
             .py(space::S2)
-            .border_b(stroke::HAIRLINE)
+            .border_b(stroke::BORDER)
             .border_color(color::border)
             .bind_opacity(&slide)
             .bind_transform(TransformKind::TranslateX, &slide.interpolate(&[0.0, 1.0], &[-space::S4.0, 0.0]))
-            .child(typeset(text(move || at(props.times, i)), text::BODY).number_of_lines(1).w(space::S9 + space::S2).flex_shrink_0().text_color(color::muted_foreground))
+            .child(typeset(text(move || at(props.times, i)), text::BODY).number_of_lines(1).w(space::S16 + space::S2).flex_shrink_0().text_color(color::muted_foreground))
             .child(dynamic(move || {
                 if lines() {
                     view()
@@ -107,19 +107,19 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
                         .child(
                             view()
                                 .relative()
-                                .size(space::S5)
+                                .size(space::S6)
                                 .items_center()
                                 .justify_center()
                                 .border(stroke::BORDER)
                                 .border_color(color::foreground)
-                                .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&flash))
-                                .child(typeset(text(move || SharedString::from(code(i))), text::MICRO).text_color(color::foreground)),
+                                .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&flash))
+                                .child(typeset(text(move || SharedString::from(code(i))), text::CAPTION).text_color(color::foreground)),
                         )
                         .child(
                             view()
                                 .flex_1()
                                 .min_w(space::S0)
-                                .child(typeset(text(move || at(props.actors, i)), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground))
+                                .child(typeset(text(move || at(props.actors, i)), text::LABEL).number_of_lines(1).text_color(color::foreground))
                                 .child(typeset(text(move || at(props.actions, i)), text::BODY).text_color(color::card_foreground)),
                         )
                         .into_element()

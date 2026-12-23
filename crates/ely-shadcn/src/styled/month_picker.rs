@@ -99,7 +99,7 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
     let turn = move |step: i32| {
         page.update(|p| *p += if years() { step * CELLS } else { step });
         if !reduce_motion() {
-            slide.keyframes([Keyframe::new(space::S5.0 * step as f32), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+            slide.keyframes([Keyframe::new(space::S6.0 * step as f32), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
         }
     };
     let control = move |at: usize| props.controls.with(|c| c.get(at).cloned().unwrap_or_default());
@@ -120,12 +120,12 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
             .items_center()
             .justify_center()
             .h(px(height))
-            .border(stroke::HAIRLINE)
+            .border(stroke::BORDER)
             .border_color(color::border)
             .hover(|s| s.border_color(color::foreground))
             .focus_visible(|s| s.border_color(color::ring))
-            .child(typeset(text(name), text::LABEL).uppercase().text_color(move || if picked() == at { color::primary_foreground() } else { color::foreground() }))
-            .child(view().absolute().bottom(space::S1).w(space::S3).h(stroke::BORDER).bg(color::accent).style_when(move || !current(), |s| s.hidden()))
+            .child(typeset(text(name), text::LABEL).text_color(move || if picked() == at { color::primary_foreground() } else { color::foreground() }))
+            .child(view().absolute().bottom(space::S1).w(space::S3).h(stroke::BORDER).bg(color::primary).style_when(move || !current(), |s| s.hidden()))
     };
     let grid = view()
         .relative()
@@ -149,7 +149,7 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
         .label(props.label)
         .gap(space::S2)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)

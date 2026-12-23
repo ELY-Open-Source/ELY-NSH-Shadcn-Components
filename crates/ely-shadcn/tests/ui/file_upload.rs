@@ -22,8 +22,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_key_asks_and_a_row_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("2.0 KB") && app.shows("2 FILES") && app.shows("big.bin over 23.8 MB") && app.shows("NONE YET"), "{:?}", app.screen().texts());
-    app.press("text:CHOOSE >> nth=0").unwrap();
+    assert!(app.shows("2.0 KB") && app.shows("2 files") && app.shows("big.bin over 23.8 MB") && app.shows("none yet"), "{:?}", app.screen().texts());
+    app.press("text:choose >> nth=0").unwrap();
     assert!(app.shows("said:choose"));
     app.press("label:drop big.bin").unwrap();
     assert!(app.settle(), "the app never settled");

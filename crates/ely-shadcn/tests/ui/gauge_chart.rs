@@ -19,5 +19,5 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn reads_value_and_ends() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("12.0") && app.shows("DB") && app.shows("HIGH") && app.shows("30.0"), "{:?}", app.screen().texts());
+    assert!(app.shows("12.0") && app.shows("db") && app.shows("high") && app.shows("30.0"), "{:?}", app.screen().texts());
 }

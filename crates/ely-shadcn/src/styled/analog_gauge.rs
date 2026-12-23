@@ -54,9 +54,9 @@ const MAJOR: usize = 5;
 #[component]
 pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
     let wide = move || match props.size.get() {
-        Size::Small => space::S9.0 * 2.0,
-        Size::Default => space::S9.0 * 3.0,
-        Size::Large => space::S9.0 * 4.0,
+        Size::Small => space::S16.0 * 2.0,
+        Size::Default => space::S16.0 * 3.0,
+        Size::Large => space::S16.0 * 4.0,
     };
     let ink = move || props.variant.get() == AnalogGaugeVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -80,25 +80,25 @@ pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
         let over = to + (to - from) * 0.08;
         needle.keyframes([Keyframe::at(0.6, over), Keyframe::at(0.85, to - (to - from) * 0.02), Keyframe::new(to)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
     });
-    let line = move || if ink() { color::inverse_foreground() } else { color::foreground() };
+    let line = move || if ink() { color::card_foreground() } else { color::foreground() };
     let face = canvas(move || {
         let w = wide();
         let (cx, cy, r) = (w / 2.0, w * 0.8, w * 0.62);
         let rad = |deg: f32| (deg - 90.0) * PI / 180.0;
         let mut p = Painter::new()
-            .stroke_color(nsh_core::prelude::color(color::hatch()))
+            .stroke_color(nsh_core::prelude::color(color::border()))
             .line_width(space::S2.0)
             .begin_path()
             .arc(cx, cy, r - space::S3.0, rad(-SWING), rad(SWING))
             .stroke()
             .stroke_color(nsh_core::prelude::color(line()))
-            .line_width(stroke::HAIRLINE.0)
+            .line_width(stroke::BORDER.0)
             .begin_path()
             .arc(cx, cy, r, rad(-SWING), rad(SWING))
             .stroke();
         for k in 0..=MAJOR * 5 {
             let a = rad(-SWING + 2.0 * SWING * k as f32 / (MAJOR * 5) as f32);
-            let long = if k % 5 == 0 { space::S3.0 } else { space::S2.0 / 2.0 + stroke::HAIRLINE.0 };
+            let long = if k % 5 == 0 { space::S3.0 } else { space::S2.0 / 2.0 + stroke::BORDER.0 };
             p = p.begin_path().move_to(cx + r * a.cos(), cy + r * a.sin()).line_to(cx + (r + long) * a.cos(), cy + (r + long) * a.sin()).stroke();
         }
         p
@@ -117,31 +117,31 @@ pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
                 .relative()
                 .w(move || px(wide()))
                 .h(move || px(wide() * 0.62))
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .bg(move || if ink() { color::inverse() } else { color::card() })
+                .bg(move || if ink() { color::card() } else { color::card() })
                 .overflow_hidden()
                 .child(face)
                 .child(
                     view()
                         .absolute()
-                        .left(move || px(wide() / 2.0 - stroke::HAIRLINE.0))
+                        .left(move || px(wide() / 2.0 - stroke::BORDER.0))
                         .top(move || px(wide() * 0.8 - arm()))
                         .w(stroke::BORDER)
                         .h(move || px(arm() * 2.0))
                         .bind_transform(TransformKind::Rotate, &needle)
-                        .child(view().w_full().h(move || px(arm())).bg(move || if ink() { color::inverse_accent() } else { color::foreground() })),
+                        .child(view().w_full().h(move || px(arm())).bg(move || if ink() { color::primary() } else { color::foreground() })),
                 )
-                .child(view().absolute().left(move || px(wide() / 2.0 - space::S2.0)).top(move || px(wide() * 0.8 - space::S2.0)).size(space::S4).rounded(radius::PILL).bg(line))
-                .child(typeset(text(move || word(0)), text::MICRO).absolute().left(space::S0).right(space::S0).top(move || px(wide() * 0.34)).text_center().text_color(line)),
+                .child(view().absolute().left(move || px(wide() / 2.0 - space::S2.0)).top(move || px(wide() * 0.8 - space::S2.0)).size(space::S4).rounded(radius::FULL).bg(line))
+                .child(typeset(text(move || word(0)), text::CAPTION).absolute().left(space::S0).right(space::S0).top(move || px(wide() * 0.34)).text_center().text_color(line)),
         )
         .child(
             view()
                 .flex_row()
                 .justify_between()
-                .child(typeset(text(move || word(1)), text::MICRO).text_color(color::muted_foreground))
+                .child(typeset(text(move || word(1)), text::CAPTION).text_color(color::muted_foreground))
                 .child(typeset(text(move || format!("{:.1}", props.value.get())), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(move || word(2)), text::MICRO).text_color(color::muted_foreground)),
+                .child(typeset(text(move || word(2)), text::CAPTION).text_color(color::muted_foreground)),
         )
 }

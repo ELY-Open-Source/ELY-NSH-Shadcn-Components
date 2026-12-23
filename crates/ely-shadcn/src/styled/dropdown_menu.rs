@@ -89,8 +89,8 @@ pub fn DropdownMenu(props: DropdownMenuProps, cx: Scope<DropdownMenuEvent>) -> i
             .px(space::S3)
             .hover(|s| s.bg(color::muted))
             .focus(|s| s.bg(color::muted))
-            .child(view().size(space::S4).items_center().justify_center().border(stroke::HAIRLINE).border_color(move || if on() { color::accent() } else { color::border() }).child(view().bind_transform(TransformKind::Scale, &tick).text_color(color::accent).child(icon().glyph(IconGlyph::Check).size(Size::Small))))
-            .child(typeset(text(move || name(i)), text::LABEL).uppercase().text_color(move || if on() { color::foreground() } else { color::muted_foreground() }))
+            .child(view().size(space::S4).items_center().justify_center().border(stroke::BORDER).border_color(move || if on() { color::primary() } else { color::border() }).child(view().bind_transform(TransformKind::Scale, &tick).text_color(color::primary).child(icon().glyph(IconGlyph::Check).size(Size::Small))))
+            .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if on() { color::foreground() } else { color::muted_foreground() }))
     };
     let key = state_transition(nsh_base::button())
         .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.trigger.get(), name(value.get())))))
@@ -100,7 +100,7 @@ pub fn DropdownMenu(props: DropdownMenuProps, cx: Scope<DropdownMenuEvent>) -> i
         .self_start()
         .min_h(move || touch_height(height(props.size.get())))
         .px(space::S3)
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(move || if quiet() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(move || if quiet() { AdaptiveColor::TRANSPARENT } else { color::card() })
@@ -108,14 +108,14 @@ pub fn DropdownMenu(props: DropdownMenuProps, cx: Scope<DropdownMenuEvent>) -> i
         .focus_visible(|s| s.bg(color::muted))
         .child(
             view()
-                .child(typeset(text(props.trigger), text::MICRO).uppercase().text_color(color::muted_foreground).style_when(quiet, |s| s.hidden()))
+                .child(typeset(text(props.trigger), text::CAPTION).text_color(color::muted_foreground).style_when(quiet, |s| s.hidden()))
                 .child(dynamic(move || {
                     let at = value.get();
                     let rise = animated_value(0.0);
                     if !reduce_motion() {
                         rise.keyframes([Keyframe::new(space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
                     }
-                    typeset(text(move || name(at)), text::LABEL).uppercase().text_color(color::foreground).bind_transform(TransformKind::TranslateY, &rise)
+                    typeset(text(move || name(at)), text::LABEL).text_color(color::foreground).bind_transform(TransformKind::TranslateY, &rise)
                 })),
         )
         .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
@@ -133,5 +133,5 @@ pub fn DropdownMenu(props: DropdownMenuProps, cx: Scope<DropdownMenuEvent>) -> i
         .popup_starting_style(popup_away)
         .popup_ending_style(popup_away)
         .trigger(key)
-        .child(view().accessible(true).role(AccessibilityRole::Group).label(props.label).min_w(space::S9 * 4.0).py(space::S1).child(dynamic(move || view().children((0..props.items.with(Vec::len)).map(row)))))
+        .child(view().accessible(true).role(AccessibilityRole::Group).label(props.label).min_w(space::S16 * 4.0).py(space::S1).child(dynamic(move || view().children((0..props.items.with(Vec::len)).map(row)))))
 }

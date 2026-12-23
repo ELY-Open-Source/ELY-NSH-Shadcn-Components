@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn remove_key_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("XLR"), "{:?}", app.screen().texts());
+    assert!(app.shows("xlr"), "{:?}", app.screen().texts());
     app.press("label:remove xlr").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("removed:1"), "{:?}", app.screen().texts());

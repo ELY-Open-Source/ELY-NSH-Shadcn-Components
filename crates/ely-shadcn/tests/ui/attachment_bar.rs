@@ -23,10 +23,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_fold_opens_and_chips_report() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("MORE 2") && app.shows("4 ON"), "{:?}", app.screen().texts());
+    assert!(app.shows("more 2") && app.shows("4 on"), "{:?}", app.screen().texts());
     app.press("label:more 2").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(!app.shows("MORE 2"), "{:?}", app.screen().texts());
+    assert!(!app.shows("more 2"), "{:?}", app.screen().texts());
     app.press("label:a.txt 10 B >> nth=0").unwrap();
     assert!(app.shows("said:open 0"));
     app.press("label:clip >> nth=0").unwrap();

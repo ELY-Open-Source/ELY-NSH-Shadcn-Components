@@ -71,7 +71,7 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
             side.timing_with(1.0, Timing { delay_ms: motion::FAST * i as f32, ..Timing::new(motion::SLOW, motion::OUT) });
         }
     }
-    let ink = move || if stamp() { color::inverse_foreground() } else { color::foreground() };
+    let ink = move || if stamp() { color::card_foreground() } else { color::foreground() };
     let mark = dynamic(move || {
         let side = face(size.get()).line_height * 1.5;
         let bar = |horizontal: bool, origin_start: bool, v: &AnimatedValue| {
@@ -86,9 +86,9 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
             .child(bar(false, true, &sides[1]))
             .child(bar(true, false, &sides[2]))
             .child(bar(false, false, &sides[3]))
-            .child(view().absolute().w(side / 2.0).h(stroke::HAIRLINE).bg(ink))
-            .child(view().absolute().h(side / 2.0).w(stroke::HAIRLINE).bg(ink))
-            .child(view().size(side / 4.0).rounded(radius::PILL).bg(move || if stamp() { color::inverse_accent() } else { color::accent() }).bind_transform(TransformKind::Scale, &sides[4]))
+            .child(view().absolute().w(side / 2.0).h(stroke::BORDER).bg(ink))
+            .child(view().absolute().h(side / 2.0).w(stroke::BORDER).bg(ink))
+            .child(view().size(side / 4.0).rounded(radius::FULL).bg(move || if stamp() { color::primary() } else { color::primary() }).bind_transform(TransformKind::Scale, &sides[4]))
     });
     view()
         .accessible(true)
@@ -102,8 +102,8 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
         .items_center()
         .gap(space::S3)
         .p(move || if stamp() { space::S3 } else { space::S0 })
-        .rounded(radius::MICRO)
-        .bg(move || if stamp() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
+        .rounded(radius::MD)
+        .bg(move || if stamp() { color::card() } else { AdaptiveColor::TRANSPARENT })
         .child(mark)
         .child(dynamic(move || {
             (variant.get() != LogoVariant::Mark).then(|| {
@@ -112,7 +112,7 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
                     .min_w(space::S0)
                     .gap(space::S1)
                     .child(typeset(text(props.mark), face(size.get())).text_color(ink))
-                    .child(dynamic(move || (variant.get() == LogoVariant::Lockup && !props.tagline.with(|t| t.is_empty())).then(|| typeset(text(props.tagline), text::MICRO).uppercase().text_color(color::muted_foreground))))
+                    .child(dynamic(move || (variant.get() == LogoVariant::Lockup && !props.tagline.with(|t| t.is_empty())).then(|| typeset(text(props.tagline), text::CAPTION).text_color(color::muted_foreground))))
             })
         }))
 }

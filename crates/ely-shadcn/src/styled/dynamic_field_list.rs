@@ -117,20 +117,20 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
             .items_center()
             .gap(space::S2)
             .py(space::S1)
-            .border_t(move || if slots() { space::S0 } else { stroke::HAIRLINE })
+            .border_t(move || if slots() { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
             .bind_opacity(&enter)
             .child(
                 view()
                     .relative()
-                    .w(space::S8)
+                    .w(space::S12)
                     .h(touch_height(size::CONTROL_SMALL))
                     .justify_center()
                     .items_center()
-                    .rounded(radius::KEY)
-                    .bg(move || if slots() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
-                    .child(view().absolute().inset(space::S0).rounded(radius::KEY).bg(color::accent).bind_opacity(&flash))
-                    .child(typeset(text(move || format!("{:02}", index.get() + 1)), text::LABEL).text_color(move || if slots() { color::inverse_foreground() } else { color::muted_foreground() })),
+                    .rounded(radius::SM)
+                    .bg(move || if slots() { color::card() } else { AdaptiveColor::TRANSPARENT })
+                    .child(view().absolute().inset(space::S0).rounded(radius::SM).bg(color::primary).bind_opacity(&flash))
+                    .child(typeset(text(move || format!("{:02}", index.get() + 1)), text::LABEL).text_color(move || if slots() { color::card_foreground() } else { color::muted_foreground() })),
             )
             .child(field_box(view(), Prop::from(Size::Small), Prop::from(false), Prop::from(false)).flex_grow(1.0).h(touch_height(size::CONTROL_SMALL)).child(entry(field, Prop::from(Size::Small), Prop::from(false))))
             .child(
@@ -175,15 +175,15 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
                 .items_center()
                 .justify_between()
                 .child(typeset(text(props.title).number_of_lines(1), text::LABEL))
-                .child(typeset(text(move || format!("{:02}/{:02}", list.with(Vec::len), props.max.get())), text::MICRO).text_color(move || if full() { color::accent() } else { color::muted_foreground() })),
+                .child(typeset(text(move || format!("{:02}/{:02}", list.with(Vec::len), props.max.get())), text::CAPTION).text_color(move || if full() { color::primary() } else { color::muted_foreground() })),
         )
         .child(
             view()
                 .role(AccessibilityRole::List)
                 .gap(move || if slots() { space::S1 } else { space::S0 })
                 .p(move || if slots() { space::S2 } else { space::S0 })
-                .rounded(radius::MICRO)
-                .border(move || if slots() { stroke::HAIRLINE } else { space::S0 })
+                .rounded(radius::MD)
+                .border(move || if slots() { stroke::BORDER } else { space::S0 })
                 .border_color(color::foreground)
                 .child(each(list, |i: &Item| i.id, slot)),
         )

@@ -75,12 +75,12 @@ pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -
         });
     let plate = dynamic(move || {
         let Some(i) = current.get().filter(|_| chosen.get() > 0) else {
-            return view().h(touch_height(space::S7)).into_element();
+            return view().h(touch_height(space::S10)).into_element();
         };
         let rise = animated_value(0.0);
         animate(&rise, 1.0, motion::BASE, motion::OUT);
         view()
-            .min_h(touch_height(space::S7))
+            .min_h(touch_height(space::S10))
             .items_center()
             .justify_end()
             .child(
@@ -88,9 +88,9 @@ pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -
                     .text_center()
                     .px(space::S2)
                     .py(space::S1)
-                    .rounded(radius::KEY)
-                    .bg(color::inverse)
-                    .text_color(color::inverse_foreground)
+                    .rounded(radius::SM)
+                    .bg(color::card)
+                    .text_color(color::card_foreground)
                     .bind_opacity(&rise)
                     .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0])),
             )
@@ -104,18 +104,18 @@ pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -
             state_transition(nsh_base::button())
                 .accessibility_label(move || Some(cue(i)))
                 .on_press(move || cx.emit(SubtitleTrackEvent::Seek(start())))
-                .min_h(touch_height(space::S7))
+                .min_h(touch_height(space::S10))
                 .flex_row()
                 .items_start()
                 .gap(space::S3)
                 .py(space::S2)
                 .px(space::S2)
                 .border_l(stroke::BORDER)
-                .border_color(move || if here() { color::accent() } else { color::border() })
+                .border_color(move || if here() { color::primary() } else { color::border() })
                 .bg(move || if here() { color::muted() } else { AdaptiveColor::TRANSPARENT })
                 .hover(|s| s.bg(color::muted))
                 .focus_visible(|s| s.border_color(color::ring))
-                .child(typeset(text(move || SharedString::from(clock(start()))), text::MICRO).pt(space::S1).text_color(move || if here() { color::accent() } else { color::muted_foreground() }))
+                .child(typeset(text(move || SharedString::from(clock(start()))), text::CAPTION).pt(space::S1).text_color(move || if here() { color::primary() } else { color::muted_foreground() }))
                 .child(typeset(text(cue(i)), text::BODY).flex_1().text_color(move || if past() { color::muted_foreground() } else { color::foreground() }))
         }).collect::<Vec<_>>())
     });

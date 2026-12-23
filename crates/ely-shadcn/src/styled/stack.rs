@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    tokens::{size, space},
+    tokens::space,
 };
 
 /// How a [`Stack`] lays out its children; `fold` is the zero value.
@@ -55,13 +55,13 @@ fn gap(size: Size) -> Points {
 }
 
 /// The narrowest a stack cell gets before the stack folds to a column.
-const STACK_CELL: f32 = space::S9.0 * 4.0;
+const STACK_CELL: f32 = space::S16.0 * 4.0;
 
 /// The narrowest a grid cell gets before the grid takes fewer columns.
-const GRID_CELL: f32 = size::CONTROL.0 * 5.5;
+const GRID_CELL: f32 = space::S16.0 * 2.75;
 
 /// The widest a container gets.
-const CONTAINER: f32 = space::S9.0 * 15.0;
+const CONTAINER: f32 = space::S16.0 * 15.0;
 
 /// A layout box; switching the look lays the same children out again; in a row it narrows to the space left, never below its content's height.
 #[component]

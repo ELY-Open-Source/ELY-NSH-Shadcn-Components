@@ -69,7 +69,7 @@ const TICKS: usize = 20;
 
 /// A thumb's colors: ink, the ring with the keyboard focus, vermilion while dragged, gray while disabled.
 fn thumb_states() -> String {
-    format!("bg-foreground focus-visible:border-[{}px] focus-visible:border-ring data-dragging:bg-accent disabled:bg-ely-disabled", stroke::BORDER.0)
+    format!("bg-foreground focus-visible:border-[{}px] focus-visible:border-ring data-dragging:bg-primary disabled:bg-muted-foreground", stroke::BORDER.0)
 }
 
 /// The most step nodes drawn; finer steps show the ruler instead.
@@ -79,17 +79,17 @@ const NODES: usize = 24;
 fn weight(size: Size) -> (Points, Points) {
     match size {
         Size::Small => (space::S1, space::S4),
-        Size::Default => (space::S2, space::S5),
-        Size::Large => (space::S3, space::S6),
+        Size::Default => (space::S2, space::S6),
+        Size::Large => (space::S3, space::S8),
     }
 }
 
 /// The track length of a vertical slider at `size`: 128, 160 or 224 pt.
 fn length(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 2.0,
-        Size::Default => space::S9 * 2.0 + space::S6,
-        Size::Large => space::S9 * 3.0 + space::S6,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 2.0 + space::S8,
+        Size::Large => space::S16 * 3.0 + space::S8,
     }
 }
 
@@ -105,9 +105,9 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let value = signal(props.value.get_untracked());
     effect(move || value.set(props.value.get()));
-    let ink = move || if disabled.get() { color::disabled() } else { color::foreground() };
-    let fill = move || if disabled.get() { color::disabled() } else { color::accent() };
-    let micro = text::MICRO;
+    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
+    let fill = move || if disabled.get() { color::muted_foreground() } else { color::primary() };
+    let micro = text::CAPTION;
     let tag = move |start: bool| {
         SharedString::from(value.with(|v| {
             let at = if start { v.first() } else { v.last() }.copied().unwrap_or_default();
@@ -126,7 +126,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
             let marks = (0..=TICKS).map(move |i| {
                 let long = i % 5 == 0;
                 let tick = view().bg(move || if long { ink() } else { color::muted_foreground() });
-                if upright { tick.h(stroke::HAIRLINE).w(if long { space::S2 } else { space::S1 }) } else { tick.w(stroke::HAIRLINE).h(if long { space::S2 } else { space::S1 }) }
+                if upright { tick.h(stroke::BORDER).w(if long { space::S2 } else { space::S1 }) } else { tick.w(stroke::BORDER).h(if long { space::S2 } else { space::S1 }) }
             });
             let labels = (0..=4).rev().map(move |q| {
                 let q = if upright { q } else { 4 - q };
@@ -144,7 +144,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
         let dots = move || {
             view().w_full().flex_row().justify_between().children((0..nodes).map(move |i| {
                 let past = move || value.with(|v| v.last().copied().unwrap_or_default()) >= props.range.with(|r| r.min + r.step * i as f64);
-                state_transition(view()).size(space::S2).rounded(radius::PILL).bg(move || if past() { fill() } else { color::card() }).border(stroke::HAIRLINE).border_color(ink)
+                state_transition(view()).size(space::S2).rounded(radius::FULL).bg(move || if past() { fill() } else { color::card() }).border(stroke::BORDER).border_color(ink)
             }).collect::<Vec<_>>())
         };
         let steps = move || {
@@ -182,21 +182,21 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
                 cx.emit(SliderEvent::Change(picked));
             })
             .when(upright, |s| s.h(length(at)))
-            .track_style(move |s| if upright { s.h_full().w(touch_height(space::S7)).items_center() } else { s.w_full().h(touch_height(space::S7)).justify_center() })
+            .track_style(move |s| if upright { s.h_full().w(touch_height(space::S10)).items_center() } else { s.w_full().h(touch_height(space::S10)).justify_center() })
             .indicator_style(move |s| {
-                let s = if upright { s.w(rail).h_full() } else { s.h(if stepped { stroke::HAIRLINE } else { rail }).w_full() };
-                s.bg(color::led_off).border(stroke::HAIRLINE).border_color(color::border)
+                let s = if upright { s.w(rail).h_full() } else { s.h(if stepped { stroke::BORDER } else { rail }).w_full() };
+                s.bg(color::muted).border(stroke::BORDER).border_color(color::border)
             })
             .range_style(move |s| s.bg(move || if stepped { ink() } else { fill() }))
             .thumb_style(move |s| {
                 let s = if two {
-                    s.size(thumb).rounded(radius::KEY).border(stroke::BORDER).border_color(ink).bg(color::card).items_center().justify_center()
+                    s.size(thumb).rounded(radius::SM).border(stroke::BORDER).border_color(ink).bg(color::card).items_center().justify_center()
                 } else if stepped {
-                    s.size(space::S4).rounded(radius::PILL)
+                    s.size(space::S4).rounded(radius::FULL)
                 } else if upright {
-                    s.w(thumb).h(space::S2).rounded(radius::KEY)
+                    s.w(thumb).h(space::S2).rounded(radius::SM)
                 } else {
-                    s.w(space::S2).h(thumb).rounded(radius::KEY)
+                    s.w(space::S2).h(thumb).rounded(radius::SM)
                 };
                 state_transition(s)
             })
@@ -208,13 +208,13 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
                     .whitespace_nowrap()
                     .px(space::S1)
                     .bg(ink)
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .font_family(micro.font)
                     .font_weight(FontWeight(micro.weight))
                     .text_size(micro.size)
                     .line_height(micro.line_height)
                     .text_color(color::background);
-                let placed = if upright { label.left(space::S6).top(space::S0) } else { label.top(thumb + space::S1).left(-space::S2) };
+                let placed = if upright { label.left(space::S8).top(space::S0) } else { label.top(thumb + space::S1).left(-space::S2) };
                 view()
                     .size_full()
                     .items_center()
@@ -225,7 +225,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
         if upright {
             view().flex_row().gap(space::S2).h(length(at)).child(scale(true)).child(control).into_element()
         } else if stepped {
-            view().gap(space::S1).child(view().relative().child(view().absolute().left(space::S0).right(space::S0).top(touch_height(space::S7) / 2.0 - space::S1).child(dots())).child(control)).child(steps()).into_element()
+            view().gap(space::S1).child(view().relative().child(view().absolute().left(space::S0).right(space::S0).top(touch_height(space::S10) / 2.0 - space::S1).child(dots())).child(control)).child(steps()).into_element()
         } else {
             view().gap(space::S0).child(scale(true)).child(control).child(view().h(if two { space::S0 } else { space::S4 })).into_element()
         }

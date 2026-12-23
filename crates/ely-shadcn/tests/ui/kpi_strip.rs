@@ -17,8 +17,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn readings_follow_their_values() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("48K") && app.screen().matches("label:lag 2 ms").unwrap(), "{:?}", app.screen().texts());
-    app.press("BUMP").unwrap();
+    assert!(app.shows("48k") && app.screen().matches("label:lag 2 ms").unwrap(), "{:?}", app.screen().texts());
+    app.press("bump").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("96K") && app.screen().matches("label:lag 1 ms").unwrap(), "{:?}", app.screen().texts());
+    assert!(app.shows("96k") && app.screen().matches("label:lag 1 ms").unwrap(), "{:?}", app.screen().texts());
 }

@@ -24,8 +24,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_booking_press_reports_it() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("SU") && app.shows("12") && app.shows("09:00–11:30") && app.shows("VOCALS"), "{:?}", app.screen().texts());
-    assert!(!app.shows("LOST"), "{:?}", app.screen().texts());
+    assert!(app.shows("su") && app.shows("12") && app.shows("09:00–11:30") && app.shows("vocals"), "{:?}", app.screen().texts());
+    assert!(!app.shows("lost"), "{:?}", app.screen().texts());
     app.press("label:vocals 13:00–14:00").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:select 1"), "{:?}", app.screen().texts());
@@ -39,5 +39,5 @@ fn Day() -> impl IntoElement {
 #[test]
 fn the_day_look_shows_one_column() {
     let (app, _) = start::<Day>();
-    assert!(app.shows("DRUMS") && !app.shows("VOCALS"), "{:?}", app.screen().texts());
+    assert!(app.shows("drums") && !app.shows("vocals"), "{:?}", app.screen().texts());
 }

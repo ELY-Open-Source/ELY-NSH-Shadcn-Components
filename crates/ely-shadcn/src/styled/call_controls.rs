@@ -95,17 +95,17 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
             .size(move || touch_height(side()))
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .border(stroke::BORDER)
-            .border_color(move || if floating() { color::inverse_line() } else { color::foreground() })
-            .bg(move || if state.get() { if floating() { color::inverse_foreground() } else { color::foreground() } } else { AdaptiveColor::TRANSPARENT })
+            .border_color(move || if floating() { color::border() } else { color::foreground() })
+            .bg(move || if state.get() { if floating() { color::card_foreground() } else { color::foreground() } } else { AdaptiveColor::TRANSPARENT })
             .text_color(move || match (state.get(), floating()) {
-                (true, true) => color::inverse(),
+                (true, true) => color::card(),
                 (true, false) => color::background(),
-                (false, true) => color::inverse_foreground(),
+                (false, true) => color::card_foreground(),
                 (false, false) => color::foreground(),
             })
-            .hover(|s| s.border_color(color::accent))
+            .hover(|s| s.border_color(color::primary))
             .focus_visible(|s| s.border_color(color::ring))
             .child(view().bind_transform(TransformKind::ScaleX, &turn.interpolate(&[0.0, 1.0], &[1.0, 0.0])).child(icon().glyph(move || if state.get() { glyphs.1 } else { glyphs.0 }).size(Size::Default)))
     };
@@ -124,21 +124,21 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
             .h(move || touch_height(side()))
             .min_w(move || touch_height(side()) * 1.5)
             .px(space::S3)
-            .rounded(radius::KEY)
-            .bg(color::accent)
-            .text_color(color::accent_foreground)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .rounded(radius::SM)
+            .bg(color::primary)
+            .text_color(color::primary_foreground)
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(icon().glyph(IconGlyph::Hangup).size(Size::Default))
-            .child(when(move || !floating(), move || typeset(text(move || word(6)), text::LABEL).uppercase().text_color(color::accent_foreground).bind_opacity(&open)))
+            .child(when(move || !floating(), move || typeset(text(move || word(6)), text::LABEL).text_color(color::primary_foreground).bind_opacity(&open)))
     };
     let live = move || {
         view()
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(view().size(space::S2).bg(color::accent).bind_opacity(&beat))
-            .child(typeset(text(move || word(8)), text::MICRO).uppercase().text_color(move || if floating() { color::inverse_accent() } else { color::accent() }))
-            .child(typeset(text(move || SharedString::from(clock(elapsed.get()))), text::READOUT).text_color(move || if floating() { color::inverse_foreground() } else { color::foreground() }))
+            .child(view().size(space::S2).bg(color::primary).bind_opacity(&beat))
+            .child(typeset(text(move || word(8)), text::CAPTION).text_color(move || if floating() { color::primary() } else { color::primary() }))
+            .child(typeset(text(move || SharedString::from(clock(elapsed.get()))), text::STAT).text_color(move || if floating() { color::card_foreground() } else { color::foreground() }))
     };
     let (room, parts) = (signal(0.0_f32), signal([0.0_f32; 3]));
     let fold = move || {
@@ -161,10 +161,10 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
                     .size(move || touch_height(side()))
                     .items_center()
                     .justify_center()
-                    .rounded(radius::KEY)
-                    .text_color(move || if floating() { color::inverse_foreground() } else { color::foreground() })
+                    .rounded(radius::SM)
+                    .text_color(move || if floating() { color::card_foreground() } else { color::foreground() })
                     .hover(|s| s.bg(color::muted))
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(icon().glyph(IconGlyph::More).size(Size::Default)),
             )
     };
@@ -174,7 +174,7 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
         .label(props.label)
         .child(dynamic(move || {
             if floating() {
-                view().flex_row().items_center().gap(space::S3).self_center().px(space::S3).py(space::S2).rounded(radius::PILL).bg(color::inverse).child(live()).child(keys()).child(end()).into_element()
+                view().flex_row().items_center().gap(space::S3).self_center().px(space::S3).py(space::S2).rounded(radius::FULL).bg(color::card).child(live()).child(keys()).child(end()).into_element()
             } else {
                 view()
                     .flex_row()

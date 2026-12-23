@@ -25,7 +25,7 @@ fn Probe() -> impl IntoElement {
 fn the_frame_asks_shows_and_clears() {
     let (mut app, _) = start::<Probe>();
     assert!(app.shows("png only") && app.shows("040%") && app.shows("sending"), "{:?}", app.screen().texts());
-    app.press("text:UPLOAD").unwrap();
+    app.press("text:upload").unwrap();
     assert!(app.shows("said:choose"));
     app.press("label:clear").unwrap();
     assert!(app.shows("said:remove"), "{:?}", app.screen().texts());

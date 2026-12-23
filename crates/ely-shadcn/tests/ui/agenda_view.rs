@@ -26,8 +26,8 @@ fn Probe() -> impl IntoElement {
 fn days_group_and_a_press_reports() {
     let (mut app, _) = start::<Probe>();
     let texts = app.screen().texts().join("|");
-    assert!(texts.find("DRUMS") < texts.find("MIX") && texts.find("MIX") < texts.find("VOCALS"), "{texts}");
-    assert!(app.shows("10") && app.shows("TH DE") && app.shows("nothing booked"), "{texts}");
+    assert!(texts.find("drums") < texts.find("mix") && texts.find("mix") < texts.find("vocals"), "{texts}");
+    assert!(app.shows("10") && app.shows("th de") && app.shows("nothing booked"), "{texts}");
     app.press("label:vocals 13:00–14:00").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:select 0"), "{:?}", app.screen().texts());

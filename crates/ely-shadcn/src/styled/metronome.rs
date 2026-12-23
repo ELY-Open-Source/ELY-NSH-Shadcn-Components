@@ -73,9 +73,9 @@ const SAMPLES: usize = 16;
 #[component]
 pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0 * 2.0,
-        Size::Default => space::S9.0 * 2.75,
-        Size::Large => space::S9.0 * 3.75,
+        Size::Small => space::S16.0 * 2.0,
+        Size::Default => space::S16.0 * 2.75,
+        Size::Large => space::S16.0 * 3.75,
     };
     let ink = move || props.variant.get() == MetronomeVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -119,13 +119,13 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
         on_key_with("up", keys.clone(), move |_| nudge(1.0));
         on_key_with("down", keys.clone(), move |_| nudge(-1.0));
     });
-    let line = move || if ink() { color::inverse_foreground() } else { color::foreground() };
+    let line = move || if ink() { color::card_foreground() } else { color::foreground() };
     let body = canvas(move || {
         let h = tall();
         let w = h * 0.7;
         let mut p = Painter::new()
             .stroke_color(nsh_core::prelude::color(line()))
-            .line_width(stroke::BORDER.0)
+            .line_width(stroke::LINE.0)
             .begin_path()
             .move_to(w * 0.3, 0.0)
             .line_to(w * 0.7, 0.0)
@@ -133,7 +133,7 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
             .line_to(0.0, h)
             .close_path()
             .stroke()
-            .line_width(stroke::HAIRLINE.0);
+            .line_width(stroke::BORDER.0);
         let (cx0, cy0) = (w / 2.0, h * 0.85);
         for k in -4..=4 {
             let a = (k as f32 * SWING / 4.0 - 90.0) * PI / 180.0;
@@ -154,10 +154,10 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
         .relative()
         .w(move || px(tall() * 0.7))
         .h(move || px(tall()))
-        .rounded(radius::MICRO)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(AdaptiveColor::TRANSPARENT)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(body)
         .child(
             view()
@@ -172,8 +172,8 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
                         .relative()
                         .w_full()
                         .h(move || px(arm()))
-                        .bg(move || if ink() { color::inverse_accent() } else { color::foreground() })
-                        .child(view().absolute().left(px(-space::S2.0)).top(space::S0).w(space::S4).h(space::S3).rounded(radius::KEY).bg(color::accent).bind_transform(TransformKind::TranslateY, &weight.interpolate(&[0.0, 1.0], &[space::S2.0, arm() * 0.7]))),
+                        .bg(move || if ink() { color::primary() } else { color::foreground() })
+                        .child(view().absolute().left(px(-space::S2.0)).top(space::S0).w(space::S4).h(space::S3).rounded(radius::SM).bg(color::primary).bind_transform(TransformKind::TranslateY, &weight.interpolate(&[0.0, 1.0], &[space::S2.0, arm() * 0.7]))),
                 ),
         );
     let lamps = move || {
@@ -188,9 +188,9 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
                     .label(move || SharedString::from(word(3).replace("{beat}", &(i + 1).to_string()).replace("{total}", &count.to_string())))
                     .relative()
                     .size(space::S3)
-                    .rounded(radius::PILL)
-                    .bg(color::led_off)
-                    .child(view().absolute().inset(space::S0).rounded(radius::PILL).bg(move || if i == 0 { color::accent() } else { color::signal() }).bind_opacity(&beat.interpolate(&[at - 0.001, at, at + 0.4, at + 1.0], &[0.0, 1.0, 0.0, 0.0])))
+                    .rounded(radius::FULL)
+                    .bg(color::muted)
+                    .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(move || if i == 0 { color::primary() } else { color::success() }).bind_opacity(&beat.interpolate(&[at - 0.001, at, at + 0.4, at + 1.0], &[0.0, 1.0, 0.0, 0.0])))
             }))
             .into_element()
     };
@@ -199,16 +199,16 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
         .self_start()
         .gap(space::S4)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if ink() { color::inverse() } else { color::foreground() })
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .border_color(move || if ink() { color::card() } else { color::foreground() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .child(face)
         .child(
             view()
                 .justify_between()
                 .gap(space::S3)
-                .child(typeset(text(move || word(2).replace("{value}", &format!("{:.0}", bpm.get()))), text::READOUT).text_color(line))
+                .child(typeset(text(move || word(2).replace("{value}", &format!("{:.0}", bpm.get()))), text::STAT).text_color(line))
                 .child(dynamic(lamps))
                 .child(
                     state_transition(nsh_base::button())
@@ -223,10 +223,10 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
                         .px(space::S2)
                         .h(touch_height(size::CONTROL_SMALL))
                         .justify_center()
-                        .rounded(radius::KEY)
-                        .border(stroke::HAIRLINE)
+                        .rounded(radius::SM)
+                        .border(stroke::BORDER)
                         .border_color(line)
-                        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                         .child(typeset(text(signature), text::LABEL).text_color(line)),
                 )
                 .child(
@@ -239,13 +239,13 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
                         .gap(space::S2)
                         .px(space::S3)
                         .h(touch_height(size::CONTROL))
-                        .rounded(radius::KEY)
+                        .rounded(radius::SM)
                         .border(stroke::BORDER)
                         .border_color(line)
-                        .bg(move || if running.get() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                        .bg(move || if running.get() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                         .focus_visible(|s| s.border_color(color::ring))
-                        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if running.get() { color::signal() } else { color::led_off() }))
-                        .child(typeset(text(move || if running.get() { word(1) } else { word(0) }), text::LABEL).text_color(move || if running.get() { color::accent_foreground() } else { line() })),
+                        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if running.get() { color::success() } else { color::muted() }))
+                        .child(typeset(text(move || if running.get() { word(1) } else { word(0) }), text::LABEL).text_color(move || if running.get() { color::primary_foreground() } else { line() })),
                 ),
         )
 }

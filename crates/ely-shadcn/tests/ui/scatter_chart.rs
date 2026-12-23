@@ -23,5 +23,5 @@ fn Probe() -> impl IntoElement {
 fn a_finger_reads_the_nearest_point() {
     let (mut app, _) = start::<Probe>();
     app.drag_and_hold("id:scrub >> nth=0", point(px(-400.0), px(0.0)), DragOptions::default()).unwrap();
-    assert!(app.shows("said:Some(1)") && app.shows("2.0 DB · -90.0 DBU"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("2.0 db · -90.0 dbu"), "{:?}", app.screen().texts());
 }

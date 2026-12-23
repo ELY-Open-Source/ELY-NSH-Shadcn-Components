@@ -52,9 +52,9 @@ pub enum SteppedKnobEvent {
 
 fn face(size: Size) -> f32 {
     match size {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S6.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S8.0,
     }
 }
 
@@ -75,13 +75,13 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
     let name = move |i: usize| props.positions.with(|p| p.get(i).cloned().unwrap_or_default());
     let inverse = move || props.variant.get() == SteppedKnobVariant::Inverse;
     let r = move || face(props.size.get()) / 2.0;
-    let total = move || face(props.size.get()) + 2.0 * space::S9.0;
+    let total = move || face(props.size.get()) + 2.0 * space::S16.0;
     let spot = move |i: usize| start() + if last() > 0.0 { i as f32 / last() * sweep } else { 0.0 };
     let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     let body = canvas(move || {
         let (r, mid) = (r(), face(props.size.get()) / 2.0 + space::S1.0);
-        let (fill, line) = if inverse() { (color::inverse(), color::inverse_line()) } else { (color::card(), color::foreground()) };
-        let mut p = Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::foreground()));
+        let (fill, line) = if inverse() { (color::card(), color::border()) } else { (color::card(), color::foreground()) };
+        let mut p = Painter::new().line_width(stroke::LINE.0).stroke_color(paint(color::foreground()));
         for i in 0..=last() as usize {
             let a = spot(i);
             p = p.begin_path().move_to(mid + (r - space::S1.0) * a.cos(), mid + (r - space::S1.0) * a.sin()).line_to(mid + (r + space::S1.0) * a.cos(), mid + (r + space::S1.0) * a.sin()).stroke();
@@ -95,9 +95,9 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
             .save()
             .translate(mid, mid)
             .rotate(&angle)
-            .fill_color(paint(color::accent()))
+            .fill_color(paint(color::primary()))
             .fill_rect(0.0, -space::S1.0 / 2.0, r - space::S2.0, space::S1.0)
-            .fill_color(paint(if inverse() { color::inverse_foreground() } else { color::foreground() }))
+            .fill_color(paint(if inverse() { color::card_foreground() } else { color::foreground() }))
             .begin_path()
             .arc(0.0, 0.0, space::S1.0, 0.0, 2.0 * PI)
             .fill()
@@ -111,8 +111,8 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
                 .left(move || px(total() / 2.0 - r() - space::S1.0))
                 .top(move || px(total() / 2.0 - r() - space::S1.0))
                 .hit_slop(move || touch_slop(nsh_core::Size::new(px(r() * 2.0), px(r() * 2.0))))
-                .rounded(radius::PILL)
-                .border(stroke::FOCUS)
+                .rounded(radius::FULL)
+                .border(stroke::BORDER)
                 .border_color(AdaptiveColor::TRANSPARENT)
                 .focus(|s| s.border_color(color::ring))
                 .child(body),
@@ -126,7 +126,7 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
         );
     let legend = move |i: usize| {
         let a = spot(i);
-        let reach = r() + space::S5.0;
+        let reach = r() + space::S6.0;
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(name(i)))
             .on_press(move || {
@@ -134,16 +134,16 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
                 cx.emit(SteppedKnobEvent::Change(i as u32));
             })
             .absolute()
-            .left(px(total() / 2.0 + reach * a.cos() - space::S9.0 / 2.0))
+            .left(px(total() / 2.0 + reach * a.cos() - space::S16.0 / 2.0))
             .top(px(total() / 2.0 + reach * a.sin() - space::S2.0))
-            .w(space::S9)
+            .w(space::S16)
             .h(space::S4)
             .items_center()
             .justify_center()
             .border_b(stroke::BORDER)
-            .border_color(move || if at.get() as usize == i { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .border_color(move || if at.get() as usize == i { color::primary() } else { AdaptiveColor::TRANSPARENT })
             .focus_visible(|s| s.border_color(color::ring))
-            .child(typeset(text(move || name(i)), text::MICRO).uppercase().text_color(move || if at.get() as usize == i { color::foreground() } else { color::muted_foreground() }))
+            .child(typeset(text(move || name(i)), text::CAPTION).text_color(move || if at.get() as usize == i { color::foreground() } else { color::muted_foreground() }))
     };
     view()
         .relative()

@@ -119,7 +119,7 @@ pub fn TextArea(props: TextAreaProps, cx: Scope<TextAreaEvent>) -> impl IntoElem
         let lines = ((tall.get().0 - (pad + pad + stroke::BORDER + stroke::BORDER).0) / face.line_height.0).floor().max(0.0) as u32;
         let ink = nsh_core::prelude::color(color::muted_foreground());
         let edge = space::S2.0;
-        let mut p = Painter::new().line_width(stroke::HAIRLINE.0).stroke_color(ink);
+        let mut p = Painter::new().line_width(stroke::BORDER.0).stroke_color(ink);
         for i in 0..=lines {
             let y = i as f32 * face.line_height.0;
             let reach = if i % MAJOR == 0 { space::S2.0 } else { space::S1.0 };
@@ -135,13 +135,13 @@ pub fn TextArea(props: TextAreaProps, cx: Scope<TextAreaEvent>) -> impl IntoElem
         .gap(space::S2)
         .on_layout(move |bounds: &Bounds<Points>| tall.set(bounds.size.height))
         .p(pad)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .bg(color::card)
         .border_color(move || if invalid.get() { color::destructive() } else { color::input() })
         .focus_within(|s| s.border_color(color::ring))
         .disabled(props.disabled)
-        .disabled_style(|s| s.bg(color::background).border(stroke::HAIRLINE).border_dashed().border_color(color::disabled).text_color(color::disabled))
+        .disabled_style(|s| s.bg(color::background).border(stroke::BORDER).border_dashed().border_color(color::muted_foreground).text_color(color::muted_foreground))
         .h(move || if variant.get() == TextAreaVariant::Fixed { Length::from(lines(ROWS)) } else { Length::Auto })
         .min_h(move || touch_height(lines(1.0)))
         .max_h(move || lines(MAX_ROWS))
@@ -156,7 +156,7 @@ pub fn TextArea(props: TextAreaProps, cx: Scope<TextAreaEvent>) -> impl IntoElem
                 .items_center()
                 .gap(space::S2)
                 .child(caption(text(props.label).number_of_lines(1)))
-                .child(view().size(space::S2).rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &mark))
+                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &mark))
                 .child(dynamic(move || {
                     (max.get() > 0).then(|| {
                         text(move || format!("{} / {}", count.get(), max.get()))
@@ -172,7 +172,7 @@ pub fn TextArea(props: TextAreaProps, cx: Scope<TextAreaEvent>) -> impl IntoElem
         .child(state_transition(frame))
         .child(dynamic(move || {
             (max.get() > 0).then(|| {
-                view().h(stroke::HAIRLINE).bg(color::led_off).overflow_hidden().child(
+                view().h(stroke::BORDER).bg(color::muted).overflow_hidden().child(
                     view()
                         .size_full()
                         .bg(move || if near() { color::destructive() } else { color::foreground() })

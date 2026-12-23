@@ -28,7 +28,7 @@ fn latch_then_select() {
     app.press_key("enter").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:shift true"), "{:?}", app.screen().texts());
-    assert!(app.shows("LATCHED"), "{:?}", app.screen().texts());
+    assert!(app.shows("latched"), "{:?}", app.screen().texts());
     app.press("label:save").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:select 1"), "{:?}", app.screen().texts());

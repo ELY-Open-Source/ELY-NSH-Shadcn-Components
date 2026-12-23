@@ -18,7 +18,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_segment_picks_a_rate() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("NORMAL"), "{:?}", app.screen().texts());
+    assert!(app.shows("normal"), "{:?}", app.screen().texts());
     app.press("label:1.5×").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:rate 1.5"), "{:?}", app.screen().texts());

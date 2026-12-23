@@ -63,9 +63,9 @@ const STEPS: u32 = 16;
 #[component]
 pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S5.0 + space::S1.0,
-        Size::Default => space::S7.0,
-        Size::Large => space::S8.0 + space::S2.0,
+        Size::Small => space::S6.0 + space::S1.0,
+        Size::Default => space::S10.0,
+        Size::Large => space::S12.0 + space::S2.0,
     };
     let ink = move || props.variant.get() == StepSequencerVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -107,7 +107,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         on_key_with("down", keys.clone(), move |_| go(1, 0));
         on_key_with("up", keys.clone(), move |_| go(-1, 0));
     });
-    let lit = move |accent: bool| if accent { color::destructive() } else if ink() { color::inverse_accent() } else { color::foreground() };
+    let lit = move |accent: bool| if accent { color::destructive() } else if ink() { color::primary() } else { color::foreground() };
     let cell = move |r: u32, s: u32| {
         let accent = r + 1 == rows();
         let fill = animated_value(if untracked(move || on(r, s)) { 1.0 } else { 0.0 });
@@ -141,13 +141,13 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
             .relative()
             .flex_1()
             .h(move || px(if accent { tall() / 2.0 } else { tall() }))
-            .rounded(radius::KEY)
-            .border(move || if here() { stroke::FOCUS } else { stroke::HAIRLINE })
+            .rounded(radius::SM)
+            .border(move || if here() { stroke::BORDER } else { stroke::BORDER })
             .border_color(move || if here() { color::ring() } else if s % 4 == 0 { color::foreground() } else { color::muted_foreground() })
-            .bg(move || if ink() { color::inverse() } else { color::card() })
-            .child(view().absolute().inset(space::S0).bg(color::hatch).bind_opacity(&pass.interpolate(&[0.0, 1.0], &[0.0, 0.5])))
-            .child(view().absolute().inset(stroke::BORDER).rounded(radius::KEY).bg(move || lit(accent)).bind_opacity(&fill).child(view().absolute().inset(space::S0).bg(color::signal).bind_opacity(&pass)))
-            .child(view().absolute().inset(space::S0).rounded(radius::KEY).border(stroke::BORDER).border_color(move || lit(accent)).bind_opacity(&pop).bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[1.35, 1.0])))
+            .bg(move || if ink() { color::card() } else { color::card() })
+            .child(view().absolute().inset(space::S0).bg(color::border).bind_opacity(&pass.interpolate(&[0.0, 1.0], &[0.0, 0.5])))
+            .child(view().absolute().inset(stroke::BORDER).rounded(radius::SM).bg(move || lit(accent)).bind_opacity(&fill).child(view().absolute().inset(space::S0).bg(color::success).bind_opacity(&pass)))
+            .child(view().absolute().inset(space::S0).rounded(radius::SM).border(stroke::BORDER).border_color(move || lit(accent)).bind_opacity(&pop).bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[1.35, 1.0])))
     };
     let ruler = move || {
         view()
@@ -157,7 +157,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
             .children((0..STEPS).map(move |s| {
                 canvas(move || {
                     let tick = if s % 4 == 0 { space::S2.0 } else { space::S1.0 };
-                    Painter::new().fill_color(nsh_core::prelude::color(if ink() { color::inverse_line() } else { color::muted_foreground() })).fill_rect(0.0, space::S2.0 - tick, stroke::HAIRLINE.0, tick)
+                    Painter::new().fill_color(nsh_core::prelude::color(if ink() { color::border() } else { color::muted_foreground() })).fill_rect(0.0, space::S2.0 - tick, stroke::BORDER.0, tick)
                 })
                 .flex_1()
                 .h(space::S2)
@@ -172,7 +172,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
                     .flex_row()
                     .items_center()
                     .gap(space::S1)
-                    .child(typeset(text(move || name(r)), text::MICRO).w(space::S9).number_of_lines(1).text_color(move || if r + 1 == rows() { color::destructive() } else { color::muted_foreground() }))
+                    .child(typeset(text(move || name(r)), text::CAPTION).w(space::S16).number_of_lines(1).text_color(move || if r + 1 == rows() { color::destructive() } else { color::muted_foreground() }))
                     .child(view().flex_row().flex_1().gap(space::S1).children((0..STEPS).map(move |s| cell(r, s))))
             }))
             .into_element()
@@ -193,11 +193,11 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         .min_h(touch_height(px(0.0)))
         .p(space::S2)
         .gap(space::S2)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if ink() { color::inverse() } else { color::foreground() })
-        .bg(move || if ink() { color::inverse() } else { color::background() })
+        .border_color(move || if ink() { color::card() } else { color::foreground() })
+        .bg(move || if ink() { color::card() } else { color::background() })
         .focus_visible(|s| s.border_color(color::ring))
-        .child(view().flex_row().gap(space::S1).child(view().w(space::S9)).child(dynamic(ruler)))
+        .child(view().flex_row().gap(space::S1).child(view().w(space::S16)).child(dynamic(ruler)))
         .child(dynamic(grid))
 }

@@ -76,15 +76,15 @@ pub fn CandlestickChart(props: CandlestickChartProps, cx: Scope<CandlestickChart
         view().flex_row().flex_wrap().items_center().gap(space::S2).children(latest().and_then(|r| props.values.with(|v| v.get(r).cloned())).map(|p| {
             let rise = p.get(3) >= p.get(0);
             let word = props.legend.with(|l| l.get(if rise { 0 } else { 1 }).cloned().unwrap_or_default());
-            let tone = move || if rise { color::foreground() } else { color::accent() };
+            let tone = move || if rise { color::foreground() } else { color::primary() };
             let r = latest().unwrap_or(0);
             view()
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(typeset(text(props.ticks.with(|t| t.get(r).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(props.ticks.with(|t| t.get(r).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
                 .child(typeset(text(format!("{:.2} {:.2} {:.2} {:.2} {}", p[0], p[1], p[2], p[3], props.unit.get())), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(word), text::MICRO).uppercase().px(space::S1).rounded(radius::NONE).border(stroke::HAIRLINE).border_color(tone).text_color(tone))
+                .child(typeset(text(word), text::CAPTION).px(space::S1).rounded(radius::NONE).border(stroke::BORDER).border_color(tone).text_color(tone))
         }))
     });
     let report = move |row: Option<u32>| {
@@ -97,7 +97,7 @@ pub fn CandlestickChart(props: CandlestickChartProps, cx: Scope<CandlestickChart
         band.padding_inner = Percentage(0.35);
         band.padding_outer = Percentage(0.15);
         let field = |i: usize| RowAccessor::key(key(i));
-        let wick = |top: usize, base: usize, tone: fn() -> AdaptiveColor| nsh_base::plot::rule().value(field(top)).base(BarBase::Row(field(base))).stagger(Percentage(0.5)).stroke_color(tone).stroke_width(if ohlc { stroke::BORDER } else { stroke::HAIRLINE });
+        let wick = |top: usize, base: usize, tone: fn() -> AdaptiveColor| nsh_base::plot::rule().value(field(top)).base(BarBase::Row(field(base))).stagger(Percentage(0.5)).stroke_color(tone).stroke_width(if ohlc { stroke::LINE } else { stroke::BORDER });
         let base = nsh_base::plot::plot()
             .data(move || table.with(|t| rows(t)))
             .y(Some(field(0)))
@@ -107,25 +107,25 @@ pub fn CandlestickChart(props: CandlestickChartProps, cx: Scope<CandlestickChart
             .appear_generation(Some(AppearKey::from(0u32)))
             .w_full()
             .h(touch_height(HEIGHT))
-            .cross_line_style(|s| s.w(stroke::HAIRLINE).bg(color::muted_foreground))
+            .cross_line_style(|s| s.w(stroke::BORDER).bg(color::muted_foreground))
             .on_hover_change(move |index: &Option<u32>| report(*index))
-            .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::HAIRLINE))
+            .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
             .child(wick(0, 1, color::foreground))
             .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Right).ticks(4).label_style(tick_style()).line_style(|s| s.bg(color::foreground)))
             .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Bottom).format(TickFormat::from_fn(move |_, i| props.ticks.with(|t| t.get(i).cloned().unwrap_or_default()))).label_style(tick_style()).line_style(|s| s.bg(color::foreground)));
         let marks = if ohlc {
             base
                 .child(nsh_base::plot::dot().value(field(6)).r(DotRadius::Points(stroke::BORDER)).fill_color(color::foreground))
-                .child(nsh_base::plot::dot().value(field(7)).r(DotRadius::Points(stroke::BORDER)).fill_color(color::accent))
+                .child(nsh_base::plot::dot().value(field(7)).r(DotRadius::Points(stroke::BORDER)).fill_color(color::primary))
         } else {
             base
-                .child(nsh_base::plot::bar().value(field(2)).base(BarBase::Row(field(3))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::BORDER))
-                .child(nsh_base::plot::bar().value(field(4)).base(BarBase::Row(field(5))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::accent))
+                .child(nsh_base::plot::bar().value(field(2)).base(BarBase::Row(field(3))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::LINE))
+                .child(nsh_base::plot::bar().value(field(4)).base(BarBase::Row(field(5))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::primary))
         };
         view()
             .relative()
             .mr(move || props.values.with(|v| axis_room(v.iter().flatten().copied(), 4)))
-            .mb(text::MICRO.line_height)
+            .mb(text::CAPTION.line_height)
             .child(marks)
             .child(scrub(move |at| even(props.values.with_untracked(Vec::len), true, at), report))
     });

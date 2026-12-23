@@ -57,7 +57,7 @@ pub enum CalendarEvent {
 }
 
 /// Theme colors of a calendar item by state: the pick in ink, a range's middle muted, other months gray.
-pub(crate) const ITEM: &str = "text-foreground hover:bg-muted aria-selected:bg-primary aria-selected:text-primary-foreground data-range-middle:bg-muted data-range-middle:text-foreground data-range-preview-middle:bg-muted data-outside:text-muted-foreground disabled:text-ely-disabled focus-visible:border-ring";
+pub(crate) const ITEM: &str = "text-foreground hover:bg-muted aria-selected:bg-primary aria-selected:text-primary-foreground data-range-middle:bg-muted data-range-middle:text-foreground data-range-preview-middle:bg-muted data-outside:text-muted-foreground disabled:text-muted-foreground focus-visible:border-ring";
 
 /// An ISO date, or none when empty; a malformed one is logged.
 pub(crate) fn day(text: &str) -> Option<NaiveDate> {
@@ -113,7 +113,7 @@ pub(crate) fn cell(style: StyleRefinement, ruled: bool) -> StyleRefinement {
         .items_center()
         .justify_center()
         .min_h(touch_height(size::CONTROL))
-        .border(stroke::HAIRLINE)
+        .border(stroke::BORDER)
         .border_color(move || if ruled { color::border() } else { AdaptiveColor::TRANSPARENT })
         .rounded(radius::NONE)
         .font_family(entry.font)
@@ -131,13 +131,13 @@ pub(crate) fn item(e: &CalendarEntry, weekdays: Prop<Vec<SharedString>>, months:
     match e.kind {
         CalendarItemKind::Previous => cell.rotate(Radians(PI)).child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Muted).size(Size::Small)),
         CalendarItemKind::Next => cell.child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Muted).size(Size::Small)),
-        CalendarItemKind::Weekday => cell.child(typeset(text(name(weekdays, e.value as usize)), text::MICRO).uppercase().text_color(color::muted_foreground)),
+        CalendarItemKind::Weekday => cell.child(typeset(text(name(weekdays, e.value as usize)), text::CAPTION).text_color(color::muted_foreground)),
         CalendarItemKind::MonthToggle | CalendarItemKind::Month => {
             let at = if e.kind == CalendarItemKind::Month { e.value } else { e.month as i32 };
-            cell.child(typeset(text(name(months, at.saturating_sub(1) as usize)), text::LABEL).uppercase())
+            cell.child(typeset(text(name(months, at.saturating_sub(1) as usize)), text::LABEL))
         }
         CalendarItemKind::YearToggle | CalendarItemKind::Year => cell.child(typeset(text(e.value.to_string()), text::LABEL)),
-        CalendarItemKind::Day => cell.child(text(e.value.to_string())).child(view().absolute().bottom(-space::S1).w(space::S3).h(stroke::BORDER).bg(color::accent).when(!e.today, |v| v.hidden())),
+        CalendarItemKind::Day => cell.child(text(e.value.to_string())).child(view().absolute().bottom(-space::S1).w(space::S3).h(stroke::BORDER).bg(color::primary).when(!e.today, |v| v.hidden())),
     }
 }
 
@@ -179,10 +179,10 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
         .label(props.label)
         .gap(space::S2)
         .p(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)
         .child(grid)
-        .child(view().h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &rule))
+        .child(view().h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule))
 }

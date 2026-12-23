@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn it_works() {
     let (mut app, _) = start::<Probe>();
-    app.press("SAVE").unwrap();
+    app.press("save").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:action"), "{:?}", app.screen().texts());
     app.press("label:close editor").unwrap();

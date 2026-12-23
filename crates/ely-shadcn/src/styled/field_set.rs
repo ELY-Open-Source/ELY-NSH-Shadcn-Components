@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     motion::animate,
     styled::{text::typeset, text_field::caption},
-    tokens::{color, hatch, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`FieldSet`]; `frame` is the zero value.
@@ -57,13 +57,13 @@ pub fn FieldSet(props: FieldSetProps) -> impl IntoElement {
             view()
                 .relative()
                 .gap(space::S3)
-                .pt(move || if frame() { space::S5 } else { space::S0 })
+                .pt(move || if frame() { space::S6 } else { space::S0 })
                 .pb(move || if frame() { space::S4 } else { space::S0 })
                 .px(space::S4)
-                .rounded(radius::MICRO)
-                .border(move || if frame() { stroke::HAIRLINE } else { space::S0 })
-                .border_l(move || if frame() { stroke::HAIRLINE } else { stroke::BORDER })
-                .border_color(move || if frame() { color::foreground() } else { color::accent() })
+                .rounded(radius::MD)
+                .border(move || if frame() { stroke::BORDER } else { space::S0 })
+                .border_l(move || if frame() { stroke::BORDER } else { stroke::BORDER })
+                .border_color(move || if frame() { color::foreground() } else { color::primary() })
                 .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
                 .child(dynamic(move || {
                     (!frame()).then(|| caption(text(props.legend).number_of_lines(1)))
@@ -73,11 +73,11 @@ pub fn FieldSet(props: FieldSetProps) -> impl IntoElement {
                 .child(
                     canvas(move || {
                         let (w, h) = area.get();
-                        let mut p = Painter::new().line_width(hatch::STROKE.0).stroke_color(paint(color::hatch()));
+                        let mut p = Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::border()));
                         let mut x = -h;
                         while x < w {
                             p = p.begin_path().move_to(x, h).line_to(x + h, 0.0).stroke();
-                            x += hatch::PITCH.0;
+                            x += space::S2.0;
                         }
                         p
                     })
@@ -99,7 +99,7 @@ pub fn FieldSet(props: FieldSetProps) -> impl IntoElement {
                     .gap(space::S1)
                     .px(space::S1)
                     .bg(color::background)
-                    .child(view().size(space::S2).bg(move || if disabled.get() { color::disabled() } else { color::accent() }))
+                    .child(view().size(space::S2).bg(move || if disabled.get() { color::muted_foreground() } else { color::primary() }))
                     .child(caption(text(props.legend).number_of_lines(1)))
             })
         }))

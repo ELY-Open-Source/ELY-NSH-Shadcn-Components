@@ -54,7 +54,7 @@ pub enum MultiSelectEvent {
 fn chip_height(size: Size) -> Points {
     match size {
         Size::Small => space::S4,
-        Size::Default => space::S5,
+        Size::Default => space::S6,
         Size::Large => size::CONTROL,
     }
 }
@@ -103,8 +103,8 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
                     .pl(space::S2)
                     .pr(space::S1)
                     .h(move || chip_height(size.get()))
-                    .rounded(radius::KEY)
-                    .border(stroke::HAIRLINE)
+                    .rounded(radius::SM)
+                    .border(stroke::BORDER)
                     .border_color(color::foreground)
                     .bg(color::primary)
                     .text_color(color::primary_foreground)
@@ -131,7 +131,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
                                 );
                             })
                             .hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))
-                            .rounded(radius::KEY)
+                            .rounded(radius::SM)
                             .focus(|s| s.bg(color::ring))
                             .child(icon().glyph(IconGlyph::Close).size(Size::Small)),
                     ))
@@ -181,7 +181,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
             .group_style(heading)
             .input_style(move |s| {
                 s.flex_grow(1.0)
-                    .min_w(space::S7)
+                    .min_w(space::S10)
                     .h(chip_height(at))
                     .font_family(entry.font)
                     .text_size(entry.size)

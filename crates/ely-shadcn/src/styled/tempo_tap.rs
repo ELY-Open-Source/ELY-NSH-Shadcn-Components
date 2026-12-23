@@ -63,9 +63,9 @@ const RINGS: usize = 3;
 #[component]
 pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElement {
     let side = move || match props.size.get() {
-        Size::Small => space::S9.0 * 2.0,
-        Size::Default => space::S9.0 * 2.5,
-        Size::Large => space::S9.0 * 3.5,
+        Size::Small => space::S16.0 * 2.0,
+        Size::Default => space::S16.0 * 2.5,
+        Size::Large => space::S16.0 * 3.5,
     };
     let ink = move || props.variant.get() == TempoTapVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -111,14 +111,14 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         pulse.keyframes([Keyframe::new(1.0), Keyframe::at(0.3, 0.0), Keyframe::new(0.0)], KeyframeTiming::new(60000.0 / tempo).easing(motion::LINEAR).infinite());
     });
     let shown = move || if bpm.get() > 0.0 { SharedString::from(word(1).replace("{value}", &format!("{:.1}", bpm.get()))) } else { word(2) };
-    let line = move || if ink() { color::inverse_accent() } else { color::foreground() };
+    let line = move || if ink() { color::primary() } else { color::foreground() };
     let grain = canvas(move || {
-        let (s, dot) = (side(), if ink() { color::inverse_line() } else { color::border() });
+        let (s, dot) = (side(), if ink() { color::border() } else { color::border() });
         let mut p = Painter::new().fill_color(nsh_core::prelude::color(dot));
         let n = (s / space::S3.0) as u32;
         for row in 1..n {
             for col in 1..n {
-                p = p.fill_rect(col as f32 * space::S3.0, row as f32 * space::S3.0, stroke::HAIRLINE.0, stroke::HAIRLINE.0);
+                p = p.fill_rect(col as f32 * space::S3.0, row as f32 * space::S3.0, stroke::BORDER.0, stroke::BORDER.0);
             }
         }
         p
@@ -139,25 +139,25 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         .items_center()
         .justify_center()
         .size(move || touch_height(px(side())))
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .bg(move || if ink() { color::card() } else { color::card() })
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .bind_transform(TransformKind::Scale, &squash.interpolate(&[0.0, 1.0], &[1.0, 0.97]))
         .child(grain)
         .children(rings.map(|ring| {
             view()
                 .absolute()
                 .size(move || px(side() * 0.5))
-                .rounded(radius::PILL)
+                .rounded(radius::FULL)
                 .border(stroke::BORDER)
                 .border_color(line)
                 .bind_opacity(&ring.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
                 .bind_transform(TransformKind::Scale, &ring.interpolate(&[0.0, 1.0], &[0.4, 1.9]))
         }))
-        .child(view().absolute().inset(space::S0).rounded(radius::MICRO).border(stroke::FOCUS).border_color(color::accent).bind_opacity(&pulse))
-        .child(typeset(text(move || word(0)), text::LEAD).text_color(line));
+        .child(view().absolute().inset(space::S0).rounded(radius::MD).border(stroke::BORDER).border_color(color::primary).bind_opacity(&pulse))
+        .child(typeset(text(move || word(0)), text::H3).text_color(line));
     let reset = state_transition(nsh_base::button())
         .accessibility_label(move || Some(word(3)))
         .on_press(move || {
@@ -168,11 +168,11 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         .items_center()
         .justify_center()
         .size(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
         .text_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(icon().glyph(IconGlyph::Undo).size(Size::Small));
     view()
         .self_start()
@@ -183,7 +183,7 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(view().flex_row().gap(space::S1).children((0..TAPS).map(move |i| view().size(space::S2).rounded(radius::PILL).bg(move || if taps.with(Vec::len) > i { color::signal() } else { color::led_off() }))))
+                .child(view().flex_row().gap(space::S1).children((0..TAPS).map(move |i| view().size(space::S2).rounded(radius::FULL).bg(move || if taps.with(Vec::len) > i { color::success() } else { color::muted() }))))
                 .child(typeset(text(shown), text::LABEL).flex_1().text_color(move || if bpm.get() > 0.0 { color::foreground() } else { color::muted_foreground() }))
                 .child(reset),
         )

@@ -105,7 +105,7 @@ impl Shape {
 }
 
 /// A note's size.
-const NOTE: (f32, f32) = (space::S9.0 * 2.5, space::S9.0 + space::S2.0);
+const NOTE: (f32, f32) = (space::S16.0 * 2.5, space::S16.0 + space::S2.0);
 /// The undo steps kept.
 const HISTORY: usize = 50;
 /// The zoom steps.
@@ -114,9 +114,9 @@ const ZOOMS: [f32; 3] = [1.0, 1.5, 0.75];
 /// The board height at `size`.
 fn height(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 3.5,
-        Size::Default => space::S9 * 5.0,
-        Size::Large => space::S9 * 7.0,
+        Size::Small => space::S16 * 3.5,
+        Size::Default => space::S16 * 5.0,
+        Size::Large => space::S16 * 7.0,
     }
 }
 
@@ -183,7 +183,7 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
         let k = ZOOMS[zoom.get()];
         let mut g = Painter::new();
         if ruled() {
-            g = g.line_width(stroke::HAIRLINE.0).stroke_color(paint(color::border())).begin_path();
+            g = g.line_width(stroke::BORDER.0).stroke_color(paint(color::border())).begin_path();
             let mut at = dot::PITCH.0 * 3.0;
             while at < w.max(h) / k {
                 g = g.move_to(at, 0.0).line_to(at, h / k).move_to(0.0, at).line_to(w / k, at);
@@ -196,18 +196,18 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
             while y < h / k {
                 let mut x = dot::PITCH.0 * 2.0;
                 while x < w / k {
-                    g = g.fill_rect(x, y, stroke::HAIRLINE.0, stroke::HAIRLINE.0);
+                    g = g.fill_rect(x, y, stroke::BORDER.0, stroke::BORDER.0);
                     x += dot::PITCH.0 * 2.0;
                 }
                 y += dot::PITCH.0 * 2.0;
             }
         }
-        g = g.line_width(stroke::BORDER.0).line_cap(LineCap::Round).line_join(LineJoin::Round);
+        g = g.line_width(stroke::LINE.0).line_cap(LineCap::Round).line_join(LineJoin::Round);
         shapes.with(move |all| {
             let last = all.len().saturating_sub(1);
             for (i, s) in all.iter().enumerate() {
                 let live = (drawing.get() && i == last) || moving.get().is_some_and(|m| m.0 == i);
-                g = g.stroke_color(paint(if live { color::accent() } else { color::foreground() })).begin_path();
+                g = g.stroke_color(paint(if live { color::primary() } else { color::foreground() })).begin_path();
                 let (a, b) = (s.points[0], *s.points.last().unwrap_or(&s.points[0]));
                 match s.tool {
                     Tool::Pen | Tool::Line => {
@@ -220,7 +220,7 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
                     Tool::Rect => g = g.move_to(a.0, a.1).line_to(b.0, a.1).line_to(b.0, b.1).line_to(a.0, b.1).close_path(),
                     Tool::Ellipse => {
                         let (cx0, cy0, rx, ry) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, (b.0 - a.0).abs() / 2.0, (b.1 - a.1).abs() / 2.0);
-                        g = g.ellipse(Point::new(px(cx0), px(cy0)), nsh_core::Size::new(px(rx.max(stroke::HAIRLINE.0)), px(ry.max(stroke::HAIRLINE.0))), Radians(0.0), Radians(0.0), Radians(std::f32::consts::TAU), false);
+                        g = g.ellipse(Point::new(px(cx0), px(cy0)), nsh_core::Size::new(px(rx.max(stroke::BORDER.0)), px(ry.max(stroke::BORDER.0))), Radians(0.0), Radians(0.0), Radians(std::f32::consts::TAU), false);
                     }
                     _ => continue,
                 }
@@ -313,10 +313,10 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
             .min_h(px(NOTE.1))
             .p(space::S2)
             .border(stroke::BORDER)
-            .border_color(move || if moving.get().is_some_and(|m| m.0 == i) { color::accent() } else { color::foreground() })
+            .border_color(move || if moving.get().is_some_and(|m| m.0 == i) { color::primary() } else { color::foreground() })
             .bg(color::muted)
             .bind_transform(TransformKind::TranslateY, &drop)
-            .child(view().absolute().top(-space::S1).left(space::S2).size(space::S2).bg(color::accent))
+            .child(view().absolute().top(-space::S1).left(space::S2).size(space::S2).bg(color::primary))
             .child(
                 nsh_base::input()
                     .multiline(true)
@@ -354,9 +354,9 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
                 .size(touch_height(size::CONTROL))
                 .items_center()
                 .justify_center()
-                .rounded(radius::KEY)
-                .bg(move || if on() { color::inverse() } else { AdaptiveColor::TRANSPARENT })
-                .text_color(move || if on() { color::inverse_foreground() } else { color::foreground() })
+                .rounded(radius::SM)
+                .bg(move || if on() { color::card() } else { AdaptiveColor::TRANSPARENT })
+                .text_color(move || if on() { color::card_foreground() } else { color::foreground() })
                 .hover(|s| s.bg(color::muted))
                 .focus(|s| s.bg(color::ring))
                 .child(icon().glyph(TOOLS[n].1).size(Size::Small)),
@@ -373,8 +373,8 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
                 .flex_wrap()
                 .items_center()
                 .gap(space::S1)
-                .child(view().flex_row().p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::MICRO).accessible(true).role(AccessibilityRole::Toolbar).label(props.label).children((0..TOOLS.len()).map(key)))
-                .child(typeset(text(move || props.tools.with(|t| t.get(tool.get()).cloned().unwrap_or_default())), text::LABEL).px(space::S2).text_color(color::accent))
+                .child(view().flex_row().p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::MD).accessible(true).role(AccessibilityRole::Toolbar).label(props.label).children((0..TOOLS.len()).map(key)))
+                .child(typeset(text(move || props.tools.with(|t| t.get(tool.get()).cloned().unwrap_or_default())), text::LABEL).px(space::S2).text_color(color::primary))
                 .child(view().flex_1())
                 .child(icon_button().glyph(IconGlyph::Undo).label(move || word(0)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || past.with(Vec::is_empty))).on_press(undo))
                 .child(icon_button().glyph(IconGlyph::Redo).label(move || word(1)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || future.with(Vec::is_empty))).on_press(redo))
@@ -404,6 +404,6 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
                         .child(board)
                         .child(each(notes, |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| note(i.get_untracked()))),
                 )
-                .child(typeset(text(move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0)), text::MICRO).absolute().right(space::S2).bottom(space::S2).pointer_events(PointerEvents::None).text_color(color::muted_foreground)),
+                .child(typeset(text(move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0)), text::CAPTION).absolute().right(space::S2).bottom(space::S2).pointer_events(PointerEvents::None).text_color(color::muted_foreground)),
         )
 }

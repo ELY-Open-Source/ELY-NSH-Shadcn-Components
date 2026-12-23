@@ -18,9 +18,9 @@ fn keys_report_and_the_message_shows() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("label:preset").unwrap());
     assert!(app.shows("fields") && app.shows("write failed"), "{:?}", app.screen().texts());
-    app.press("SAVE").unwrap();
+    app.press("save").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("RESET").unwrap();
+    app.press("reset").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:1 reset:1"), "{:?}", app.screen().texts());
 }

@@ -110,7 +110,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(typeset(text(move || offset(&zone)), text::MICRO).px(space::S1).rounded(radius::KEY).border(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground))
+            .child(typeset(text(move || offset(&zone)), text::CAPTION).px(space::S1).rounded(radius::SM).border(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
             .child(typeset(text(move || clock(now.get(), &offset(&name))), style).text_color(color::muted_foreground))
     };
     let list = dynamic(move || {
@@ -119,7 +119,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
         let entry = entry_type(at);
         let trigger = field_box(view(), size, Prop::from(false), props.disabled)
             .h(touch_height(field_height(at)))
-            .when(quiet, |v| v.rounded(radius::NONE).border(space::S0).border_b(stroke::HAIRLINE).border_color(color::border).bg(color::popover))
+            .when(quiet, |v| v.rounded(radius::NONE).border(space::S0).border_b(stroke::BORDER).border_color(color::border).bg(color::popover))
             .child(
                 text(move || chosen.get().unwrap_or_else(|| props.placeholder.get()))
                     .number_of_lines(1)
@@ -130,7 +130,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
                     .text_color(move || if chosen.with(Option::is_some) { color::card_foreground() } else { color::muted_foreground() }),
             )
             .child(dynamic(move || chosen.get().map(|name| readout(name, entry).bind_transform(TransformKind::TranslateY, &roll).bind_opacity(&roll.interpolate(&[-space::S2.0, 0.0], &[0.0, 1.0])))))
-            .child(dynamic(move || (cleanable() && chosen.with(Option::is_some)).then(|| view().w(space::S5))))
+            .child(dynamic(move || (cleanable() && chosen.with(Option::is_some)).then(|| view().w(space::S6))))
             .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(glyph_size(at))));
         let glyph = side(Size::Small);
         nsh_base::select()
@@ -142,7 +142,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
             .cleanable(cleanable)
             .clear_button_accessibility_label(move || Some(props.clear.get()))
             .clear_button(icon().glyph(IconGlyph::Close).variant(IconVariant::Muted).size(Size::Small))
-            .clear_button_style(|s| s.absolute().top(space::S0).bottom(space::S0).right(space::S6).items_center().justify_center())
+            .clear_button_style(|s| s.absolute().top(space::S0).bottom(space::S0).right(space::S8).items_center().justify_center())
             .clear_button_class("hover:text-foreground")
             .offset(space::S1)
             .popup_style(popup)
@@ -151,7 +151,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
             .backdrop_style(|s| s.bg(color::background).opacity(0.6))
             .item_class(ROW)
             .item_style(move |s| row(s, at))
-            .render_item(move |e: &SelectEntry| view().flex_row().items_center().flex_1().gap(space::S2).child(text(e.title.clone()).number_of_lines(1).flex_1()).child(readout(e.value.clone(), text::MICRO)))
+            .render_item(move |e: &SelectEntry| view().flex_row().items_center().flex_1().gap(space::S2).child(text(e.title.clone()).number_of_lines(1).flex_1()).child(readout(e.value.clone(), text::CAPTION)))
             .trigger(state_transition(trigger.hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))))
             .on_open_change(move |e: &nsh_base::SelectEvent| {
                 if let nsh_base::SelectEvent::OpenChange(next, _) = e {

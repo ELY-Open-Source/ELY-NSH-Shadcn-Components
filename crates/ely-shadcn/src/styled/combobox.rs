@@ -107,7 +107,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
                     .font_family(label.font)
                     .text_size(label.size)
                     .text_color(color::muted_foreground)
-                    .uppercase(),
+                    ,
             )
             .render_item(|e: &SelectEntry| text(e.title.clone()).number_of_lines(1))
             .on_open_change(move |e: &nsh_base::ComboboxEvent| {

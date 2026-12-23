@@ -13,7 +13,7 @@ use crate::{Seen, start};
 #[component]
 fn Probe() -> impl IntoElement {
     view()
-        .child(button().label("to-cobalt").on_press(|| theme::apply("cobalt").unwrap()))
+        .child(button().label("to-cobalt").on_press(|| theme::apply("blue").unwrap()))
         .child(button().label("to-dark").on_press(|| set_color_scheme(Appearance::Dark)))
         .child(text(|| if dark() { "scheme dark" } else { "scheme light" }))
         .child(stack().variant(StackVariant::Row).child(button().label("primary").variant(ButtonVariant::Primary)).child(button().label("outline")))
@@ -32,7 +32,7 @@ fn styles(seen: &Seen) -> usize {
 fn theme_switch_restyles_without_rebuilding() {
     let (mut app, seen) = start::<Probe>();
     seen.lock().unwrap().clear();
-    app.press("TO-COBALT").unwrap();
+    app.press("to-cobalt").unwrap();
     assert!(app.settle(), "the app never settled");
     let structural = structural(&seen);
     assert!(structural.is_empty(), "a theme switch created or removed views: {structural:?}");
@@ -52,8 +52,8 @@ fn system_dark_mode_rebuilds_nothing() {
 #[test]
 fn themes_are_listed_and_unknown_ones_fail() {
     let list = ely_nsh_shadcn::Themes::list();
-    assert_eq!(list.len(), 10);
-    assert_eq!(list[0].id.as_ref(), "orthographic");
+    assert_eq!(list.len(), 24);
+    assert_eq!(list[0].id.as_ref(), "neutral");
     assert!(theme::apply("nope").unwrap_err().contains("unknown theme"));
 }
 
@@ -61,9 +61,9 @@ fn themes_are_listed_and_unknown_ones_fail() {
 fn a_theme_switch_keeps_the_apps_light_or_dark() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("text:scheme light").unwrap(), "on screen: {:?}", app.screen().texts());
-    app.press("TO-DARK").unwrap();
+    app.press("to-dark").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("TO-COBALT").unwrap();
+    app.press("to-cobalt").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().matches("text:scheme dark").unwrap(), "a theme switch dropped the app's dark: {:?}", app.screen().texts());
 }

@@ -27,10 +27,10 @@ fn figures_read_and_keys_report() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
     assert!(app.screen().matches("label:channels: 64").unwrap());
-    app.press("text:MESSAGE").unwrap();
+    app.press("text:message").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:message"), "{:?}", app.screen().texts());
-    app.press("text:CALL").unwrap();
+    app.press("text:call").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:call"), "{:?}", app.screen().texts());
 }

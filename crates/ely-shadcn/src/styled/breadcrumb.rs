@@ -47,7 +47,7 @@ pub enum BreadcrumbEvent {
 }
 
 /// Width under which a trail of more than three levels folds its middle.
-const FOLD: f32 = space::S9.0 * 6.0;
+const FOLD: f32 = space::S16.0 * 6.0;
 
 /// Crumbs that are links, the last one the current page; a press, Return or Space reports the level, and the fold key shows the levels it hides.
 #[component]
@@ -89,7 +89,7 @@ pub fn Breadcrumb(props: BreadcrumbProps, cx: Scope<BreadcrumbEvent>) -> impl In
                                 .items_center()
                                 .justify_center()
                                 .px(space::S1)
-                                .border(stroke::HAIRLINE)
+                                .border(stroke::BORDER)
                                 .border_color(color::border)
                                 .text_color(color::muted_foreground)
                                 .hover(|s| s.text_color(color::foreground).border_color(color::foreground))
@@ -115,8 +115,8 @@ pub fn Breadcrumb(props: BreadcrumbProps, cx: Scope<BreadcrumbEvent>) -> impl In
                                 .text_color(move || if last { color::foreground() } else { color::muted_foreground() })
                                 .hover(|s| s.text_color(color::foreground))
                                 .focus_visible(|s| s.text_color(color::ring))
-                                .child(last.then(|| view().size(space::S1).bg(color::accent)))
-                                .child(typeset(text(name).number_of_lines(1), text::LABEL).border_b(stroke::HAIRLINE).border_color(AdaptiveColor::TRANSPARENT).group_hover(|s| s.border_color(color::accent)))
+                                .child(last.then(|| view().size(space::S1).bg(color::primary)))
+                                .child(typeset(text(name).number_of_lines(1), text::LABEL).border_b(stroke::BORDER).border_color(AdaptiveColor::TRANSPARENT).group_hover(|s| s.border_color(color::primary)))
                                 .into_element()
                         }
                     })),

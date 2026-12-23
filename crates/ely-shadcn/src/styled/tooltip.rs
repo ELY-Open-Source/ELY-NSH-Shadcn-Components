@@ -49,9 +49,9 @@ pub enum TooltipEvent {
 /// The key height at `size`.
 fn key(size: Size) -> Points {
     match size {
-        Size::Small => space::S5,
-        Size::Default => space::S6,
-        Size::Large => space::S7,
+        Size::Small => space::S6,
+        Size::Default => space::S8,
+        Size::Large => space::S10,
     }
 }
 
@@ -76,16 +76,16 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
         .items_center()
         .child(
             typeset(text(props.text), text::BODY)
-                .max_w(space::S9 * 4.0)
+                .max_w(space::S16 * 4.0)
                 .px(space::S2)
                 .py(space::S1)
-                .rounded(radius::KEY)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(move || if ink() { color::foreground() } else { color::card() })
                 .text_color(move || if ink() { color::background() } else { color::foreground() }),
         )
-        .child(view().w(stroke::HAIRLINE).h(space::S2).bg(color::foreground));
+        .child(view().w(stroke::BORDER).h(space::S2).bg(color::foreground));
     state_transition(nsh_base::button())
         .accessibility_label(move || Some(props.label.get()))
         .accessibility_hint(move || Some(props.text.get()))
@@ -101,13 +101,13 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
         .items_center()
         .gap(space::S2)
         .px(space::S3)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if disabled.get() { color::disabled() } else if pinned.get() { color::accent() } else { color::foreground() })
+        .border_color(move || if disabled.get() { color::muted_foreground() } else if pinned.get() { color::primary() } else { color::foreground() })
         .bg(color::card)
-        .text_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
         .hover(|s| s.bg(color::muted))
         .focus_visible(|s| s.border_color(color::ring))
         .child(typeset(text(props.label).number_of_lines(1), text::LABEL))
-        .child(view().size(space::S1).rounded(radius::PILL).bg(move || if pinned.get() { color::accent() } else { color::muted_foreground() }))
+        .child(view().size(space::S1).rounded(radius::FULL).bg(move || if pinned.get() { color::primary() } else { color::muted_foreground() }))
 }

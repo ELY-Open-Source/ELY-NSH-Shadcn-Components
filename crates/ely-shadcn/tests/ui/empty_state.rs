@@ -16,7 +16,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn key_reports() {
     let (mut app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
-    app.press("ARM").unwrap();
+    app.press("arm").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("armed:true"), "{:?}", app.screen().texts());
 }

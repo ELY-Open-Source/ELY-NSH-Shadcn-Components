@@ -65,14 +65,14 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
         .self_start()
         .h(touch_height(size::CONTROL))
         .px(space::S3)
-        .rounded(radius::KEY)
+        .rounded(radius::SM)
         .border(stroke::BORDER)
-        .border_color(move || if open.get() { color::accent() } else { color::foreground() })
+        .border_color(move || if open.get() { color::primary() } else { color::foreground() })
         .bg(color::card)
         .hover(|s| s.bg(color::muted))
         .focus_visible(|s| s.border_color(color::ring))
         .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::Plus).size(Size::Small)))
-        .child(typeset(text(props.trigger), text::LABEL).uppercase().text_color(color::foreground));
+        .child(typeset(text(props.trigger), text::LABEL).text_color(color::foreground));
     nsh_base::popover()
         .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
@@ -92,7 +92,7 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
                 .accessible(true)
                 .role(AccessibilityRole::Dialog)
                 .label(props.title)
-                .w(space::S9 * 5.0)
+                .w(space::S16 * 5.0)
                 .bg(move || if ink() { color::foreground() } else { color::card() })
                 .child(
                     view()
@@ -102,8 +102,8 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
                         .pl(space::S3)
                         .border_b(stroke::BORDER)
                         .border_color(move || if ink() { color::background() } else { color::foreground() })
-                        .child(view().size(space::S2).bg(color::accent))
-                        .child(typeset(text(props.title), text::LABEL).uppercase().flex_1().role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
+                        .child(view().size(space::S2).bg(color::primary))
+                        .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
                         .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || set(false))),
                 )
                 .child(view().p(space::S3).gap(space::S2).text_color(move || if ink() { color::background() } else { color::foreground() }).child(props.children)),

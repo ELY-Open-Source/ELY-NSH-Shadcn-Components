@@ -51,7 +51,7 @@ pub(crate) fn colors(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor, A
     match variant {
         ButtonVariant::Outline => (color::card(), color::border(), color::card_foreground()),
         ButtonVariant::Primary => (color::primary(), color::primary(), color::primary_foreground()),
-        ButtonVariant::Accent => (color::accent(), color::accent(), color::accent_foreground()),
+        ButtonVariant::Accent => (color::primary(), color::primary(), color::primary_foreground()),
         ButtonVariant::Quiet => (color::card(), color::muted_foreground(), color::muted_foreground()),
         ButtonVariant::Link => (AdaptiveColor::TRANSPARENT, AdaptiveColor::TRANSPARENT, color::foreground()),
     }
@@ -60,7 +60,7 @@ pub(crate) fn colors(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor, A
 /// The fill and text colors of `variant` while pressed (R6).
 fn pressed(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor) {
     match variant {
-        ButtonVariant::Primary => (color::accent(), color::accent_foreground()),
+        ButtonVariant::Primary => (color::primary(), color::primary_foreground()),
         ButtonVariant::Link => (AdaptiveColor::TRANSPARENT, color::destructive()),
         _ => (color::primary(), color::primary_foreground()),
     }
@@ -79,7 +79,7 @@ pub(crate) fn height(size: Size) -> Points {
     match size {
         Size::Small => size::CONTROL,
         Size::Default => size::CONTROL_LARGE,
-        Size::Large => space::S8,
+        Size::Large => space::S12,
     }
 }
 
@@ -87,7 +87,7 @@ pub(crate) fn height(size: Size) -> Points {
 pub(crate) fn face<E: ComponentBuilder + Styled>(element: E, variant: impl Fn() -> ButtonVariant + Copy + 'static) -> E {
     let label = text::LABEL;
     let element = element
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .bg(move || colors(variant()).0)
         .border_color(move || colors(variant()).1)
@@ -96,11 +96,10 @@ pub(crate) fn face<E: ComponentBuilder + Styled>(element: E, variant: impl Fn() 
         .font_weight(FontWeight(label.weight))
         .text_size(label.size)
         .line_height(label.line_height)
-        .uppercase()
         .hover(|s| s.bg(move || hovered(variant())))
         .active(|s| s.bg(move || pressed(variant()).0).border_color(move || pressed(variant()).0).text_color(move || pressed(variant()).1))
         .focus(|s| s.border_color(color::ring))
-        .disabled_style(|s| s.bg(color::background).border(stroke::HAIRLINE).border_dashed().border_color(color::disabled).text_color(color::disabled));
+        .disabled_style(|s| s.bg(color::background).border(stroke::BORDER).border_dashed().border_color(color::muted_foreground).text_color(color::muted_foreground));
     state_transition(element)
 }
 

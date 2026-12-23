@@ -39,7 +39,7 @@ fn categories_switch_rows_and_report() {
     app.press("label:follow").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 1 0"), "{:?}", app.screen().texts());
-    app.press("text:RESET").unwrap();
+    app.press("text:reset").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:reset"), "{:?}", app.screen().texts());
 }

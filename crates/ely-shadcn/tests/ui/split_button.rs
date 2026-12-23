@@ -24,7 +24,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_main_part_presses_and_the_menu_selects() {
     let (mut app, _) = start::<Probe>();
-    app.press("SAVE").unwrap();
+    app.press("save").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("last:press"));
     app.press("label:save options").unwrap();
@@ -37,7 +37,7 @@ fn the_main_part_presses_and_the_menu_selects() {
 #[test]
 fn touch_idiom_grows_both_small_parts_to_44pt() {
     let (app, seen) = start::<Probe>();
-    for label in ["I", "label:i options"] {
+    for label in ["i", "label:i options"] {
         let target = touch_target(&app, &seen, label);
         assert!(target.width.0 >= 44.0 && target.height.0 >= 44.0, "{label}: {target:?}");
     }

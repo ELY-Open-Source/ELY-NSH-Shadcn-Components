@@ -114,7 +114,7 @@ pub fn ListBox(props: ListBoxProps, cx: Scope<ListBoxEvent>) -> impl IntoElement
                         .self_stretch()
                         .justify_end()
                         .pb(space::S1)
-                        .border_b(stroke::HAIRLINE)
+                        .border_b(stroke::BORDER)
                         .border_color(color::border)
                         .child(text(e.label.clone()).number_of_lines(1).text_color(color::muted_foreground))
                         .into_element()
@@ -137,10 +137,10 @@ pub fn ListBox(props: ListBoxProps, cx: Scope<ListBoxEvent>) -> impl IntoElement
     });
     view().gap(space::S1).child(caption(text(props.label).number_of_lines(1))).child(state_transition(
         view()
-            .rounded(move || if quiet() { radius::NONE } else { radius::MICRO })
+            .rounded(move || if quiet() { radius::NONE } else { radius::MD })
             .border(move || if quiet() { space::S0 } else { stroke::BORDER })
-            .border_y(move || if quiet() { stroke::HAIRLINE } else { stroke::BORDER })
-            .border_color(move || if props.disabled.get() { color::disabled() } else if quiet() { color::border() } else { color::foreground() })
+            .border_y(move || if quiet() { stroke::BORDER } else { stroke::BORDER })
+            .border_color(move || if props.disabled.get() { color::muted_foreground() } else if quiet() { color::border() } else { color::foreground() })
             .bg(move || if quiet() { color::background() } else { color::card() })
             .overflow_hidden()
             .focus_within(|s| s.border_color(color::ring))

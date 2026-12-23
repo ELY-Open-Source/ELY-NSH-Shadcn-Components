@@ -18,24 +18,24 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn presses_report_unless_disabled() {
     let (mut app, _) = start::<Probe>();
-    app.press("TALL").unwrap();
+    app.press("tall").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("pressed:1"));
-    assert!(!app.screen().enabled("OFF").unwrap());
+    assert!(!app.screen().enabled("off").unwrap());
 }
 
 #[test]
 fn touch_idiom_widens_a_40pt_button_to_44pt() {
     let (app, seen) = start::<Probe>();
-    let tall = slop(&app, &seen, "TALL");
+    let tall = slop(&app, &seen, "tall");
     assert_eq!((tall.top, tall.bottom), (px(2.0), px(2.0)));
 }
 
 #[test]
 fn touch_idiom_widens_a_narrow_button_to_44pt_both_ways() {
     let (app, seen) = start::<Probe>();
-    let size = frame(&seen, app.screen().press_target("I").unwrap().unwrap()).size;
-    let slop = slop(&app, &seen, "I");
+    let size = frame(&seen, app.screen().press_target("i").unwrap().unwrap()).size;
+    let slop = slop(&app, &seen, "i");
     assert_eq!((size.width, slop.left, slop.right), (px(44.0), px(0.0), px(0.0)));
     assert_eq!(size.height + slop.top + slop.bottom, px(44.0));
 }

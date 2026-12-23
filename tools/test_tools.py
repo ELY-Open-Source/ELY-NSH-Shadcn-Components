@@ -1,8 +1,10 @@
 import unittest
 
 import ci
+import color
 import manifest
 import source
+import tokens
 
 CATALOG = [
     {"number": "0001", "name": "Button", "zh": "按钮", "group": "buttons"},
@@ -57,6 +59,30 @@ class Manifest(unittest.TestCase):
     def test_an_alias_outside_the_catalog_fails(self):
         with self.assertRaisesRegex(ValueError, "not in the catalog"):
             manifest.aliases([parsed(BUTTON.replace("IconButton", "Nope"))], CATALOG)
+
+
+class Color(unittest.TestCase):
+    def test_oklch_and_hex_agree(self):
+        self.assertEqual(color.to_hex(*color.parse("oklch(0.577 0.245 27.325)")), "#e7000b")
+        self.assertEqual(color.to_hex(*color.parse("oklch(1 0 0 / 10%)")), "#ffffff1a")
+
+    def test_contrast_is_wcags(self):
+        self.assertAlmostEqual(color.contrast("#ffffff", "#000000"), 21)
+        self.assertAlmostEqual(color.contrast("#737373", "#ffffff"), 4.74, places=2)
+
+    def test_fit_keeps_a_passing_color_and_darkens_a_failing_one(self):
+        self.assertEqual(color.fit("#111111", ["#ffffff"], 4.5), "#111111")
+        fitted = color.fit("#a1a1a1", ["#ffffff", "#f5f5f5"], 4.5)
+        self.assertGreaterEqual(color.contrast(fitted, "#f5f5f5"), 4.5)
+
+
+class Tokens(unittest.TestCase):
+    def test_every_theme_holds_every_contrast_pair(self):
+        source_tokens, themes = tokens.load()
+        self.assertEqual(len(themes), 24)
+        for theme in themes:
+            for mode in ("light", "dark"):
+                self.assertEqual(tokens.failures(source_tokens, tokens.theme_roles(source_tokens, themes, theme, mode)), [], f"{theme} {mode}")
 
 
 class Checks(unittest.TestCase):

@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
 fn it_works() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("label:unread").unwrap(), "{:?}", app.screen().texts());
-    app.press("MUTE").unwrap();
+    app.press("mute").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:action 1"), "{:?}", app.screen().texts());
     app.press("label:dismiss it").unwrap();

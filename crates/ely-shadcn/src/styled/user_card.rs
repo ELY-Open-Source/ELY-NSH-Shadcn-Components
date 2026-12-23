@@ -79,8 +79,8 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
     let who = move || {
         view()
             .gap(space::S1)
-            .child(typeset(text(props.name), text::TITLE).uppercase().number_of_lines(1).text_color(color::foreground))
-            .child(typeset(text(move || word(0)), text::LABEL).uppercase().text_color(color::accent))
+            .child(typeset(text(props.name), text::TITLE).number_of_lines(1).text_color(color::foreground))
+            .child(typeset(text(move || word(0)), text::LABEL).text_color(color::primary))
             .child(
                 view()
                     .flex_row()
@@ -88,7 +88,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
                     .items_center()
                     .gap(space::S3)
                     .child(status_dot().label(Prop::bind(move || word(1))).variant(Prop::bind(lamp)).size(Size::Small))
-                    .child(typeset(text(move || word(2)), text::MICRO).uppercase().text_color(color::muted_foreground)),
+                    .child(typeset(text(move || word(2)), text::CAPTION).text_color(color::muted_foreground)),
             )
     };
     let keys = move || {
@@ -100,11 +100,11 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
     };
     let room = signal(f32::INFINITY);
     let fit = computed(move || {
-        let need = props.values.with(|v| v.iter().map(|w| measure(w, text::READOUT)).fold(0.0, f32::max));
+        let need = props.values.with(|v| v.iter().map(|w| measure(w, text::STAT)).fold(0.0, f32::max));
         if room.get() + 0.5 >= need { 1.0 } else { room.get() / need }
     });
     let figures = move || {
-        view().flex_row().border_t(stroke::HAIRLINE).border_b(stroke::HAIRLINE).border_color(color::border).children((0..props.stats.with(Vec::len)).map(|i| {
+        view().flex_row().border_t(stroke::BORDER).border_b(stroke::BORDER).border_color(color::border).children((0..props.stats.with(Vec::len)).map(|i| {
             let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
             if !reduce_motion() {
                 rise.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST * (i + 2) as f32).easing(motion::OUT));
@@ -113,7 +113,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
                 .flex_1()
                 .py(space::S2)
                 .items_center()
-                .border_l(if i == 0 { space::S0 } else { stroke::HAIRLINE })
+                .border_l(if i == 0 { space::S0 } else { stroke::BORDER })
                 .border_color(color::border)
                 .accessible(true)
                 .label(move || format!("{}: {}", props.stats.with(|s| s.get(i).cloned().unwrap_or_default()), props.values.with(|v| v.get(i).cloned().unwrap_or_default())))
@@ -121,13 +121,13 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
                 .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
                 .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0 - space::S2.0 * 2.0))
                 .child(
-                    typeset(text(move || props.values.with(|v| v.get(i).cloned().unwrap_or_default())), text::READOUT)
-                        .text_size(move || text::READOUT.size * fit.get())
-                        .line_height(move || text::READOUT.line_height * fit.get())
+                    typeset(text(move || props.values.with(|v| v.get(i).cloned().unwrap_or_default())), text::STAT)
+                        .text_size(move || text::STAT.size * fit.get())
+                        .line_height(move || text::STAT.line_height * fit.get())
                         .whitespace_nowrap()
                         .text_color(color::foreground),
                 )
-                .child(typeset(text(move || props.stats.with(|s| s.get(i).cloned().unwrap_or_default())), text::MICRO).uppercase().text_color(color::muted_foreground))
+                .child(typeset(text(move || props.stats.with(|s| s.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
         }).collect::<Vec<_>>())
     };
     let card = move || {
@@ -135,18 +135,18 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
             .child(
                 view()
                     .relative()
-                    .h(space::S9)
+                    .h(space::S16)
                     .overflow_hidden()
                     .border_b(stroke::BORDER)
                     .border_color(color::foreground)
-                    .child(view().absolute().inset(space::S0).bind_transform(TransformKind::TranslateX, &arrive.interpolate(&[0.0, 1.0], &[-space::S9.0, 0.0])).child(hatched())),
+                    .child(view().absolute().inset(space::S0).bind_transform(TransformKind::TranslateX, &arrive.interpolate(&[0.0, 1.0], &[-space::S16.0, 0.0])).child(hatched())),
             )
             .child(
                 view()
                     .gap(space::S3)
                     .px(space::S4)
                     .pb(space::S4)
-                    .child(view().mt(-space::S7).self_start().bind_transform(TransformKind::TranslateY, &arrive.interpolate(&[0.0, 1.0], &[-space::S3.0, 0.0])).child(face(Size::Large)))
+                    .child(view().mt(-space::S10).self_start().bind_transform(TransformKind::TranslateY, &arrive.interpolate(&[0.0, 1.0], &[-space::S3.0, 0.0])).child(face(Size::Large)))
                     .child(who())
                     .child(typeset(text(props.bio), text::BODY).text_color(color::card_foreground))
                     .child(figures())
@@ -165,7 +165,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
         .role(AccessibilityRole::Group)
         .label(props.name)
         .w_full()
-        .max_w(move || if hover() { space::S9 * 6.0 } else { space::S9 * 8.0 })
+        .max_w(move || if hover() { space::S16 * 6.0 } else { space::S16 * 8.0 })
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(color::card)

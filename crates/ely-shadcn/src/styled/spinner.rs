@@ -61,9 +61,9 @@ pub fn Spinner(props: SpinnerProps) -> impl IntoElement {
             SpinnerVariant::Blocks => {
                 let lit: Vec<_> = (0..RING.len()).map(|i| beat(i, RING.len(), 0.15)).collect();
                 view()
-                    .gap(stroke::HAIRLINE)
+                    .gap(stroke::BORDER)
                     .children((0..3).map(|r| {
-                        view().flex_row().gap(stroke::HAIRLINE).children((0..3).map(|c| {
+                        view().flex_row().gap(stroke::BORDER).children((0..3).map(|c| {
                             let block = view().size(side);
                             match RING.iter().position(|&slot| slot == (r, c)) {
                                 Some(i) => block.bg(color::foreground).bind_opacity(&lit[i]),
@@ -76,15 +76,15 @@ pub fn Spinner(props: SpinnerProps) -> impl IntoElement {
             SpinnerVariant::Bars => view()
                 .flex_row()
                 .items_end()
-                .gap(stroke::HAIRLINE)
-                .h(side * 3.0 + stroke::HAIRLINE * 2.0)
-                .children((0..4).map(|i| view().w(side / 2.0 + stroke::HAIRLINE).h_full().bg(color::accent).origin_bottom().bind_transform(TransformKind::ScaleY, &beat(i, 4, 0.25))).collect::<Vec<_>>())
+                .gap(stroke::BORDER)
+                .h(side * 3.0 + stroke::BORDER * 2.0)
+                .children((0..4).map(|i| view().w(side / 2.0 + stroke::BORDER).h_full().bg(color::primary).origin_bottom().bind_transform(TransformKind::ScaleY, &beat(i, 4, 0.25))).collect::<Vec<_>>())
                 .into_element(),
             SpinnerVariant::Dots => view()
                 .flex_row()
                 .items_center()
                 .gap(dot::DIAMETER / 2.0)
-                .children((0..5).map(|i| view().size(dot::DIAMETER).rounded(radius::PILL).bg(color::foreground).bind_opacity(&beat(i, 5, 0.2))).collect::<Vec<_>>())
+                .children((0..5).map(|i| view().size(dot::DIAMETER).rounded(radius::FULL).bg(color::foreground).bind_opacity(&beat(i, 5, 0.2))).collect::<Vec<_>>())
                 .into_element(),
         }
     });

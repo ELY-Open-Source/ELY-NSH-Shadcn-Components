@@ -13,6 +13,6 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn pushes_neighbours_apart() {
     let (app, seen) = start::<Probe>();
-    let b = frame(&seen, app.screen().press_target("B").unwrap().unwrap());
+    let b = frame(&seen, app.screen().press_target("b").unwrap().unwrap());
     assert_eq!(b.origin.x + b.size.width, px(300.0), "{b:?}");
 }

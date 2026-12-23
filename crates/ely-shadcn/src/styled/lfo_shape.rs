@@ -101,9 +101,9 @@ fn synced(hertz: f32) -> f32 {
 #[component]
 pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0,
-        Size::Default => space::S9.0 + space::S6.0,
-        Size::Large => space::S9.0 * 2.0,
+        Size::Small => space::S16.0,
+        Size::Default => space::S16.0 + space::S8.0,
+        Size::Large => space::S16.0 * 2.0,
     };
     let inverse = move || props.variant.get() == LfoShapeVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -137,11 +137,11 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
         let points = SAMPLES * 2;
         ride_y.keyframes((0..=points).map(|k| Keyframe::at(k as f32 / points as f32, h / 2.0 - wave(s, k as f32 * 2.0 / points as f32) * amp)), timing);
     });
-    let trace = move || if inverse() { color::inverse_accent() } else { color::foreground() };
+    let trace = move || if inverse() { color::primary() } else { color::foreground() };
     let grid = canvas(move || {
         let (w, h) = (wide.get(), tall());
-        let line = if inverse() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::HAIRLINE.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0).move_to(w / 2.0, 0.0).line_to(w / 2.0, h).stroke().line_dash(&[space::S1, space::S1]).begin_path();
+        let line = if inverse() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0).move_to(w / 2.0, 0.0).line_to(w / 2.0, h).stroke().line_dash(&[space::S1, space::S1]).begin_path();
         for k in [1.0, 3.0] {
             p = p.move_to(w * k / 4.0, 0.0).line_to(w * k / 4.0, h);
         }
@@ -153,7 +153,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
         let (w, h, s) = (wide.get(), tall(), shape.get());
         let amp = h / 2.0 - space::S2.0;
         let steps = (w / stroke::BORDER.0).max(2.0) as usize;
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(trace())).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h / 2.0 - wave(s, 0.0) * amp);
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(trace())).line_width(stroke::LINE.0).begin_path().move_to(0.0, h / 2.0 - wave(s, 0.0) * amp);
         for k in 1..=steps {
             let t = k as f32 / steps as f32;
             p = p.line_to(t * w, h / 2.0 - wave(s, t * 2.0) * amp);
@@ -162,7 +162,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
     })
     .absolute()
     .inset(space::S0);
-    let lit = move || if inverse() { color::signal() } else { color::accent() };
+    let lit = move || if inverse() { color::success() } else { color::primary() };
     let screen = view()
         .role(AccessibilityRole::Image)
         .accessible(true)
@@ -171,10 +171,10 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
         .w_full()
         .h(move || px(tall()))
         .overflow_hidden()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if inverse() { color::inverse() } else { color::card() })
+        .bg(move || if inverse() { color::card() } else { color::card() })
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(grid)
         .child(
@@ -184,7 +184,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
                 .origin_center()
                 .bind_transform(TransformKind::ScaleY, &swing)
                 .child(curve)
-                .child(view().absolute().left(px(-space::S1.0)).top(px(-space::S1.0)).size(space::S2).rounded(radius::PILL).bg(lit).bind_transform(TransformKind::TranslateX, &ride_x).bind_transform(TransformKind::TranslateY, &ride_y)),
+                .child(view().absolute().left(px(-space::S1.0)).top(px(-space::S1.0)).size(space::S2).rounded(radius::FULL).bg(lit).bind_transform(TransformKind::TranslateX, &ride_x).bind_transform(TransformKind::TranslateY, &ride_y)),
         );
     let dial = move |legend: usize, value: Signal<f32>, low: f32, high: f32, step: f32, report: fn(f32) -> LfoShapeEvent| {
         knob()
@@ -231,7 +231,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
                         .flex_1()
                         .items_end()
                         .gap(space::S2)
-                        .child(typeset(text(readout), text::READOUT).text_color(color::foreground))
+                        .child(typeset(text(readout), text::STAT).text_color(color::foreground))
                         .child(
                             toggle_button()
                                 .label(Prop::bind(move || word(2)))

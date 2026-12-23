@@ -34,8 +34,8 @@ fn keys_move_the_frame_and_keys_turn_it() {
     app.press_key("right").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:rect 0.11 0.10"), "{:?}", app.screen().texts());
-    app.press("text:TURN").unwrap();
+    app.press("text:turn").unwrap();
     assert!(app.shows("said:turn 1"));
-    app.press("text:RESET").unwrap();
+    app.press("text:reset").unwrap();
     assert!(app.shows("said:rect 0.10 0.10"), "{:?}", app.screen().texts());
 }

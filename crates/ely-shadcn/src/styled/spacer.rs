@@ -56,7 +56,7 @@ pub fn Spacer(props: SpacerProps) -> impl IntoElement {
                 canvas(move || {
                     let (w, h) = (width.get(), space::S2.0);
                     Painter::new()
-                        .line_width(stroke::HAIRLINE.0)
+                        .line_width(stroke::BORDER.0)
                         .stroke_color(paint(color::muted_foreground()))
                         .begin_path()
                         .move_to(0.0, 0.0)

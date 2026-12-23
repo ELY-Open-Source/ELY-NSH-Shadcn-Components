@@ -84,8 +84,8 @@ pub(crate) fn bars(mut p: Painter, peaks: &[f32], (from, span): (f32, f32), w: f
         let i0 = ((f0 * peaks.len() as f32) as usize).min(peaks.len() - 1);
         let i1 = ((f1 * peaks.len() as f32).ceil() as usize).clamp(i0 + 1, peaks.len());
         let peak = peaks[i0..i1].iter().copied().fold(0.0f32, f32::max).clamp(0.0, 1.0);
-        let half = (peak * (h / 2.0 - space::S1.0)).max(stroke::HAIRLINE.0 / 2.0);
-        p = p.fill_rect(b as f32 * pitch, h / 2.0 - half, pitch - stroke::HAIRLINE.0, half * 2.0);
+        let half = (peak * (h / 2.0 - space::S1.0)).max(stroke::BORDER.0 / 2.0);
+        p = p.fill_rect(b as f32 * pitch, h / 2.0 - half, pitch - stroke::BORDER.0, half * 2.0);
     }
     p
 }
@@ -94,9 +94,9 @@ pub(crate) fn bars(mut p: Painter, peaks: &[f32], (from, span): (f32, f32), w: f
 #[component]
 pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S8.0,
-        Size::Default => space::S9.0,
-        Size::Large => space::S9.0 + space::S6.0,
+        Size::Small => space::S12.0,
+        Size::Default => space::S16.0,
+        Size::Large => space::S16.0 + space::S8.0,
     };
     let ink = move || props.variant.get() == WaveformVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -181,10 +181,10 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
             let (w, h, z, from) = (wide.get(), tall(), scale(), lo());
             let peaks = props.peaks.get();
             let tone = match (played, ink()) {
-                (true, false) => color::accent(),
-                (true, true) => color::signal(),
+                (true, false) => color::primary(),
+                (true, true) => color::success(),
                 (false, false) => color::foreground(),
-                (false, true) => color::inverse_foreground(),
+                (false, true) => color::card_foreground(),
             };
             bars(Painter::new().fill_color(nsh_core::prelude::color(tone)), &peaks, (from, 1.0 / z), w, h)
         })
@@ -207,7 +207,7 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
             .child(view().absolute().inset(space::S0).bind_transform(TransformKind::TranslateX, &head.mul(-1.0).add(w)).child(paint(true)))
             .into_element()
     };
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
@@ -230,10 +230,10 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
         .w_full()
         .h(move || touch_height(px(tall())))
         .overflow_hidden()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .focus_visible(|s| s.border_color(color::ring))
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .on_press_down(move |e: &PressEvent| {
@@ -269,10 +269,10 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
         )
         .child(dynamic(move || {
             let w = wide.get().max(1.0);
-            view().absolute().top(space::S0).left(space::S0).h_full().w(px(w)).origin_left().bg(color::hatch).bind_transform(TransformKind::TranslateX, &anchor).bind_transform(TransformKind::ScaleX, &reach.div(w)).into_element()
+            view().absolute().top(space::S0).left(space::S0).h_full().w(px(w)).origin_left().bg(color::border).bind_transform(TransformKind::TranslateX, &anchor).bind_transform(TransformKind::ScaleX, &reach.div(w)).into_element()
         }))
         .child(view().absolute().top(space::S0).h_full().w(stroke::BORDER).bg(lit).bind_transform(TransformKind::TranslateX, &head))
-        .child(view().absolute().left(space::S0).right(space::S0).top(move || px(tall() / 2.0)).h(stroke::HAIRLINE).bg(move || if ink() { color::inverse_line() } else { color::border() }));
+        .child(view().absolute().left(space::S0).right(space::S0).top(move || px(tall() / 2.0)).h(stroke::BORDER).bg(move || if ink() { color::border() } else { color::border() }));
     let readout = move || region.get().map(|(s, e)| SharedString::from(word(1).replace("{start}", &clock((s * length()) as f64)).replace("{end}", &clock((e * length()) as f64))));
     let quiet = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || rezoom(by));
     view()

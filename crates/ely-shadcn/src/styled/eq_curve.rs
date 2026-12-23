@@ -91,9 +91,9 @@ fn tint(i: usize) -> AdaptiveColor {
 #[component]
 pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0 + space::S6.0,
-        Size::Default => space::S9.0 * 2.0,
-        Size::Large => space::S9.0 * 3.0,
+        Size::Small => space::S16.0 + space::S8.0,
+        Size::Default => space::S16.0 * 2.0,
+        Size::Large => space::S16.0 * 3.0,
     };
     let inverse = move || props.variant.get() == EqCurveVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -135,8 +135,8 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
     };
     let grid = canvas(move || {
         let (w, h) = (wide.get(), tall());
-        let tone = if inverse() { color::inverse_line() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::HAIRLINE.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0);
+        let tone = if inverse() { color::border() } else { color::border() };
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0);
         for decade in [100.0f32, 1000.0, 10000.0] {
             let x = (decade / LOW).ln() / (HIGH / LOW).ln() * w;
             p = p.move_to(x, 0.0).line_to(x, h);
@@ -163,7 +163,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
                 let (x, y) = at(s);
                 p = p.line_to(x, y);
             }
-            p = p.line_to(w * 2.0, h / 2.0).close_path().fill().global_alpha(1.0).stroke_color(nsh_core::prelude::color(tint(i))).line_width(stroke::HAIRLINE.0).begin_path().move_to(0.0, at(0).1);
+            p = p.line_to(w * 2.0, h / 2.0).close_path().fill().global_alpha(1.0).stroke_color(nsh_core::prelude::color(tint(i))).line_width(stroke::BORDER.0).begin_path().move_to(0.0, at(0).1);
             for s in 1..=steps {
                 let (x, y) = at(s);
                 p = p.line_to(x, y);
@@ -182,13 +182,13 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
     let sum = canvas(move || {
         let (b, w, h) = (bands.get(), wide.get(), tall());
         let steps = (w / stroke::BORDER.0).max(2.0) as usize;
-        let line = if inverse() { color::inverse_foreground() } else { color::foreground() };
+        let line = if inverse() { color::card_foreground() } else { color::foreground() };
         let at = |s: usize| {
             let x = s as f32 / steps as f32;
             let g: f32 = (0..BANDS).map(|i| b[i].1 * shape(i, x - b[i].0)).sum::<f32>().clamp(-1.0, 1.0);
             (x * w, h / 2.0 - g * h / 2.0)
         };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, at(0).1);
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::LINE.0).begin_path().move_to(0.0, at(0).1);
         for s in 1..=steps {
             let (x, y) = at(s);
             p = p.line_to(x, y);
@@ -235,7 +235,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
             .left(px(-dot / 2.0) + stroke::BORDER)
             .top(px(-dot / 2.0) + stroke::BORDER)
             .size(px(dot))
-            .rounded(radius::PILL)
+            .rounded(radius::FULL)
             .border(stroke::BORDER)
             .border_color(move || if chosen.get() == i { color::foreground() } else { tint(i) })
             .bg(move || tint(i))
@@ -258,10 +258,10 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
         .w_full()
         .h(move || px(tall()))
         .overflow_hidden()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if inverse() { color::inverse() } else { color::card() })
+        .bg(move || if inverse() { color::card() } else { color::card() })
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(grid)
         .child(view().absolute().inset(space::S0).origin_center().bind_transform(TransformKind::ScaleY, &live).child(dynamic(move || view().absolute().inset(space::S0).children((0..BANDS).map(lobe)).into_element())).child(sum));
@@ -277,7 +277,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
                 .items_center()
                 .justify_between()
                 .gap(space::S2)
-                .child(view().flex_row().items_center().gap(space::S2).child(view().size(space::S2).rounded(radius::PILL).bg(move || tint(chosen.get()))).child(typeset(text(readout), text::LABEL).text_color(color::foreground)))
+                .child(view().flex_row().items_center().gap(space::S2).child(view().size(space::S2).rounded(radius::FULL).bg(move || tint(chosen.get()))).child(typeset(text(readout), text::LABEL).text_color(color::foreground)))
                 .child(
                     toggle_button()
                         .label(Prop::bind(move || word(1)))

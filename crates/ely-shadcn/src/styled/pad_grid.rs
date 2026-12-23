@@ -70,7 +70,7 @@ pub fn PadGrid(props: PadGridProps, cx: Scope<PadGridEvent>) -> impl IntoElement
         }
         bank.set(i);
         if !reduce_motion() {
-            let shift = if i > from { space::S6.0 } else { -space::S6.0 };
+            let shift = if i > from { space::S8.0 } else { -space::S8.0 };
             slide.keyframes([Keyframe::new(shift), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
         }
         cx.emit(PadGridEvent::Bank(i as u32));
@@ -85,12 +85,12 @@ pub fn PadGrid(props: PadGridProps, cx: Scope<PadGridEvent>) -> impl IntoElement
             .gap(space::S2)
             .h(touch_height(size::CONTROL))
             .px(space::S3)
-            .rounded(radius::MICRO)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(move || if bank.get() == i { color::foreground() } else { color::card() })
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(view().size(space::S2).rounded(radius::PILL).bg(move || if bank.get() == i { color::signal() } else { color::led_off() }))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if bank.get() == i { color::success() } else { color::muted() }))
             .child(typeset(text(move || bank_name(i)), text::LABEL).text_color(move || if bank.get() == i { color::background() } else { color::foreground() }))
     };
     let field = drum_pad()
@@ -110,5 +110,5 @@ pub fn PadGrid(props: PadGridProps, cx: Scope<PadGridEvent>) -> impl IntoElement
         .w_full()
         .gap(space::S3)
         .child(dynamic(move || view().flex_row().gap(space::S2).children((0..props.banks.with(Vec::len)).map(key)).into_element()))
-        .child(view().w_full().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&slide.interpolate(&[-space::S6.0, 0.0, space::S6.0], &[0.3, 1.0, 0.3])).child(field))
+        .child(view().w_full().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&slide.interpolate(&[-space::S8.0, 0.0, space::S8.0], &[0.3, 1.0, 0.3])).child(field))
 }

@@ -62,7 +62,7 @@ pub enum SelectEvent {
 }
 
 /// Theme colors of a list row by state: the highlight muted, the chosen row ink, disabled rows gray.
-pub(crate) const ROW: &str = "text-card-foreground focus:bg-muted aria-selected:bg-primary aria-selected:text-primary-foreground disabled:text-ely-disabled";
+pub(crate) const ROW: &str = "text-card-foreground focus:bg-muted aria-selected:bg-primary aria-selected:text-primary-foreground disabled:text-muted-foreground";
 
 /// The look of a dropped list: a card in a 2 pt border that fades and drops one step in (R4).
 pub(crate) fn popup(style: StyleRefinement) -> StyleRefinement {
@@ -73,7 +73,7 @@ pub(crate) fn popup(style: StyleRefinement) -> StyleRefinement {
         .bg(color::card)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .overflow_hidden()
         .transition()
         .duration(duration(motion::BASE))
@@ -97,7 +97,6 @@ pub(crate) fn row(style: StyleRefinement, size: Size) -> StyleRefinement {
         .font_family(label.font)
         .font_weight(FontWeight(label.weight))
         .text_size(label.size)
-        .uppercase()
 }
 
 /// A group heading in a list: muted label type over a hairline.
@@ -107,13 +106,12 @@ pub(crate) fn heading(style: StyleRefinement) -> StyleRefinement {
         .px(space::S3)
         .pt(space::S3)
         .pb(space::S1)
-        .border_b(stroke::HAIRLINE)
+        .border_b(stroke::BORDER)
         .border_color(color::border)
         .font_family(label.font)
         .font_weight(FontWeight(label.weight))
         .text_size(label.size)
         .text_color(color::muted_foreground)
-        .uppercase()
 }
 
 /// Turns `element` half a turn while `open` (R4).
@@ -155,7 +153,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             .when(quiet, |v| {
                 v.rounded(radius::NONE)
                     .border(space::S0)
-                    .border_b(stroke::HAIRLINE)
+                    .border_b(stroke::BORDER)
                     .border_color(color::border)
                     .bg(color::popover)
             })
@@ -175,7 +173,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                     }),
             )
             .child(dynamic(move || {
-                (cleanable() && title.with(Option::is_some)).then(|| view().w(space::S5))
+                (cleanable() && title.with(Option::is_some)).then(|| view().w(space::S6))
             }))
             .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(move || glyph_size(size.get()))));
         let glyph = side(Size::Small);
@@ -198,7 +196,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 s.absolute()
                     .top(space::S0)
                     .bottom(space::S0)
-                    .right(space::S6)
+                    .right(space::S8)
                     .items_center()
                     .justify_center()
             })

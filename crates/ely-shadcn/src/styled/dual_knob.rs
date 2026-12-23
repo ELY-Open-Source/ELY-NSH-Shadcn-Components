@@ -52,9 +52,9 @@ pub enum DualKnobEvent {
 
 fn face(size: Size) -> f32 {
     match size {
-        Size::Small => space::S9.0,
-        Size::Default => space::S9.0 + space::S6.0,
-        Size::Large => 2.0 * space::S9.0,
+        Size::Small => space::S16.0,
+        Size::Default => space::S16.0 + space::S8.0,
+        Size::Large => 2.0 * space::S16.0,
     }
 }
 
@@ -77,20 +77,20 @@ pub fn DualKnob(props: DualKnobProps, cx: Scope<DualKnobEvent>) -> impl IntoElem
     let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     let ring = canvas(move || {
         let (mid, r) = (big() / 2.0, big() / 2.0 - stroke::BORDER.0);
-        let fill = if inverse() { color::inverse() } else { color::card() };
-        let mut p = Painter::new().fill_color(paint(fill)).stroke_color(paint(color::foreground())).line_width(stroke::BORDER.0).begin_path().arc(mid, mid, r, 0.0, 2.0 * PI).fill().stroke();
+        let fill = if inverse() { color::card() } else { color::card() };
+        let mut p = Painter::new().fill_color(paint(fill)).stroke_color(paint(color::foreground())).line_width(stroke::LINE.0).begin_path().arc(mid, mid, r, 0.0, 2.0 * PI).fill().stroke();
         p = p.stroke_color(paint(color::muted())).line_width(space::S1.0).begin_path().arc(mid, mid, r - space::S2.0, start(), start() + sweep).stroke();
-        p = p.stroke_color(paint(color::accent())).begin_path().arc(mid, mid, r - space::S2.0, start(), &ring_at).stroke();
-        p.save().translate(mid, mid).rotate(&ring_at).fill_color(paint(color::accent())).fill_rect(r - space::S4.0, -space::S1.0 / 2.0, space::S3.0, space::S1.0).restore()
+        p = p.stroke_color(paint(color::primary())).begin_path().arc(mid, mid, r - space::S2.0, start(), &ring_at).stroke();
+        p.save().translate(mid, mid).rotate(&ring_at).fill_color(paint(color::primary())).fill_rect(r - space::S4.0, -space::S1.0 / 2.0, space::S3.0, space::S1.0).restore()
     })
     .size(move || px(big()));
     let cap = canvas(move || {
         let (mid, r) = (small() / 2.0, small() / 2.0 - stroke::BORDER.0);
-        let (fill, ink) = if inverse() { (color::card(), color::foreground()) } else { (color::inverse(), color::inverse_foreground()) };
+        let (fill, ink) = if inverse() { (color::card(), color::foreground()) } else { (color::card(), color::card_foreground()) };
         Painter::new()
             .fill_color(paint(fill))
             .stroke_color(paint(color::foreground()))
-            .line_width(stroke::BORDER.0)
+            .line_width(stroke::LINE.0)
             .begin_path()
             .arc(mid, mid, r, 0.0, 2.0 * PI)
             .fill()
@@ -112,8 +112,8 @@ pub fn DualKnob(props: DualKnobProps, cx: Scope<DualKnobEvent>) -> impl IntoElem
         view()
             .absolute()
             .inset(space::S0)
-            .rounded(radius::PILL)
-            .border(stroke::FOCUS)
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
             .border_color(AdaptiveColor::TRANSPARENT)
             .focus(|s| s.border_color(color::ring))
             .hit_slop(move || touch_slop(nsh_core::Size::new(px(big()), px(big()))))
@@ -128,8 +128,8 @@ pub fn DualKnob(props: DualKnobProps, cx: Scope<DualKnobEvent>) -> impl IntoElem
             .absolute()
             .left(move || px(big() / 4.0))
             .top(move || px(big() / 4.0))
-            .rounded(radius::PILL)
-            .border(stroke::FOCUS)
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
             .border_color(AdaptiveColor::TRANSPARENT)
             .focus(|s| s.border_color(color::ring))
             .hit_slop(move || touch_slop(nsh_core::Size::new(px(small()), px(small()))))
@@ -144,7 +144,7 @@ pub fn DualKnob(props: DualKnobProps, cx: Scope<DualKnobEvent>) -> impl IntoElem
         .gap(space::S2)
         .child(view().relative().size(move || px(big())).child(ring_control).child(cap_control))
         .child(
-            typeset(text(move || word(2).replace("{outer}", &format!("{:.2}", outer.value.get())).replace("{inner}", &format!("{:.2}", inner.value.get()))), text::READOUT)
+            typeset(text(move || word(2).replace("{outer}", &format!("{:.2}", outer.value.get())).replace("{inner}", &format!("{:.2}", inner.value.get()))), text::STAT)
                 .text_size(text::LABEL.size)
                 .line_height(text::LABEL.line_height)
                 .text_color(color::foreground),

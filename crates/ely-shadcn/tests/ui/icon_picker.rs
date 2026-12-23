@@ -26,5 +26,5 @@ fn the_filter_narrows_and_a_press_chooses() {
     assert!(app.shows("index:12"), "{:?}", app.screen().texts());
     app.type_text("label:filter", "x").unwrap();
     assert!(app.settle());
-    assert!(app.shows("NO ICON"));
+    assert!(app.shows("no icon"));
 }

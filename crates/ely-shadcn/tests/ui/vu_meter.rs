@@ -14,6 +14,6 @@ fn Probe() -> impl IntoElement {
 fn loudest_channel_is_read() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("+1.0 VU"), "{:?}", app.screen().texts());
+    assert!(app.shows("+1.0 vu"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:vu +1.0 vu").unwrap());
 }

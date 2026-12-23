@@ -28,15 +28,15 @@ fn walks_and_finishes() {
     let (mut app, _) = start::<Probe>();
     assert!(app.screen().matches("label:step 1 of 3: id").unwrap());
     for _ in 0..2 {
-        app.press("NEXT").unwrap();
+        app.press("next").unwrap();
         assert!(app.settle(), "the app never settled");
     }
     assert!(app.shows("at:2 done:false"), "{:?}", app.screen().texts());
-    app.press("BACK").unwrap();
+    app.press("back").unwrap();
     assert!(app.settle());
-    app.press("NEXT").unwrap();
+    app.press("next").unwrap();
     assert!(app.settle());
-    app.press("REGISTER").unwrap();
+    app.press("register").unwrap();
     assert!(app.settle());
     assert!(app.shows("at:2 done:true"), "{:?}", app.screen().texts());
 }

@@ -167,11 +167,11 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
                     .px(space::S2)
                     .items_center()
                     .justify_center()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .hover(|s| s.bg(color::muted))
                     .focus(|s| s.bg(color::ring))
-                    .child(typeset(text(move || props.tools.with(|t| t.get(index).cloned().unwrap_or_default())), text::LABEL).text_color(move || if floating() { color::inverse_foreground() } else { color::foreground() }))
-                    .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S1).h(stroke::BORDER).bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &lit)),
+                    .child(typeset(text(move || props.tools.with(|t| t.get(index).cloned().unwrap_or_default())), text::LABEL).text_color(move || if floating() { color::card_foreground() } else { color::foreground() }))
+                    .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S1).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &lit)),
             )
         }
     };
@@ -194,8 +194,8 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
                         .items_center()
                         .gap(space::S1)
                         .pl(if g == 0 { space::S0 } else { space::S1 })
-                        .border_l(if g == 0 { space::S0 } else { stroke::HAIRLINE })
-                        .border_color(move || if floating() { color::inverse_line() } else { color::border() })
+                        .border_l(if g == 0 { space::S0 } else { stroke::BORDER })
+                        .border_color(move || if floating() { color::border() } else { color::border() })
                         .children((first..last).map(move |i| group(i)))
                 })),
         )
@@ -204,13 +204,13 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
     let changed = read.clone();
     let paper = view()
         .relative()
-        .h(space::S9 * 3.0)
-        .pl(space::S5)
+        .h(space::S16 * 3.0)
+        .pl(space::S6)
         .pr(space::S3)
         .py(space::S3)
         .bg(color::card)
-        .child(view().absolute().left(space::S3).top(space::S0).bottom(space::S0).w(stroke::HAIRLINE).bg(color::border).pointer_events(PointerEvents::None))
-        .child(view().absolute().left(space::S3).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::accent).origin_top().pointer_events(PointerEvents::None).bind_transform(TransformKind::ScaleY, &margin))
+        .child(view().absolute().left(space::S3).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::border).pointer_events(PointerEvents::None))
+        .child(view().absolute().left(space::S3).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::primary).origin_top().pointer_events(PointerEvents::None).bind_transform(TransformKind::ScaleY, &margin))
         .child(
             rich_editor()
                 .editor(Some(editor))
@@ -234,7 +234,7 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
         .child(view().flex_row().items_center().justify_between().child(caption(text(props.label).number_of_lines(1))).child(words_text()))
         .child(
             view()
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .focus_within(|s| s.border_color(color::ring))
@@ -244,6 +244,6 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
                     move || view().border_b(stroke::BORDER).border_color(color::foreground).bg(color::background).child(docked())
                 }))
                 .child(paper)
-                .child(when(floating, move || view().bg(color::inverse).child(bar()))),
+                .child(when(floating, move || view().bg(color::card).child(bar()))),
         )
 }

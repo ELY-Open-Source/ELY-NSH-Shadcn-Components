@@ -23,5 +23,5 @@ fn an_axis_name_picks_its_spoke() {
     let (mut app, _) = start::<Probe>();
     app.press("label:noise").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(1)") && app.shows("2.0") && app.shows("2.5") && app.shows("NOISE"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("2.0") && app.shows("2.5") && app.shows("noise"), "{:?}", app.screen().texts());
 }

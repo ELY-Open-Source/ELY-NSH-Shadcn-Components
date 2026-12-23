@@ -93,9 +93,9 @@ fn cells(value: &str, places: usize) -> Vec<(u8, bool)> {
 
 fn tall(size: Size) -> f32 {
     match size {
-        Size::Small => space::S5.0,
-        Size::Default => space::S7.0,
-        Size::Large => space::S9.0,
+        Size::Small => space::S6.0,
+        Size::Default => space::S10.0,
+        Size::Large => space::S16.0,
     }
 }
 
@@ -131,7 +131,7 @@ pub fn SegmentDisplay(props: SegmentDisplayProps) -> impl IntoElement {
         let face = canvas(move || {
             let (height, (bits, point)) = (h(), at.get());
             let (w, t) = (height * 0.55, height / 9.0);
-            let (on, off) = if lcd() { (color::foreground(), color::led_off()) } else { (color::inverse_accent(), color::inverse_line()) };
+            let (on, off) = if lcd() { (color::foreground(), color::muted()) } else { (color::primary(), color::border()) };
             let mut p = Painter::new();
             for (k, shape) in shapes(w, height, t).iter().enumerate() {
                 let lit = bits & (1 << k) != 0;
@@ -152,7 +152,7 @@ pub fn SegmentDisplay(props: SegmentDisplayProps) -> impl IntoElement {
             .min_w(space::S0)
             .on_layout(move |b: &Bounds<Points>| if i == 0 { fit.set(Some(b.size.width.0)) })
             .child(face)
-            .child(view().absolute().inset(space::S0).border_b(stroke::BORDER).border_color(color::accent).bind_opacity(&flash))
+            .child(view().absolute().inset(space::S0).border_b(stroke::BORDER).border_color(color::primary).bind_opacity(&flash))
     };
     view()
         .accessible(true)
@@ -166,12 +166,12 @@ pub fn SegmentDisplay(props: SegmentDisplayProps) -> impl IntoElement {
         .gap(space::S2)
         .px(space::S3)
         .py(space::S2)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if lcd() { color::foreground() } else { color::inverse() })
-        .bg(move || if lcd() { color::card() } else { color::inverse() })
+        .border_color(move || if lcd() { color::foreground() } else { color::card() })
+        .bg(move || if lcd() { color::card() } else { color::card() })
         .child(dynamic(move || view().flex_row().flex_shrink(1.0).min_w(space::S0).gap(space::S1).children((0..places()).map(cell)).into_element()))
         .child(dynamic(move || {
-            (!props.unit.with(|u| u.is_empty())).then(|| typeset(text(props.unit), text::LABEL).text_color(move || if lcd() { color::muted_foreground() } else { color::inverse_foreground() }))
+            (!props.unit.with(|u| u.is_empty())).then(|| typeset(text(props.unit), text::LABEL).text_color(move || if lcd() { color::muted_foreground() } else { color::card_foreground() }))
         }))
 }

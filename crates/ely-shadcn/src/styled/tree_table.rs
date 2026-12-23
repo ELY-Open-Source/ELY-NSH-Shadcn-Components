@@ -128,7 +128,6 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
                                 .flex_grow(if c == 0 { 2.0 } else { 1.0 })
                                 .basis(space::S0)
                                 .min_w(move || least(c))
-                                .uppercase()
                                 .number_of_lines(1)
                                 .map(|t| if c == 0 { t.text_left() } else { t.text_right() })
                                 .text_color(color::muted_foreground)
@@ -170,7 +169,7 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
                                 .h(line)
                                 .absolute()
                                 .left(space::S0)
-                                .border_r(move || if depth > 0.0 { stroke::HAIRLINE } else { space::S0 })
+                                .border_r(move || if depth > 0.0 { stroke::BORDER } else { space::S0 })
                                 .border_color(color::border),
                         )
                         .child(if e.folder {
@@ -181,9 +180,9 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
                                 .child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Muted).size(Size::Small))
                                 .into_element()
                         } else {
-                            view().w(space::S4).h(stroke::HAIRLINE).bg(color::border).into_element()
+                            view().w(space::S4).h(stroke::BORDER).bg(color::border).into_element()
                         })
-                        .child(typeset(text(e.label.clone()), text::LABEL).uppercase().number_of_lines(1).min_w(space::S0)),
+                        .child(typeset(text(e.label.clone()), text::LABEL).number_of_lines(1).min_w(space::S0)),
                 )
                 .children((0..extra()).map(move |c| typeset(text(cell(at, c + 1)), text::BODY).flex_1().basis(space::S0).min_w(move || least(c + 1)).text_right().number_of_lines(1)))
         })
@@ -194,7 +193,7 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
         });
     view()
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(move || if outline_only() { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .bg(color::card)

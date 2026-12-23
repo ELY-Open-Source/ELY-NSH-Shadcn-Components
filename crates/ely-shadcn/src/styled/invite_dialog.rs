@@ -138,7 +138,7 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                     .justify_end()
                     .gap(space::S2)
                     .pt(space::S3)
-                    .border_t(stroke::HAIRLINE)
+                    .border_t(stroke::BORDER)
                     .border_color(color::border)
                     .child(button().label(Prop::bind(move || word(7))).variant(ButtonVariant::Quiet).on_press(move || cx.emit(InviteDialogEvent::Cancel)))
                     .child(
@@ -168,7 +168,7 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(color::card)
-                .child(typeset(text(props.title), text::LABEL).uppercase().text_color(color::foreground))
+                .child(typeset(text(props.title), text::LABEL).text_color(color::foreground))
                 .child(form())
                 .into_element()
         } else {

@@ -34,7 +34,7 @@ pub struct KpiStripProps {
 }
 
 /// The narrowest a cell gets before the strip wraps.
-const CELL: f32 = space::S9.0 * 1.75;
+const CELL: f32 = space::S16.0 * 2.25;
 
 /// A telemetry strip: a reading that changes lights its cell vermilion for a moment.
 #[component]
@@ -44,8 +44,8 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
     let need = signal(CELL);
     effect(move || {
         let reading = props.values.with(|v| v.iter().map(|w| measure(w, text::TITLE)).fold(0.0, f32::max));
-        let name = props.items.with(|v| v.iter().map(|w| measure(&w.to_uppercase(), text::MICRO)).fold(0.0, f32::max));
-        need.set(CELL.max(reading.max(name) + space::S3.0 * 2.0 + stroke::HAIRLINE.0));
+        let name = props.items.with(|v| v.iter().map(|w| measure(w, text::CAPTION)).fold(0.0, f32::max));
+        need.set(CELL.max(reading.max(name) + space::S3.0 * 2.0 + stroke::BORDER.0));
     });
     let across = move || {
         let n = props.items.with(Vec::len).max(1);
@@ -71,11 +71,11 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
             .w(move || Length::from(px(wide.get() / across() as f32)))
             .gap(space::S1)
             .p(space::S3)
-            .border_r(stroke::HAIRLINE)
-            .border_b(stroke::HAIRLINE)
+            .border_r(stroke::BORDER)
+            .border_b(stroke::BORDER)
             .border_color(move || if ink() { color::muted_foreground() } else { color::border() })
-            .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&flash))
-            .child(typeset(text(name), text::MICRO).uppercase().number_of_lines(1).text_color(move || if ink() { color::background() } else { color::muted_foreground() }))
+            .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&flash))
+            .child(typeset(text(name), text::CAPTION).number_of_lines(1).text_color(move || if ink() { color::background() } else { color::muted_foreground() }))
             .child(typeset(text(reading), text::TITLE).number_of_lines(1).text_color(move || if ink() { color::background() } else { color::foreground() }))
     };
     view()
@@ -85,7 +85,7 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
         .w_full()
         .flex_row()
         .flex_wrap()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(move || if ink() { color::foreground() } else { color::card() })

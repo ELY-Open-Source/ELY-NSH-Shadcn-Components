@@ -63,11 +63,11 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
     let bound = move |pick: fn(&NumberRange) -> f64| Prop::from(computed(move || props.range.with(pick) as f32));
     let dial = Dial::new(Prop::from(computed(move || number.get() as f32)), bound(|r| r.min), bound(|r| r.max), bound(|r| r.step), SPAN, false);
     let slide = dial.travel.interpolate(&[0.0, SPAN], &[0.0, -SPAN]);
-    let ink = move || if disabled.get() { color::disabled() } else { color::foreground() };
+    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
     let face = move || match size.get() {
-        Size::Small => text::LEAD,
-        Size::Default => text::READOUT,
-        Size::Large => text::READOUT_XL,
+        Size::Small => text::H3,
+        Size::Default => text::STAT,
+        Size::Large => text::STAT_LARGE,
     };
     let decimals = move || props.range.with(|r| if r.step <= 0.0 || r.step.fract() == 0.0 { 0 } else { (-r.step.abs().log10().floor()) as usize });
     let shown = move || {
@@ -88,11 +88,11 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
             .focusable(false)
             .disabled(disabled)
             .on_press(move || take(dial.value.get_untracked() as f64 + props.range.with(|r| if up { r.step } else { -r.step })))
-            .hit_slop(touch_slop(nsh_core::Size::new(space::S6, space::S6)))
-            .size(space::S6)
+            .hit_slop(touch_slop(nsh_core::Size::new(space::S8, space::S8)))
+            .size(space::S8)
             .items_center()
             .justify_center()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .text_color(ink)
             .hover(|s| s.bg(color::muted))
             .active(|s| s.bg(color::primary).text_color(color::primary_foreground))
@@ -100,22 +100,22 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
     };
     let ticks = (0..=TICKS).map(move |i| {
         let long = i % 4 == 0;
-        view().w(stroke::HAIRLINE).h(if long { space::S3 } else { space::S2 }).bg(move || if long { ink() } else { color::muted_foreground() })
+        view().w(stroke::BORDER).h(if long { space::S3 } else { space::S2 }).bg(move || if long { ink() } else { color::muted_foreground() })
     });
     let scrub = view()
         .w(px(SPAN))
         .items_center()
         .gap(space::S1)
-        .rounded(radius::MICRO)
-        .border(stroke::FOCUS)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
         .border_color(AdaptiveColor::TRANSPARENT)
         .focus(|s| s.border_color(color::ring))
-        .hit_slop(touch_slop(nsh_core::Size::new(px(SPAN), space::S9)))
+        .hit_slop(touch_slop(nsh_core::Size::new(px(SPAN), space::S16)))
         .child(
             text(shown)
                 .number_of_lines(1)
                 .font_family(move || face().font)
-                .font_weight(FontWeight(text::READOUT.weight))
+                .font_weight(FontWeight(text::STAT.weight))
                 .text_size(move || face().size)
                 .line_height(move || face().line_height)
                 .text_color(ink),
@@ -126,7 +126,7 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
                 .h(space::S4)
                 .overflow_hidden()
                 .child(view().absolute().left(px(SPAN / 2.0)).bottom(space::S0).w(px(SPAN)).flex_row().justify_between().items_end().bind_translate_x(&slide).children(ticks.collect::<Vec<_>>()))
-                .child(view().absolute().left(px(SPAN / 2.0) - stroke::HAIRLINE).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(move || if disabled.get() { color::disabled() } else { color::accent() })),
+                .child(view().absolute().left(px(SPAN / 2.0) - stroke::BORDER).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(move || if disabled.get() { color::muted_foreground() } else { color::primary() })),
         );
     view()
         .gap(space::S2)

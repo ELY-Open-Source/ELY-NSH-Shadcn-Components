@@ -23,7 +23,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn flash_cycles_and_the_shutter_counts() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("NOCAM") && app.shows("plug"), "{:?}", app.screen().texts());
+    assert!(app.shows("nocam") && app.shows("plug"), "{:?}", app.screen().texts());
     app.press("label:off").unwrap();
     assert!(app.shows("said:flash 1"));
     app.press("label:shoot").unwrap();

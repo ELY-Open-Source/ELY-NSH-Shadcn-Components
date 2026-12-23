@@ -54,14 +54,14 @@ pub enum ColorSwatchPickerEvent {
 pub const SWATCHES: [fn() -> AdaptiveColor; 10] = [
     color::foreground,
     color::primary,
-    color::accent,
+    color::primary,
     color::destructive,
     color::chart_1,
     color::chart_2,
     color::chart_3,
     color::chart_4,
     color::chart_5,
-    color::led_off,
+    color::muted,
 ];
 
 /// The swatch side at `size`.
@@ -103,9 +103,9 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
         .child(
             view()
                 .size_full()
-                .bg(move || if disabled.get() { color::disabled() } else { fill() })
-                .rounded(move || if strip() { radius::NONE } else { radius::KEY })
-                .border(move || if strip() { space::S0 } else { stroke::HAIRLINE })
+                .bg(move || if disabled.get() { color::muted_foreground() } else { fill() })
+                .rounded(move || if strip() { radius::NONE } else { radius::SM })
+                .border(move || if strip() { space::S0 } else { stroke::BORDER })
                 .border_color(color::border),
         )
         .child(
@@ -115,7 +115,7 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
                 .right(space::S0)
                 .top(space::S0)
                 .bottom(space::S0)
-                .rounded(move || if strip() { radius::NONE } else { radius::MICRO })
+                .rounded(move || if strip() { radius::NONE } else { radius::MD })
                 .border(move || if strip() { space::S0 } else { stroke::BORDER })
                 .border_b(move || if strip() { space::S1 } else { stroke::BORDER })
                 .border_color(color::foreground)

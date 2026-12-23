@@ -61,7 +61,7 @@ pub enum NavBarEvent {
 }
 
 /// The narrowest bar that shows the sections in a row.
-const FOLD: f32 = space::S9.0 * 10.0;
+const FOLD: f32 = space::S16.0 * 10.0;
 
 /// A top bar: one vermilion bar slides and stretches under the current section.
 #[component]
@@ -79,7 +79,7 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
         let at = current.get() as usize;
         if let Some((left, width)) = spans.with(|s| s.get(at).copied()) {
             animate(&x, left, motion::BASE, motion::OUT);
-            animate(&w, width / stroke::HAIRLINE.0, motion::BASE, motion::OUT);
+            animate(&w, width / stroke::BORDER.0, motion::BASE, motion::OUT);
         }
     });
     let go = move |i: usize| {
@@ -106,7 +106,7 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
             .px(space::S3)
             .hover(|s| s.bg(color::muted))
             .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(move || name(i)), text::LABEL).uppercase().text_color(move || if on() { face() } else if ink() { color::muted() } else { color::muted_foreground() }))
+            .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if on() { face() } else if ink() { color::muted() } else { color::muted_foreground() }))
     };
     let sections = view()
         .relative()
@@ -120,9 +120,9 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
                 .absolute()
                 .bottom(space::S0)
                 .left(space::S0)
-                .w(stroke::HAIRLINE)
+                .w(stroke::BORDER)
                 .h(stroke::BORDER)
-                .bg(color::accent)
+                .bg(color::primary)
                 .origin_left()
                 .bind_transform(TransformKind::TranslateX, &x)
                 .bind_transform(TransformKind::ScaleX, &w),
@@ -136,7 +136,7 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
         .popup_ending_style(popup_away)
         .trigger(icon_button().glyph(IconGlyph::Menu).label(props.menu).variant(IconButtonVariant::Quiet))
         .child(dynamic(move || {
-            view().min_w(space::S9 * 3.0).py(space::S1).children((0..props.items.with(Vec::len)).map(move |i| menu_item().label(move || name(i)).on_select(move || go(i))))
+            view().min_w(space::S16 * 3.0).py(space::S1).children((0..props.items.with(Vec::len)).map(move |i| menu_item().label(move || name(i)).on_select(move || go(i))))
         }));
     let key = move |glyph: IconGlyph, said: Prop<SharedString>, event: NavBarEvent| {
         icon_button().glyph(glyph).label(said).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(event.clone())).style_when(move || said.with(|s| s.is_empty()), |s| s.hidden())
@@ -163,10 +163,10 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
                 .gap(space::S1)
                 .px(space::S2)
                 .py(space::S1)
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .bg(face)
-                .child(view().size(space::S2).bg(color::accent))
-                .child(typeset(text(props.title), text::TITLE).uppercase().number_of_lines(1).text_color(move || if ink() { color::foreground() } else { color::background() })),
+                .child(view().size(space::S2).bg(color::primary))
+                .child(typeset(text(props.title), text::TITLE).number_of_lines(1).text_color(move || if ink() { color::foreground() } else { color::background() })),
         )
         .child(sections)
         .child(view().flex_1().style_when(move || !folded(), |s| s.hidden()))

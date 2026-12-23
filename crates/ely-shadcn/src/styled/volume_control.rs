@@ -66,9 +66,9 @@ const HOT: usize = 2;
 /// The rail length at `size`.
 fn length(size: Size) -> Points {
     match size {
-        Size::Small => space::S9 * 2.0,
-        Size::Default => space::S9 * 3.0,
-        Size::Large => space::S9 * 4.0,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 3.0,
+        Size::Large => space::S16 * 4.0,
     }
 }
 
@@ -105,10 +105,10 @@ pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -
                 .flex_grow(1.0)
                 .basis(space::S0)
                 .h(space::S3)
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .bg(move || match (lit(), hot) {
-                    (false, _) => color::led_off(),
-                    (true, true) => color::accent(),
+                    (false, _) => color::muted(),
+                    (true, true) => color::primary(),
                     (true, false) => color::foreground(),
                 })
         }).collect::<Vec<_>>());
@@ -125,16 +125,16 @@ pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -
             cx.emit(VolumeControlEvent::Change(at));
         })
         .w(move || length(props.size.get()))
-        .track_style(|s| s.w_full().h(touch_height(space::S7)).justify_center())
-        .indicator_style(move |s| if meter() { s.h(space::S3).w_full().bg(AdaptiveColor::TRANSPARENT) } else { s.h(space::S1).w_full().bg(color::led_off).border(stroke::HAIRLINE).border_color(color::border) })
-        .range_style(move |s| s.bg(move || if meter() { AdaptiveColor::TRANSPARENT } else { color::accent() }))
-        .thumb_style(move |s| state_transition(if meter() { s.w(stroke::BORDER).h(space::S5) } else { s.size(space::S4).rounded(radius::KEY) }))
-        .thumb_class(Some(SharedString::from(format!("bg-foreground data-dragging:bg-accent focus-visible:outline-[{}px] focus-visible:outline-ring", stroke::BORDER.0))));
+        .track_style(|s| s.w_full().h(touch_height(space::S10)).justify_center())
+        .indicator_style(move |s| if meter() { s.h(space::S3).w_full().bg(AdaptiveColor::TRANSPARENT) } else { s.h(space::S1).w_full().bg(color::muted).border(stroke::BORDER).border_color(color::border) })
+        .range_style(move |s| s.bg(move || if meter() { AdaptiveColor::TRANSPARENT } else { color::primary() }))
+        .thumb_style(move |s| state_transition(if meter() { s.w(stroke::BORDER).h(space::S6) } else { s.size(space::S4).rounded(radius::SM) }))
+        .thumb_class(Some(SharedString::from(format!("bg-foreground data-dragging:bg-primary focus-visible:outline-[{}px] focus-visible:outline-ring", stroke::BORDER.0))));
     view()
         .flex_row()
         .items_center()
         .gap(space::S2)
         .child(key)
         .child(view().relative().child(leds).child(control))
-        .child(typeset(text(move || SharedString::from(format!("{:03.0}", shown() * 100.0))), text::LABEL).w(space::S6).text_color(move || if muted.get() { color::muted_foreground() } else { color::foreground() }))
+        .child(typeset(text(move || SharedString::from(format!("{:03.0}", shown() * 100.0))), text::LABEL).w(space::S8).text_color(move || if muted.get() { color::muted_foreground() } else { color::foreground() }))
 }

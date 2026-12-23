@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     adaptive::touch_slop,
-    tokens::{color, hatch, radius, size, space, stroke, text},
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The look of a [`Dialog`]; `outline` is the zero value.
@@ -59,9 +59,9 @@ pub enum DialogEvent {
 
 fn width(size: Size) -> f32 {
     match size {
-        Size::Small => 5.0 * space::S9.0,
-        Size::Default => 6.0 * space::S9.0,
-        Size::Large => 9.0 * space::S9.0,
+        Size::Small => 5.0 * space::S16.0,
+        Size::Default => 6.0 * space::S16.0,
+        Size::Large => 9.0 * space::S16.0,
     }
 }
 
@@ -88,7 +88,7 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
                 .focusable(false)
                 .accessibility_elements_hidden(true)
                 .on_press(move || cx.emit(DialogEvent::Close));
-            let dot = view().size(icon_dot()).rounded(radius::PILL).bg(move || {
+            let dot = view().size(icon_dot()).rounded(radius::FULL).bg(move || {
                 match props.variant.get() {
                     DialogVariant::Outline => color::foreground(),
                     DialogVariant::Destructive => color::destructive(),
@@ -100,14 +100,13 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
                 .font_weight(FontWeight(title.weight))
                 .text_size(title.size)
                 .line_height(title.line_height)
-                .uppercase()
                 .text_color(color::card_foreground)
                 .role(AccessibilityRole::Header);
             let bar = view()
                 .flex_row()
                 .items_center()
                 .gap(space::S3)
-                .h(size::PANEL_HEADER)
+                .h(size::HEADER)
                 .px(space::S4)
                 .border_b(stroke::BORDER)
                 .border_color(color::border)
@@ -117,7 +116,7 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
             let panel = view()
                 .w_full()
                 .max_w(move || px(width(props.size.get())))
-                .rounded(radius::STANDARD)
+                .rounded(radius::XL)
                 .border(stroke::BORDER)
                 .border_color(color::border)
                 .bg(color::card)
@@ -157,12 +156,12 @@ pub(crate) fn hatched() -> CanvasView {
     let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     canvas(move || {
         let (w, h) = area.get();
-        let step = hatch::PITCH.0;
+        let step = space::S2.0;
         let mut p = Painter::new()
             .fill_color(paint(color::background()))
             .fill_rect(0.0, 0.0, w, h)
-            .stroke_color(paint(color::hatch()))
-            .line_width(hatch::STROKE.0)
+            .stroke_color(paint(color::border()))
+            .line_width(stroke::BORDER.0)
             .begin_path();
         let mut x = -h;
         while x < w {
@@ -182,5 +181,5 @@ pub(crate) fn hatched() -> CanvasView {
 
 /// The title bar's status dot (image 2 panel headers).
 fn icon_dot() -> Points {
-    crate::tokens::icon::INDICATOR + crate::tokens::icon::INDICATOR
+    crate::tokens::space::S1 + crate::tokens::space::S1
 }

@@ -7,6 +7,7 @@
 - NSH 0.10.1（钉死），crates.io 依赖。Rust stable（`rust-toolchain.toml`），cargo 用 https://huacnlee.github.io/cargo/。
 - `crates/ely-shadcn`（包名 `ely-nsh-shadcn`）：全部组件。`behavior/` 放行为，`styled/` 放外观，`#[native_module("ely/shadcn")]` 导出给 TSX。
 - `gallery/`：NSH 应用（`App.tsx`），每个主组件一个 demo。`ely/aliases.tsx` 导出 40 个别名。
+- `style/tokens.json` 与 `style/themes.json` 是外观唯一来源，`tools/tokens.py` 生成 `tokens.rs`、`themes.rs`、`crates/ely-shadcn/themes/`；`tools/fonts.py` 生成 Geist 字体。
 - `tools/`：Python 生成器与检查。`tools/ci.py` 对应 `PRD.md` §6。
 - 上游仓库只读，路径 `../ELY-NSH-Components`。
 

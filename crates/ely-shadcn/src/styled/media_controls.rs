@@ -88,14 +88,14 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
             }
             cx.emit(MediaControlsEvent::Play(next));
         })
-        .size(space::S8)
+        .size(space::S12)
         .items_center()
         .justify_center()
-        .rounded(radius::PILL)
+        .rounded(radius::FULL)
         .bg(color::foreground)
         .text_color(color::background)
-        .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(move || if playing.get() { IconGlyph::Pause } else { IconGlyph::Play }).size(Size::Large)));
     let skip = move |back: bool| {
         view()
@@ -110,7 +110,7 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
                     .size(Size::Large)
                     .on_press(move || seek(at.get_untracked() + if back { -SKIP } else { SKIP })),
             )
-            .child(typeset(text(format!("{SKIP:.0}")), text::MICRO).absolute().pointer_events(nsh_core::PointerEvents::None).text_color(color::muted_foreground))
+            .child(typeset(text(format!("{SKIP:.0}")), text::CAPTION).absolute().pointer_events(nsh_core::PointerEvents::None).text_color(color::muted_foreground))
     };
     let settings = icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(MediaControlsEvent::Settings));
     let rail = scrubber()
@@ -132,9 +132,9 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
         .label(props.label)
         .w_full()
         .p(move || if float() { space::S3 } else { space::S2 })
-        .rounded(move || if float() { radius::STANDARD } else { radius::NONE })
+        .rounded(move || if float() { radius::XL } else { radius::NONE })
         .bg(move || if float() { color::card() } else { AdaptiveColor::TRANSPARENT })
         .border(move || if float() { stroke::BORDER } else { space::S0 })
-        .border_t(move || if float() { stroke::BORDER } else { stroke::HAIRLINE })
+        .border_t(move || if float() { stroke::BORDER } else { stroke::BORDER })
         .border_color(move || if float() { color::foreground() } else { color::border() })
 }

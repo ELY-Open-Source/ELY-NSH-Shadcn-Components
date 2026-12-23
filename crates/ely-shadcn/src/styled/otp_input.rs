@@ -60,14 +60,14 @@ pub enum OtpInputEvent {
 /// A cell's width, height and digit type at `size`.
 fn cell(size: Size) -> (Points, Points, TypeStyle) {
     match size {
-        Size::Small => (space::S6, touch_height(space::S7), text::INPUT),
-        Size::Default => (space::S7, touch_height(space::S8), text::LEAD),
-        Size::Large => (space::S8, space::S9, text::READOUT),
+        Size::Small => (space::S8, touch_height(space::S10), text::INPUT),
+        Size::Default => (space::S10, touch_height(space::S12), text::H3),
+        Size::Large => (space::S12, space::S16, text::STAT),
     }
 }
 
 /// Theme colors of a cell by state: card fill, input border, ring on the next cell, ink once filled.
-const CELL: &str = "bg-card text-card-foreground border-input data-filled:border-foreground focus:border-ring disabled:border-ely-disabled disabled:text-ely-disabled";
+const CELL: &str = "bg-card text-card-foreground border-input data-filled:border-foreground focus:border-ring disabled:border-muted-foreground disabled:text-muted-foreground";
 /// The caret's color.
 const CARET: &str = "bg-ring";
 
@@ -108,14 +108,14 @@ pub fn OtpInput(props: OtpInputProps, cx: Scope<OtpInputEvent>) -> impl IntoElem
                     .items_center()
                     .justify_center()
                     .border(stroke::BORDER)
-                    .rounded(radius::MICRO)
+                    .rounded(radius::MD)
                     .font_family(digit.font)
                     .font_weight(FontWeight(digit.weight))
                     .text_size(digit.size)
                     .line_height(digit.line_height)
             })
             .caret_class(CARET)
-            .caret_style(move |s| s.w(stroke::FOCUS).h(digit.size))
+            .caret_style(move |s| s.w(stroke::BORDER).h(digit.size))
             .on_change(move |code: &SharedString| {
                 typed.set(code.to_string());
                 cx.emit(OtpInputEvent::Change(code.to_string()));
@@ -127,10 +127,10 @@ pub fn OtpInput(props: OtpInputProps, cx: Scope<OtpInputEvent>) -> impl IntoElem
         .self_start()
         .child(caption(text(props.label).number_of_lines(1)))
         .child(view().gap(space::S2).bind_transform(TransformKind::TranslateX, &offset).child(cells).child(
-            view().h(space::S1).bg(color::led_off).overflow_hidden().child(
+            view().h(space::S1).bg(color::muted).overflow_hidden().child(
                 view()
                     .size_full()
-                    .bg(move || if invalid.get() { color::destructive() } else { color::accent() })
+                    .bg(move || if invalid.get() { color::destructive() } else { color::primary() })
                     .origin_left()
                     .bind_transform(TransformKind::ScaleX, &filled),
             ),

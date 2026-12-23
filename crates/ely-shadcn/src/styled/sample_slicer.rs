@@ -86,9 +86,9 @@ fn snap(share: f32, mode: u32, peaks: &[f32]) -> f32 {
 #[component]
 pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0,
-        Size::Default => space::S9.0 + space::S6.0,
-        Size::Large => space::S9.0 * 2.0,
+        Size::Small => space::S16.0,
+        Size::Default => space::S16.0 + space::S8.0,
+        Size::Large => space::S16.0 * 2.0,
     };
     let ink = move || props.variant.get() == SampleSlicerVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -105,7 +105,7 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         e.push(1.0);
         e
     };
-    let lit = move || if ink() { color::signal() } else { color::accent() };
+    let lit = move || if ink() { color::success() } else { color::primary() };
     let (sweep, flash, from, span) = (animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(0.0));
     let group = signal(false);
     let audition = move |i: usize| {
@@ -135,7 +135,7 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
     let lane_paint = canvas(move || {
         let (w, h) = (wide.get(), tall());
         let peaks = props.peaks.get();
-        let tone = if ink() { color::inverse_foreground() } else { color::foreground() };
+        let tone = if ink() { color::card_foreground() } else { color::foreground() };
         bars(Painter::new().fill_color(nsh_core::prelude::color(tone)), &peaks, (0.0, 1.0), w, h)
     })
     .absolute()
@@ -159,10 +159,10 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                     .top(space::S0)
                     .bottom(space::S0)
                     .left(px(a))
-                    .w(px((b - a).max(stroke::HAIRLINE.0)))
-                    .bg(move || if i % 2 == 1 { color::hatch() } else { AdaptiveColor::TRANSPARENT })
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-                    .child(typeset(text((i + 1).to_string()), text::MICRO).absolute().left(space::S1).bottom(space::S1).text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() }))
+                    .w(px((b - a).max(stroke::BORDER.0)))
+                    .bg(move || if i % 2 == 1 { color::border() } else { AdaptiveColor::TRANSPARENT })
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+                    .child(typeset(text((i + 1).to_string()), text::CAPTION).absolute().left(space::S1).bottom(space::S1).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }))
             }))
             .into_element()
     };
@@ -210,8 +210,8 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                         animate(&x, to * w, motion::FAST, motion::OUT);
                         place(k, to);
                     })
-                    .focus_visible(|s| s.bg(color::accent))
-                    .child(view().w(space::S3).h(space::S3).rounded(radius::KEY).bg(lit))
+                    .focus_visible(|s| s.bg(color::primary))
+                    .child(view().w(space::S3).h(space::S3).rounded(radius::SM).bg(lit))
                     .child(view().w(stroke::BORDER).flex_1().bg(lit))
             }))
             .into_element()
@@ -229,10 +229,10 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         .relative()
         .w_full()
         .h(move || touch_height(px(tall())))
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::foreground)
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(dynamic(slices))
         .child(dynamic(move || {

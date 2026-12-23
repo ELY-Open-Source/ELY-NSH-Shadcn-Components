@@ -42,9 +42,9 @@ pub enum PowerToggleEvent {
 /// The key side at `size`.
 fn key(size: Size) -> Points {
     match size {
-        Size::Small => space::S6,
-        Size::Default => space::S8,
-        Size::Large => space::S9,
+        Size::Small => space::S8,
+        Size::Default => space::S12,
+        Size::Large => space::S16,
     }
 }
 
@@ -82,7 +82,7 @@ pub fn PowerToggle(props: PowerToggleProps, cx: Scope<PowerToggleEvent>) -> impl
                 .size(key(at))
                 .items_center()
                 .justify_center()
-                .text_color(move || if disabled.get() { color::disabled() } else if on.get() { color::accent_foreground() } else { color::foreground() })
+                .text_color(move || if disabled.get() { color::muted_foreground() } else if on.get() { color::primary_foreground() } else { color::foreground() })
                 .child(
                     view()
                         .absolute()
@@ -90,9 +90,9 @@ pub fn PowerToggle(props: PowerToggleProps, cx: Scope<PowerToggleEvent>) -> impl
                         .right(space::S0)
                         .top(space::S0)
                         .bottom(space::S0)
-                        .rounded(radius::MICRO)
+                        .rounded(radius::MD)
                         .border(stroke::BORDER)
-                        .border_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+                        .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
                         .bind_opacity(&frame),
                 )
                 .child(
@@ -102,8 +102,8 @@ pub fn PowerToggle(props: PowerToggleProps, cx: Scope<PowerToggleEvent>) -> impl
                         .right(space::S0)
                         .top(space::S0)
                         .bottom(space::S0)
-                        .rounded(radius::PILL)
-                        .bg(move || if disabled.get() { color::muted() } else { color::accent() })
+                        .rounded(radius::FULL)
+                        .bg(move || if disabled.get() { color::muted() } else { color::primary() })
                         .bind_transform(TransformKind::Scale, &disc),
                 )
                 .child(icon().glyph(IconGlyph::Power).size(if at == Size::Small { Size::Small } else { Size::Large }))
@@ -114,15 +114,14 @@ pub fn PowerToggle(props: PowerToggleProps, cx: Scope<PowerToggleEvent>) -> impl
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
-                .child(view().size(size::ICON_SMALL / 2.0).rounded(radius::PILL).bg(color::led_off).child(view().size_full().rounded(radius::PILL).bg(color::accent).bind_transform(TransformKind::Scale, &led)))
+                .child(view().size(size::ICON_SMALL / 2.0).rounded(radius::FULL).bg(color::muted).child(view().size_full().rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &led)))
                 .child(
                     text(move || if on.get() { props.on.get() } else { props.off.get() })
                         .font_family(label.font)
                         .font_weight(FontWeight(label.weight))
                         .text_size(label.size)
                         .line_height(label.line_height)
-                        .uppercase()
-                        .text_color(move || if disabled.get() { color::disabled() } else { color::foreground() }),
+                        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() }),
                 ),
         )
 }

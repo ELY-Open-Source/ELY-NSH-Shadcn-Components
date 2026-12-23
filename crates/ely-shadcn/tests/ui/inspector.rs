@@ -33,8 +33,8 @@ fn commits_folds_and_shows_empty() {
     app.type_text("label:gain", "0\n").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:change 0 +240"), "{:?}", app.screen().texts());
-    assert!(app.shows("SOURCE"), "{:?}", app.screen().texts());
+    assert!(app.shows("source"), "{:?}", app.screen().texts());
     app.press("label:clock").unwrap();
     assert!(app.settle());
-    assert!(!app.shows("SOURCE"), "{:?}", app.screen().texts());
+    assert!(!app.shows("source"), "{:?}", app.screen().texts());
 }

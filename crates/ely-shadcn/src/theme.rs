@@ -1,4 +1,4 @@
-//! The ten themes, switched by `set_tokens` without rebuilding the tree; light/dark follow the system.
+//! The themes, switched by `set_tokens` without rebuilding the tree; light/dark follow the system.
 
 use nsh_core::{element::Tokens, prelude::*};
 
@@ -22,15 +22,13 @@ pub fn apply(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// A theme: its id, English and Chinese names.
+/// A theme: its id and name.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct ThemeInfo {
     /// The id `Themes.set` takes.
     pub id: SharedString,
-    /// The English name.
+    /// The name.
     pub name: SharedString,
-    /// The Chinese name.
-    pub zh: SharedString,
 }
 
 /// The themes.
@@ -51,7 +49,6 @@ impl Themes {
             .map(|file| ThemeInfo {
                 id: file.id.into(),
                 name: file.name.into(),
-                zh: file.zh.into(),
             })
             .collect()
     }

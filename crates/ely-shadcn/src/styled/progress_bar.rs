@@ -64,20 +64,20 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
         let h = weight(size.get());
         match variant.get() {
             ProgressBarVariant::Fill => view()
-                .gap(stroke::HAIRLINE)
-                .child(view().w_full().flex_row().justify_between().children((0..5).map(|_| view().w(stroke::HAIRLINE).h(space::S1).bg(color::muted_foreground)).collect::<Vec<_>>()))
-                .child(view().w_full().h(h).bg(color::led_off).border(stroke::HAIRLINE).border_color(color::border).child(view().size_full().bg(color::accent).origin_left().bind_transform(TransformKind::ScaleX, &fill)))
+                .gap(stroke::BORDER)
+                .child(view().w_full().flex_row().justify_between().children((0..5).map(|_| view().w(stroke::BORDER).h(space::S1).bg(color::muted_foreground)).collect::<Vec<_>>()))
+                .child(view().w_full().h(h).bg(color::muted).border(stroke::BORDER).border_color(color::border).child(view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &fill)))
                 .into_element(),
             ProgressBarVariant::Cells => view()
                 .w_full()
                 .flex_row()
-                .gap(stroke::HAIRLINE)
-                .children((0..CELLS).map(|i| state_transition(view()).flex_grow(1.0).h(h).bg(move || if share() * CELLS as f32 > i as f32 { color::foreground() } else { color::led_off() })).collect::<Vec<_>>())
+                .gap(stroke::BORDER)
+                .children((0..CELLS).map(|i| state_transition(view()).flex_grow(1.0).h(h).bg(move || if share() * CELLS as f32 > i as f32 { color::foreground() } else { color::muted() })).collect::<Vec<_>>())
                 .into_element(),
             ProgressBarVariant::Scan => view()
                 .w_full()
                 .flex_row()
-                .gap(stroke::HAIRLINE)
+                .gap(stroke::BORDER)
                 .children(
                     (0..CELLS)
                         .map(|i| {
@@ -85,7 +85,7 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
                             if !reduce_motion() {
                                 lit.keyframes([Keyframe::new(1.0), Keyframe::new(0.15), Keyframe::new(0.15)], KeyframeTiming::new(motion::PULSE).delay(motion::PULSE * i as f32 / CELLS as f32).infinite());
                             }
-                            view().flex_grow(1.0).h(h).bg(color::accent).bind_opacity(&lit)
+                            view().flex_grow(1.0).h(h).bg(color::primary).bind_opacity(&lit)
                         })
                         .collect::<Vec<_>>(),
                 )

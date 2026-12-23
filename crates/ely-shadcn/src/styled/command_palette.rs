@@ -101,11 +101,11 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
             .on_select(move |id: &SharedString| run(id))
             .on_cancel(move || open.set(false))
             .search_bar_style(|s| s.flex_row().items_center().gap(space::S2).h(touch_height(size::CONTROL_LARGE)).px(space::S3).border_b(stroke::BORDER).border_color(color::foreground))
-            .list_style(|s| s.max_h(space::S9 * 6.0).py(space::S1))
+            .list_style(|s| s.max_h(space::S16 * 6.0).py(space::S1))
             .item_class(Some(SharedString::from(HOT)))
             .item_style(|s| s.flex_row().items_center().gap(space::S3).min_h(touch_height(size::CONTROL)).px(space::S3))
             .group_style(|s| s.px(space::S3).pt(space::S2).pb(space::S1).text_color(color::muted_foreground))
-            .separator_style(|s| s.h(stroke::HAIRLINE).bg(color::border))
+            .separator_style(|s| s.h(stroke::BORDER).bg(color::border))
             .render_item(move |e: &nsh_base::CommandEntry| {
                 let keys = shortcut(&e.id);
                 view()
@@ -113,14 +113,14 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
                     .items_center()
                     .gap(space::S3)
                     .flex_1()
-                    .child(view().w(stroke::BORDER).h(space::S4).bg(color::accent).app_class(Some(SharedString::from(TICK))))
-                    .child(typeset(text(e.label.clone()), text::LABEL).uppercase().flex_1().text_color(color::foreground))
-                    .child(typeset(text(keys.clone()), text::MICRO).px(space::S1).rounded(radius::KEY).border(stroke::HAIRLINE).border_color(color::border).text_color(color::muted_foreground).style_when(move || keys.is_empty(), |s| s.hidden()))
+                    .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary).app_class(Some(SharedString::from(TICK))))
+                    .child(typeset(text(e.label.clone()), text::LABEL).flex_1().text_color(color::foreground))
+                    .child(typeset(text(keys.clone()), text::CAPTION).px(space::S1).rounded(radius::SM).border(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground).style_when(move || keys.is_empty(), |s| s.hidden()))
             })
-            .render_group(|g: &nsh_base::CommandGroup| typeset(text(g.heading.clone()), text::MICRO).uppercase())
+            .render_group(|g: &nsh_base::CommandGroup| typeset(text(g.heading.clone()), text::CAPTION))
             .empty(typeset(text(props.empty), text::BODY).p(space::S4).text_center().text_color(color::muted_foreground))
             .w_full()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::card)
@@ -137,7 +137,7 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
                 move || {
                     let drop = animated_value(0.0);
                     if !reduce_motion() {
-                        drop.keyframes([Keyframe::new(-space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+                        drop.keyframes([Keyframe::new(-space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
                     }
                     nsh_base::dialog()
                         .label(props.label)
@@ -146,14 +146,14 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
                             view()
                                 .flex_1()
                                 .items_center()
-                                .pt(space::S9)
+                                .pt(space::S16)
                                 .px(space::S4)
                                 .bg(color::background)
                                 // Closes on a press; neither a Tab stop nor an element screen readers meet, so its palette is read on its own.
                                 .focusable(false)
                                 .accessible(false)
                                 .on_press(move || open.set(false))
-                                .child(view().w_full().max_w(space::S9 * 12.0).focusable(false).accessible(false).on_press(|| {}).bind_transform(TransformKind::TranslateY, &drop).child(palette())),
+                                .child(view().w_full().max_w(space::S16 * 12.0).focusable(false).accessible(false).on_press(|| {}).bind_transform(TransformKind::TranslateY, &drop).child(palette())),
                         )
                 },
             ))

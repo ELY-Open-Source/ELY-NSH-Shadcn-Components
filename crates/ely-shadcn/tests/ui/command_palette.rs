@@ -35,12 +35,12 @@ fn ModalProbe() -> impl IntoElement {
 fn tab_and_enter_in_the_open_palette_do_not_close_it() {
     let (mut app, _) = start::<ModalProbe>();
     app.set_environment("macos", |e| e.os = nsh_core::platform::Os::MacOs).unwrap();
-    app.press("OPEN").unwrap();
+    app.press("open").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("ARM ALL"), "{:?}", app.screen().texts());
+    assert!(app.shows("arm all"), "{:?}", app.screen().texts());
     app.press_key("tab").unwrap();
     assert!(app.settle(), "the app never settled");
     app.press_key("enter").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("ARM ALL") || app.shows("got:0"), "{:?}", app.screen().texts());
+    assert!(app.shows("arm all") || app.shows("got:0"), "{:?}", app.screen().texts());
 }

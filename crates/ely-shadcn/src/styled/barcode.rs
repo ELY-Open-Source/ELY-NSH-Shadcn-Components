@@ -39,14 +39,14 @@ pub struct BarcodeProps {
 /// The bar height at `size`.
 fn height(size: Size) -> Points {
     match size {
-        Size::Small => space::S6,
-        Size::Default => space::S8,
-        Size::Large => space::S9,
+        Size::Small => space::S8,
+        Size::Default => space::S12,
+        Size::Large => space::S16,
     }
 }
 
 /// A module's width when there is room for it.
-const MODULE: f32 = stroke::HAIRLINE.0 * 1.5;
+const MODULE: f32 = stroke::BORDER.0 * 1.5;
 
 /// A barcode one and a half points per module, narrower modules where the space is narrower; the bars print in over `EMPHASIS`.
 #[component]
@@ -88,7 +88,7 @@ pub fn Barcode(props: BarcodeProps) -> impl IntoElement {
     .h(move || height(size.get()))
     .on_layout(move |b: &Bounds<Points>| drawn.set(b.size.width.0));
     let plate = move || variant.get() == BarcodeVariant::Plate;
-    let natural = move || bars.with(|b| b.len()) as f32 * MODULE + space::S3.0 * 2.0 + if plate() { (space::S3.0 + stroke::HAIRLINE.0) * 2.0 } else { 0.0 };
+    let natural = move || bars.with(|b| b.len()) as f32 * MODULE + space::S3.0 * 2.0 + if plate() { (space::S3.0 + stroke::BORDER.0) * 2.0 } else { 0.0 };
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
@@ -99,11 +99,11 @@ pub fn Barcode(props: BarcodeProps) -> impl IntoElement {
         .items_center()
         .gap(space::S1)
         .p(move || if plate() { space::S3 } else { space::S0 })
-        .rounded(radius::MICRO)
-        .border(move || if plate() { stroke::HAIRLINE } else { space::S0 })
+        .rounded(radius::MD)
+        .border(move || if plate() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
         .bg(move || if plate() { color::card() } else { AdaptiveColor::TRANSPARENT })
-        .child(dynamic(move || plate().then(|| view().self_start().w(space::S3).h(stroke::BORDER).bg(color::accent))))
+        .child(dynamic(move || plate().then(|| view().self_start().w(space::S3).h(stroke::BORDER).bg(color::primary))))
         .child(view().self_stretch().relative().px(space::S3).child(symbol).child(view().absolute().inset(space::S0).bg(move || if plate() { color::card() } else { color::background() }).origin_right().bind_transform(TransformKind::ScaleX, &print)))
         .child(typeset(text(props.value), text::BODY).text_color(color::foreground))
 }

@@ -19,10 +19,10 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn tallies_count_and_the_switch_unifies() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("2 ADDED") && app.shows("1 REMOVED") && app.shows("NEW"), "{:?}", app.screen().texts());
+    assert!(app.shows("2 added") && app.shows("1 removed") && app.shows("new"), "{:?}", app.screen().texts());
     app.press("label:unified").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("OLD → NEW") && app.shows("solo on"), "{:?}", app.screen().texts());
+    assert!(app.shows("old → new") && app.shows("solo on"), "{:?}", app.screen().texts());
 }
 
 #[component]

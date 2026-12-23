@@ -61,7 +61,7 @@ const ROWS: u32 = 24;
 /// Sixteenth steps in the bar.
 const STEPS: u32 = 16;
 /// The width of the key strip.
-const KEYS: f32 = space::S6.0;
+const KEYS: f32 = space::S8.0;
 
 fn sharp(pitch: u32) -> bool {
     matches!(pitch % 12, 1 | 3 | 6 | 8 | 10)
@@ -121,16 +121,16 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
     });
     let grid = canvas(move || {
         let (w, r, base) = (wide.get(), row(), low());
-        let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::hatch()));
+        let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::border()));
         for k in 0..ROWS {
             if sharp(base + ROWS - 1 - k) {
                 p = p.fill_rect(0.0, k as f32 * r, w, r);
             }
         }
-        p = p.stroke_color(nsh_core::prelude::color(if ink() { color::inverse_line() } else { color::border() })).line_width(stroke::HAIRLINE.0);
+        p = p.stroke_color(nsh_core::prelude::color(if ink() { color::border() } else { color::border() })).line_width(stroke::BORDER.0);
         for s in 0..=STEPS {
-            let x = (s as f32 * w / STEPS as f32).min(w - stroke::HAIRLINE.0);
-            p = p.line_width(if s % 4 == 0 { stroke::BORDER.0 } else { stroke::HAIRLINE.0 }).begin_path().move_to(x, 0.0).line_to(x, ROWS as f32 * r).stroke();
+            let x = (s as f32 * w / STEPS as f32).min(w - stroke::BORDER.0);
+            p = p.line_width(if s % 4 == 0 { stroke::LINE.0 } else { stroke::BORDER.0 }).begin_path().move_to(x, 0.0).line_to(x, ROWS as f32 * r).stroke();
         }
         p
     })
@@ -138,7 +138,7 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
     .inset(space::S0);
     let strip = canvas(move || {
         let (r, base) = (row(), low());
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::HAIRLINE.0);
+        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::BORDER.0);
         for k in 0..ROWS {
             let pitch = base + ROWS - 1 - k;
             let y = k as f32 * r;
@@ -175,12 +175,12 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
             .accessible(true)
             .label(move || SharedString::from(word(0).replace("{note}", &note_name(pitch)).replace("{beat}", &format!("{}.{}", step / 4 + 1, step % 4 + 1))))
             .absolute()
-            .left(px(step as f32 * c + stroke::HAIRLINE.0))
+            .left(px(step as f32 * c + stroke::BORDER.0))
             .top(px((base + ROWS - 1 - pitch) as f32 * r))
             .w(px(w))
             .h(px(r))
             .overflow_hidden()
-            .rounded(radius::KEY)
+            .rounded(radius::SM)
             .bind_transform(TransformKind::TranslateX, &x)
             .bind_transform(TransformKind::TranslateY, &y)
             .pan_values(Some(&x), Some(&y))
@@ -190,9 +190,9 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
                 view()
                     .w_full()
                     .h_full()
-                    .bg(move || if ink() { color::inverse_accent() } else { color::foreground() })
+                    .bg(move || if ink() { color::primary() } else { color::foreground() })
                     .border_l(stroke::BORDER)
-                    .border_color(color::accent)
+                    .border_color(color::primary)
                     .bind_transform(TransformKind::TranslateX, &grow.interpolate(&[0.0, 1.0], &[-w, 0.0])),
             )
     };
@@ -215,7 +215,7 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
         .child(dynamic(move || view().absolute().inset(space::S0).children(notes.get().into_iter().map(note)).into_element()))
         .child(dynamic(move || {
             let (p, s) = cursor.get();
-            focused.get().then(|| view().absolute().left(px(s as f32 * col())).top(px((low() + ROWS - 1 - p) as f32 * row())).w(px(col())).h(px(row())).border(stroke::FOCUS).border_color(color::ring))
+            focused.get().then(|| view().absolute().left(px(s as f32 * col())).top(px((low() + ROWS - 1 - p) as f32 * row())).w(px(col())).h(px(row())).border(stroke::BORDER).border_color(color::ring))
         }))
         .child(dynamic(move || notes.with(Vec::is_empty).then(|| view().absolute().inset(space::S0).items_center().justify_center().child(typeset(text(move || word(2)), text::BODY).text_color(color::muted_foreground)))));
     state_transition(view())
@@ -234,11 +234,11 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
         .min_h(touch_height(px(0.0)))
         .gap(space::S1)
         .p(space::S2)
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(move || if ink() { color::inverse() } else { color::foreground() })
-        .bg(move || if ink() { color::inverse() } else { color::card() })
+        .border_color(move || if ink() { color::card() } else { color::foreground() })
+        .bg(move || if ink() { color::card() } else { color::card() })
         .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(move || word(1)), text::MICRO).self_end().text_color(move || if ink() { color::inverse_foreground() } else { color::muted_foreground() }))
+        .child(typeset(text(move || word(1)), text::CAPTION).self_end().text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }))
         .child(view().flex_row().gap(space::S1).child(strip).child(field))
 }

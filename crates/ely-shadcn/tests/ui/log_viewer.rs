@@ -27,9 +27,9 @@ fn filters_narrow_and_follow_pauses() {
     app.type_text("label:filter", "rail").unwrap();
     assert!(app.settle());
     assert!(app.shows("rail drop") && !app.shows("ch 2 peak"), "{:?}", app.screen().texts());
-    app.press("FOLLOW").unwrap();
+    app.press("follow").unwrap();
     assert!(app.settle());
-    assert!(app.shows("PAUSED"), "{:?}", app.screen().texts());
+    assert!(app.shows("paused"), "{:?}", app.screen().texts());
 }
 
 #[component]
@@ -46,5 +46,5 @@ fn BracketedProbe() -> impl IntoElement {
 #[test]
 fn bracketed_level_with_colon_in_body_keeps_words_intact() {
     let (app, _) = start::<BracketedProbe>();
-    assert!(app.shows("ERROR") && app.shows("FAIL test_large_floats: expected 1e308, got inf"), "{:?}", app.screen().texts());
+    assert!(app.shows("error") && app.shows("FAIL test_large_floats: expected 1e308, got inf"), "{:?}", app.screen().texts());
 }

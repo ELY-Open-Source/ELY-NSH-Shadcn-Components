@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_sign_picks_rise_or_fall() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("42%") && app.shows("+4%") && app.shows("VS HOUR"), "{:?}", app.screen().texts());
+    assert!(app.shows("42%") && app.shows("+4%") && app.shows("vs hour"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:load 42% up +4% vs hour").unwrap());
     assert!(app.screen().matches("label:temp 44 C down -2 C").unwrap());
 }

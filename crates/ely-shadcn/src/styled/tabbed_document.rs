@@ -106,10 +106,10 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
                 .size(size::CONTROL_SMALL)
                 .items_center()
                 .justify_center()
-                .rounded(radius::KEY)
-                .text_color(move || if dirty() { color::accent() } else { ink() })
-                .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
-                .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                .rounded(radius::SM)
+                .text_color(move || if dirty() { color::primary() } else { ink() })
+                .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
+                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                 .child(icon().glyph(IconGlyph::Close).size(Size::Small))
         };
         view()
@@ -119,8 +119,8 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
             .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
             .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
             .bg(move || if here() && strip() { color::foreground() } else if here() { color::card() } else { color::background() })
-            .border_r(stroke::HAIRLINE)
-            .border_t(move || if strip() { space::S0 } else { stroke::HAIRLINE })
+            .border_r(stroke::BORDER)
+            .border_t(move || if strip() { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
             .child(
                 state_transition(nsh_base::button())
@@ -131,19 +131,19 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
                     .justify_center()
                     .pl(space::S3)
                     .pr(space::S1)
-                    .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
                     .child(typeset(text(move || name(i)), text::INPUT).number_of_lines(1).text_color(ink)),
             )
             .child(view().w(size::CONTROL_SMALL).mr(space::S1).items_center().justify_center().child(dynamic(move || {
                 if hovered.get() || here() {
                     key().into_element()
                 } else if dirty() {
-                    view().size(space::S2).bg(color::accent).into_element()
+                    view().size(space::S2).bg(color::primary).into_element()
                 } else {
                     view().into_element()
                 }
             })))
-            .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(move || if here() && !strip() { color::accent() } else { AdaptiveColor::TRANSPARENT }).bind_transform(TransformKind::ScaleX, &draw))
+            .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(move || if here() && !strip() { color::primary() } else { AdaptiveColor::TRANSPARENT }).bind_transform(TransformKind::ScaleX, &draw))
     };
     let reopen = move || {
         state_transition(nsh_base::button())
@@ -163,7 +163,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
             .justify_center()
             .text_color(color::foreground)
             .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .child(icon().glyph(IconGlyph::Plus).size(Size::Small))
     };
     let first = open.get_untracked();
@@ -177,7 +177,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
                 .flex_row()
                 .items_end()
                 .bg(color::background)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::border)
                 .child(
                     scroll()
@@ -192,7 +192,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         )
         .child(dynamic(move || {
             if open.with(Vec::is_empty) {
-                typeset(text(move || word(3)), text::BODY).p(space::S5).text_center().text_color(color::muted_foreground).into_element()
+                typeset(text(move || word(3)), text::BODY).p(space::S6).text_center().text_color(color::muted_foreground).into_element()
             } else {
                 typeset(text(move || props.bodies.with(|b| b.get(shown.get()).cloned().unwrap_or_default())), text::BODY)
                     .role(AccessibilityRole::TabPanel)

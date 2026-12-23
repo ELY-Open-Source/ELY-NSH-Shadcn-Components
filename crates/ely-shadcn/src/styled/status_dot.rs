@@ -62,20 +62,20 @@ pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
         StatusDotVariant::Online => view()
             .relative()
             .size(side)
-            .child(view().absolute().size(side).rounded(radius::PILL).border(stroke::HAIRLINE).border_color(color::signal).bind_transform(TransformKind::Scale, &beat.interpolate(&[0.0, 1.0], &[1.0, 2.6])).bind_opacity(&beat.interpolate(&[0.0, 1.0], &[0.8, 0.0])))
-            .child(view().size(side).rounded(radius::PILL).bg(color::signal))
+            .child(view().absolute().size(side).rounded(radius::FULL).border(stroke::BORDER).border_color(color::success).bind_transform(TransformKind::Scale, &beat.interpolate(&[0.0, 1.0], &[1.0, 2.6])).bind_opacity(&beat.interpolate(&[0.0, 1.0], &[0.8, 0.0])))
+            .child(view().size(side).rounded(radius::FULL).bg(color::success))
             .into_element(),
         StatusDotVariant::Idle => view()
             .size(side)
-            .rounded(radius::PILL)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .overflow_hidden()
             .justify_end()
             .child(view().w_full().h(move || side() / 2.0).bg(color::muted_foreground))
             .into_element(),
-        StatusDotVariant::Busy => view().size(side).bg(color::accent).bind_opacity(&beat.interpolate(&[0.0, 0.5, 0.5, 1.0], &[1.0, 1.0, 0.2, 0.2])).into_element(),
-        StatusDotVariant::Offline => view().size(side).rounded(radius::PILL).border(stroke::HAIRLINE).border_color(color::muted_foreground).into_element(),
+        StatusDotVariant::Busy => view().size(side).bg(color::primary).bind_opacity(&beat.interpolate(&[0.0, 0.5, 0.5, 1.0], &[1.0, 1.0, 0.2, 0.2])).into_element(),
+        StatusDotVariant::Offline => view().size(side).rounded(radius::FULL).border(stroke::BORDER).border_color(color::muted_foreground).into_element(),
     });
     view()
         .accessible(true)

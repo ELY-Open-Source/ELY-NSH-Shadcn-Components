@@ -10,7 +10,7 @@
 2. 组件为上游编号 0001–0360：320 个主组件加 40 个别名。编号、名称、行为与上游一致。
 3. 平台为 NSH 0.10.1，核心用 Rust，TSX 从 `"ely/shadcn"` 导入。
 4. 外观为 shadcn/ui 与 Vercel 风格：中性色、Geist 字体、1px 边框、小圆角、浅阴影、克制的动效。变体名用 shadcn 词汇。
-5. 外观只取自 `style/tokens.json`。主题为 shadcn `cssVars` 格式，12 套，每套有 light 和 dark。
+5. 外观只取自 `style/tokens.json`。主题为 shadcn `cssVars` 格式，取其注册表的 24 套，每套有 light 和 dark。
 
 ## §3 网站
 
@@ -30,7 +30,7 @@
 | `ely-base` 与 `ely-ui` 两个 crate | 并为一个 | 拆分只为领域 crate 复用，领域 crate 已删 |
 | 行为层（`nsh_base`、`behavior/`）、无障碍、触控目标 | 留 | 交互正确性在这里 |
 | `tokens.json` → `tokens.rs`、主题生成器 | 留，换内容 | 组件只读 token，换皮靠它 |
-| 十套工业风主题 | 换 | 换成 shadcn 12 套 |
+| 十套工业风主题 | 换 | 换成 shadcn 24 套 |
 | Omarchy 主题跟随、`ELY_SCALE`、可选 feature | 删 | 上游专有需求，§1 未提 |
 | 相似度扫描、设备帧测、六平台快照 | 删 | 服务于 2640 个组件的合并与上游验收 |
 | `manifest.json` | 留 | 画廊、网站和验收的数据源 |
@@ -53,7 +53,7 @@
 |---|---|---|
 | 1 | manifest 为 360 条，编号与名称对上游 0001–0360 的差集为空 | `tools/ci.py` |
 | 2 | 组件源码里硬编码的颜色、尺寸、时长为零；上游工业风残留（全大写、斜线、点阵字体、虚线禁用态）为零 | `tools/ci.py` |
-| 3 | 12 套主题 × light/dark，正文对比度 ≥ 4.5:1，焦点环与图表 ≥ 3:1；切换主题不重建组件树 | `tools/contrast.py`、headless 测试 |
+| 3 | 24 套主题 × light/dark，正文对比度 ≥ 4.5:1，焦点环与图表 ≥ 3:1；切换主题不重建组件树 | `tools/tokens.py --check`、`tools/test_tools.py`、headless 测试 |
 | 4 | 320 个主组件都有 demo 和 headless UI 测试，全部通过 | `tools/ci.py`、`cargo test` |
 | 5 | 交互组件都有 role、label、键盘操作，触屏目标 ≥ 44pt | `tools/ci.py`、headless 测试 |
 | 6 | 画廊能逐页打开 360 个组件，无控制台错误；每页有示例代码和 props | Playwright |

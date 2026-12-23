@@ -335,7 +335,7 @@ const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) 
 /// The mount items an app sent.
 type Seen = Arc<Mutex<Vec<MountItem>>>;
 
-/// `C` rendered headless on a phone-sized surface in the orthographic theme, its mount items recorded.
+/// `C` rendered headless on a phone-sized surface in the neutral theme, its mount items recorded.
 fn start<C: Component>() -> (Headless, Seen)
 where
     C::Props: Default,
@@ -348,7 +348,7 @@ fn start_on<C: Component>(clock: Clock) -> (Headless, Seen)
 where
     C::Props: Default,
 {
-    let root = Root::of::<C>().tokens(ely_nsh_shadcn::theme::tokens("orthographic").unwrap());
+    let root = Root::of::<C>().tokens(ely_nsh_shadcn::theme::tokens("neutral").unwrap());
     let config = EngineConfig { viewport: SCREEN, clock, ..EngineConfig::new(root) };
     let mut app = Headless::start(config).unwrap();
     let seen = Seen::default();
@@ -369,12 +369,12 @@ where
 
 
 
-/// `C` rendered headless as in a desktop browser, in the orthographic theme: the desktop layout, which an app reads at its first render.
+/// `C` rendered headless as in a desktop browser, in the neutral theme: the desktop layout, which an app reads at its first render.
 fn start_desktop<C: Component>() -> Headless
 where
     C::Props: Default,
 {
-    let root = Root::of::<C>().tokens(ely_nsh_shadcn::theme::tokens("orthographic").unwrap());
+    let root = Root::of::<C>().tokens(ely_nsh_shadcn::theme::tokens("neutral").unwrap());
     let mut config = EngineConfig { viewport: SCREEN, ..EngineConfig::new(root) };
     (config.environment.os, config.environment.idiom) = (Os::Web, Idiom::Desktop);
     let mut app = Headless::start(config).unwrap();
@@ -388,7 +388,7 @@ fn restyle_rebuilds(app: &mut Headless, seen: &Seen) -> Vec<(&'static str, Mount
     let mark = seen.lock().unwrap().len();
     let mut rebuilt = vec![];
     let switches: [(&str, &dyn Fn(&mut Headless)); 4] = [
-        ("theme", &|app| app.engine().control().set_tokens(Some(ely_nsh_shadcn::theme::tokens("cobalt").unwrap()))),
+        ("theme", &|app| app.engine().control().set_tokens(Some(ely_nsh_shadcn::theme::tokens("blue").unwrap()))),
         ("theme back", &|app| app.engine().control().set_tokens(None)),
         ("dark", &|app| app.set_environment("dark", |e| e.color_scheme = ColorScheme::Dark).unwrap()),
         ("light", &|app| app.set_environment("light", |e| e.color_scheme = ColorScheme::Light).unwrap()),

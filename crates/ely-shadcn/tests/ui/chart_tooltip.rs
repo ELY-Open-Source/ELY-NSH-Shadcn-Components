@@ -19,5 +19,5 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn lists_the_values() {
     let (app, _) = start::<Probe>();
-    assert!(app.shows("CH 01") && app.shows("PEAK") && app.shows("-12.5 DB") && app.shows("DARK"), "{:?}", app.screen().texts());
+    assert!(app.shows("ch 01") && app.shows("peak") && app.shows("-12.5 db") && app.shows("dark"), "{:?}", app.screen().texts());
 }

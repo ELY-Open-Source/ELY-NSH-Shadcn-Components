@@ -22,7 +22,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn rows_open_and_remove() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("2 FILES") && app.shows("1.0 KB") && app.shows("WAV") && app.shows("NOTHING HERE"), "{:?}", app.screen().texts());
+    assert!(app.shows("2 files") && app.shows("1.0 KB") && app.shows("WAV") && app.shows("nothing here"), "{:?}", app.screen().texts());
     app.press("label:open a.wav").unwrap();
     assert!(app.shows("said:open 0"));
     app.press("label:del b.txt").unwrap();

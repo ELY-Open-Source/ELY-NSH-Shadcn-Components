@@ -90,9 +90,9 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
         .gap(space::S2)
         .p(move || if tray() { space::S2 } else { space::S0 })
         .pb(space::S2)
-        .rounded(radius::MICRO)
-        .border(move || if tray() { stroke::HAIRLINE } else { space::S0 })
-        .border_b(stroke::HAIRLINE)
+        .rounded(radius::MD)
+        .border(move || if tray() { stroke::BORDER } else { space::S0 })
+        .border_b(stroke::BORDER)
         .border_color(move || if tray() { color::foreground() } else { color::border() })
         .bg(move || if tray() { color::muted() } else { AdaptiveColor::TRANSPARENT })
         .child(each(props.filters, SharedString::clone, chip))
@@ -108,7 +108,7 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
                     view()
                         .relative()
                         .px(space::S2)
-                        .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&flash))
+                        .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&flash))
                         .child(typeset(text(move || props.count.with(|c| c.replace("{n}", &props.results.get().to_string()))), text::LABEL).text_color(color::foreground)),
                 ),
         )

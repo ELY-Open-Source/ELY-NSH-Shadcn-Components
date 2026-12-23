@@ -94,7 +94,7 @@ pub fn BarChart(props: BarChartProps, cx: Scope<BarChartEvent>) -> impl IntoElem
             .flex_wrap()
             .items_center()
             .gap(space::S3)
-            .children(row.map(|r| typeset(text(category(r)), text::LABEL).uppercase().text_color(color::foreground)))
+            .children(row.map(|r| typeset(text(category(r)), text::LABEL).text_color(color::foreground)))
             .children((0..count.get()).map(|i| {
                 let value = move || shown.with(|v| v.get(i).and_then(|s| row.map_or(s.last(), |r| s.get(r))).copied().unwrap_or(f64::NAN));
                 let unit = move || if histogram() { String::new() } else { props.unit.get().to_string() };
@@ -103,7 +103,7 @@ pub fn BarChart(props: BarChartProps, cx: Scope<BarChartEvent>) -> impl IntoElem
                     .items_center()
                     .gap(space::S1)
                     .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-                    .child(typeset(text(move || if histogram() { props.unit.get() } else { props.series.with(|s| s.get(i).cloned().unwrap_or_default()) }), text::MICRO).uppercase().text_color(color::muted_foreground))
+                    .child(typeset(text(move || if histogram() { props.unit.get() } else { props.series.with(|s| s.get(i).cloned().unwrap_or_default()) }), text::CAPTION).text_color(color::muted_foreground))
                     .child(typeset(text(move || if histogram() && value().is_finite() { format!("{:.0}", value()) } else { reading(value(), &unit()) }), text::LABEL).text_color(color::foreground))
             }))
     });
@@ -122,7 +122,7 @@ pub fn BarChart(props: BarChartProps, cx: Scope<BarChartEvent>) -> impl IntoElem
         view()
             .relative()
             .ml(move || shown.with(|v| axis_room(v.iter().flatten().copied().chain(totals(v, true)).chain(totals(v, false)), 4)))
-            .mb(text::MICRO.line_height)
+            .mb(text::CAPTION.line_height)
             .child(
                 nsh_base::plot::plot()
                     .data(move || shown.with(|v| rows(v)))
@@ -132,9 +132,9 @@ pub fn BarChart(props: BarChartProps, cx: Scope<BarChartEvent>) -> impl IntoElem
                     .appear_generation(Some(AppearKey::from(0u32)))
                     .w_full()
                     .h(touch_height(HEIGHT))
-                    .cross_line_style(|s| s.w(stroke::HAIRLINE).bg(color::accent))
+                    .cross_line_style(|s| s.w(stroke::BORDER).bg(color::primary))
                     .on_hover_change(move |index: &Option<u32>| report(*index))
-                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::HAIRLINE))
+                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
                     .children((0..count.get()).map(move |i| {
                         let mark = nsh_base::plot::bar().value(RowAccessor::key(key(i))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.32))).fill_color(move || ink(i));
                         if variant == BarChartVariant::Stacked { mark.stack(Some(SharedString::from("all"))) } else { mark }

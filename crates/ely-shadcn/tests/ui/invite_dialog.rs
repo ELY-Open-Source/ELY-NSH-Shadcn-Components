@@ -43,8 +43,8 @@ fn chips_go_out_with_the_role() {
     app.type_text("label:email", "c@d.io,").unwrap();
     assert!(app.settle());
     assert!(app.screen().matches("label:remove c@d.io").unwrap());
-    app.press("text:EDITOR").unwrap();
-    app.press("text:SEND 2").unwrap();
+    app.press("text:editor").unwrap();
+    app.press("text:send 2").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:Send(\"a@b.co,c@d.io\", 1)"), "{:?}", app.screen().texts());
 }

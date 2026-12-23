@@ -45,8 +45,8 @@ pub struct SignalBarsProps {
 pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
     let tall = move || match props.size.get() {
         Size::Small => space::S4.0,
-        Size::Default => space::S5.0 + space::S1.0,
-        Size::Large => space::S6.0 + space::S2.0,
+        Size::Default => space::S6.0 + space::S1.0,
+        Size::Large => space::S8.0 + space::S2.0,
     };
     let ink = move || props.variant.get() == SignalBarsVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -64,10 +64,10 @@ pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
     let spoken = move || word(1).replace("{bars}", &bars().to_string()).replace("{total}", &total().to_string());
     let mast = canvas(move || {
         let h = tall();
-        let line = if ink() { color::foreground() } else { color::signal() };
+        let line = if ink() { color::foreground() } else { color::success() };
         Painter::new()
-            .stroke_color(nsh_core::prelude::color(if bars() == 0 { color::led_off() } else { line }))
-            .line_width(stroke::ICON.0)
+            .stroke_color(nsh_core::prelude::color(if bars() == 0 { color::muted() } else { line }))
+            .line_width(stroke::LINE.0)
             .begin_path()
             .move_to(h * 0.25, h)
             .line_to(h * 0.25, h * 0.3)
@@ -99,9 +99,9 @@ pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
                     .h(px(bar_h))
                     .overflow_hidden()
                     .rounded(radius::NONE)
-                    .border(stroke::HAIRLINE)
+                    .border(stroke::BORDER)
                     .border_color(color::muted_foreground)
-                    .child(view().absolute().inset(space::S0).bg(move || if ink() { color::foreground() } else { color::signal() }).bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[0.0, bar_h])))
+                    .child(view().absolute().inset(space::S0).bg(move || if ink() { color::foreground() } else { color::success() }).bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[0.0, bar_h])))
             }))
             .into_element()
     };
@@ -115,5 +115,5 @@ pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
         .gap(space::S2)
         .child(mast)
         .child(dynamic(row))
-        .child(dynamic(move || (bars() == 0).then(|| typeset(text(move || word(0)), text::MICRO).text_color(color::destructive).bind_opacity(&blink))))
+        .child(dynamic(move || (bars() == 0).then(|| typeset(text(move || word(0)), text::CAPTION).text_color(color::destructive).bind_opacity(&blink))))
 }

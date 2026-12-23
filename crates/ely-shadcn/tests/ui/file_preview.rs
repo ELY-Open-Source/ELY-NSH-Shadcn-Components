@@ -23,7 +23,7 @@ fn Probe() -> impl IntoElement {
 fn text_prints_and_others_show_the_plate() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("rate = 48000") && app.shows("2") && app.shows("TEXT") && app.shows("NO PREVIEW") && app.shows("BIN"), "{:?}", app.screen().texts());
-    app.press("text:SAVE >> nth=0").unwrap();
+    assert!(app.shows("rate = 48000") && app.shows("2") && app.shows("TEXT") && app.shows("no preview") && app.shows("BIN"), "{:?}", app.screen().texts());
+    app.press("text:save >> nth=0").unwrap();
     assert!(app.shows("said:download"));
 }

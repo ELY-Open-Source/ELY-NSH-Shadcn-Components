@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn a_press_reports_and_masonry_shows_all() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("SHORT") && app.shows("A LONG CAPTION THAT WRAPS"), "{:?}", app.screen().texts());
+    assert!(app.shows("short") && app.shows("a long caption that wraps"), "{:?}", app.screen().texts());
     app.press("label:comp").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(1)"), "{:?}", app.screen().texts());

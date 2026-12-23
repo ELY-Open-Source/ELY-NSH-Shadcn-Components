@@ -55,13 +55,13 @@ pub fn Divider(props: DividerProps) -> impl IntoElement {
                         let mut p = Painter::new().fill_color(paint(color::muted_foreground()));
                         let mut x = if left { w - stroke::BORDER.0 } else { 0.0 };
                         while (0.0..=w).contains(&x) {
-                            p = p.fill_rect(x, mid - stroke::HAIRLINE.0, stroke::BORDER.0, stroke::BORDER.0);
+                            p = p.fill_rect(x, mid - stroke::BORDER.0, stroke::BORDER.0, stroke::BORDER.0);
                             x += if left { -dot::PITCH.0 } else { dot::PITCH.0 };
                         }
                         p
                     }
                     look => {
-                        let (weight, tone) = if look == DividerVariant::Heavy { (stroke::BORDER.0, color::foreground()) } else { (stroke::HAIRLINE.0, color::border()) };
+                        let (weight, tone) = if look == DividerVariant::Heavy { (stroke::BORDER.0, color::foreground()) } else { (stroke::BORDER.0, color::border()) };
                         Painter::new().line_width(weight).stroke_color(paint(tone)).begin_path().move_to(0.0, mid).line_to(w, mid).stroke()
                     }
                 }
@@ -76,7 +76,7 @@ pub fn Divider(props: DividerProps) -> impl IntoElement {
     };
     dynamic(move || {
         if variant.get() == DividerVariant::Vertical {
-            view().w(stroke::HAIRLINE).self_stretch().min_h(space::S4).bg(color::border).origin_top().bind_transform(TransformKind::ScaleY, &draw).into_element()
+            view().w(stroke::BORDER).self_stretch().min_h(space::S4).bg(color::border).origin_top().bind_transform(TransformKind::ScaleY, &draw).into_element()
         } else {
             view()
                 .accessible(move || !props.label.with(|l| l.is_empty()))
@@ -87,7 +87,7 @@ pub fn Divider(props: DividerProps) -> impl IntoElement {
                 .items_center()
                 .gap(move || if props.label.with(|l| l.is_empty()) { space::S0 } else { space::S2 })
                 .child(half(true))
-                .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| typeset(text(props.label), text::MICRO).uppercase().text_color(color::muted_foreground))))
+                .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| typeset(text(props.label), text::CAPTION).text_color(color::muted_foreground))))
                 .child(half(false))
                 .into_element()
         }

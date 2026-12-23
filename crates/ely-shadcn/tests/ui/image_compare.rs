@@ -19,7 +19,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn keys_move_the_divider() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("REV 3") && app.shows("REV 4"), "{:?}", app.screen().texts());
+    assert!(app.shows("rev 3") && app.shows("rev 4"), "{:?}", app.screen().texts());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.press_key("tab").unwrap();
     app.press_key("right").unwrap();

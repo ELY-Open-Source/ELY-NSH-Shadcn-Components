@@ -14,13 +14,13 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn it_works() {
     let (mut app, _) = start::<Probe>();
-    app.press("START").unwrap();
+    app.press("start").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("STEP 1 OF 2"), "{:?}", app.screen().texts());
-    app.press("NEXT").unwrap();
+    assert!(app.shows("step 1 of 2"), "{:?}", app.screen().texts());
+    app.press("next").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:step 1"), "{:?}", app.screen().texts());
-    app.press("DONE").unwrap();
+    app.press("done").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:finish"), "{:?}", app.screen().texts());
 }

@@ -103,14 +103,14 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .items_center()
             .gap(space::S1)
             .p(space::S2)
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::card)
             .bind_transform(TransformKind::Scale, &pop)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::accent).bind_opacity(&edge))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::primary).bind_opacity(&edge))
             .children(step(i, c, true))
-            .child(typeset(text(move || name(i)), text::LABEL).flex_1().min_w(space::S0).uppercase().text_color(color::foreground))
+            .child(typeset(text(move || name(i)), text::LABEL).flex_1().min_w(space::S0).text_color(color::foreground))
             .children(step(i, c, false))
     };
     let column = move |c: usize| {
@@ -123,9 +123,9 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .flex_shrink(0.0)
             .gap(space::S2)
             .p(move || if board() { space::S2 } else { space::S1 })
-            .rounded(move || if board() { radius::MICRO } else { radius::NONE })
+            .rounded(move || if board() { radius::MD } else { radius::NONE })
             .border(move || if board() { stroke::BORDER } else { space::S0 })
-            .border_r(move || if board() { stroke::BORDER } else { stroke::HAIRLINE })
+            .border_r(move || if board() { stroke::BORDER } else { stroke::BORDER })
             .border_color(move || if board() { color::foreground() } else { color::border() })
             .bg(move || if board() { color::muted() } else { color::background() })
             .child(
@@ -135,13 +135,13 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
                     .px(space::S2)
                     .py(space::S1)
                     .bg(move || if board() { color::foreground() } else { color::background() })
-                    .child(typeset(text(move || title(c)), text::MICRO).uppercase().text_color(move || if board() { color::background() } else { color::foreground() }))
-                    .child(typeset(text(move || format!("{:02}", members().len())), text::MICRO).text_color(move || if board() { color::background() } else { color::muted_foreground() })),
+                    .child(typeset(text(move || title(c)), text::CAPTION).text_color(move || if board() { color::background() } else { color::foreground() }))
+                    .child(typeset(text(move || format!("{:02}", members().len())), text::CAPTION).text_color(move || if board() { color::background() } else { color::muted_foreground() })),
             )
             .child(dynamic(move || {
                 let here = members();
                 if here.is_empty() {
-                    typeset(text(props.empty), text::MICRO).uppercase().p(space::S4).text_center().border(stroke::HAIRLINE).border_dashed().border_color(color::border).text_color(color::muted_foreground).into_element()
+                    typeset(text(props.empty), text::CAPTION).p(space::S4).text_center().border(stroke::BORDER).border_dashed().border_color(color::border).text_color(color::muted_foreground).into_element()
                 } else {
                     view().gap(space::S2).children(here.into_iter().map(move |i| card(i, c))).into_element()
                 }

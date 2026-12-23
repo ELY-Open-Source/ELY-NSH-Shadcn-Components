@@ -67,8 +67,8 @@ pub fn LedIndicator(props: LedIndicatorProps) -> impl IntoElement {
         }
     });
     let tone = move || match variant.get() {
-        LedIndicatorVariant::Accent => color::accent(),
-        LedIndicatorVariant::Signal => color::signal(),
+        LedIndicatorVariant::Accent => color::primary(),
+        LedIndicatorVariant::Signal => color::success(),
         LedIndicatorVariant::Ink => color::foreground(),
     };
     let side = move || lamp(size.get());
@@ -83,11 +83,11 @@ pub fn LedIndicator(props: LedIndicatorProps) -> impl IntoElement {
                 .size(move || side() + space::S1)
                 .items_center()
                 .justify_center()
-                .rounded(radius::PILL)
-                .border(stroke::HAIRLINE)
+                .rounded(radius::FULL)
+                .border(stroke::BORDER)
                 .border_color(color::foreground)
-                .child(view().absolute().size(side).rounded(radius::PILL).border(stroke::BORDER).border_color(tone).bind_transform(TransformKind::Scale, &bloom.interpolate(&[0.0, 1.0], &[1.0, 2.2])).bind_opacity(&bloom.interpolate(&[0.0, 0.1, 1.0], &[0.0, 0.9, 0.0])))
-                .child(view().size(side).rounded(radius::PILL).bg(color::led_off).child(view().size_full().rounded(radius::PILL).bg(tone).bind_opacity(&glow))),
+                .child(view().absolute().size(side).rounded(radius::FULL).border(stroke::BORDER).border_color(tone).bind_transform(TransformKind::Scale, &bloom.interpolate(&[0.0, 1.0], &[1.0, 2.2])).bind_opacity(&bloom.interpolate(&[0.0, 0.1, 1.0], &[0.0, 0.9, 0.0])))
+                .child(view().size(side).rounded(radius::FULL).bg(color::muted).child(view().size_full().rounded(radius::FULL).bg(tone).bind_opacity(&glow))),
         )
-        .child(typeset(text(props.label).number_of_lines(1), text::MICRO).uppercase().text_color(color::foreground))
+        .child(typeset(text(props.label).number_of_lines(1), text::CAPTION).text_color(color::foreground))
 }

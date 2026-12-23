@@ -47,13 +47,13 @@ pub fn Blockquote(props: BlockquoteProps) -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap(space::S2)
-                    .child(view().w(space::S4).h(stroke::HAIRLINE).bg(color::muted_foreground))
+                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::muted_foreground))
                     .child(typeset(text(props.cite), text::LABEL).flex_shrink(1.0).text_color(color::muted_foreground))
             })
         }));
     view().flex_row().gap(space::S4).child(dynamic(move || {
         if rail() {
-            view().w(stroke::BORDER * 2.0).bg(color::accent).origin_top().bind_transform(TransformKind::ScaleY, &grow).into_element()
+            view().w(stroke::BORDER * 2.0).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &grow).into_element()
         } else {
             view()
                 .flex_row()
@@ -61,7 +61,7 @@ pub fn Blockquote(props: BlockquoteProps) -> impl IntoElement {
                 .origin_top_left()
                 .bind_transform(TransformKind::Scale, &grow)
                 .child(view().size(space::S2).bg(color::foreground))
-                .child(view().size(space::S2).bg(color::accent))
+                .child(view().size(space::S2).bg(color::primary))
                 .into_element()
         }
     }))

@@ -23,8 +23,8 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn the_copy_key_reports_copy() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("CLOCK.RS") && app.shows("LN 1, COL 1"), "{:?}", app.screen().texts());
+    assert!(app.shows("clock.rs") && app.shows("LN 1, COL 1"), "{:?}", app.screen().texts());
     app.press("label:copy").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:copy") && app.shows("COPIED"), "{:?} {:?}", app.screen().texts(), app.screen().clipboard());
+    assert!(app.shows("said:copy") && app.shows("copied"), "{:?} {:?}", app.screen().texts(), app.screen().clipboard());
 }

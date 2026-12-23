@@ -80,7 +80,7 @@ pub fn VideoFrame(props: VideoFrameProps, cx: Scope<VideoFrameEvent>) -> impl In
             blink.set(1.0);
         }
     });
-    let tag = |e: Text| typeset(e, text::MICRO).px(space::S1).bg(color::inverse).text_color(color::inverse_foreground);
+    let tag = |e: Text| typeset(e, text::CAPTION).px(space::S1).bg(color::card).text_color(color::card_foreground);
     let key = state_transition(nsh_base::button())
         .accessibility_label(move || Some(if paused.get() { props.play.get() } else { props.pause.get() }))
         .on_press(move || {
@@ -88,35 +88,35 @@ pub fn VideoFrame(props: VideoFrameProps, cx: Scope<VideoFrameEvent>) -> impl In
             paused.set(next);
             cx.emit(VideoFrameEvent::Pause(next));
         })
-        .size(move || touch_height(space::S6))
+        .size(move || touch_height(space::S8))
         .items_center()
         .justify_center()
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
-        .border_color(color::inverse_line)
-        .bg(color::inverse)
-        .text_color(color::inverse_foreground)
-        .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(color::card)
+        .text_color(color::card_foreground)
+        .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
         .focus_visible(|s| s.border_color(color::ring))
         .child(dynamic(move || {
             if paused.get() {
                 icon().glyph(IconGlyph::Play).size(Size::Small).into_element()
             } else {
-                view().flex_row().gap(space::S1).children((0..2).map(|_| view().w(stroke::BORDER).h(space::S3).bg(color::inverse_foreground)).collect::<Vec<_>>()).into_element()
+                view().flex_row().gap(space::S1).children((0..2).map(|_| view().w(stroke::BORDER).h(space::S3).bg(color::card_foreground)).collect::<Vec<_>>()).into_element()
             }
         }));
     view()
         .w_full()
         .p(move || if bare() { space::S0 } else { space::S2 })
-        .rounded(radius::MICRO)
-        .bg(move || if bare() { AdaptiveColor::TRANSPARENT } else { color::inverse() })
+        .rounded(radius::MD)
+        .bg(move || if bare() { AdaptiveColor::TRANSPARENT } else { color::card() })
         .child(
             view()
                 .relative()
                 .w_full()
                 .aspect_ratio(16.0 / 9.0)
                 .overflow_hidden()
-                .bg(color::inverse)
+                .bg(color::card)
                 .child(
                     video(move || props.src.get().to_string())
                         .absolute()
@@ -141,12 +141,12 @@ pub fn VideoFrame(props: VideoFrameProps, cx: Scope<VideoFrameEvent>) -> impl In
                         .items_center()
                         .gap(space::S1)
                         .px(space::S1)
-                        .bg(color::inverse)
-                        .child(view().size(space::S1).rounded(radius::PILL).bg(move || if paused.get() { color::inverse_line() } else { color::inverse_accent() }).bind_opacity(&blink))
-                        .child(typeset(text(move || if paused.get() { props.paused.get() } else { props.live.get() }), text::MICRO).text_color(color::inverse_foreground)),
+                        .bg(color::card)
+                        .child(view().size(space::S1).rounded(radius::FULL).bg(move || if paused.get() { color::border() } else { color::primary() }).bind_opacity(&blink))
+                        .child(typeset(text(move || if paused.get() { props.paused.get() } else { props.live.get() }), text::CAPTION).text_color(color::card_foreground)),
                 )
                 .child(view().absolute().left(space::S2).bottom(space::S2).child(key))
                 .child(view().absolute().right(space::S2).bottom(space::S3).child(tag(text(move || SharedString::from(props.timecode.with(|t| t.replace("{t}", &timecode(at.get()))))))))
-                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::inverse_accent).origin_left().bind_transform(TransformKind::ScaleX, &played)),
+                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &played)),
         )
 }

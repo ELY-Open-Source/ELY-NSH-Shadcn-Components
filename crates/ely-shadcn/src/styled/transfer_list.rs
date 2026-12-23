@@ -70,7 +70,7 @@ pub enum TransferListEvent {
 const ROWS: f32 = 5.0;
 
 /// The narrowest a transfer list sets its two panels side by side, the keys between them.
-const FOLD: f32 = size::PANEL_HEADER.0 * 8.0 + size::CONTROL.0 + space::S3.0 * 2.0;
+const FOLD: f32 = size::HEADER.0 * 8.0 + size::CONTROL.0 + space::S3.0 * 2.0;
 
 /// Two checkable lists, the left one filterable: the keys move the checked rows or all rows across; on narrow screens the lists stack.
 #[component]
@@ -138,9 +138,9 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 .size(size::ICON_SMALL)
                 .items_center()
                 .justify_center()
-                .rounded(radius::KEY)
+                .rounded(radius::SM)
                 .border(stroke::BORDER)
-                .border_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+                .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
                 .bg(move || if on() { color::foreground() } else { color::card() })
                 .text_color(color::background)
                 .child(view().bind_transform(TransformKind::Scale, &tick).child(icon().glyph(IconGlyph::Check).size(Size::Small))),
@@ -151,8 +151,7 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 .font_family(label.font)
                 .font_weight(FontWeight(label.weight))
                 .text_size(label.size)
-                .uppercase()
-                .text_color(move || if disabled.get() { color::disabled() } else { color::card_foreground() }),
+                .text_color(move || if disabled.get() { color::muted_foreground() } else { color::card_foreground() }),
         )
     };
     let wide = signal(0.0_f32);
@@ -168,10 +167,10 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
         view()
             .flex_grow(1.0)
             .style_when(beside, |s| s.flex_1())
-            .min_w(size::PANEL_HEADER * 4.0)
-            .rounded(radius::MICRO)
+            .min_w(size::HEADER * 4.0)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
-            .border_color(move || if disabled.get() { color::disabled() } else { color::foreground() })
+            .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
             .bg(color::card)
             .overflow_hidden()
             .role(AccessibilityRole::List)
@@ -180,7 +179,7 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 view()
                     .flex_row()
                     .items_center()
-                    .h(size::PANEL_HEADER)
+                    .h(size::HEADER)
                     .px(space::S3)
                     .gap(space::S2)
                     .bg(color::primary)
@@ -188,11 +187,11 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                     .font_family(label.font)
                     .font_weight(FontWeight(label.weight))
                     .text_size(label.size)
-                    .child(text(title).number_of_lines(1).flex_grow(1.0).uppercase())
+                    .child(text(title).number_of_lines(1).flex_grow(1.0))
                     .child(text(count)),
             )
             .child((!target).then(|| {
-                view().flex_row().items_center().gap(space::S2).h(line).px(space::S3).border_b(stroke::HAIRLINE).border_color(color::border).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(
+                view().flex_row().items_center().gap(space::S2).h(line).px(space::S3).border_b(stroke::BORDER).border_color(color::border).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(
                     nsh_base::input()
                         .value(query)
                         .placeholder(move || props.words.with(|w| w.search.to_string()))
@@ -213,7 +212,6 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                             .font_family(label.font)
                             .text_size(label.size)
                             .text_color(color::muted_foreground)
-                            .uppercase()
                     })
                 })),
             )
@@ -231,12 +229,12 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 .items_center()
                 .justify_center()
                 .size(size::CONTROL)
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(if all { color::primary } else { color::card })
                 .text_color(if all { color::primary_foreground } else { color::card_foreground })
-                .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
+                .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
                 .focus(|s| s.border_color(color::ring)),
         )
         .child(view().rotate(move || Radians(if target { turn() } else { turn() + PI })).child(icon().glyph(IconGlyph::ArrowRight).size(Size::Small)))

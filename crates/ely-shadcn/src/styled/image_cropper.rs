@@ -135,9 +135,9 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
         }
     });
     let [left, top, right, bottom, scale_w, scale_h, left_out, top_out, third_x1, third_x2, third_y1, third_y2] = values;
-    let veil = || view().absolute().top(space::S0).left(space::S0).size_full().bg(color::inverse).opacity(0.6).pointer_events(PointerEvents::None);
+    let veil = || view().absolute().top(space::S0).left(space::S0).size_full().bg(color::card).opacity(0.6).pointer_events(PointerEvents::None);
     let line = |across: bool| {
-        let l = view().absolute().top(space::S0).left(space::S0).bg(color::inverse_foreground).pointer_events(PointerEvents::None);
+        let l = view().absolute().top(space::S0).left(space::S0).bg(color::card_foreground).pointer_events(PointerEvents::None);
         if across { l.w_full().h(stroke::BORDER).origin_left() } else { l.h_full().w(stroke::BORDER).origin_top() }
     };
     let thirds = animated_value(0.0);
@@ -148,7 +148,7 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
             .absolute()
             .top(-space::S4)
             .left(-space::S4)
-            .size(touch_height(space::S8))
+            .size(touch_height(space::S12))
             .items_center()
             .justify_center()
             .accessible(true)
@@ -171,8 +171,8 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
             })
             .on_responder_release(move |_: &ResponderEvent| moving.set(false))
             .on_responder_terminate(move |_: &ResponderEvent| moving.set(false))
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-            .child(view().size(space::S4).bg(color::accent).border(stroke::BORDER).border_color(color::inverse_foreground))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .child(view().size(space::S4).bg(color::primary).border(stroke::BORDER).border_color(color::card_foreground))
     };
     let picture = animated_value(0.0);
     let fit = animated_value(1.0);
@@ -186,8 +186,8 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
         .w_full()
         .aspect_ratio(STAGE)
         .overflow_hidden()
-        .rounded(radius::MICRO)
-        .bg(color::inverse)
+        .rounded(radius::MD)
+        .bg(color::card)
         .on_layout(move |b: &Bounds<Points>| size.set((b.size.width.0, b.size.height.0)))
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
@@ -207,7 +207,7 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
         })
         .on_responder_release(move |_: &ResponderEvent| moving.set(false))
         .on_responder_terminate(move |_: &ResponderEvent| moving.set(false))
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
         .child(view().size_full().bind_transform(TransformKind::Rotate, &picture).bind_transform(TransformKind::Scale, &fit).child(image().src(props.src).ratio(STAGE).variant(ImageVariant::Bleed)))
         .child(veil().bind_transform(TransformKind::TranslateY, &top_out))
         .child(veil().bind_transform(TransformKind::TranslateY, &bottom))
@@ -218,10 +218,10 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
         .child(line(false).bind_transform(TransformKind::TranslateX, &left).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &scale_h))
         .child(line(false).left(-stroke::BORDER).bind_transform(TransformKind::TranslateX, &right).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &scale_h))
         .child(view().absolute().inset(space::S0).bind_opacity(&thirds).pointer_events(PointerEvents::None)
-            .child(line(false).w(stroke::HAIRLINE).bind_transform(TransformKind::TranslateX, &third_x1).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &scale_h))
-            .child(line(false).w(stroke::HAIRLINE).bind_transform(TransformKind::TranslateX, &third_x2).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &scale_h))
-            .child(line(true).h(stroke::HAIRLINE).bind_transform(TransformKind::TranslateX, &left).bind_transform(TransformKind::TranslateY, &third_y1).bind_transform(TransformKind::ScaleX, &scale_w))
-            .child(line(true).h(stroke::HAIRLINE).bind_transform(TransformKind::TranslateX, &left).bind_transform(TransformKind::TranslateY, &third_y2).bind_transform(TransformKind::ScaleX, &scale_w)))
+            .child(line(false).w(stroke::BORDER).bind_transform(TransformKind::TranslateX, &third_x1).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &scale_h))
+            .child(line(false).w(stroke::BORDER).bind_transform(TransformKind::TranslateX, &third_x2).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &scale_h))
+            .child(line(true).h(stroke::BORDER).bind_transform(TransformKind::TranslateX, &left).bind_transform(TransformKind::TranslateY, &third_y1).bind_transform(TransformKind::ScaleX, &scale_w))
+            .child(line(true).h(stroke::BORDER).bind_transform(TransformKind::TranslateX, &left).bind_transform(TransformKind::TranslateY, &third_y2).bind_transform(TransformKind::ScaleX, &scale_w)))
         .children((0..4).map(corner).collect::<Vec<_>>());
     let tools = view()
         .flex_row()

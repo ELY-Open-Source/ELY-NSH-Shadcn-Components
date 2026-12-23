@@ -64,9 +64,9 @@ pub fn Highlight(props: HighlightProps) -> impl IntoElement {
                     if !hit {
                         span
                     } else if underline() {
-                        span.underline().text_decoration_color(color::accent).text_decoration_thickness(crate::tokens::stroke::BORDER)
+                        span.underline().text_decoration_color(color::primary).text_decoration_thickness(crate::tokens::stroke::BORDER)
                     } else {
-                        span.bg(color::accent).text_color(color::accent_foreground)
+                        span.bg(color::primary).text_color(color::primary_foreground)
                     }
                 })
                 .collect::<Vec<_>>(),

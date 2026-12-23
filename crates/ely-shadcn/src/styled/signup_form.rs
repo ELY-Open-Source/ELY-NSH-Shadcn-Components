@@ -104,7 +104,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
     let ready = move || !name.with(String::is_empty) && email.with(|e| email_ok(e)) && level() >= 2 && !mismatch() && !confirm.with(String::is_empty) && terms.get();
     let tone = move || match level() {
         1 => color::destructive(),
-        2 => color::signal(),
+        2 => color::success(),
         _ => color::primary(),
     };
     let segment = move |i: usize| {
@@ -124,14 +124,14 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
-        .max_w(space::S9 * 6.0)
+        .max_w(space::S16 * 6.0)
         .gap(space::S4)
         .p(move || if card() { space::S4 } else { space::S0 })
-        .rounded(radius::MICRO)
-        .border(move || if card() { stroke::HAIRLINE } else { space::S0 })
+        .rounded(radius::MD)
+        .border(move || if card() { stroke::BORDER } else { space::S0 })
         .border_color(color::foreground)
         .bg(move || if card() { color::card() } else { AdaptiveColor::TRANSPARENT })
-        .child(typeset(text(props.title).number_of_lines(1), text::TITLE).pb(space::S2).border_b(stroke::HAIRLINE).border_color(color::foreground))
+        .child(typeset(text(props.title).number_of_lines(1), text::TITLE).pb(space::S2).border_b(stroke::BORDER).border_color(color::foreground))
         .child(text_field().label(Prop::bind(label(NAME))).on_change(move |t: &String| name.set(t.clone())))
         .child(
             text_field()
@@ -156,7 +156,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
                         .child(segment(0))
                         .child(segment(1))
                         .child(segment(2))
-                        .child(typeset(text(shown), text::MICRO).uppercase().w(space::S9).text_color(tone)),
+                        .child(typeset(text(shown), text::CAPTION).w(space::S16).text_color(tone)),
                 ),
         )
         .child(

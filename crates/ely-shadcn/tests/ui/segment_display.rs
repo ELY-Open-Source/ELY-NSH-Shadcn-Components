@@ -14,5 +14,5 @@ fn Probe() -> impl IntoElement {
 fn reading_and_unit_are_spoken() {
     let (app, _) = start::<Probe>();
     assert!(app.screen().matches("label:freq 48.000 hz").unwrap());
-    assert!(app.shows("HZ"), "{:?}", app.screen().texts());
+    assert!(app.shows("hz"), "{:?}", app.screen().texts());
 }

@@ -144,7 +144,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .style_when(move || fullscreen, |s| s.size_full())
             .style_when(move || !fullscreen, |s| s.aspect_ratio(if theater() { 21.0 / 9.0 } else { 16.0 / 9.0 }))
             .overflow_hidden()
-            .bg(color::inverse)
+            .bg(color::card)
             .on_mouse_move(move |_: &MouseEvent| wake())
             // A press or a key inside wakes the controls; neither a Tab stop nor an element screen readers meet, so they are read on their own.
             .focusable(false)
@@ -174,7 +174,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
                     .on_end(move || paused.set(true))
                     .on_error(move |message: &str| log::warn!(target: "ely::video", "the video failed: {message}")),
             )
-            .child(view().absolute().top(space::S2).left(space::S2).bind_opacity(&shown).pointer_events(PointerEvents::None).child(typeset(text(props.title), text::MICRO).px(space::S1).bg(color::inverse).text_color(color::inverse_foreground)))
+            .child(view().absolute().top(space::S2).left(space::S2).bind_opacity(&shown).pointer_events(PointerEvents::None).child(typeset(text(props.title), text::CAPTION).px(space::S1).bg(color::card).text_color(color::card_foreground)))
             .child(corner)
             .child(
                 view()
@@ -193,11 +193,11 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
                             .overflow_hidden()
                             .px(space::S2)
                             .py(space::S1)
-                            .bg(color::inverse)
-                            .border(stroke::HAIRLINE)
-                            .border_color(color::inverse_line)
-                            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S4).bg(color::inverse_accent).opacity(0.5).bind_transform(TransformKind::TranslateX, &scan.interpolate(&[0.0, 1.0], &[-space::S4.0, space::S9.0 * 2.0])))
-                            .child(typeset(text(move || name(12)), text::LABEL).text_color(color::inverse_foreground)),
+                            .bg(color::card)
+                            .border(stroke::BORDER)
+                            .border_color(color::border)
+                            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S4).bg(color::primary).opacity(0.5).bind_transform(TransformKind::TranslateX, &scan.interpolate(&[0.0, 1.0], &[-space::S4.0, space::S16.0 * 2.0])))
+                            .child(typeset(text(move || name(12)), text::LABEL).text_color(color::card_foreground)),
                     ),
             )
             .child(
@@ -205,11 +205,11 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
                     .absolute()
                     .left(space::S4)
                     .right(space::S4)
-                    .bottom(space::S9 + space::S6)
+                    .bottom(space::S16 + space::S8)
                     .items_center()
                     .pointer_events(PointerEvents::None)
                     .child(dynamic(move || match cue.get().filter(|_| captions.get()) {
-                        Some(line) => typeset(text(line), text::INPUT).text_center().px(space::S2).py(space::S1).rounded(radius::KEY).bg(color::inverse).text_color(color::inverse_foreground).into_element(),
+                        Some(line) => typeset(text(line), text::INPUT).text_center().px(space::S2).py(space::S1).rounded(radius::SM).bg(color::card).text_color(color::card_foreground).into_element(),
                         None => view().into_element(),
                     })),
             )
@@ -218,10 +218,10 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
     view()
         .element_ref(&root)
         .w_full()
-        .rounded(radius::MICRO)
+        .rounded(radius::MD)
         .overflow_hidden()
         .border(move || if props.variant.get() == VideoPlayerVariant::Theater { space::S0 } else { stroke::BORDER })
         .border_color(color::foreground)
         .child(stage(false))
-        .child(when(move || full.get(), move || overlay().absolute().inset(space::S0).bg(color::inverse).child(stage(true))))
+        .child(when(move || full.get(), move || overlay().absolute().inset(space::S0).bg(color::card).child(stage(true))))
 }

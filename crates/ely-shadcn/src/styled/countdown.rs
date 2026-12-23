@@ -49,8 +49,8 @@ const UNITS: [i64; 4] = [86_400, 3600, 60, 1];
 fn numbers(size: Size) -> TypeStyle {
     match size {
         Size::Small => text::TITLE,
-        Size::Default => text::READOUT,
-        Size::Large => text::READOUT_XL,
+        Size::Default => text::STAT,
+        Size::Large => text::STAT_LARGE,
     }
 }
 
@@ -80,7 +80,7 @@ pub fn Countdown(props: CountdownProps) -> impl IntoElement {
         typeset(text(move || format!("{:02}", value.get())), style)
             .bind_transform(TransformKind::TranslateY, &roll)
             .bind_opacity(&roll.interpolate(&[-space::S3.0, 0.0], &[0.0, 1.0]))
-            .text_color(move || if i == 3 && hot() { color::accent() } else { color::foreground() })
+            .text_color(move || if i == 3 && hot() { color::primary() } else { color::foreground() })
     };
     let stamp = animated_value(1.0);
     effect(move || {
@@ -91,14 +91,14 @@ pub fn Countdown(props: CountdownProps) -> impl IntoElement {
     let body = dynamic(move || {
         let style = numbers(props.size.get());
         if over.get() {
-            return typeset(text(props.done), text::TITLE).uppercase().self_start().px(space::S2).rounded(radius::KEY).border(stroke::BORDER).border_color(color::accent).text_color(color::accent).bind_transform(TransformKind::Scale, &stamp).into_element();
+            return typeset(text(props.done), text::TITLE).self_start().px(space::S2).rounded(radius::SM).border(stroke::BORDER).border_color(color::primary).text_color(color::primary).bind_transform(TransformKind::Scale, &stamp).into_element();
         }
         if props.variant.get() == CountdownVariant::Inline {
             return view()
                 .flex_row()
                 .items_end()
                 .gap(space::S2)
-                .children((0..4).map(|i| view().flex_row().items_end().gap(space::S1).child(number(i, style)).child(typeset(text(move || unit(i)), text::MICRO).uppercase().pb(space::S1).text_color(color::muted_foreground))))
+                .children((0..4).map(|i| view().flex_row().items_end().gap(space::S1).child(number(i, style)).child(typeset(text(move || unit(i)), text::CAPTION).pb(space::S1).text_color(color::muted_foreground))))
                 .into_element();
         }
         view()
@@ -112,12 +112,12 @@ pub fn Countdown(props: CountdownProps) -> impl IntoElement {
                     .px(space::S2)
                     .py(space::S1)
                     .overflow_hidden()
-                    .rounded(radius::KEY)
+                    .rounded(radius::SM)
                     .border(stroke::BORDER)
-                    .border_color(move || if i == 3 && hot() { color::accent() } else { color::foreground() })
+                    .border_color(move || if i == 3 && hot() { color::primary() } else { color::foreground() })
                     .bg(color::card)
                     .child(number(i, style))
-                    .child(typeset(text(move || unit(i)), text::MICRO).uppercase().text_color(color::muted_foreground));
+                    .child(typeset(text(move || unit(i)), text::CAPTION).text_color(color::muted_foreground));
                 let colon = (i < 3).then(|| typeset(text(":"), style).text_color(color::muted_foreground).bind_opacity(&blink));
                 view().flex_row().items_center().gap(space::S1).child(key).children(colon)
             }))
@@ -127,6 +127,6 @@ pub fn Countdown(props: CountdownProps) -> impl IntoElement {
         .role(AccessibilityRole::Timer)
         .label(props.label)
         .gap(space::S2)
-        .child(typeset(text(props.label), text::LABEL).uppercase().text_color(color::muted_foreground))
+        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
         .child(body)
 }

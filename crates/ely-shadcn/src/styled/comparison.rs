@@ -70,9 +70,9 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
             .flex_1()
             .basis(space::S0)
             .min_w(size::CONTROL * 3.0)
-            .border_l(stroke::HAIRLINE)
+            .border_l(stroke::BORDER)
             .border(move || if best() { stroke::BORDER } else { space::S0 })
-            .border_color(move || if best() { color::accent() } else { color::border() })
+            .border_color(move || if best() { color::primary() } else { color::border() })
             .child(view().absolute().inset(space::S0).bg(color::muted).origin_top().bind_transform(TransformKind::ScaleY, &fill))
             .child(
                 state_transition(view())
@@ -93,8 +93,8 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
                     .border_color(color::foreground)
                     .hover(|s| s.bg(color::muted))
                     .focus_visible(|s| s.bg(color::muted))
-                    .child(typeset(text(props.recommended), text::MICRO).uppercase().px(space::S1).bg(color::accent).text_color(color::accent_foreground).style_when(move || !best(), |s| s.hidden()))
-                    .child(typeset(text(name), text::LABEL).uppercase().number_of_lines(1).text_color(color::foreground)),
+                    .child(typeset(text(props.recommended), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground).style_when(move || !best(), |s| s.hidden()))
+                    .child(typeset(text(name), text::LABEL).number_of_lines(1).text_color(color::foreground)),
             )
             .children((0..rows).map(move |f| {
                 view()
@@ -103,9 +103,9 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
                     .items_center()
                     .px(space::S2)
                     .py(space::S1)
-                    .border_b(stroke::HAIRLINE)
+                    .border_b(stroke::BORDER)
                     .border_color(color::border)
-                    .child(typeset(text(move || feature(f)), text::MICRO).uppercase().text_color(color::muted_foreground).style_when(move || !columns(), |s| s.hidden()))
+                    .child(typeset(text(move || feature(f)), text::CAPTION).text_color(color::muted_foreground).style_when(move || !columns(), |s| s.hidden()))
                     .child(typeset(text(move || cell(f, p)), text::BODY).text_center().text_color(color::foreground))
             }))
     };
@@ -115,7 +115,7 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
         .min_w(size::CONTROL * 3.0)
         .style_when(columns, |s| s.hidden())
         .child(view().min_h(touch_height(size::CONTROL_LARGE)).border_b(stroke::BORDER).border_color(color::foreground))
-        .children((0..props.features.with(Vec::len)).map(move |f| typeset(text(move || feature(f)), text::LABEL).uppercase().min_h(size::CONTROL).px(space::S2).py(space::S2).border_b(stroke::HAIRLINE).border_color(color::border).text_color(color::foreground)));
+        .children((0..props.features.with(Vec::len)).map(move |f| typeset(text(move || feature(f)), text::LABEL).min_h(size::CONTROL).px(space::S2).py(space::S2).border_b(stroke::BORDER).border_color(color::border).text_color(color::foreground)));
     let on_key = move |e: &KeyEvent| {
         let count = props.products.with(Vec::len);
         let next = match (e.key.as_ref(), chosen.get_untracked()) {
@@ -134,7 +134,7 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
             .label(props.label)
             .on_key_down(on_key)
             .flex_row()
-            .rounded(radius::MICRO)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
             .border_color(color::foreground)
             .bg(color::card)

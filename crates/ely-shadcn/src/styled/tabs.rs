@@ -120,7 +120,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
         let at = current.get();
         let slide = animated_value(0.0);
         if !reduce_motion() {
-            let start = from.get_untracked() * space::S6.0;
+            let start = from.get_untracked() * space::S8.0;
             slide.keyframes([Keyframe::new(start), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
         }
         let fade = animated_value(1.0);
@@ -136,7 +136,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
             .bind_transform(TransformKind::TranslateX, &slide)
             .bind_opacity(&fade)
             .style_when(move || !open.with(|o| o.contains(&at)), |s| s.hidden())
-            .child(typeset(text(move || name(at)), text::MICRO).uppercase().text_color(color::muted_foreground))
+            .child(typeset(text(move || name(at)), text::CAPTION).text_color(color::muted_foreground))
             .child(typeset(text(move || props.panels.with(|p| p.get(at).cloned().unwrap_or_default())), text::BODY).text_color(color::foreground))
     });
     view()
@@ -163,7 +163,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
                 .min_h(size::CONTROL * 3.0)
                 .overflow_hidden()
                 .bg(color::card)
-                .rounded_b(move || if folder() { radius::MICRO } else { radius::NONE })
+                .rounded_b(move || if folder() { radius::MD } else { radius::NONE })
                 .border_l(move || if folder() { stroke::BORDER } else { space::S0 })
                 .border_r(move || if folder() { stroke::BORDER } else { space::S0 })
                 .border_b(move || if folder() { stroke::BORDER } else { space::S0 })

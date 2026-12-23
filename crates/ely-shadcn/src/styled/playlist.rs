@@ -84,7 +84,7 @@ pub fn Playlist(props: PlaylistProps, cx: Scope<PlaylistEvent>) -> impl IntoElem
         .child(typeset(text(move || SharedString::from(props.count.with(|c| c.replace("{n}", &props.tracks.with(Vec::len).to_string())))), text::LABEL).text_color(color::foreground))
         .child(typeset(text(move || SharedString::from(clock(total()))), text::LABEL).text_color(color::muted_foreground));
     let levels = move || {
-        view().flex_row().items_end().gap(stroke::HAIRLINE).h(space::S3).children((0..BARS).map(|b| {
+        view().flex_row().items_end().gap(stroke::BORDER).h(space::S3).children((0..BARS).map(|b| {
             let bounce = animated_value(0.5);
             effect(move || {
                 if props.playing.get() && !reduce_motion() {
@@ -93,7 +93,7 @@ pub fn Playlist(props: PlaylistProps, cx: Scope<PlaylistEvent>) -> impl IntoElem
                     bounce.set(0.5);
                 }
             });
-            view().w(stroke::BORDER).h_full().bg(color::accent).origin_bottom().bind_transform(TransformKind::ScaleY, &bounce)
+            view().w(stroke::BORDER).h_full().bg(color::primary).origin_bottom().bind_transform(TransformKind::ScaleY, &bounce)
         }).collect::<Vec<_>>())
     };
     let rows = dynamic(move || {
@@ -106,20 +106,20 @@ pub fn Playlist(props: PlaylistProps, cx: Scope<PlaylistEvent>) -> impl IntoElem
                     chosen.set(i as u32);
                     cx.emit(PlaylistEvent::Select(i as u32));
                 })
-                .min_h(touch_height(space::S7))
+                .min_h(touch_height(space::S10))
                 .flex_row()
                 .items_center()
                 .gap(space::S3)
                 .px(space::S2)
-                .rounded(move || if blocks() { radius::MICRO } else { radius::NONE })
-                .border(move || if blocks() { stroke::HAIRLINE } else { space::S0 })
-                .border_b(stroke::HAIRLINE)
-                .border_l(move || if here() { stroke::BORDER * 2.0 } else if blocks() { stroke::HAIRLINE } else { space::S0 })
-                .border_color(move || if here() { color::accent() } else { color::border() })
+                .rounded(move || if blocks() { radius::MD } else { radius::NONE })
+                .border(move || if blocks() { stroke::BORDER } else { space::S0 })
+                .border_b(stroke::BORDER)
+                .border_l(move || if here() { stroke::BORDER * 2.0 } else if blocks() { stroke::BORDER } else { space::S0 })
+                .border_color(move || if here() { color::primary() } else { color::border() })
                 .bg(move || if here() { color::muted() } else { AdaptiveColor::TRANSPARENT })
                 .hover(|s| s.bg(color::muted))
                 .focus_visible(|s| s.border_color(color::ring))
-                .child(view().w(space::S3).items_center().child(dynamic(move || if here() { levels().into_element() } else { view().size(space::S2).border(stroke::HAIRLINE).border_color(color::muted_foreground).into_element() })))
+                .child(view().w(space::S3).items_center().child(dynamic(move || if here() { levels().into_element() } else { view().size(space::S2).border(stroke::BORDER).border_color(color::muted_foreground).into_element() })))
                 .child(typeset(text(track()), text::LABEL).flex_1().number_of_lines(1).text_color(move || if here() { color::foreground() } else { color::card_foreground() }))
                 .child(typeset(text(props.durations.with(|d| d.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(color::muted_foreground))
         }).collect::<Vec<_>>())

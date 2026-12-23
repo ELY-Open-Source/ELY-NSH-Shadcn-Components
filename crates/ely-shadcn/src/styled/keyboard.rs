@@ -81,9 +81,9 @@ fn white_index(semitone: u32) -> u32 {
 #[component]
 pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S9.0,
-        Size::Default => space::S9.0 * 1.5,
-        Size::Large => space::S9.0 * 2.0,
+        Size::Small => space::S16.0,
+        Size::Default => space::S16.0 * 1.5,
+        Size::Large => space::S16.0 * 2.0,
     };
     let ink = move || props.variant.get() == KeyboardVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -169,23 +169,23 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
             .absolute()
             .top(space::S0)
             .left(move || px(if black { (white_index(semitone) as f32 + 1.0) * unit() - unit() * 0.3 } else { white_index(semitone) as f32 * unit() }))
-            .w(move || px(if black { unit() * 0.6 } else { unit() - stroke::HAIRLINE.0 }))
+            .w(move || px(if black { unit() * 0.6 } else { unit() - stroke::BORDER.0 }))
             .h(move || px(if black { tall() * 0.6 } else { tall() }))
             .z_index(if black { 1 } else { 0 })
             .overflow_hidden()
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
-            .bg(move || if black { color::foreground() } else if ink() { color::inverse() } else { color::card() })
+            .bg(move || if black { color::foreground() } else if ink() { color::card() } else { color::card() })
             .bind_transform(TransformKind::TranslateY, &sink.interpolate(&[0.0, 1.0], &[0.0, stroke::BORDER.0]))
-            .child(view().absolute().inset(space::S0).bg(move || if ink() { color::inverse_accent() } else { color::accent() }).bind_opacity(&sink))
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(space::S1).bg(move || if black { color::muted_foreground() } else { color::hatch() }).bind_opacity(&sink.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
+            .child(view().absolute().inset(space::S0).bg(move || if ink() { color::primary() } else { color::primary() }).bind_opacity(&sink))
+            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(space::S1).bg(move || if black { color::muted_foreground() } else { color::border() }).bind_opacity(&sink.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
     };
     let bed = move || {
         view()
             .absolute()
             .inset(space::S0)
-            .bind_transform(TransformKind::TranslateX, &slide.interpolate(&[-1.0, 1.0], &[-space::S6.0, space::S6.0]))
+            .bind_transform(TransformKind::TranslateX, &slide.interpolate(&[-1.0, 1.0], &[-space::S8.0, space::S8.0]))
             .bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0]))
             .children((0..=SPAN).map(key))
             .into_element()
@@ -197,10 +197,10 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
             .items_center()
             .justify_center()
             .size(touch_height(size::CONTROL_SMALL))
-            .rounded(radius::KEY)
-            .border(stroke::HAIRLINE)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
             .border_color(color::foreground)
-            .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
+            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
             .text_color(color::foreground)
             .child(icon().glyph(glyph).size(Size::Small))
     };
@@ -213,12 +213,12 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
         .gap(space::S1)
         .px(space::S2)
         .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::KEY)
-        .border(stroke::HAIRLINE)
+        .rounded(radius::SM)
+        .border(stroke::BORDER)
         .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::FOCUS).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::PILL).bg(move || if sustain.get() { color::signal() } else { color::led_off() }))
-        .child(typeset(text(move || word(3)), text::MICRO).text_color(color::foreground));
+        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if sustain.get() { color::success() } else { color::muted() }))
+        .child(typeset(text(move || word(3)), text::CAPTION).text_color(color::foreground));
     view()
         .w_full()
         .gap(space::S2)
@@ -244,7 +244,7 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
                 .w_full()
                 .h(move || px(tall()))
                 .overflow_hidden()
-                .rounded(radius::MICRO)
+                .rounded(radius::MD)
                 .border(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(color::foreground)

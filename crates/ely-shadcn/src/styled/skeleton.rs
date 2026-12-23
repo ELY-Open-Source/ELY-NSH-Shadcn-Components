@@ -39,7 +39,7 @@ pub fn Skeleton(props: SkeletonProps) -> impl IntoElement {
         if !reduce_motion() {
             breath.keyframes([Keyframe::new(1.0), Keyframe::new(0.45), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).delay(motion::PULSE * order as f32 / 8.0).infinite());
         }
-        let b = view().h(h).rounded(if round { radius::PILL } else { radius::KEY }).bg(color::muted).border(stroke::HAIRLINE).border_color(color::border).bind_opacity(&breath);
+        let b = view().h(h).rounded(if round { radius::FULL } else { radius::SM }).bg(color::muted).border(stroke::BORDER).border_color(color::border).bind_opacity(&breath);
         match w {
             Some(share) => b.w(relative(share)),
             None => b.w(h),
@@ -53,7 +53,7 @@ pub fn Skeleton(props: SkeletonProps) -> impl IntoElement {
         }
         SkeletonVariant::Card => view()
             .gap(space::S2)
-            .child(block(0, Some(1.0), space::S9 * 2.0, false))
+            .child(block(0, Some(1.0), space::S16 * 2.0, false))
             .child(block(1, Some(0.8), line, false))
             .child(block(2, Some(0.5), line, false))
             .into_element(),
@@ -61,7 +61,7 @@ pub fn Skeleton(props: SkeletonProps) -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap(space::S3)
-            .child(block(0, None, space::S7, true))
+            .child(block(0, None, space::S10, true))
             .child(view().flex_grow(1.0).gap(space::S2).child(block(1, Some(0.7), line, false)).child(block(2, Some(0.4), line, false)))
             .into_element(),
     });

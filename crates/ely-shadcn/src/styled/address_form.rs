@@ -56,7 +56,7 @@ const REGION: usize = 2;
 const POSTAL: usize = 3;
 const COUNTRY: usize = 4;
 /// Below this width the paired fields stack.
-const FOLD: f32 = space::S9.0 * 6.0;
+const FOLD: f32 = space::S16.0 * 6.0;
 
 /// Whether `code` reads as a postal code: at least three letters or digits, spaces and dashes between.
 fn postal_ok(code: &str) -> bool {
@@ -91,7 +91,7 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
         .child(
             typeset(text(props.title).number_of_lines(1), text::LABEL)
                 .pb(space::S2)
-                .border_b(stroke::HAIRLINE)
+                .border_b(stroke::BORDER)
                 .border_color(color::foreground),
         )
         .child(field(STREET))
