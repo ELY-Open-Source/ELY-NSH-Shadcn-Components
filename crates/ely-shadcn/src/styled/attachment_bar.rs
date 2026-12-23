@@ -12,7 +12,7 @@ use crate::{
         file_upload::{bytes, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::{appear, raised},
+        look::{appear, named, raised},
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -79,7 +79,7 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
     let opened = signal(false);
     let shown = move || {
         let most = props.max.get() as usize;
-        if most == 0 || opened.get() { count() } else { most.min(count()) }
+        if most == 0 || opened.get() || word(3).is_empty() { count() } else { most.min(count()) }
     };
     let folded = move || count() - shown();
     let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).map(|n| bytes(n, &word(4))).unwrap_or_default();
@@ -101,19 +101,22 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
             .child(icon().glyph(Prop::bind(move || file.with(|f| glyph(f)))).variant(IconVariant::Muted).size(Size::Small))
             .child(file_name(file, text::LABEL).max_w(NAME))
             .child(typeset(text(move || SharedString::from(size_of(index.get()))).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground));
-        let remove = nsh_base::button()
-            .accessibility_label(move || Some(SharedString::from(word(1).replace("{name}", &file.get()))))
-            .on_press(move || cx.emit(AttachmentBarEvent::Remove(index.get_untracked() as u32)))
-            .h_full()
-            .w(touch_height(space::S6))
-            .flex_shrink_0()
-            .items_center()
-            .justify_center()
-            .rounded_r(radius::MD)
-            .text_color(color::muted_foreground)
-            .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
-            .focus_visible(ringed_inside)
-            .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+        let remove = move || {
+            let button = nsh_base::button()
+                .accessibility_label(move || Some(SharedString::from(word(1).replace("{name}", &file.get()))))
+                .on_press(move || cx.emit(AttachmentBarEvent::Remove(index.get_untracked() as u32)))
+                .h_full()
+                .w(touch_height(space::S6))
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .rounded_r(radius::MD)
+                .text_color(color::muted_foreground)
+                .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
+                .focus_visible(ringed_inside)
+                .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+            state_transition(button)
+        };
         appear(view())
             .flex_row()
             .items_center()
@@ -126,7 +129,7 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
             .bg(raised)
             .text_color(color::foreground)
             .child(state_transition(open))
-            .child(state_transition(remove))
+            .child(named(move || word(1), remove))
     };
     let chips = move || {
         let files = move || props.files.with(|f| f[..shown()].to_vec());
@@ -140,12 +143,14 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
                 button().label(Prop::bind(move || counted(3, folded()))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || opened.set(true))
             }))
     };
-    let clip = icon_button()
-        .glyph(IconGlyph::Attach)
-        .label(Prop::bind(move || word(0)))
-        .variant(IconButtonVariant::Outline)
-        .size(Size::Small)
-        .on_press(move || cx.emit(AttachmentBarEvent::Add));
+    let clip = move || {
+        icon_button()
+            .glyph(IconGlyph::Attach)
+            .label(Prop::bind(move || word(0)))
+            .variant(IconButtonVariant::Outline)
+            .size(Size::Small)
+            .on_press(move || cx.emit(AttachmentBarEvent::Add))
+    };
     let tally = move || typeset(text(move || counted(2, count())).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground);
     let line = move || scroll().horizontal().scrollbar(false).fading_edge_length(|| FadingEdge::both(space::S6)).child(chips());
     view()
@@ -154,7 +159,7 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
         .flex_row()
         .flex_wrap()
         .gap(space::S2)
-        .child(view().flex_row().items_center().gap(space::S2).h(height).child(clip).child(when(move || count() > 0, tally)))
+        .child(view().flex_row().items_center().gap(space::S2).h(height).child(named(move || word(0), clip)).child(when(move || count() > 0, tally)))
         .child(
             view()
                 .flex_grow(1.0)

@@ -1,6 +1,6 @@
 //! 0253 ImageUploader: a frame for one picture, empty with an upload button, busy with its progress, or filled with buttons to replace and remove it.
 
-use nsh_core::prelude::*;
+use nsh_core::{PointerEvents, prelude::*};
 
 use crate::{
     Size,
@@ -12,7 +12,7 @@ use crate::{
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
-        look::dimmed,
+        look::{dimmed, named},
         text::typeset,
         text_field::caption,
         upload_progress::{heard, held, meter, percent},
@@ -61,13 +61,18 @@ pub enum ImageUploaderEvent {
     Drop(Vec<SharedString>),
 }
 
+/// A glyph on a round ground, in the middle of the frame.
+fn disc(glyph: IconGlyph, ground: impl Fn() -> AdaptiveColor + 'static) -> View {
+    view().size(size::CONTROL_LARGE).items_center().justify_center().rounded(radius::FULL).bg(ground).child(icon().glyph(glyph))
+}
+
 /// A frame the app fills; on desktop its buttons show under a pointer or with the keyboard focus, on touch screens always.
 #[component]
 pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -> impl IntoElement {
     let word = move |at: usize| word(props.labels, at);
     let ratio = move || if props.variant.get() == ImageUploaderVariant::Wide { 16.0 / 9.0 } else { 1.0 };
     let filled = move || props.src.with(|s| !s.is_empty());
-    let busy = move || props.progress.get().is_some_and(|p| p < 1.0);
+    let busy = move || props.progress.get().is_some_and(|p| held(p) < 1.0);
     let share = move || held(props.progress.get().unwrap_or_default());
     let over = signal(false);
     let choose = move || cx.emit(ImageUploaderEvent::Choose);
@@ -79,16 +84,8 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .justify_center()
             .gap(space::S2)
             .p(space::S3)
-            .child(
-                view()
-                    .size(size::CONTROL_LARGE)
-                    .items_center()
-                    .justify_center()
-                    .rounded(radius::FULL)
-                    .bg(color::muted)
-                    .child(icon().glyph(IconGlyph::Image)),
-            )
-            .child(button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(Size::Small).on_press(choose))
+            .child(disc(IconGlyph::Image, color::muted))
+            .child(named(move || word(0), move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(Size::Small).on_press(choose)))
             .child(typeset(text(move || word(3)), text::CAPTION).text_center().text_color(color::muted_foreground))
     };
     let progress = move || {
@@ -126,15 +123,18 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .flex_row()
             .gap(button_gap())
             .when(is_desktop(), |v| v.opacity(0.0).group_hover(|s| s.opacity(1.0)).group_focus_within(|s| s.opacity(1.0)))
-            .child(button().label(Prop::bind(move || word(1))).variant(ButtonVariant::Secondary).size(Size::Small).on_press(choose))
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::Trash)
-                    .label(Prop::bind(move || word(2)))
-                    .variant(IconButtonVariant::Secondary)
-                    .size(Size::Small)
-                    .on_press(move || cx.emit(ImageUploaderEvent::Remove)),
-            )
+            .child(named(move || word(1), move || button().label(Prop::bind(move || word(1))).variant(ButtonVariant::Secondary).size(Size::Small).on_press(choose)))
+            .child(named(
+                move || word(2),
+                move || {
+                    icon_button()
+                        .glyph(IconGlyph::Trash)
+                        .label(Prop::bind(move || word(2)))
+                        .variant(IconButtonVariant::Secondary)
+                        .size(Size::Small)
+                        .on_press(move || cx.emit(ImageUploaderEvent::Remove))
+                },
+            ))
     };
     let picture = move || {
         view()
@@ -142,6 +142,16 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .inset(space::S0)
             .style_when(busy, dimmed)
             .child(image().src(props.src).alt(Prop::bind(move || word(4))).ratio(Prop::bind(ratio)).variant(ImageVariant::Bleed))
+    };
+    let landing = || {
+        view()
+            .absolute()
+            .inset(space::S0)
+            .pointer_events(PointerEvents::None)
+            .items_center()
+            .justify_center()
+            .bg(color::background)
+            .child(disc(IconGlyph::Upload, || color::primary().opacity(opacity::TINT)))
     };
     let frame = state_transition(view())
         .group()
@@ -152,7 +162,6 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .rounded(radius::LG)
         .border(stroke::BORDER)
         .border_color(move || if over.get() { color::primary() } else { color::input() })
-        .bg(move || if over.get() { color::primary().opacity(opacity::CHOSEN) } else { AdaptiveColor::TRANSPARENT })
         .on_file_drag_enter(move |_: &FileDragEvent| over.set(true))
         .on_file_drag_leave(move |_: &()| over.set(false))
         .on_file_drop(move |e: &FileDropEvent| {
@@ -165,7 +174,8 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .child(when(filled, picture))
         .child(when(move || !filled() && !busy(), empty))
         .child(when(busy, progress))
-        .child(when(move || filled() && !busy(), actions));
+        .child(when(move || filled() && !busy(), actions))
+        .child(when(over, landing));
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)

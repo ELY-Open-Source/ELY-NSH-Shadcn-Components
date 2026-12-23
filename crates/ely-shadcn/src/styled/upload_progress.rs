@@ -12,7 +12,7 @@ use crate::{
         file_upload::{bytes, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::appear,
+        look::{appear, named},
         scrubber::clock,
         text::typeset,
     },
@@ -124,8 +124,8 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
             _ => icon().glyph(Prop::bind(move || glyph(&file()))).variant(IconVariant::Muted).size(Size::Small).into_element(),
         });
         let detail = move || {
-            let given = |list: Prop<Vec<f64>>| list.with(|l| l.get(at()).copied()).filter(|n| *n > 0.0 && now.get() == UPLOADING);
-            let rate = given(props.rates).map(|rate| word(6).replace("{rate}", &bytes(rate, &word(9))));
+            let given = |list: Prop<Vec<f64>>| list.with(|l| l.get(at()).copied()).filter(|n| n.is_finite() && *n > 0.0 && now.get() == UPLOADING);
+            let rate = given(props.rates).map(|rate| bytes(rate, &word(9))).filter(|rate| !rate.is_empty()).map(|rate| word(6).replace("{rate}", &rate));
             let left = given(props.etas).map(|seconds| word(7).replace("{eta}", &clock(seconds)));
             dotted([word(now.get() as usize).to_string(), rate.unwrap_or_default(), left.unwrap_or_default()])
         };
@@ -150,8 +150,8 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
                 .on_press(move || cx.emit(UploadProgressEvent::Cancel(at() as u32)))
         };
         let action = dynamic(move || match now.get() {
-            FAILED => Some(retry().into_element()),
-            QUEUED | UPLOADING => Some(cancel().into_element()),
+            FAILED => Some(named(move || word(4), retry)),
+            QUEUED | UPLOADING => Some(named(move || word(5), cancel)),
             _ => None,
         });
         let line = touch_height(size::CONTROL_SMALL);
