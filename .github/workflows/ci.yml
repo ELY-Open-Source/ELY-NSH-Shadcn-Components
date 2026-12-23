@@ -37,8 +37,8 @@ jobs:
         with:
           version: "0.10.1"
       - run: pnpm install --frozen-lockfile
-      - name: The page runs the tracer in this tree
-        run: node --test tools/light.test.mjs
+      - name: The tracer as the page runs it
+        run: node tools/light.mjs && node --test tools/light.test.mjs
       - name: Reference tool tests
         run: node --test tools/reference.test.mjs
       - name: Types

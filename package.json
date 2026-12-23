@@ -4,10 +4,10 @@
   "type": "module",
   "packageManager": "pnpm@11.28.3",
   "scripts": {
-    "dev": "vite --config site/vite.config.ts --port 8791",
+    "dev": "node tools/light.mjs && vite --config site/vite.config.ts --port 8791",
     "build": "node tools/site.mjs",
     "deploy": "node tools/site.mjs && pnpm dlx wrangler@4.177.0 deploy",
-    "types": "tsc -p site",
+    "types": "node tools/light.mjs && tsc -p site",
     "test": "playwright test --config site/playwright.config.ts"
   },
   "devDependencies": {

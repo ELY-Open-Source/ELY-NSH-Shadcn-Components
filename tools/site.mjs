@@ -13,6 +13,7 @@ const MOST = 25 * 1024 * 1024;
 const run = (command, ...args) => execFileSync(command, args, { cwd: ROOT, stdio: "inherit" });
 
 if (!process.argv.includes("--keep-gallery") || !existsSync(GALLERY)) run("nsh", "package", "--target", "web", ".");
+run(process.execPath, join(ROOT, "tools/light.mjs"));
 run(process.execPath, join(ROOT, "node_modules/vite/bin/vite.js"), "build", "--config", "site/vite.config.ts");
 // The host compresses by itself.
 cpSync(GALLERY, join(DIST, "gallery"), { recursive: true, filter: (path) => !/\.(br|gz)$/.test(path) });

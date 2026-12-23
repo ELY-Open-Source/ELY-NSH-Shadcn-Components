@@ -33,10 +33,10 @@ test("the page sees the golden scene as the tests of the tracer do", async () =>
   exports.view(0, 100, 1000, 800);
   const count = exports.trace(2000);
   const hash = segments(exports, count).reduce((hash, part) => Math.imul(hash ^ part, 0x01000193) >>> 0, 0x811c9dc5);
-  assert.deepEqual([count, hash], golden.seen, "run node tools/light.mjs after a change to the tracer");
+  assert.deepEqual([count, hash], golden.seen);
 });
 
-test("every digit in every glass is an outline the tracer takes, and bends light", async () => {
+test("every digit in every glass is an outline the tracer takes, and fans light out", async () => {
   for (const glass of Object.values(GLASS)) {
     const scene = new Scene();
     [..."360"].forEach((digit, i) => scene.digit(digit, 200 + i * 300, 700, 400, glass));
@@ -47,7 +47,14 @@ test("every digit in every glass is an outline the tracer takes, and bends light
     const count = exports.trace(3000);
     const seen = segments(exports, count);
     assert.ok(count > 6000, `${count} segments`);
-    for (let i = 0; i < count; i++) assert.ok(seen[i * 6 + 4] < 360 && seen[i * 6 + 5] <= 14, `segment ${i}: ${seen.slice(i * 6, i * 6 + 6)}`);
+    const ways = new Set();
+    for (let i = 0; i < count; i++) {
+      const [x0, y0, x1, y1, color, depth] = seen.subarray(i * 6, i * 6 + 6);
+      assert.ok(color < 360 && depth <= 14, `segment ${i}: color ${color}, depth ${depth}`);
+      // In the open; without glass all rays would keep the one way they came.
+      if (depth === 0) ways.add(Math.round(Math.atan2((y1 << 16 >> 16) - (y0 << 16 >> 16), (x1 << 16 >> 16) - (x0 << 16 >> 16)) * 100));
+    }
+    assert.ok(ways.size > 300, `${ways.size} ways through glass ${glass}`);
   }
 });
 

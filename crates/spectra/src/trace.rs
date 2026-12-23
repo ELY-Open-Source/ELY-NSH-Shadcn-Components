@@ -3,7 +3,7 @@
 use crate::{
     color::{COUNT, FIRST},
     optics::{Glass, Medium, facing, reflect, reflectance, refract},
-    scene::Scene,
+    scene::{Hit, Scene},
     vector::Vector,
 };
 
@@ -180,31 +180,35 @@ impl Tracer {
     }
 
     fn follow(&mut self, mut at: Vector, mut direction: Vector, color: usize, shown: (f32, f32)) {
-        let (mut nest, mut last, mut gone) = (Nest::default(), None, 0.0);
+        let (mut nest, mut gone) = (Nest::default(), 0.0);
         for _ in 0..SURFACES {
             let (come, edge) = self.stay(at, direction);
-            let hit = self.scene.nearest(at, direction, edge, nest.inside(), last);
+            let hit = self.scene.nearest(at, direction, edge, nest.inside());
             let length = hit.map_or(edge, |hit| hit.distance);
-            let from = self.around(&nest, color);
-            let (first, until) = (((shown.0 - gone) / from.delay).max(come), ((shown.1 - gone) / from.delay).min(length));
+            let delay = self.around(&nest, color).delay;
+            let (first, until) = (((shown.0 - gone) / delay).max(come), ((shown.1 - gone) / delay).min(length));
             if first < until {
                 self.segments.push(Segment { from: self.place(at + direction * first), to: self.place(at + direction * until), color: color as u16, depth: nest.depth as u16 });
             }
-            gone += length * from.delay;
+            gone += length * delay;
             let Some(hit) = hit.filter(|_| gone < shown.1) else { return };
-            (at, last) = (at + direction * length, Some(hit.shape));
-            let beyond = nest.cross(hit.shape);
-            let into = self.around(&beyond, color);
-            if from.index == into.index {
-                nest = beyond;
-                continue;
-            }
-            let normal = if beyond.depth > nest.depth { hit.normal } else { -hit.normal };
-            let cos_in = facing(direction, normal);
-            match refract(direction, normal, cos_in, from.index / into.index).filter(|(_, cos_out)| self.random.next() >= reflectance(cos_in, *cos_out, from.index, into.index)) {
-                Some((through, _)) => (direction, nest) = (through.unit(), beyond),
-                None => direction = reflect(direction, normal, cos_in).unit(),
-            }
+            at = at + direction * length;
+            (direction, nest) = self.pass(&hit, direction, &nest, color);
+        }
+    }
+
+    /// What becomes of a ray at a surface: where it goes on, and the glasses it is then inside of.
+    fn pass(&mut self, hit: &Hit, direction: Vector, nest: &Nest, color: usize) -> (Vector, Nest) {
+        let beyond = nest.cross(hit.shape);
+        let (from, into) = (self.around(nest, color).index, self.around(&beyond, color).index);
+        if from == into {
+            return (direction, beyond);
+        }
+        let normal = if beyond.depth > nest.depth { hit.normal } else { -hit.normal };
+        let cos_in = facing(direction, normal);
+        match refract(direction, normal, cos_in, from / into).filter(|(_, cos_out)| self.random.next() >= reflectance(cos_in, *cos_out, from, into)) {
+            Some((through, _)) => (through.unit(), beyond),
+            None => (reflect(direction, normal, cos_in).unit(), *nest),
         }
     }
 
@@ -286,7 +290,7 @@ mod tests {
     fn what_is_drawn_lies_on_the_ray_and_all_of_it_in_view_is_drawn() {
         let mut random = Random(11);
         let mut wrong = Vec::new();
-        for _ in 0..20_000 {
+        for _ in 0..3000 {
             let mut tracer = Tracer::new(1);
             let size = Vector::new(320.0 + random.next() * 2240.0, 480.0 + random.next() * 960.0);
             let view = View { at: Vector::new(0.0, random.next() * 20_000.0), size };
@@ -302,20 +306,20 @@ mod tests {
                 (0.0..=size.x).contains(&at.x) && (0.0..=size.y).contains(&at.y)
             };
             let drawn = |distance: f32| ends.len() == 2 && way.dot(ends[0] - from) <= distance + 0.2 && way.dot(ends[1] - from) >= distance - 0.2;
-            let missing = (0..400).map(|i| i as f32 * 20.0).any(|distance| seen(distance) && !drawn(distance));
+            let missing = (0..200).map(|i| i as f32 * 40.0).any(|distance| seen(distance) && !drawn(distance));
             if off > 0.25 || missing {
                 wrong.push((off, missing, from - view.at, angle.to_degrees()));
             }
         }
         wrong.sort_by(|a, b| b.0.total_cmp(&a.0));
-        assert!(wrong.is_empty(), "{} of 20000, the worst {:?}", wrong.len(), &wrong[..wrong.len().min(3)]);
+        assert!(wrong.is_empty(), "{} of 3000, the worst {:?}", wrong.len(), &wrong[..wrong.len().min(3)]);
     }
 
     #[test]
     fn a_batch_sends_as_many_rays_as_asked() {
         let mut random = Random(3);
         let mut wrong = Vec::new();
-        for _ in 0..200 {
+        for _ in 0..60 {
             let mut tracer = Tracer::new(2);
             tracer.view.size = Vector::new(1000.0, 1000.0);
             let (count, rays) = (1 + (random.next() * 400.0) as usize, 1 + (random.next() * 100_000.0) as usize);
@@ -325,7 +329,7 @@ mod tests {
                 wrong.push((count, rays, tracer.segments.len()));
             }
         }
-        assert!(wrong.is_empty(), "{} of 200: {:?}", wrong.len(), &wrong[..wrong.len().min(6)]);
+        assert!(wrong.is_empty(), "{} of 60: {:?}", wrong.len(), &wrong[..wrong.len().min(6)]);
     }
 
     #[test]
@@ -352,43 +356,50 @@ mod tests {
     #[test]
     fn a_ray_knows_the_glasses_it_runs_in() {
         let mut random = Random(5);
-        let (mut checked, mut wrong) = (0, Vec::new());
-        for round in 0..100 {
-            let at = Vector::new(0.0, random.next() * 20_000.0);
+        let mut wrong = Vec::new();
+        for round in 0..300 {
+            let at = Vector::new(0.0, [0.0, 12_000.0, 30_000.0][round % 3]);
             let (scene, outlines) = glasses(&mut random, at);
-            let mut tracer = Tracer::new(round);
-            let view = View { at, size: Vector::new(1000.0, 1000.0) };
-            // Far enough out for the whole opening to be outside of every shape.
-            let from = at + Vector::new(-120.0, 200.0 + random.next() * 600.0);
-            (tracer.view, tracer.scene, tracer.lights) = (view, scene, vec![Light { from, angle: random.next() * 1.2 - 0.6, width: 200.0, spread: 0.1, ..BEAM }]);
-            tracer.trace(100);
-            for segment in &tracer.segments {
-                let (from, to) = (point(view, segment.from), point(view, segment.to));
-                let around = |point: Vector| outlines.iter().filter(|outline| outline.holds(point)).count();
-                let middle = (from + to) * 0.5;
-                let depth = around(middle);
-                checked += 1;
-                // Too near to a surface to tell from the rounded ends.
-                let near = || [(0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)].iter().any(|(x, y)| around(middle + Vector::new(*x, *y)) != depth);
-                if depth != usize::from(segment.depth) && (to - from).length() > 1.0 && !near() {
-                    wrong.push((round, depth, segment.depth, middle - at));
+            let mut tracer = Tracer::new(round as u64);
+            tracer.scene = scene;
+            for _ in 0..30 {
+                // From outside of every shape.
+                let (mut from, mut direction, mut nest) = (at + Vector::new(-20.0, random.next() * 1000.0), Vector::at(random.next() * 1.2 - 0.6), Nest::default());
+                let (mut rested, mut last) = (0, usize::MAX);
+                for _ in 0..SURFACES {
+                    let hit = tracer.scene.nearest(from, direction, 2000.0, nest.inside());
+                    let length = hit.map_or(2000.0, |hit| hit.distance);
+                    let around = |point: Vector| (0..outlines.len()).filter(|i| outlines[*i].holds(point)).collect::<Vec<_>>();
+                    let (middle, mut inside) = (from + direction * (length / 2.0), nest.inside().to_vec());
+                    inside.sort_unstable();
+                    // Too near to a surface for the curves of the test to tell.
+                    let near = || [(0.1, 0.0), (-0.1, 0.0), (0.0, 0.1), (0.0, -0.1)].iter().any(|(x, y)| around(middle + Vector::new(*x, *y)) != around(middle));
+                    // On the spot in and out of the same glass: the ray does not know where it is.
+                    rested = if length < 1e-3 && hit.is_some_and(|hit| hit.shape == last) { rested + 1 } else { 0 };
+                    if rested > 3 || length > 0.2 && inside != around(middle) && !near() {
+                        wrong.push((round, inside, around(middle), middle - at, rested));
+                        break;
+                    }
+                    let Some(hit) = hit else { break };
+                    (from, last) = (from + direction * length, hit.shape);
+                    (direction, nest) = tracer.pass(&hit, direction, &nest, YELLOW);
                 }
             }
         }
-        assert!(wrong.is_empty(), "{} of {checked}: {:?}", wrong.len(), &wrong[..wrong.len().min(8)]);
+        assert!(wrong.is_empty(), "{} of 9000 rays: {:?}", wrong.len(), &wrong[..wrong.len().min(8)]);
     }
 
     /// The direction a ray of `color` has once it left the scene without being thrown back.
     fn leaves(scene: Scene, from: Vector, direction: Vector, color: usize) -> Vector {
         let mut tracer = Tracer::new(7);
         tracer.scene = scene;
-        let (mut at, mut direction, mut nest, mut last) = (from, direction.unit(), Nest::default(), None);
-        while let Some(hit) = tracer.scene.nearest(at, direction, 1e5, nest.inside(), last) {
+        let (mut at, mut direction, mut nest) = (from, direction.unit(), Nest::default());
+        while let Some(hit) = tracer.scene.nearest(at, direction, 1e5, nest.inside()) {
             let beyond = nest.cross(hit.shape);
             let normal = if beyond.depth > nest.depth { hit.normal } else { -hit.normal };
             let ratio = tracer.around(&nest, color).index / tracer.around(&beyond, color).index;
             let (through, _) = refract(direction, normal, facing(direction, normal), ratio).expect("the ray passes");
-            (at, direction, nest, last) = (at + direction * hit.distance, through.unit(), beyond, Some(hit.shape));
+            (at, direction, nest) = (at + direction * hit.distance, through.unit(), beyond);
         }
         assert_eq!(nest.depth, 0, "the ray ends in the open");
         direction

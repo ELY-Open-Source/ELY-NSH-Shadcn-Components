@@ -81,6 +81,17 @@ test("without its tracer the page shows its version without light", async ({ pag
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+test("one tracer that fails puts the light out, not half of it", async ({ page }) => {
+  let asked = 0;
+  await page.route(/spectra.*\.wasm/, (route) => (asked++ === 0 ? route.fulfill({ status: 503 }) : route.continue()));
+  await open(page);
+  await expect.poll(() => unlit(page)).toBe(true);
+  await expect(page.locator("#light")).toBeHidden();
+  const before = await answers(page);
+  await page.waitForTimeout(1000);
+  expect(await answers(page)).toBe(before);
+});
+
 test("a lost canvas gives way to the version without light, and lights again when it is back", async ({ page }) => {
   await open(page);
   await expect.poll(() => answers(page)).toBeGreaterThan(0);

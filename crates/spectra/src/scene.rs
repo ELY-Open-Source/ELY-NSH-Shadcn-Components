@@ -65,13 +65,15 @@ impl Contour {
     /// Twice the area inside, positive for a contour that runs clockwise on the screen.
     fn area(&self) -> f32 {
         // Seen from its start, so that its place on the page costs no precision.
+        let turn = |a: Vector, b: Vector| a.turned().dot(b);
         let mut at = Vector::default();
         let mut sum = 0.0;
         for (control, to) in &self.pieces {
-            for next in control.iter().chain([to]).map(|next| *next - self.start) {
-                sum += at.x * next.y - next.x * at.y;
-                at = next;
-            }
+            let to = *to - self.start;
+            // A curve holds two thirds of the triangle its control point makes with its ends.
+            let bulge = control.map_or(0.0, |control| turn(at, control - self.start) + turn(control - self.start, to) - turn(at, to));
+            sum += turn(at, to) + bulge * (2.0 / 3.0);
+            at = to;
         }
         sum
     }
@@ -160,21 +162,28 @@ impl Scene {
         self.close(first, glass);
     }
 
-    /// The first surface a ray from `origin` along the unit `direction` crosses within `reach`: into a shape, or out of one it is `inside` of; it leaves from a surface of shape `last`.
-    pub fn nearest(&self, origin: Vector, direction: Vector, reach: f32, inside: &[usize], last: Option<usize>) -> Option<Hit> {
+    /// Whether a ray is inside `shape` once it has gone `far`: then more of the pieces ahead lead out than in.
+    fn holds(&self, shape: Shape, origin: Vector, direction: Vector, far: f32) -> bool {
+        let edges = &self.edges[shape.first * LANES..shape.last * LANES];
+        let ahead = |within: bool| edges.iter().filter_map(|edge| edge.meet(origin, direction, within)).filter(|(distance, _)| *distance > far).count();
+        ahead(true) > ahead(false)
+    }
+
+    /// The first surface a ray from `origin` along the unit `direction` crosses within `reach`: into a shape, or out of one it is `inside` of.
+    pub fn nearest(&self, origin: Vector, direction: Vector, reach: f32, inside: &[usize]) -> Option<Hit> {
         let slope = Vector::new(1.0 / direction.x, 1.0 / direction.y);
+        let close = blur(origin);
         let mut most = reach;
         let mut best = None;
         for (four, around) in self.around_shapes.iter().enumerate() {
             for lane in lanes(around.crossed(origin, slope, most)) {
                 let number = four * LANES + lane;
                 let (shape, within) = (self.shapes[number], inside.contains(&number));
-                // Rounding may have put the ray just past the next surface; only the shape it left does not take it back.
-                let least = if last == Some(number) && !within { 0.0 } else { -blur(origin) };
                 for (at, around) in (shape.first..shape.last).zip(&self.around_edges[shape.first..shape.last]) {
                     for lane in lanes(around.crossed(origin, slope, most)) {
-                        let met = self.edges[at * LANES + lane].meet(origin, direction, within);
-                        if let Some((distance, outward)) = met.filter(|(distance, _)| *distance > least && *distance < most) {
+                        let Some((distance, outward)) = self.edges[at * LANES + lane].meet(origin, direction, within) else { continue };
+                        // Where rounding cannot tell whether the ray is past a surface, what lies farther ahead can.
+                        if distance < most && (distance > close || distance > -close && self.holds(shape, origin, direction, close) != within) {
                             most = distance;
                             best = Some((outward, number));
                         }
@@ -275,8 +284,8 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(10)]
     fn a_closed_outline_leads_in_as_often_as_out() {
-        let ends: [f32; 8] = kani::any();
-        let leads = |within: bool| (0..8).filter(|i| crosses(ends[*i], ends[(i + 1) % 8], kani::any(), 0.0, within)).count();
+        let (ends, over, reached): ([f32; 8], [f32; 8], [f32; 8]) = kani::any();
+        let leads = |within: bool| (0..8).filter(|i| crosses(ends[*i], ends[(i + 1) % 8], over[*i], reached[*i], within)).count();
         assert_eq!(leads(false), leads(true));
     }
 
@@ -287,6 +296,7 @@ mod proofs {
         assert!((0.0..=1.0).contains(&split(starts, ends)));
     }
 
+    /// Only that it is there: the tests see whether it is the right place.
     #[kani::proof]
     fn a_curve_is_crossed_between_its_ends() {
         assert!((0.0..=1.0).contains(&bent(kani::any(), kani::any(), kani::any(), kani::any())));
@@ -428,6 +438,58 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_curve_is_crossed_where_it_meets_the_ray() {
+        let mut random = Random(9);
+        let mut met = 0;
+        for _ in 0..20_000 {
+            let [starts, ends, over] = [(); 3].map(|()| (random.next() - 0.5) * 2000.0);
+            let reached = over * over - starts * ends;
+            for within in [false, true] {
+                if crosses(starts, ends, over, reached, within) {
+                    let at = f64::from(bent(starts, ends, over, if within { 1.0 } else { -1.0 } * reached.max(0.0).sqrt()));
+                    let right = f64::from(starts) * (1.0 - at).powi(2) + 2.0 * f64::from(over) * at * (1.0 - at) + f64::from(ends) * at * at;
+                    assert!(right.abs() < 1e-2, "{starts} {ends} {over}: {right} off the ray at {at}");
+                    met += 1;
+                }
+            }
+        }
+        assert!(met > 10_000, "{met}");
+    }
+
+    #[test]
+    fn thin_outlines_have_their_glass_inside() {
+        let round = |count: usize, radius: f32, clockwise: f32| {
+            let turn = TAU / count as f32 * clockwise;
+            let corner = |i: usize| Vector::at(turn * (i % count) as f32) * radius;
+            Contour { start: corner(0), pieces: (1..=count).map(|i| (Some(Vector::at(turn * (i as f32 - 0.5)) * (radius / (turn * 0.5).cos())), corner(i))).collect() }
+        };
+        // A bow whose control points alone run the other way round, and a ring of many curves around few.
+        let line = |x: f32, y: f32| (None, Vector::new(x, y));
+        let bow = Contour { start: Vector::default(), pieces: vec![(Some(Vector::new(50.0, 60.0)), Vector::new(100.0, 0.0)), line(75.0, 31.0), line(50.0, 34.0), line(25.0, 31.0), line(0.0, 0.0)] };
+        for (contours, origin, first) in [(vec![bow], Vector::new(50.0, 100.0), 66.0), (vec![round(16, 100.0, 1.0), round(4, 90.0, -1.0)], Vector::new(0.0, 200.0), 100.0)] {
+            let mut scene = Scene::default();
+            scene.path(&contours, 0);
+            let hit = scene.nearest(origin, Vector::new(0.0, -1.0), 1000.0, &[]).unwrap();
+            assert!((hit.distance - first).abs() < 0.1 && hit.normal.y > 0.9, "{hit:?}");
+        }
+    }
+
+    #[test]
+    fn a_surface_left_behind_is_not_met_again() {
+        // A block with a notch whose tip lies just behind the ray as it comes in.
+        let line = |x: f32, y: f32| (None, Vector::new(x, y));
+        let mut scene = Scene::default();
+        scene.path(&[Contour { start: Vector::new(0.0, 600.0), pieces: vec![line(40.0, 600.0), line(50.0, 650.0), line(60.0, 600.0), line(100.0, 600.0), line(100.0, 700.0), line(0.0, 700.0), line(0.0, 600.0)] }], 3);
+        let (mut at, mut inside, mut seen) = (Vector::new(-10.0, 649.9985), vec![], vec![]);
+        while let Some(hit) = scene.nearest(at, RIGHT, 1000.0, &inside) {
+            at = at + RIGHT * hit.distance;
+            inside = if inside.is_empty() { vec![0] } else { vec![] };
+            seen.push(at.x.round());
+        }
+        assert!(seen == [0.0, 100.0] || seen == [0.0, 50.0, 50.0, 100.0], "{seen:?}");
+    }
+
+    #[test]
     fn the_boxes_lose_no_surface() {
         let mut random = Random(1);
         for _ in 0..300 {
@@ -436,12 +498,15 @@ pub(crate) mod tests {
             for _ in 0..100 {
                 let (origin, direction) = ray(&mut random, &scene, at);
                 let inside: Vec<_> = (0..scene.shapes.len()).filter(|_| random.next() < 0.5).collect();
+                let close = blur(origin);
                 let all = scene.shapes.iter().enumerate().flat_map(|(number, shape)| {
                     let within = inside.contains(&number);
-                    scene.edges[shape.first * LANES..shape.last * LANES].iter().filter_map(move |edge| edge.meet(origin, direction, within))
+                    let past = scene.holds(*shape, origin, direction, close) != within;
+                    let edges = scene.edges[shape.first * LANES..shape.last * LANES].iter();
+                    edges.filter_map(move |edge| edge.meet(origin, direction, within)).filter(move |(distance, _)| *distance > close || *distance > -close && past)
                 });
-                let nearest = all.map(|(distance, _)| distance).filter(|distance| *distance > -blur(origin)).fold(f32::MAX, f32::min);
-                let found = scene.nearest(origin, direction, f32::MAX, &inside, None).map_or(f32::MAX, |hit| hit.distance);
+                let nearest = all.map(|(distance, _)| distance).fold(f32::MAX, f32::min);
+                let found = scene.nearest(origin, direction, f32::MAX, &inside).map_or(f32::MAX, |hit| hit.distance);
                 assert_eq!(found, nearest.max(0.0), "{origin:?} {direction:?}");
             }
         }
@@ -455,7 +520,7 @@ pub(crate) mod tests {
             let (scene, outlines) = glasses(&mut random, at);
             for _ in 0..100 {
                 let (origin, direction) = ray(&mut random, &scene, at);
-                let Some(hit) = scene.nearest(origin, direction, f32::MAX, &[], None) else { continue };
+                let Some(hit) = scene.nearest(origin, direction, f32::MAX, &[]) else { continue };
                 assert!((hit.normal.length() - 1.0).abs() < 1e-6, "{hit:?}");
                 assert!(direction.dot(hit.normal) < 1e-3, "it goes in: {hit:?}");
                 let point = origin + direction * hit.distance;
@@ -484,9 +549,9 @@ pub(crate) mod tests {
     fn a_ray_meets_a_rectangle_going_in_and_coming_out() {
         let mut scene = Scene::default();
         scene.rectangle(Vector::new(10.0, 0.0), Vector::new(40.0, 20.0), 4.0, 0);
-        let hit = scene.nearest(Vector::new(0.0, 10.0), RIGHT, 1000.0, &[], None).unwrap();
+        let hit = scene.nearest(Vector::new(0.0, 10.0), RIGHT, 1000.0, &[]).unwrap();
         assert_eq!((hit.distance, hit.normal), (10.0, Vector::new(-1.0, 0.0)));
-        let hit = scene.nearest(Vector::new(10.0, 10.0), RIGHT, 1000.0, &[0], Some(0)).unwrap();
+        let hit = scene.nearest(Vector::new(10.0, 10.0), RIGHT, 1000.0, &[0]).unwrap();
         assert_eq!((hit.distance, hit.normal), (40.0, RIGHT));
     }
 
@@ -494,7 +559,7 @@ pub(crate) mod tests {
     fn a_corner_is_round() {
         let mut scene = Scene::default();
         scene.rectangle(Vector::new(0.0, 0.0), Vector::new(20.0, 20.0), 10.0, 0);
-        let hit = scene.nearest(Vector::new(-10.0, 4.0), RIGHT, 1000.0, &[], None).unwrap();
+        let hit = scene.nearest(Vector::new(-10.0, 4.0), RIGHT, 1000.0, &[]).unwrap();
         assert!((hit.distance - (10.0 + 10.0 - (100.0_f32 - 36.0).sqrt())).abs() < 1e-4, "{hit:?}");
         assert!((hit.normal - Vector::new(-0.8, -0.6)).length() < 1e-4, "{hit:?}");
     }
@@ -503,10 +568,10 @@ pub(crate) mod tests {
     fn a_ring_is_hollow() {
         let mut scene = Scene::default();
         scene.path(&ring(), 0);
-        let (mut at, mut inside, mut last) = (Vector::new(-10.0, 45.0), vec![], None);
+        let (mut at, mut inside) = (Vector::new(-10.0, 45.0), vec![]);
         let mut seen = vec![];
-        while let Some(hit) = scene.nearest(at, RIGHT, 1000.0, &inside, last) {
-            (at, last) = (at + RIGHT * hit.distance, Some(hit.shape));
+        while let Some(hit) = scene.nearest(at, RIGHT, 1000.0, &inside) {
+            at = at + RIGHT * hit.distance;
             inside = if inside.is_empty() { vec![hit.shape] } else { vec![] };
             seen.push((at.x.round(), hit.normal.x.round()));
         }
@@ -518,7 +583,7 @@ pub(crate) mod tests {
         let mut scene = Scene::default();
         // A parabola y = x² / 10 closed by a line, clockwise on the screen.
         scene.path(&[Contour { start: Vector::new(-10.0, 10.0), pieces: vec![(None, Vector::new(10.0, 10.0)), (Some(Vector::new(0.0, -10.0)), Vector::new(-10.0, 10.0))] }], 0);
-        let hit = scene.nearest(Vector::new(5.0, -5.0), Vector::new(0.0, 1.0), 1000.0, &[], None).unwrap();
+        let hit = scene.nearest(Vector::new(5.0, -5.0), Vector::new(0.0, 1.0), 1000.0, &[]).unwrap();
         assert!((hit.distance - 7.5).abs() < 1e-3, "{hit:?}");
         assert!((hit.normal - Vector::new(1.0, -1.0).unit()).length() < 1e-3, "{hit:?}");
     }

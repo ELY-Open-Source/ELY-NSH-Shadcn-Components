@@ -9,7 +9,7 @@
 - `gallery/`：NSH 应用（`App.tsx`），每个主组件一个 demo。`ely/aliases.tsx` 导出 40 个别名。`App.test.tsx` 用 `nsh test` 跑。
 - `gallery/reference.json`：每个组件的示例代码与 props，由 `node tools/reference.mjs` 从 demo、生成的类型和 Rust 源码写出；先跑 `nsh check .`。Node 26，pnpm。
 - `style/tokens.json` 与 `style/themes.json` 是外观唯一来源，`tools/tokens.py` 生成 `tokens.rs`、`themes.rs`、`crates/ely-shadcn/themes/`；`tools/fonts.py` 生成 Geist 字体。
-- `site/`：落地页，Vite 与 three.js。光由 `crates/spectra` 追踪，`node tools/light.mjs` 把它编成 `site/src/light/spectra.wasm`；改了追踪器就重编，`node --test tools/light.test.mjs` 核对两者一致。先 `node tools/site.mjs` 构建，再 `pnpm test` 跑 `site/e2e`；`SITE=<网址> pnpm test` 测线上。
+- `site/`：落地页，Vite 与 three.js。光由 `crates/spectra` 追踪，`node tools/light.mjs` 把它编成 `site/src/light/spectra.wasm`（不入库，`pnpm types`、`pnpm dev`、`node tools/site.mjs` 会现编）。先 `node tools/site.mjs` 构建，再 `pnpm test` 跑 `site/e2e`；`SITE=<网址> pnpm test` 测线上。
 - `docs/invariants.md`：隐含不变量与保证它们的证明、测试。追踪器的证明用 `cargo kani --manifest-path crates/spectra/Cargo.toml` 跑（Linux 或 macOS）。
 - `tools/`：Python 生成器与检查。`tools/ci.py` 对应 `PRD.md` §6。
 - 上游仓库只读，路径 `../ELY-NSH-Components`。
