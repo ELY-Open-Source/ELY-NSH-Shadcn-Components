@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::module_rack;
 use nsh_core::{platform::Os, prelude::*};
 
-use crate::start;
+use crate::{MountItem, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -16,20 +16,25 @@ fn Probe() -> impl IntoElement {
                 .modules(vec!["VCO".into(), "VCF".into(), "VCA".into()])
                 .values(vec![10, 8, 6])
                 .total(42)
-                .labels(vec!["{n} HP".into(), "{n} HP FREE".into(), "{name}, {hp} HP module".into()])
+                .labels(vec!["{n} HP".into(), "{n} HP free".into(), "{name}, {hp} HP module".into()])
                 .on_move(move |ely_nsh_shadcn::ModuleRackEvent::Move(f, t): &ely_nsh_shadcn::ModuleRackEvent| said.set(format!("move {f} {t}"))),
         )
 }
 
 #[test]
 fn free_space_and_keys() {
-    let (mut app, _) = start::<Probe>();
+    let (mut app, seen) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("18 HP FREE"), "{:?}", app.screen().texts());
+    assert!(app.shows("18 HP free"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:VCO, 10 HP module").unwrap());
     app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
     app.press_key("tab").unwrap();
+    let from = seen.lock().unwrap().len();
     app.press_key("right").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:move 0 1"), "{:?}", app.screen().texts());
+    app.press_key("right").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:move 1 2"), "{:?}", app.screen().texts());
+    assert!(!seen.lock().unwrap()[from..].iter().any(|i| matches!(i, MountItem::Create { .. })), "a move made its modules anew");
 }

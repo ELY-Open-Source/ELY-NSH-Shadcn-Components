@@ -1,28 +1,29 @@
-//! 0353 DevicePanel: a device faceplate between slotted rack ears, with corner screws, the model and serial in the header and a power key; power off fades a hatch over the body and lights STANDBY, power on runs a boot scan down the face on the render thread (reference image 2 module headers, image 4 transport keys).
+//! 0353 DevicePanel: the front of a device, its name and serial number over its controls, with a power button that dims them.
 
-use std::f32::consts::PI;
-
-use nsh_core::{PointerEvents, TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
     adaptive::touch_slop,
-    motion::{animate, state_transition},
+    motion::animate,
     styled::{
+        badge::{BadgeVariant, badge},
+        button::{ButtonVariant, face, height},
+        form::frame,
         icon::{IconGlyph, icon},
         text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`DevicePanel`]; `bone` is the zero value.
+/// The look of a [`DevicePanel`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DevicePanelVariant {
-    /// A bone face with ink legends.
+    /// In a card.
     #[default]
-    Bone,
-    /// An ink face with bone legends.
-    Ink,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`DevicePanel`].
@@ -33,16 +34,16 @@ pub struct DevicePanelProps {
     /// The serial number.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The model legend, the serial legend with `{n}`, the power key name, and the standby legend.
+    /// The model name, the serial number with `{n}`, the power button's name, and the word shown while it is off.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<DevicePanelVariant>,
-    /// The ear width and screw size: small, default or large.
+    /// The room around its parts, 16, 24 or 32 pt, and the size of its power button.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// The controls on the face.
+    /// The controls.
     pub children: Prop<Children>,
 }
 
@@ -54,136 +55,52 @@ pub enum DevicePanelEvent {
     Power(bool),
 }
 
-/// Mounting slots per rack ear.
-const SLOTS: usize = 2;
-
-/// A faceplate: the power key turns the device on and off.
+/// The power button turns the device on and off; its controls stand dimmed while it is off.
 #[component]
 pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl IntoElement {
-    let ear = move || match props.size.get() {
-        Size::Small => space::S6.0,
-        Size::Default => space::S8.0,
-        Size::Large => space::S10.0,
+    let room = move || match props.size.get() {
+        Size::Small => space::S4,
+        Size::Default => space::S6,
+        Size::Large => space::S8,
     };
-    let ink = move || props.variant.get() == DevicePanelVariant::Ink;
+    let plain = move || props.variant.get() == DevicePanelVariant::Plain;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let legend = move || if ink() { color::card_foreground() } else { color::foreground() };
-    let face = move || if ink() { color::card() } else { color::card() };
     let powered = signal(true);
-    let (dim, scan, glint, lamp, tall) = (animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(1.0), signal(0.0f32));
-    let flip = move || {
-        let on = !powered.get_untracked();
-        powered.set(on);
-        cx.emit(DevicePanelEvent::Power(on));
-        if !on {
-            animate(&dim, 1.0, motion::SLOW, motion::OUT);
-            animate(&lamp, 0.0, motion::FAST, motion::OUT);
-            return;
-        }
-        animate(&dim, 0.0, motion::SLOW, motion::OUT);
-        if reduce_motion() {
-            lamp.set(1.0);
-            return;
-        }
-        scan.keyframes([Keyframe::new(0.0), Keyframe::new(tall.get_untracked())], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
-        glint.keyframes([Keyframe::at(0.0, 1.0), Keyframe::at(0.8, 1.0), Keyframe::at(1.0, 0.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::LINEAR));
-        lamp.keyframes([Keyframe::at(0.0, 0.0), Keyframe::at(0.25, 1.0), Keyframe::at(0.5, 0.0), Keyframe::at(0.75, 1.0), Keyframe::at(1.0, 1.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::LINEAR));
-    };
-    let screw = move || {
-        let d = ear() / 2.0;
-        canvas(move || {
-            let (c, r) = (d / 2.0, d / 2.0 - stroke::BORDER.0);
-            let line = nsh_core::prelude::color(legend());
-            Painter::new().stroke_color(line).line_width(stroke::BORDER.0).begin_path().arc(c, c, r, 0.0, 2.0 * PI).stroke().begin_path().move_to(c - r * 0.6, c - r * 0.3).line_to(c + r * 0.6, c + r * 0.3).stroke()
-        })
-        .size(px(d))
-    };
-    let rack_ear = move || {
-        view()
-            .w(move || px(ear()))
-            .self_stretch()
-            .items_center()
-            .justify_around()
-            .py(space::S3)
-            .border(stroke::BORDER)
-            .border_color(legend)
-            .bg(face)
-            .children((0..SLOTS).map(move |_| view().w(move || px(ear() / 2.0)).h(space::S2).rounded(radius::FULL).border(stroke::BORDER).border_color(legend).bg(color::background)))
-            .into_element()
-    };
-    let power = state_transition(nsh_base::button())
+    let shown = animated_value(1.0);
+    let side = move || height(props.size.get());
+    let toggle = nsh_base::toggle()
+        .pressed(powered)
         .accessibility_label(move || Some(word(2)))
-        .selected(powered)
-        .on_press(flip)
+        .on_change(move |on: &bool| {
+            powered.set(*on);
+            animate(&shown, if *on { 1.0 } else { opacity::DISABLED }, motion::SLOW, motion::OUT);
+            cx.emit(DevicePanelEvent::Power(*on));
+        })
+        .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
+        .size(side)
+        .items_center()
+        .justify_center();
+    let power = face(toggle, move || if powered.get() { ButtonVariant::Default } else { ButtonVariant::Outline }).rounded(|| radius::FULL).child(icon().glyph(IconGlyph::Power).size(Size::Small));
+    let name = view()
+        .flex_1()
+        .gap(space::S0_5)
+        .child(typeset(text(move || word(0)), text::TITLE).text_color(color::foreground))
+        .child(typeset(text(move || word(1).replace("{n}", &format!("{:06}", props.value.get()))), text::BODY).tabular_nums().text_color(color::muted_foreground));
+    let header = view()
         .flex_row()
         .items_center()
-        .gap(space::S2)
-        .px(space::S2)
-        .h(size::CONTROL_SMALL)
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(legend)
-        .hit_slop(touch_slop(nsh_core::Size::new(space::S16, size::CONTROL_SMALL)))
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().text_color(legend).child(icon().glyph(IconGlyph::Power).size(Size::Small)))
-        .child(view().relative().size(space::S2).rounded(radius::FULL).bg(color::muted).child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(color::success).bind_opacity(&lamp)));
-    let corners = move || {
-        view()
-            .absolute()
-            .inset(space::S1)
-            .pointer_events(PointerEvents::None)
-            .justify_between()
-            .child(view().flex_row().justify_between().child(screw()).child(screw()))
-            .child(view().flex_row().justify_between().child(screw()).child(screw()))
-            .into_element()
-    };
-    let body = view()
-        .relative()
-        .flex_1()
         .gap(space::S3)
-        .p(space::S6)
-        .bg(face)
-        .border_t(stroke::BORDER)
+        .pb(room)
         .border_b(stroke::BORDER)
-        .border_color(legend)
-        .on_layout(move |b: &Bounds<Points>| tall.set(b.size.height.0))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(space::S3)
-                .child(
-                    view()
-                        .gap(space::S1)
-                        .child(typeset(text(move || word(0)), text::TITLE).text_color(legend))
-                        .child(typeset(text(move || word(1).replace("{n}", &format!("{:06}", props.value.get()))), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() })),
-                )
-                .child(power),
-        )
-        .child(view().relative().child(props.children).child(
-            view()
-                .absolute()
-                .inset(space::S0)
-                .pointer_events(PointerEvents::None)
-                .items_center()
-                .justify_center()
-                .bg(color::border)
-                .bind_opacity(&dim)
-                .child(view().px(space::S3).py(space::S1).bg(face).border(stroke::BORDER).border_color(legend).child(typeset(text(move || word(3)), text::LABEL).text_color(legend))),
-        ))
-        .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).pointer_events(PointerEvents::None).bg(color::primary).bind_opacity(&glint).bind_transform(TransformKind::TranslateY, &scan))
-        .child(dynamic(corners));
-    view()
+        .border_color(color::border)
+        .child(name)
+        .child(dynamic(move || (!powered.get()).then(|| badge().label(move || word(3)).variant(BadgeVariant::Secondary))))
+        .child(power);
+    frame(view(), plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
-        .flex_row()
-        .w_full()
-        .rounded(radius::MD)
-        .overflow_hidden()
-        .border(stroke::BORDER)
-        .border_color(legend)
-        .child(dynamic(rack_ear))
-        .child(body)
-        .child(dynamic(rack_ear))
+        .p(move || if plain() { space::S0 } else { room() })
+        .gap(room)
+        .child(header)
+        .child(view().bind_opacity(&shown).child(props.children))
 }
