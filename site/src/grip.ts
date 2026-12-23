@@ -14,7 +14,7 @@ const LAST = 90;
 const LEAST = 16;
 
 const root = document.documentElement;
-const free = (target: EventTarget | null) => target === root || target === document.body;
+const free = (target: EventTarget | null) => target === root || target === document.body || (target as Element).matches?.("[data-grip]");
 const grips: Grip[] = [];
 let held: Grip | null = null;
 let trail: { time: number; by: number }[] = [];

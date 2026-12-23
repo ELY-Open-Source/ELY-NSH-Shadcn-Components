@@ -10,8 +10,9 @@ import { around, colorOf, onTheme, setTheme, theme } from "../theme.ts";
 import { HUES, Layers } from "./layers.ts";
 import { Wheel } from "./wheel.ts";
 
-/** The points of the card's page. */
-const [WIDE, TALL] = [408, 434];
+/** The width of the card's page in points, and its height until the app has laid itself out; controls are taller for fingers. */
+const WIDE = 408;
+let tall = 434;
 /** How far the opened card leans back and turns, in radians. */
 const [LEAN, TURN] = [0.98, 0.6];
 /** The wheel's inner radius in its outer one, and the part of the inside the card takes. */
@@ -47,6 +48,14 @@ function spot(element: HTMLElement) {
   const box = element.getBoundingClientRect();
   const still = element.closest(".still")!.getBoundingClientRect();
   return { x: box.left - still.left + (box.width - still.width) / 2, y: still.height / 2 - (box.top - still.top) - box.height / 2, width: box.width };
+}
+
+/** How far over the wheel's middle the beam may come from: from the top of the screen, or from under the words where they stand over the wheel. */
+function clear({ x, y, width }: { x: number; y: number; width: number }) {
+  const box = themes.querySelector(".words")!.getBoundingClientRect();
+  const still = rim.closest(".still")!.getBoundingClientRect();
+  const over = box.right - still.left - still.width / 2 > x - width * 0.2;
+  return over ? still.height / 2 - (box.bottom - still.top) - y : Infinity;
 }
 
 /** The filter at the gate, counted on over full turns. */
@@ -158,7 +167,6 @@ if (renderer) {
     const pane = new Pane("card", copy.anatomy_title, "clear");
     part.panes.push(pane);
     const [layers, wheel] = [new Layers(pane), new Wheel(COUNT)];
-    layers.resize(WIDE, TALL);
     wheel.group.renderOrder = -1;
     scene.add(wheel.group, layers.group);
     let waiting = -1;
@@ -185,9 +193,13 @@ if (renderer) {
       if (waiting >= 0 && pane.pictures > waiting) waiting = -1;
       if (waiting < 0) layers.wipe.value = Math.min(1, layers.wipe.value + delta / WIPE);
 
+      const stage = pane.surface.shown && pane.surface.frame.contentDocument?.querySelector("[data-testid=stage]");
+      if (stage) tall = stage.scrollHeight;
+      layers.resize(WIDE, tall);
+
       const [apart, together] = [spot(slot), spot(rim)];
       const outer = together.width / 2;
-      const inside = (outer * INNER * 2 * ROOM) / Math.hypot(WIDE, TALL);
+      const inside = (outer * INNER * 2 * ROOM) / Math.hypot(WIDE, tall);
       const scale = mix(Math.min(1, apart.width / WIDE) * (1 + open * 0.06), inside, entered);
       const [x, y] = [mix(apart.x, together.x, entered), mix(apart.y, together.y, entered)];
       const lift = Math.sin(LEAN) * 118 * scale * open;
@@ -200,7 +212,7 @@ if (renderer) {
       wheel.group.visible = entered > 0.02;
       wheel.group.position.set(together.x, together.y, 0);
       wheel.group.rotation.set(tiltX.value * 0.05, tiltY.value * 0.08, 0);
-      wheel.resize(outer * INNER, outer, WIDE * inside, TALL * inside, box.height / 2 - together.y);
+      wheel.resize(outer * INNER, outer, WIDE * inside, tall * inside, Math.min(box.height / 2 - together.y, clear(together)));
       wheel.uniforms.turn.value = turned.value;
       wheel.uniforms.open.value = clamp((entered - 0.3) / 0.7) * 2.2;
       wheel.uniforms.strength.value = clamp((entered - 0.6) / 0.4);
@@ -216,7 +228,14 @@ if (renderer) {
   near(bench, () => {
     new Surface(slot, "card", copy.anatomy_title, "clear");
     new Surface(rim, "card", copy.themes_a11y, "clear");
-    onFrame((now, delta) => (turned.step(delta), wear(now), idle(now, false)));
+    items.forEach((item) => item.toggleAttribute("data-on", true));
+    onTheme(() => rim.style.setProperty("--filters", `conic-gradient(from ${-180 / COUNT}deg, ${around.map((id, i) => `${colorOf(id, "primary")} ${(i * 360) / COUNT}deg ${((i + 0.88) * 360) / COUNT}deg, transparent 0 ${((i + 1) * 360) / COUNT}deg`).join()})`));
+    onFrame((now, delta) => {
+      turned.step(delta);
+      wear(now);
+      idle(now, Math.abs(themes.getBoundingClientRect().top) < innerHeight);
+      rim.style.setProperty("--turn", String(turned.value));
+    });
   });
 }
 

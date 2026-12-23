@@ -19,7 +19,7 @@ const SPEED = 0.9;
 
 const hero = document.querySelector<HTMLElement>("#hero")!;
 const frame = hero.querySelector<HTMLElement>(".numerals")!;
-const drawing = frame.querySelector("svg")!;
+const drawing = frame.querySelector("g")!;
 
 /** What the panel's controls set; the beam follows them as if it had weight. */
 const settings = { angle: new Spring(6, 90, 17), width: new Spring(7, 90, 17), glass: 0 };

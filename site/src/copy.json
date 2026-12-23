@@ -44,5 +44,9 @@
  "footer_disclaimer": "Independent open-source project, not affiliated with Vercel or shadcn.",
  "hero_panel_a11y": "Light controls",
  "anatomy_hint": "Hover any control to highlight it across all four layers.",
- "anatomy_hint_touch": "Tap any control to highlight it across all four layers."
+ "anatomy_hint_touch": "Tap any control to highlight it across all four layers.",
+ "missing_title": "Page not found",
+ "missing_body": "The page you are looking for does not exist or has moved.",
+ "missing_home": "Back to home",
+ "themes_hint_touch": "Drag the wheel to switch themes."
 }

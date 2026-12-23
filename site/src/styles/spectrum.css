@@ -5,6 +5,8 @@
 
 .spectrum .words { grid-area: words; display: grid; gap: 16px; }
 .spectrum .slot { grid-area: slot; align-self: center; justify-self: center; width: min(100%, 640px, 88svh); aspect-ratio: 1.6; }
+/* Where a surface lies under the canvas instead of on it, it brings the glass of its plate along. */
+#over > iframe[src*="specimen"] { background: var(--card); border-radius: 2.8% 2.8% 0 0 / 5% 5% 0 0; }
 .flat .spectrum .slot { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card); pointer-events: auto; }
 
 .reading { grid-area: reading; align-self: end; display: grid; justify-items: start; gap: 6px; }

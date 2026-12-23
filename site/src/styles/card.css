@@ -9,6 +9,11 @@
 .bench .words { grid-area: words; display: grid; gap: 16px; align-content: start; }
 .bench .slot { grid-area: slot; place-self: center; width: min(100%, 408px); aspect-ratio: 408 / 434; }
 .wheel { grid-area: wheel; place-self: center; width: min(100%, 100svh - var(--bar) - 56px); aspect-ratio: 1; margin-block: calc(-1 * clamp(16px, 6vh, 64px)); border-radius: 50%; }
+/* The wheel without WebGL: its filters as a ring of colors, turned by --turn. */
+.flat .wheel { position: relative; display: grid; place-items: center; pointer-events: auto; }
+.flat .wheel::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--filters); rotate: calc(var(--turn, 0) * -15deg); mask: radial-gradient(closest-side, transparent 79%, #000 79.5%); }
+.flat .wheel iframe { width: 408px; height: 434px; max-width: 62%; }
+.flat .bench .slot { pointer-events: auto; }
 .wheel:focus-visible { outline-offset: 6px; border-radius: 50%; }
 
 /* The names stand in the order of the layers: the topmost first. */
@@ -29,8 +34,11 @@
   #themes .still > .wrap { grid-template: "words" auto "wheel" 1fr "reading" auto / minmax(0, 1fr); gap: 12px; padding-block: calc(var(--bar) + 8px) 20px; }
   .bench .lead { display: none; }
   .bench .slot { width: 78%; }
-  .wheel { margin: 0; width: min(100%, 60svh); }
+  /* Wider than the screen, so that the card in it can be used. */
+  .wheel { margin: 0 calc(50% - 64vw); width: min(128vw, 62svh); }
   .leaders { display: none; }
   .layers { position: relative; height: 84px; }
+  /* One name at a time: the first while none is chosen. */
   .layers li { position: absolute; inset: 0; opacity: 0; }
+  .layers li[data-on] ~ li[data-on] { opacity: 0; }
 }

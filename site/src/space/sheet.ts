@@ -66,12 +66,13 @@ export class Sheet {
   readonly mesh: Mesh;
   readonly uniforms = { size: { value: { x: 1, y: 1 } }, lines: { value: null as Texture | null }, hue: { value: [1, 1, 1] }, dark: { value: 1 }, strength: { value: 1 } };
   private readonly geometry = new InstancedBufferGeometry();
-  private readonly paper = new OffscreenCanvas(LINE[0] * FINE, LINE[1] * FINE * ROWS);
+  private readonly paper = document.createElement("canvas");
   private readonly pen = this.paper.getContext("2d")!;
   private readonly lines = new CanvasTexture(this.paper);
   private written = "";
 
   constructor(private readonly most: number) {
+    [this.paper.width, this.paper.height] = [LINE[0] * FINE, LINE[1] * FINE * ROWS];
     const quad = new PlaneGeometry(1, 1);
     this.geometry.setIndex(quad.index);
     this.geometry.setAttribute("position", quad.getAttribute("position"));

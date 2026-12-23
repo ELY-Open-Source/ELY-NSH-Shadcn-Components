@@ -3,6 +3,12 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.28.3",
+  "scripts": {
+    "dev": "vite --config site/vite.config.ts --port 8791",
+    "build": "node tools/site.mjs",
+    "deploy": "node tools/site.mjs && wrangler deploy",
+    "types": "tsc -p site"
+  },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",

@@ -48,7 +48,7 @@ function gallery(): Plugin {
 export default defineConfig({
   root: HERE,
   plugins: [page(), gallery()],
-  build: { outDir: "../dist", emptyOutDir: true, target: "es2024", assetsInlineLimit: 0 },
+  build: { outDir: "../dist", emptyOutDir: true, target: "es2024", assetsInlineLimit: 0, rolldownOptions: { input: [join(HERE, "index.html"), join(HERE, "404.html")] } },
   worker: { format: "es" },
   server: { fs: { allow: [".."] } },
 });

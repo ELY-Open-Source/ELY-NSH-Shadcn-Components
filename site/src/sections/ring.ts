@@ -1,7 +1,7 @@
 import { CanvasTexture, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, type Mesh, PlaneGeometry, RedFormat, Shape, Texture, Vector2, Vector3, Vector4 } from "three";
 import { colors } from "../light/spectrum.json";
 import { aura, pane, rgb } from "../space/glass.ts";
-import { drawable, gl } from "../space/space.ts";
+import { gl } from "../space/space.ts";
 
 export const COUNT = colors.length;
 /** The tiles of the engravings, across and down. */
@@ -61,7 +61,8 @@ const FRAGMENT = `
 uniform sampler2D engravings, picture, labels;
 uniform vec3 ground, low, high;
 uniform vec4 quiet[2];
-uniform float dark, developed, shown, blur, mirrored, feather, through;
+uniform vec4 hole;
+uniform float dark, developed, shown, blur, mirrored, feather;
 varying vec2 vAt, vSize;
 varying vec3 vTint;
 varying float vNear, vFace, vFar, vSlot, vDeep, vLoose;
@@ -92,8 +93,12 @@ void main() {
   for (int i = 0; i < 2; i++) fade *= mix(mix(0.09, 1.0, smoothstep(0.0, 1.0, length(max(abs(gl_FragCoord.xy - quiet[i].xy) - quiet[i].zw, 0.0)) / feather)), 1.0, vNear * (1.0 - mirrored));
   // The rim of the chosen plate splits the light: a little bluer at one end, redder at the other.
   vec3 tint = mix(vTint, mix(low, high, vAt.x), vNear * 0.75);
-  // Where the surface lies under the canvas the plate is open over it.
-  float body = vNear * vNear * 0.94 * (1.0 - live * through * step(0.0, inner.y));
+  float body = vNear * vNear * 0.94;
+  if (OPEN) {
+    body *= 1.0 - live * step(0.0, inner.y);
+    vec2 past = abs(gl_FragCoord.xy - hole.xy) - hole.zw;
+    fade *= 1.0 - developed * step(max(past.x, past.y), 0.0) * (1.0 - vNear);
+  }
   vec3 light = tint * mix(0.9, 0.006 + glow * mix(0.05, 0.1, vNear) + rim * mix(0.5, 0.85, vNear), vFace);
   light += mix(vTint, vec3(1.0), vNear * 0.55) * cut * mix(0.07 + 0.38 * vLoose, 0.62, vNear) * (1.0 - live) * vFace;
   light += mix(vTint, vec3(1.0), 0.6) * scan;
@@ -143,7 +148,7 @@ export class Ring {
     developed: { value: 0 },
     shown: { value: -1 },
     blur: { value: 0 },
-    through: { value: drawable ? 0 : 1 },
+    hole: { value: new Vector4() },
     hue: { value: new Vector3() },
     strength: { value: 1 },
   };
@@ -191,10 +196,12 @@ export class Ring {
     this.written = "";
   }
 
-  /** Dims the ring behind `places`, in points of a view `height` tall with `ratio` pixels a point. */
-  hush(places: DOMRect[], height: number, ratio: number) {
+  /** Dims the ring behind `places` and leaves it out of `hole`, in points of a view `height` tall with `ratio` pixels a point. */
+  hush(places: DOMRect[], hole: DOMRect, height: number, ratio: number) {
+    const put = (box: DOMRect, into: Vector4) => into.set(box.left + box.width / 2, height - box.top - box.height / 2, box.width / 2, box.height / 2).multiplyScalar(ratio);
     this.uniforms.feather.value = FEATHER * ratio;
-    places.forEach((box, i) => this.uniforms.quiet.value[i].set(box.left + box.width / 2, height - box.top - box.height / 2, box.width / 2, box.height / 2).multiplyScalar(ratio));
+    places.forEach((box, i) => put(box, this.uniforms.quiet.value[i]));
+    put(hole, this.uniforms.hole.value);
   }
 
   color(ground: string, dark: boolean) {

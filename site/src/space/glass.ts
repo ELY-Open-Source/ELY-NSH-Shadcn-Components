@@ -1,10 +1,14 @@
 import { type BufferGeometry, CustomBlending, DoubleSide, type IUniform, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial } from "three";
+import { drawable } from "./space.ts";
+
+/** Whether live surfaces lie under the canvas; what is drawn behind them then leaves them open as `OPEN`. */
+const OPEN = `const bool OPEN = ${!drawable};\n`;
 
 /** A mesh of light or glass: drawn in order, its colors as they are on the page and premultiplied, so that it can add light, stain or cover. */
 export function pane(geometry: BufferGeometry, vertexShader: string, fragmentShader: string, uniforms: Record<string, IUniform>) {
   const mesh = new Mesh(
     geometry,
-    new ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }),
+    new ShaderMaterial({ vertexShader, fragmentShader: OPEN + fragmentShader, uniforms, transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }),
   );
   mesh.frustumCulled = false;
   return mesh;
@@ -24,7 +28,9 @@ uniform vec2 large;
 uniform float dark, strength;
 varying vec2 from;
 void main() {
-  float light = exp(-length(max(abs(from) - large * 0.5, 0.0)) / (large.x * 0.16)) * strength;
+  float far = length(max(abs(from) - large * 0.5, 0.0));
+  float light = exp(-far / (large.x * 0.16)) * strength;
+  if (OPEN && far == 0.0) light = 0.0;
   gl_FragColor = mix(vec4(hue * light * 0.2, light * 0.2), vec4(hue * light * 0.34, 0.0), dark);
 }`;
 

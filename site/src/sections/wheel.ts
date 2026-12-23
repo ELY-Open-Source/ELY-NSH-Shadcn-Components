@@ -58,8 +58,9 @@ void main() {
   float wide = y > gate ? outer * 0.07 : mix(outer * 0.07, large.x * 0.7, smoothstep(0.0, 1.1, out_));
   // White light frays into its colors at the edges.
   vec3 across = exp(-pow(vec3(abs(from.x - wide * 0.07), abs(from.x), abs(from.x + wide * 0.07)) / wide, vec3(2.2)));
-  float light = (y > gate ? 0.8 : 0.5 / (1.0 + out_ * 3.2)) * smoothstep(-gate * 0.5, gate * 0.3, y) * strength;
+  float light = (y > gate ? 0.8 : 0.5 / (1.0 + out_ * 3.2)) * smoothstep(-gate * 0.5, gate * 0.3, y) * smoothstep(top, top - 40.0, y) * strength;
   vec3 color = across * (y > gate ? vec3(1.0) : hue) * light;
+  if (OPEN && abs(from.x) < large.x * 0.5 && abs(y) < large.y * 0.5) color = vec3(0.0);
   float cover = max(color.r, max(color.g, color.b));
   gl_FragColor = mix(vec4((y > gate ? vec3(0.5) : hue) * cover * 0.28, cover * 0.28), vec4(color, 0.0), dark);
 }`;

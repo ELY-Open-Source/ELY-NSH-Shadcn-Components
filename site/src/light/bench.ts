@@ -1,6 +1,7 @@
 import { onFrame } from "../clock.ts";
 import { linear, onTheme } from "../theme.ts";
 import { Scene } from "./scene.ts";
+import { colors } from "./spectrum.json";
 import { LightTable } from "./table.ts";
 
 /** A part of the page with glass and light of its own, both added to the scene in points of the page. */
@@ -19,9 +20,12 @@ function light() {
   try {
     return new LightTable(canvas);
   } catch (error) {
-    // The page is whole without its light; the stylesheet shows a still picture of it instead.
+    // The page is whole without its light; its digits hold the spectrum instead.
     console.warn(error);
     document.documentElement.classList.add("unlit");
+    const some = colors.filter((_, i) => i % 20 === 0);
+    document.querySelector("#spectrum-paint")!.innerHTML = some.map((color, i) => `<stop offset="${i / (some.length - 1)}" stop-color="${color}"/>`).join("");
+    document.documentElement.style.setProperty("--fan", `conic-gradient(from 90deg, ${some.join()})`);
     return null;
   }
 }

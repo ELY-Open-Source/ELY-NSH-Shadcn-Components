@@ -191,7 +191,7 @@ if (renderer) {
     part.frame = (now, delta, box) => {
       const { left, top, width, height } = slot.getBoundingClientRect();
       ring.resize(width, height);
-      ring.hush(words.map((element) => element.getBoundingClientRect()), innerHeight, renderer!.getPixelRatio());
+      ring.hush(words.map((element) => element.getBoundingClientRect()), slot.getBoundingClientRect(), innerHeight, renderer!.getPixelRatio());
       const speed = advance(now, delta);
       for (const spring of [turnX, turnY]) spring.step(delta);
       ring.group.position.set(left + width / 2 - box.left - box.width / 2, box.top + box.height / 2 - top - height / 2, 0);

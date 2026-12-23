@@ -6,6 +6,16 @@
     <title>{{meta_title}}</title>
     <meta name="description" content="{{meta_description}}" />
     <link rel="canonical" href="https://elynsh-shadcn.elydora.com/" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://elynsh-shadcn.elydora.com/" />
+    <meta property="og:title" content="{{meta_title}}" />
+    <meta property="og:description" content="{{meta_description}}" />
+    <meta property="og:image" content="https://elynsh-shadcn.elydora.com/social.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
     <script>
       // The side to show, before anything is drawn.
@@ -37,7 +47,7 @@
     </header>
     <main id="content">
       <section id="hero" class="hero">
-        <div class="numerals" aria-hidden="true"><svg></svg></div>
+        <div class="numerals" aria-hidden="true"><svg><linearGradient id="spectrum-paint" gradientUnits="userSpaceOnUse" x1="0" x2="100%"></linearGradient><g></g></svg></div>
         <svg class="bead" aria-hidden="true"></svg>
         <div class="hero-words wrap">
           <div>
@@ -119,9 +129,9 @@
                 <div class="reading">
                   <p class="nm"><span data-angle>0</span><span class="degree">°</span></p>
                   <h3 data-name></h3>
-                  <p class="note">{{themes_hint}}</p>
+                  <p class="note"><span class="mouse">{{themes_hint}}</span><span class="touch">{{themes_hint_touch}}</span></p>
                 </div>
-                <div class="wheel" role="slider" tabindex="0" aria-label="{{themes_a11y}}" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div>
+                <div class="wheel" data-grip role="slider" tabindex="0" aria-label="{{themes_a11y}}" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div>
               </div>
             </div>
           </section>

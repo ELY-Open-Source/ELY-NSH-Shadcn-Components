@@ -29,6 +29,7 @@ export class Pane {
     this.surface = new Surface(drawable ? canvas : over, page, title, form, heard);
     const { frame } = this.surface;
     if (drawable) frame.setAttribute("drawable", "");
+    else frame.style.opacity = "0";
     frame.inert = true;
     panes.set(frame, this);
   }
