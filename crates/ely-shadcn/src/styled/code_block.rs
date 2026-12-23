@@ -128,6 +128,6 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
                         .child(typeset(text(numbers), text::CODE).flex_shrink(0.0).px(space::S4).text_right().accessibility_elements_hidden(true).text_color(color::muted_foreground))
                         .child(text_view().document(document).selectable(true).flex_1().min_w(space::S0).mr(beside).text_color(color::card_foreground)),
                 )
-                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).rounded(radius::MD).bg(color::muted).child(named(move || props.copy.get(), copier))))),
+                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).child(named(move || props.copy.get(), copier))))),
         )
 }

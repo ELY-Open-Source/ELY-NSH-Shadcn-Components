@@ -35,10 +35,11 @@ fn a_long_label_stays_in_its_column() {
 
 #[component]
 fn Short() -> impl IntoElement {
-    let locked = signal(false);
+    let (locked, pins) = (signal(false), signal(Vec::new()));
     view()
         .items_start()
-        .child(tooltip().label("A").text("the first").disabled(locked))
+        .child(tooltip().label("A").text("the first").disabled(locked).on_pin(move |p: &bool| pins.update(|all| all.push(*p))))
+        .child(text(move || format!("pins:{:?}", pins.get())))
         .child(tooltip().label("silent"))
         .child(ely_nsh_shadcn::button().label("lock").on_press(move || locked.update(|l| *l = !*l)))
 }
@@ -67,5 +68,6 @@ fn a_hint_pinned_before_its_button_was_disabled_does_not_come_back_with_it() {
         app.press("lock").unwrap();
         app.wait(std::time::Duration::from_millis(400)).unwrap();
         assert!(!app.shows("the first"), "{step}: {:?}", app.screen().texts());
+        assert!(app.shows("pins:[true, false]"), "{step}: {:?}", app.screen().texts());
     }
 }

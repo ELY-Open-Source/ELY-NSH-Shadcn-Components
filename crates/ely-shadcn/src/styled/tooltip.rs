@@ -45,7 +45,7 @@ pub struct TooltipProps {
 /// What a [`Tooltip`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TooltipEvent {
-    /// The button was pressed; the hint is pinned (true) or let go.
+    /// A press pinned the hint (true) or let it go, or the button was disabled while it was pinned.
     Pin(bool),
 }
 
@@ -83,8 +83,9 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
     let outline = move || variant.get() == TooltipVariant::Outline;
     // A hint pinned before the button was disabled does not come back with it.
     effect(move || {
-        if disabled.get() {
+        if disabled.get() && pinned.get_untracked() {
             pinned.set(false);
+            cx.emit(TooltipEvent::Pin(false));
         }
     });
     let silent = move || props.text.with(|t| t.is_empty());
