@@ -1,25 +1,25 @@
-//! 0236 ImageGallery: numbered plates in a grid or a scrolling strip; under the pointer a plate's caption tag rises, a press opens it in the lightbox (reference image 10 photo plates, image 1 numbered callouts).
+//! 0236 ImageGallery: thumbnails with their captions, each opening its picture over the whole screen.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::control_transition,
     styled::{
         image::{ImageVariant, image},
-        lightbox::{LightboxVariant, lightbox},
+        lightbox::lightbox,
+        look::ringed,
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, radius, space, stroke, text},
 };
 
 /// The look of an [`ImageGallery`]; `grid` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ImageGalleryVariant {
-    /// Square plates in rows: four on desktop, two on phones.
+    /// Squares in as many columns as there is room for.
     #[default]
     Grid,
-    /// One row of wide plates that scrolls sideways.
+    /// One row of wider pictures that scrolls sideways.
     Strip,
 }
 
@@ -31,10 +31,10 @@ pub struct ImageGalleryProps {
     /// The pictures: URLs, file paths or `asset:/` URIs.
     #[prop(default)]
     pub images: Prop<Vec<SharedString>>,
-    /// Each picture's caption.
+    /// Each picture's caption, in the same order.
     #[prop(default)]
     pub captions: Prop<Vec<SharedString>>,
-    /// What screen readers say: open, close, previous, next.
+    /// What screen readers say: open, before a picture's caption, then the viewer's close, previous and next buttons.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -45,86 +45,71 @@ pub struct ImageGalleryProps {
 /// What an [`ImageGallery`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ImageGalleryEvent {
-    /// A plate was opened.
+    /// A picture was opened: its index.
     #[args(index)]
     Open(u32),
 }
 
-/// Plates per row in the grid: desktop, phone.
-const COLUMNS: (f32, f32) = (4.0, 2.0);
+/// The least width of a square of the grid, and the width of a picture of the strip.
+const SQUARE: f32 = 2.0 * space::S16.0;
+const WIDE: Points = px(3.0 * space::S16.0);
 
-/// Plates a press, Enter or Space opens; the lightbox steps and closes on its own.
+/// The width over height of a picture of the strip.
+const RATIO: f32 = 4.0 / 3.0;
+
+/// How much a picture grows under a pointer.
+const ZOOM: f32 = 1.04;
+
+/// A press, Return or Space opens a picture; the viewer gives the focus back to it as it closes.
 #[component]
 pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> impl IntoElement {
-    let (open, current, wide) = (signal(false), signal(0_u32), signal(0.0_f32));
+    let (open, current) = (signal(false), signal(0_u32));
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let note = move |i: usize| props.captions.with(|c| c.get(i).cloned().unwrap_or_default());
+    let caption = move |i: usize| props.captions.with(|c| c.get(i).cloned().unwrap_or_default());
     let strip = move || props.variant.get() == ImageGalleryVariant::Strip;
-    let side = move || {
-        if strip() {
-            return space::S16 * 3.0;
-        }
-        let columns = if is_desktop() { COLUMNS.0 } else { COLUMNS.1 };
-        px(((wide.get() - space::S2.0 * (columns - 1.0)) / columns).max(0.0))
-    };
-    let plate = move |i: usize| {
-        let lift = animated_value(0.0);
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(SharedString::from(format!("{}: {}", name(0), note(i)))))
+    let picture = move |i: usize| {
+        let bitmap = image().src(Prop::bind(move || props.images.with(|s| s.get(i).cloned().unwrap_or_default()))).ratio(Prop::bind(move || if strip() { RATIO } else { 1.0 })).variant(ImageVariant::Bleed);
+        nsh_base::button()
+            .accessibility_label(move || Some(SharedString::from(format!("{}: {}", name(0), caption(i)))))
             .on_press(move || {
                 current.set(i as u32);
                 open.set(true);
                 cx.emit(ImageGalleryEvent::Open(i as u32));
             })
-            .on_mouse_enter(move |_: &MouseEvent| animate(&lift, 1.0, motion::FAST, motion::OUT))
-            .on_mouse_leave(move |_: &MouseEvent| animate(&lift, 0.0, motion::FAST, motion::OUT))
-            .w(side)
-            .min_h(touch_height(space::S10))
-            .relative()
-            .rounded(radius::MD)
-            .overflow_hidden()
-            .border(stroke::BORDER)
-            .border_color(color::border)
-            .hover(|s| s.border_color(color::foreground))
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(image().src(move || props.images.with(|s| s.get(i).cloned().unwrap_or_default())).alt(note(i)).ratio(if strip() { 4.0 / 3.0 } else { 1.0 }).variant(ImageVariant::Bleed))
-            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).absolute().top(space::S1).left(space::S1).px(space::S1).bg(color::card).text_color(color::card_foreground))
+            .group()
+            .min_w(space::S0)
+            .gap(space::S1_5)
+            .rounded(radius::LG)
+            .style_when(strip, |s| s.w(WIDE))
+            .focus_visible(ringed)
             .child(
-                typeset(text(note(i)), text::CAPTION)
-                    .absolute()
-                    .left(space::S0)
-                    .right(space::S0)
-                    .bottom(space::S0)
-                    .px(space::S1)
-                    .py(space::S1)
-                    .number_of_lines(1)
-                    .bg(color::primary)
-                    .text_color(color::primary_foreground)
-                    .bind_opacity(&lift)
-                    .bind_transform(TransformKind::TranslateY, &lift.interpolate(&[0.0, 1.0], &[space::S3.0, 0.0])),
+                view()
+                    .rounded(radius::LG)
+                    .overflow_hidden()
+                    .border(stroke::BORDER)
+                    .border_color(color::border)
+                    .child(control_transition(view()).group_hover(|s| s.scale(ZOOM)).child(bitmap)),
             )
+            .child(dynamic(move || (!caption(i).is_empty()).then(|| typeset(text(move || caption(i)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
     };
-    let plates = dynamic(move || {
-        let row = view().flex_row().gap(space::S2).children((0..props.images.with(Vec::len)).map(plate).collect::<Vec<_>>());
-        if strip() { scroll().horizontal().w_full().child(row).into_element() } else { row.flex_wrap().into_element() }
+    let count = computed(move || props.images.with(Vec::len));
+    let pictures = dynamic(move || {
+        let all = (0..count.get()).map(picture).collect::<Vec<_>>();
+        if strip() {
+            return scroll().horizontal().w_full().child(view().flex_row().gap(space::S3).children(all)).into_element();
+        }
+        // The columns share the width without anything being measured, so the pictures never widen what holds them.
+        view().grid().grid_template_columns(format!("repeat(auto-fill, minmax({SQUARE}px, 1fr))")).gap(space::S3).children(all).into_element()
     });
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::List)
-        .label(props.label)
-        .w_full()
-        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .child(plates)
-        .child(
-            lightbox()
-                .open(open)
-                .images(props.images)
-                .captions(props.captions)
-                .current(current)
-                .controls(Prop::bind(move || vec![name(2), name(3), name(1)]))
-                .counter("{n} / {total}")
-                .variant(LightboxVariant::Dark)
-                .on_change(move |i: &u32| current.set(*i))
-                .on_close(move || open.set(false)),
-        )
+    view().role(AccessibilityRole::List).label(props.label).w_full().min_w(space::S0).child(pictures).child(
+        lightbox()
+            .open(open)
+            .images(props.images)
+            .captions(props.captions)
+            .current(current)
+            .controls(Prop::bind(move || vec![name(2), name(3), name(1)]))
+            .counter("{n} / {total}")
+            .on_change(move |i: &u32| current.set(*i))
+            .on_close(move || open.set(false)),
+    )
 }

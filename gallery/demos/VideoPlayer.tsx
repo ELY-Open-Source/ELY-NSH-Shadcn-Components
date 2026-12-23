@@ -1,25 +1,39 @@
 import { View } from "nsh";
 import { VideoPlayer } from "ely/shadcn";
-import scope from "../assets/scope.mp4";
-import panel from "../assets/panel.png?url";
+import film from "../assets/film.mp4";
+import poster from "../assets/film.webp?url";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const v = copy.videoplayer;
-const m = copy.mediacontrols;
-const LABELS = [v.play_a11y, v.pause_a11y, m.back_a11y, m.forward_a11y, m.settings_a11y, v.seek_a11y, v.mute_a11y, v.unmute_a11y, v.fullscreen_enter_a11y, v.fullscreen_exit_a11y, v.captions_on_a11y, v.captions_off_a11y, v.buffering];
+const LABELS = [
+  copy.videoplayer.play_a11y,
+  copy.videoplayer.pause_a11y,
+  copy.mediacontrols.back_a11y,
+  copy.mediacontrols.forward_a11y,
+  copy.mediacontrols.settings_a11y,
+  copy.videoplayer.seek_a11y,
+  copy.videoplayer.mute_a11y,
+  copy.videoplayer.unmute_a11y,
+  copy.videoplayer.fullscreen_enter_a11y,
+  copy.videoplayer.fullscreen_exit_a11y,
+  copy.videoplayer.captions_on_a11y,
+  copy.videoplayer.captions_off_a11y,
+  copy.videoplayer.buffering,
+];
 const CUES = copy.subtitle.cues.split(" | ");
-const TIMES = [0, 3, 6, 9];
+const TIMES = [0, 6, 12, 18];
 
-/** 0232 VideoPlayer: the controls hide after a still moment; the full-screen key lifts the picture over the page. */
+/** 0232 VideoPlayer: a short film with captions, in the page and across it. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <VideoPlayer src={scope} poster={panel} title={v.title} labels={LABELS} cues={CUES} times={TIMES} />
-          <VideoPlayer src={scope} poster={panel} title={v.title} labels={LABELS} cues={CUES} times={TIMES} variant="theater" />
+        <View class="w-full max-w-xl">
+          <VideoPlayer src={film} poster={poster} title={copy.videoplayer.title} labels={LABELS} cues={CUES} times={TIMES} />
         </View>
+      </Section>
+      <Section title={copy.videoplayer.theater}>
+        <VideoPlayer src={film} poster={poster} labels={LABELS} cues={CUES} times={TIMES} variant="theater" />
       </Section>
     </View>
   );

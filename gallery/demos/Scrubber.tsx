@@ -3,18 +3,27 @@ import { Scrubber } from "ely/shadcn";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const s = copy.scrubber;
-const CHAPTERS = s.chapters.split(" | ");
+const CHAPTERS = copy.scrubber.chapters.split(" | ");
 
-/** 0242 Scrubber: drag the head, its time tag lifts; chapters cut the rail and name the part under the head. */
+/** 0242 Scrubber: a film with what has loaded, and its chapters. */
 export function Demo() {
   const at = signal(64);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Scrubber label={s.seek_a11y} value={at()} duration={222} buffered={140} bufferLabel={s.buffered_a11y} onSeek={({ value }) => at.set(value)} />
-          <Scrubber label={s.seek_a11y} value={at()} duration={222} buffered={140} bufferLabel={s.buffered_a11y} marks={[0, 40, 96, 170]} chapters={CHAPTERS} variant="chapters" onSeek={({ value }) => at.set(value)} />
+        <View class="w-full max-w-xl gap-6">
+          <Scrubber label={copy.scrubber.seek_a11y} value={at()} duration={222} buffered={140} bufferLabel={copy.scrubber.buffered_a11y} onSeek={({ value }) => at.set(value)} />
+          <Scrubber
+            label={copy.scrubber.seek_a11y}
+            value={at()}
+            duration={222}
+            buffered={140}
+            bufferLabel={copy.scrubber.buffered_a11y}
+            marks={[0, 40, 96, 170]}
+            chapters={CHAPTERS}
+            variant="chapters"
+            onSeek={({ value }) => at.set(value)}
+          />
         </View>
       </Section>
     </View>

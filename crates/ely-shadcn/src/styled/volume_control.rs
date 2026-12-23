@@ -1,7 +1,7 @@
-//! 0239 VolumeControl: a speaker key that mutes and a level rail, or a row of LED segments lighting up to the level, its top two vermilion (reference image 2 LED rows, image 3 0051 sliders).
+//! 0239 VolumeControl: a button that mutes and a track or a row of steps that sets how loud it is.
 
 use nsh_base::SliderValue;
-use nsh_core::{PointerEvents, prelude::*};
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
     Size,
@@ -10,18 +10,19 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
+        scrubber::{ground, played, rail, thumb, thumb_states},
         text::typeset,
     },
     tokens::{color, radius, space, stroke, text},
 };
 
-/// The look of a [`VolumeControl`]; `bar` is the zero value.
+/// The look of a [`VolumeControl`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum VolumeControlVariant {
-    /// A rail with a vermilion fill.
+    /// A track with a round thumb.
     #[default]
-    Bar,
-    /// LED segments; the top two light vermilion.
+    Default,
+    /// Steps that fill up to the level.
     Meter,
 }
 
@@ -30,19 +31,19 @@ pub enum VolumeControlVariant {
 pub struct VolumeControlProps {
     /// What screen readers call the level.
     pub label: Prop<SharedString>,
-    /// The level, 0 to 1.
+    /// The level, 0 to 1; the control keeps where it was set until the app sets another.
     #[prop(default)]
     pub value: Prop<f64>,
-    /// What screen readers call the key while sound plays.
+    /// What screen readers call the button while there is sound.
     #[prop(default)]
     pub mute: Prop<SharedString>,
-    /// What screen readers call the key while muted.
+    /// What screen readers call the button while it is muted.
     #[prop(default)]
     pub unmute: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<VolumeControlVariant>,
-    /// The rail length and key side.
+    /// The side of the button and the length of the track: 32 and 96, 36 and 128, or 40 and 192 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -50,38 +51,37 @@ pub struct VolumeControlProps {
 /// What a [`VolumeControl`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum VolumeControlEvent {
-    /// The level moved.
+    /// A drag, a press or a key set the level; it also ends a mute.
     #[args(value)]
     Change(f64),
-    /// The key muted (true) or restored the sound.
+    /// The button muted the sound (true) or brought it back at the level it had.
     #[args(muted)]
     Mute(bool),
 }
 
-/// LED segments in the meter.
-const SEGMENTS: usize = 12;
-/// Segments at the top lit vermilion.
-const HOT: usize = 2;
+/// The steps of the meter.
+const STEPS: usize = 12;
 
-/// The rail length at `size`.
+/// The least change of the level.
+const STEP: f64 = 0.01;
+
+/// The length of the track at `size`.
 fn length(size: Size) -> Points {
     match size {
-        Size::Small => space::S16 * 2.0,
-        Size::Default => space::S16 * 3.0,
-        Size::Large => space::S16 * 4.0,
+        Size::Small => space::S16 * 1.5,
+        Size::Default => space::S16 * 2.0,
+        Size::Large => space::S16 * 3.0,
     }
 }
 
-/// The key mutes and keeps the level to restore; a drag or the arrow keys set the level and unmute.
+/// Arrows move the level by a hundredth; the readout is the level that is heard, 0% while muted.
 #[component]
 pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -> impl IntoElement {
-    let level = signal(props.value.get_untracked());
-    effect(move || level.set(props.value.get()));
+    let level = linked_signal(move || props.value.get().clamp(0.0, 1.0));
     let muted = signal(false);
-    let shown = move || if muted.get() { 0.0 } else { level.get().clamp(0.0, 1.0) };
-    let meter = move || props.variant.get() == VolumeControlVariant::Meter;
-    let key = icon_button()
-        .glyph(move || if shown() == 0.0 { IconGlyph::VolumeOff } else { IconGlyph::Volume })
+    let heard = move || if muted.get() { 0.0 } else { level.get() };
+    let button = icon_button()
+        .glyph(move || if heard() == 0.0 { IconGlyph::VolumeOff } else { IconGlyph::Volume })
         .label(Prop::bind(move || if muted.get() { props.unmute.get() } else { props.mute.get() }))
         .variant(IconButtonVariant::Ghost)
         .size(props.size)
@@ -90,51 +90,43 @@ pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -
             muted.set(next);
             cx.emit(VolumeControlEvent::Mute(next));
         });
-    let leds = view()
-        .absolute()
-        .inset(space::S0)
-        .flex_row()
-        .items_center()
-        .gap(stroke::BORDER)
-        .pointer_events(PointerEvents::None)
-        .style_when(move || !meter(), |s| s.hidden())
-        .children((0..SEGMENTS).map(move |i| {
-            let lit = move || shown() * SEGMENTS as f64 >= i as f64 + 0.5;
-            let hot = i >= SEGMENTS - HOT;
-            state_transition(view())
-                .flex_grow(1.0)
-                .basis(space::S0)
-                .h(space::S3)
-                .rounded(radius::SM)
-                .bg(move || match (lit(), hot) {
-                    (false, _) => color::muted(),
-                    (true, true) => color::primary(),
-                    (true, false) => color::foreground(),
-                })
-        }).collect::<Vec<_>>());
-    let control = nsh_base::slider()
-        .value(move || Some(SliderValue::Single(shown())))
-        .min(0.0)
-        .max(1.0)
-        .step(0.01)
-        .accessibility_label(move || Some(props.label.get()))
-        .on_change(move |next: &SliderValue| {
-            let at = next.end();
-            muted.set(false);
-            level.set(at);
-            cx.emit(VolumeControlEvent::Change(at));
-        })
-        .w(move || length(props.size.get()))
-        .track_style(|s| s.w_full().h(touch_height(space::S10)).justify_center())
-        .indicator_style(move |s| if meter() { s.h(space::S3).w_full().bg(AdaptiveColor::TRANSPARENT) } else { s.h(space::S1).w_full().bg(color::muted).border(stroke::BORDER).border_color(color::border) })
-        .range_style(move |s| s.bg(move || if meter() { AdaptiveColor::TRANSPARENT } else { color::primary() }))
-        .thumb_style(move |s| state_transition(if meter() { s.w(stroke::BORDER).h(space::S6) } else { s.size(space::S4).rounded(radius::SM) }))
-        .thumb_class(Some(SharedString::from(format!("bg-foreground data-dragging:bg-primary focus-visible:outline-[{}px] focus-visible:outline-ring", stroke::BORDER.0))));
+    let control = dynamic(move || {
+        let meter = props.variant.get() == VolumeControlVariant::Meter;
+        let back = if meter {
+            let step = move |i: usize| {
+                let lit = move || heard() * STEPS as f64 >= i as f64 + 0.5;
+                state_transition(view()).flex_1().h_full().rounded(stroke::BORDER).bg(move || if lit() { color::primary() } else { color::muted() })
+            };
+            view().absolute().left(space::S0).right(space::S0).h(space::S4).flex_row().gap(stroke::LINE).children((0..STEPS).map(step))
+        } else {
+            ground()
+        };
+        let slider = nsh_base::slider()
+            .value(move || Some(SliderValue::Single(heard())))
+            .min(0.0)
+            .max(1.0)
+            .step(STEP)
+            .accessibility_label(move || Some(props.label.get()))
+            .on_change(move |next: &SliderValue| {
+                muted.set(false);
+                level.set(next.end());
+                cx.emit(VolumeControlEvent::Change(next.end()));
+            })
+            .w_full()
+            .track_style(|s| s.w_full().h(touch_height(space::S5)).justify_center())
+            .indicator_style(rail)
+            .range_style(move |s| if meter { s } else { played(s) })
+            // The meter's thumb shows only as the ring of the keyboard focus.
+            .thumb_style(move |s| if meter { s.w(space::S1).h(space::S5).rounded(radius::FULL) } else { thumb(s) })
+            .thumb_class(Some(thumb_states()));
+        view().w(move || length(props.size.get())).justify_center().child(back).child(slider)
+    });
+    let percent = move || SharedString::from(format!("{:.0}%", heard() * 100.0));
     view()
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(key)
-        .child(view().relative().child(leds).child(control))
-        .child(typeset(text(move || SharedString::from(format!("{:03.0}", shown() * 100.0))), text::LABEL).w(space::S8).text_color(move || if muted.get() { color::muted_foreground() } else { color::foreground() }))
+        .child(button)
+        .child(control)
+        .child(typeset(text(percent).number_of_lines(1), text::BODY).tabular_nums().w(space::S10).text_right().text_color(color::muted_foreground))
 }

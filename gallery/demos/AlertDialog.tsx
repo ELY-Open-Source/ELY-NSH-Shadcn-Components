@@ -1,24 +1,43 @@
 import { signal, View } from "nsh";
 import { AlertDialog, Button } from "ely/shadcn";
+import { HStack } from "../../ely/aliases";
 import { copy, fill } from "../copy/overlays";
 import { Section } from "../section";
 
-const PRESET = "DRUM BUS";
+const DEPLOYMENT = "acme-web-9f2c1e";
+const DOMAIN = "acme.com";
 
-/** 0182 AlertDialog: the panel drops in; the danger look runs its hazard ladder and answers only by its keys or Escape. */
+/** 0182 AlertDialog: a step that can be taken back, and one that cannot. */
 export function Demo() {
-  const open = signal(false);
-  const danger = signal(false);
+  const asking = signal<"promote" | "remove" | null>(null);
+  const answer = () => asking.set(null);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-3">
-          <Button label={copy.alertdialog.open} variant="default" onPress={() => open.set(true)} />
-          <Button label={copy.alertdialog.danger_confirm} variant="default" onPress={() => danger.set(true)} />
-        </View>
+        <HStack>
+          <Button label={copy.alertdialog.open} variant="outline" onPress={() => asking.set("promote")} />
+          <Button label={copy.alertdialog.danger_open} variant="destructive" onPress={() => asking.set("remove")} />
+        </HStack>
       </Section>
-      <AlertDialog open={open()} title={copy.alertdialog.title} body={fill(copy.alertdialog.body, { name: PRESET })} confirm={copy.alertdialog.confirm} cancel={copy.alertdialog.cancel} onConfirm={() => open.set(false)} onCancel={() => open.set(false)} />
-      <AlertDialog open={danger()} title={copy.alertdialog.danger_title} body={copy.alertdialog.danger_body} confirm={copy.alertdialog.danger_confirm} cancel={copy.alertdialog.cancel} variant="danger" onConfirm={() => danger.set(false)} onCancel={() => danger.set(false)} />
+      <AlertDialog
+        open={asking() === "promote"}
+        title={copy.alertdialog.title}
+        body={fill(copy.alertdialog.body, { name: DEPLOYMENT })}
+        confirm={copy.alertdialog.confirm}
+        cancel={copy.alertdialog.cancel}
+        onConfirm={answer}
+        onCancel={answer}
+      />
+      <AlertDialog
+        open={asking() === "remove"}
+        title={fill(copy.alertdialog.danger_title, { domain: DOMAIN })}
+        body={copy.alertdialog.danger_body}
+        confirm={copy.alertdialog.danger_confirm}
+        cancel={copy.alertdialog.cancel}
+        variant="destructive"
+        onConfirm={answer}
+        onCancel={answer}
+      />
     </View>
   );
 }
