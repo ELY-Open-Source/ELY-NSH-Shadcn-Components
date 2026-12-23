@@ -1,0 +1,71 @@
+# 隐含不变量
+
+代码依赖、但类型没有写明的条件。每条写明由什么保证：
+
+- **证明**：Kani 对全部输入成立，跑法 `cargo kani --manifest-path crates/spectra/Cargo.toml`，本机 78 秒。Kani 的中间结果 NaN 检查已关：这些证明的输入含 NaN 与无穷，结果由断言排除 NaN。整数溢出与下标越界仍会查出。
+- **穷举**：定义域有限，逐个检查。
+- **性质测试**：固定种子的随机输入，`cargo test -p spectra`。它找反例，不等于证明。
+- **编译期**、**入口**：不成立就编译不过，或在数据进来时报错。
+
+## 追踪器 `crates/spectra`
+
+### 求交
+
+| # | 不变量 | 保证 |
+|---|---|---|
+| S1 | 一条直线穿入闭合轮廓的次数等于穿出的次数，光线不会从两段的接缝漏过 | 证明 `a_piece_leads_in_and_out_by_the_sides_of_its_ends_alone`：每段的穿入数减穿出数只取决于两端在光线的哪一侧。相邻两段共用同一个端点，首尾相加为 0。8 段的闭合轮廓另有 `a_closed_outline_leads_in_as_often_as_out`，真实形状有性质测试 `a_ray_crosses_every_outline_as_often_in_as_out` |
+| S2 | 交点落在一段的两端之间 | 证明 `a_line_is_crossed_between_its_ends`（有限的输入）、`a_curve_is_crossed_between_its_ends` |
+| S3 | 没有形状的空位不会命中，形状编号不越界 | 证明 `no_ray_crosses_a_place_without_a_box`。前提是视野内的距离有限，由 V3 保证 |
+| S4 | 包围盒不漏表面，结果与逐段求交相同 | 性质测试 `the_boxes_lose_no_surface`。三分之一的光线水平或竖直，正好穿过端点 |
+| S5 | 法线是单位向量，指向玻璃外 | 性质测试 `normals_are_unit_vectors_and_stand_on_the_outline`，误差 < 10⁻⁶ |
+| S6 | 光线知道自己在哪几块玻璃里 | 性质测试 `a_ray_knows_the_glasses_it_runs_in`。有已知误差，见下 |
+| S7 | 嵌套的玻璃不超过穿过的表面数，记录不越界 | 证明 `a_surface_leads_in_or_out_and_the_nest_has_room_for_all_of_them` |
+
+### 光学
+
+| # | 不变量 | 保证 |
+|---|---|---|
+| O1 | 四种玻璃在 380–739 nm 的折射率在 1.3 到 2.5 之间，随波长下降 | 穷举 `every_glass_bends_shorter_waves_more_at_every_nanometer` |
+| O2 | 表面反射的比例在 0 到 1 之间 | 证明 `a_surface_throws_back_no_more_than_all` |
+| O3 | 开方的数不小于 0，折射角的余弦不是 NaN | 证明 `the_cosine_behind_a_surface_is_a_number_not_below_zero`。求交处先与 0 取大 |
+| O4 | 折射与反射保持单位长度，符合斯涅尔定律，光路可逆 | 性质测试 `light_keeps_snells_law_at_any_angle_and_finds_its_way_back` |
+| O5 | 360 个波长合起来是白色，各分量不为负 | 穷举 `all_wavelengths_together_are_white` |
+
+### 光线与视野
+
+| # | 不变量 | 保证 |
+|---|---|---|
+| V1 | 颜色编号小于 360 | 证明 `every_ray_has_a_color_of_the_table` |
+| V2 | 随机数与均匀序列在 [0, 1) 内；任何种子都铺满波段与开口 | 证明 `a_share_is_below_one`，性质测试 `rays_fill_the_band_and_the_opening_whatever_the_seed` |
+| V3 | 光线进出视野的距离有限且不为负 | 证明 `a_stay_in_the_view_is_finite_and_ahead` |
+| V4 | 画出的线段落在光线上，视野内的部分全部画出 | 性质测试 `what_is_drawn_lies_on_the_ray_and_all_of_it_in_view_is_drawn` |
+| V5 | 线段坐标放得进 16 位 | 编译期：边距内的最大坐标小于 `i16::MAX` |
+| V6 | 每批发出的光线数等于要求的数目，页面按它算亮度 | 性质测试 `a_batch_sends_as_many_rays_as_asked` |
+
+### 与页面的约定
+
+| # | 不变量 | 保证 |
+|---|---|---|
+| P1 | 一条线段 12 字节 | 编译期 |
+| P2 | 记录完整，玻璃编号有效，轮廓首尾相接，边长不为负 | 入口：`numbers::shapes`、`numbers::beams` 报错，测试 `numbers_that_make_no_scene_are_refused` |
+| P3 | 页面运行的 wasm 出自这份源码，SIMD 版与普通版结果逐位相同 | `crates/spectra/golden.txt` 的场景由 `cargo test` 与 `tools/light.test.mjs` 各算一遍，哈希相同 |
+| P4 | 追踪器停下时，页面换成没有光的版本 | `worker.onerror`；端到端测试随 T40 |
+
+## 找到的反例
+
+测试先在改动前的代码（`e715242`）上跑。以下都已修，左列是现在守住它的不变量。
+
+| # | 反例 | 影响 | 根因与处理 |
+|---|---|---|---|
+| V4 | 光束从视野外较远处射入，起点坐标超出 16 位被截断，线段画歪 | 终章的 360 束光本应相隔 1°：手机上是 0.47°–1.48°，最多偏 7.0°；桌面上按钮靠下时最多偏 14.0° | 只裁了终点。现在起点也裁到视野边距 |
+| S6 | 0.01 pt 之内的第二个表面被跳过 | 含紧贴形状的随机场景里，2,092,343 段中 68,241 段记错 | 求交靠距离阈值防止重复命中。改为按“从哪一侧穿过”判断，不需要阈值 |
+| S4 | 水平或竖直的光线压在包围盒边上时，`0 × ∞` 得 NaN | 整个表面漏掉 | 包围盒按舍入误差放宽 |
+| S3 | 光线方向为 NaN 时，普通版判定命中空位，`nearest` 越界崩溃；SIMD 版不会 | 只影响测试与证明所用的版本 | 两版对 NaN 的比较不同。普通版改用与指令相同的比较 |
+| S5 | 圆角处的法线长度最多偏 7%，53,177 次中 63 次偏差超过 10⁻⁴ | 折射角有误差 | 大数相减。改用圆心到光线的垂足计算 |
+| V2 | 种子 ≥ 2²¹ 时所有光线重合，2¹⁶ 时只剩 32 种颜色 | 页面只用 1–4，未受影响 | 乘以 2³² 后超出 `f64` 的精度。序列改用 64 位整数 |
+| P2 | 残缺的记录以 0 补齐，不报错 | 会画出错误的形状 | 入口处报错 |
+| P4 | wasm 加载失败或中途报错，页面收不到 | 首屏没有光，也不换版本 | Worker 里的拒绝重新抛出，页面监听 `error` |
+
+## 已知误差
+
+S6 不是证明。600 万条光线里有 5 条记错，共 21,164,821 段中的 15 段：光线擦着尖角射入，舍入把落点放到了相邻一边之外。一帧至少有 3,000 条光线，每条再与前面的帧平均，一条记错看不出来，不处理。

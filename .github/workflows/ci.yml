@@ -37,6 +37,8 @@ jobs:
         with:
           version: "0.10.1"
       - run: pnpm install --frozen-lockfile
+      - name: The page runs the tracer in this tree
+        run: node --test tools/light.test.mjs
       - name: Reference tool tests
         run: node --test tools/reference.test.mjs
       - name: Types
@@ -45,3 +47,14 @@ jobs:
         run: node tools/reference.mjs --check
       - name: Gallery tests
         run: nsh test App.test.tsx
+
+  proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: huacnlee/cargo
+        run: curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh -s -- --no-guard && cargo --version
+      - name: Kani
+        run: cargo install --locked kani-verifier@0.69.0 && cargo kani setup
+      - name: The tracer's invariants hold for every input
+        run: cargo kani --manifest-path crates/spectra/Cargo.toml -j --output-format terse
