@@ -11,18 +11,18 @@ const PEAKS = Array.from({ length: 256 }, (_, i) => {
   return Math.min(1, hit + Math.exp(-((i % 32) - (i % 32 >= 20 ? 20 : 0)) / 5) * 0.8 + 0.06);
 });
 
-/** 0351 SampleSlicer: tap a slice to hear it sweep; drag markers to the grid or the nearest transient. */
+/** 0351 SampleSlicer: tap a slice to play it; a marker let go snaps to the grid or to the nearest onset. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <SampleSlicer label={s.label} peaks={PEAKS} values={[0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]} modes={MODES} labels={LABELS} />
-          <SampleSlicer label={s.label} peaks={PEAKS} values={[0.25, 0.5, 0.75]} duration={4} modes={MODES} labels={LABELS} variant="ink" />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <SampleSlicer label={s.label} peaks={PEAKS} values={[0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]} modes={MODES} labels={LABELS} />
+      </Section>
+      <Section title={copy.looks.plain}>
+        <SampleSlicer label={s.label} peaks={PEAKS} values={[0.25, 0.5, 0.75]} duration={4} modes={MODES} labels={LABELS} variant="plain" />
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
+        <View class="gap-6">
           <SampleSlicer label={s.label} peaks={PEAKS} values={[0.5]} modes={MODES} labels={LABELS} size="small" />
           <SampleSlicer label={s.label} peaks={PEAKS} values={[0.25, 0.5, 0.75]} modes={MODES} labels={LABELS} size="large" />
         </View>

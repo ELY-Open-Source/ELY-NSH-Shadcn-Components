@@ -1,4 +1,4 @@
-//! 0351 SampleSlicer: a sample cut at markers into alternately shaded slices; a tap auditions a slice, which flashes while a playhead sweeps it at its real length on the render thread, and markers follow the finger natively, snapping to the grid or to the nearest transient (reference image 5 graticule, image 1 hatch).
+//! 0351 SampleSlicer: a sample cut into numbered slices by markers that a drag moves; a tap plays a slice.
 
 use nsh_core::{PointerEvents, TransformKind, keymap::When, prelude::*};
 
@@ -7,21 +7,25 @@ use crate::{
     adaptive::{touch_height, touch_slop},
     motion::{animate, state_transition},
     styled::{
-        segmented_control::{SegmentedControlVariant, segmented_control},
-        text::typeset,
+        form::frame,
+        knob::paint,
+        look::ringed,
+        scrubber::THUMB,
+        segmented_control::segmented_control,
+        text::{fill, typeset},
         waveform::bars,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`SampleSlicer`]; `paper` is the zero value.
+/// The look of a [`SampleSlicer`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SampleSlicerVariant {
-    /// Ink peaks on bone, accent markers.
+    /// In a card.
     #[default]
-    Paper,
-    /// Bone peaks on ink, signal markers.
-    Ink,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`SampleSlicer`].
@@ -47,7 +51,7 @@ pub struct SampleSlicerProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<SampleSlicerVariant>,
-    /// The lane height: 64, 96 or 128 pt.
+    /// The height of the peaks: 64, 96 or 128 pt; the numbers under them take 24 pt more.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -73,6 +77,9 @@ const ONSET: f32 = 0.2;
 /// One arrow-key step of a marker, as a share of the sample.
 const NUDGE: f32 = 1.0 / 64.0;
 
+/// The room under the peaks for the slices' numbers.
+const FOOT: Points = space::S6;
+
 /// `share` moved to the nearest grid line (mode 0) or the nearest transient in `peaks` (mode 1).
 fn snap(share: f32, mode: u32, peaks: &[f32]) -> f32 {
     if mode == 0 || peaks.len() < 2 {
@@ -82,7 +89,7 @@ fn snap(share: f32, mode: u32, peaks: &[f32]) -> f32 {
     onsets.min_by(|a, b| (a - share).abs().total_cmp(&(b - share).abs())).unwrap_or(share)
 }
 
-/// A slicer: tap a slice or press its number to hear it; drag a marker, or focus it and use the arrows.
+/// A marker let go snaps to the grid or to the nearest onset; with the focus on one, Left and Right move it, and 1 to 9 play a slice.
 #[component]
 pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
@@ -90,7 +97,6 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         Size::Default => space::S16.0 + space::S8.0,
         Size::Large => space::S16.0 * 2.0,
     };
-    let ink = move || props.variant.get() == SampleSlicerVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let (cuts, mode, wide) = (signal(Vec::<f32>::new()), signal(0u32), signal(0.0f32));
     effect(move || {
@@ -105,7 +111,6 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         e.push(1.0);
         e
     };
-    let lit = move || if ink() { color::success() } else { color::primary() };
     let (sweep, flash, from, span) = (animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(0.0));
     let group = signal(false);
     let audition = move |i: usize| {
@@ -132,15 +137,11 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         cuts.set(c);
         cx.emit(SampleSlicerEvent::Move(k as u32, to));
     };
-    let lane_paint = canvas(move || {
-        let (w, h) = (wide.get(), tall());
-        let peaks = props.peaks.get();
-        let tone = if ink() { color::card_foreground() } else { color::foreground() };
-        bars(Painter::new().fill_color(nsh_core::prelude::color(tone)), &peaks, (0.0, 1.0), w, h)
-    })
-    .absolute()
-    .inset(space::S0)
-    .pointer_events(PointerEvents::None);
+    let peaks = canvas(move || bars(Painter::new().fill_color(paint(color::muted_foreground().opacity(opacity::QUIET))), &props.peaks.get(), (0.0, 1.0), wide.get(), tall() - space::S2.0))
+        .absolute()
+        .inset(space::S0)
+        .top(space::S1)
+        .pointer_events(PointerEvents::None);
     let slices = move || {
         let (e, w) = (edges(), wide.get());
         view()
@@ -151,7 +152,7 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                 state_transition(view())
                     .role(AccessibilityRole::Button)
                     .focusable(true)
-                    .label(move || SharedString::from(word(0).replace("{n}", &(i + 1).to_string())))
+                    .label(move || fill(&word(0), &[("n", &(i + 1).to_string())]))
                     .on_press(move || audition(i))
                     .on_focus(move || group.set(true))
                     .on_blur(move || group.set(false))
@@ -160,9 +161,9 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                     .bottom(space::S0)
                     .left(px(a))
                     .w(px((b - a).max(stroke::BORDER.0)))
-                    .bg(move || if i % 2 == 1 { color::border() } else { AdaptiveColor::TRANSPARENT })
-                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                    .child(typeset(text((i + 1).to_string()), text::CAPTION).absolute().left(space::S1).bottom(space::S1).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }))
+                    .bg(move || if i % 2 == 1 { color::muted() } else { AdaptiveColor::TRANSPARENT })
+                    .focus_visible(|s| s.inset_ring(stroke::LINE).inset_ring_color(color::ring))
+                    .child(typeset(text((i + 1).to_string()), text::CAPTION).absolute().left(space::S2).bottom(space::S1).tabular_nums().text_color(color::muted_foreground))
             }))
             .into_element()
     };
@@ -172,11 +173,12 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
             return;
         };
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("right", keys.clone(), move |_| place(k, cuts.get_untracked()[k] + NUDGE));
-        on_key_with("left", keys.clone(), move |_| place(k, cuts.get_untracked()[k] - NUDGE));
+        on_key_with("right", keys, move |_| place(k, cuts.get_untracked()[k] + NUDGE));
+        on_key_with("left", keys, move |_| place(k, cuts.get_untracked()[k] - NUDGE));
     });
+    let knob = || view().absolute().top(-THUMB / 2.0).size(THUMB).rounded(radius::FULL).border(stroke::LINE).border_color(color::primary).bg(color::background).shadow(shadow::SM);
     let markers = move || {
-        let (c, w, h) = (cuts.get(), wide.get(), tall());
+        let (c, w, h) = (cuts.get(), wide.get(), px(tall()) + FOOT);
         view()
             .absolute()
             .inset(space::S0)
@@ -186,7 +188,7 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                 state_transition(view())
                     .role(AccessibilityRole::Adjustable)
                     .focusable(true)
-                    .label(move || SharedString::from(word(1).replace("{n}", &(k + 1).to_string())))
+                    .label(move || fill(&word(1), &[("n", &(k + 1).to_string())]))
                     .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(1.0), now: Some(share), text: Some(format!("{share:.3}").into()), ..Default::default() }))
                     .on_focus(move || {
                         focus.set(Some(k));
@@ -198,11 +200,13 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                     })
                     .absolute()
                     .top(space::S0)
-                    .left(px(-space::S2.0))
+                    .left(-space::S2)
                     .w(space::S4)
-                    .h(px(h))
+                    .h(h)
                     .items_center()
-                    .hit_slop(touch_slop(nsh_core::Size::new(space::S4, px(h))))
+                    .group()
+                    .cursor(Cursor::EwResize)
+                    .hit_slop(touch_slop(size(space::S4, h)))
                     .bind_transform(TransformKind::TranslateX, &x)
                     .pan_values(Some(&x), None)
                     .on_pan_end(move |e: &PanEvent| {
@@ -210,9 +214,8 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                         animate(&x, to * w, motion::FAST, motion::OUT);
                         place(k, to);
                     })
-                    .focus_visible(|s| s.bg(color::primary))
-                    .child(view().w(space::S3).h(space::S3).rounded(radius::SM).bg(lit))
-                    .child(view().w(stroke::BORDER).flex_1().bg(lit))
+                    .child(view().w(stroke::LINE).flex_1().bg(color::primary))
+                    .child(knob().group_focus_visible(ringed))
             }))
             .into_element()
     };
@@ -222,25 +225,34 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         c.dedup();
         cuts.set(c);
     };
-    let count = move || SharedString::from(word(2).replace("{n}", &(cuts.get().len() + 1).to_string()));
+    let count = move || fill(&word(2), &[("n", &(cuts.get().len() + 1).to_string())]);
+    let flashing = move || {
+        view()
+            .absolute()
+            .top(space::S0)
+            .bottom(space::S0)
+            .left(space::S0)
+            .w(px(wide.get()))
+            .origin_left()
+            .pointer_events(PointerEvents::None)
+            .bg(color::primary)
+            .bind_opacity(&flash.mul(opacity::REST))
+            .bind_transform(TransformKind::TranslateX, &from)
+            .bind_transform(TransformKind::ScaleX, &span)
+            .into_element()
+    };
+    let playhead = view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::LINE).pointer_events(PointerEvents::None).bg(color::primary).bind_opacity(&flash).bind_transform(TransformKind::TranslateX, &sweep);
     let lane = view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .relative()
-        .w_full()
-        .h(move || touch_height(px(tall())))
-        .rounded(radius::MD)
+        .h(move || touch_height(px(tall()) + FOOT + stroke::BORDER * 2.0))
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .child(dynamic(slices))
-        .child(dynamic(move || {
-            let w = wide.get();
-            view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(w)).origin_left().pointer_events(PointerEvents::None).bg(lit).bind_opacity(&flash.mul(0.35)).bind_transform(TransformKind::TranslateX, &from).bind_transform(TransformKind::ScaleX, &span).into_element()
-        }))
-        .child(lane_paint)
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).pointer_events(PointerEvents::None).bg(lit).bind_opacity(&flash).bind_transform(TransformKind::TranslateX, &sweep))
+        .border_color(color::border)
+        .bg(color::card)
+        .on_layout(move |b: &Bounds<Points>| wide.set((b.size.width - stroke::BORDER * 2.0).0))
+        .child(view().absolute().inset(space::S0).overflow_hidden().rounded(radius::LG - stroke::BORDER).child(dynamic(slices)).child(dynamic(flashing)).child(peaks).child(playhead))
         .child(dynamic(markers));
     effect(move || {
         if !group.get() {
@@ -248,32 +260,17 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
         for n in 1..=9usize {
-            on_key_with(&n.to_string(), keys.clone(), move |_| audition(n - 1));
+            on_key_with(&n.to_string(), keys, move |_| audition(n - 1));
         }
     });
-    view()
-        .w_full()
-        .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(space::S2)
-                .child(
-                    segmented_control()
-                        .label(props.label)
-                        .items(props.modes)
-                        .value(Prop::bind(move || mode.get()))
-                        .variant(SegmentedControlVariant::Default)
-                        .size(Size::Small)
-                        .on_change(move |i: &u32| {
-                            mode.set(*i);
-                            resnap(*i);
-                            cx.emit(SampleSlicerEvent::Mode(*i));
-                        }),
-                )
-                .child(typeset(text(count), text::LABEL).text_color(color::foreground)),
-        )
+    let snaps = segmented_control().label(props.label).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
+        mode.set(*i);
+        resnap(*i);
+        cx.emit(SampleSlicerEvent::Mode(*i));
+    });
+    let total = typeset(text(count), text::BODY).tabular_nums().text_color(color::muted_foreground);
+    frame(view(), move || props.variant.get() == SampleSlicerVariant::Plain)
+        .gap(space::S4)
+        .child(view().flex_row().items_end().justify_between().gap(space::S2).child(snaps).child(view().h(touch_height(size::CONTROL_SMALL)).justify_center().child(total)))
         .child(lane)
 }

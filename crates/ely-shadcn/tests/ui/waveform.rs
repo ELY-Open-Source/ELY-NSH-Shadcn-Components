@@ -1,4 +1,4 @@
-//! 0343 Waveform: the time shows the playhead; the zoom keys report the zoom.
+//! 0343 Waveform: the time shows the playhead; the zoom buttons report the zoom.
 
 use ely_nsh_shadcn::waveform;
 use nsh_core::prelude::*;
@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
                 .peaks(peaks)
                 .value(2.0)
                 .duration(10.0)
-                .labels(vec!["Playhead at {time}".into(), "SEL {start}–{end}".into(), "zoom in".into(), "zoom out".into()])
+                .labels(vec!["Playhead at {time}".into(), "Selection {start}–{end}".into(), "zoom in".into(), "zoom out".into()])
                 .on_zoom(move |z: &u32| said.set(format!("zoom {z}"))),
         )
 }

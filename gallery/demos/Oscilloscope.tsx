@@ -25,27 +25,26 @@ export function Demo() {
   const samples = computed(() => period(wave()));
   const shown = computed(() => (running() ? RATE : 0));
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <View class="items-start gap-4">
           <Oscilloscope label={copy.scope.label} samples={samples()} rate={shown()} />
-          <Oscilloscope label={copy.scope.label} samples={samples()} rate={shown()} variant="outline" size="small" />
-        </View>
-      </Section>
-      <Section title={copy.sections.states}>
-        <View class="gap-4 items-start">
           <HStack size="small">
             {(Object.keys(WAVES) as Wave[]).map((w) => (
-              <Button label={copy.scope[w]} size="small" variant={wave() === w ? "default" : "outline"} onPress={() => wave.set(w)} />
+              <Button label={copy.scope[w]} size="small" variant={wave() === w ? "secondary" : "ghost"} onPress={() => wave.set(w)} />
             ))}
-            <Button
-              label={running() ? copy.scope.hold : copy.scope.run}
-              size="small"
-              variant="default"
-              onPress={() => running.set(!running())}
-            />
+            <Button label={running() ? copy.scope.hold : copy.scope.run} size="small" variant="outline" onPress={() => running.set(!running())} />
           </HStack>
-          <Text class="text-sm text-foreground">{fill(copy.scope.rate, { rate: shown().toFixed(2) })}</Text>
+          <Text class="text-sm tabular-nums text-muted-foreground">{fill(copy.scope.rate, { rate: shown().toFixed(2) })}</Text>
+        </View>
+      </Section>
+      <Section title={copy.looks.secondary}>
+        <Oscilloscope label={copy.scope.label} samples={period("saw")} rate={RATE} variant="secondary" />
+      </Section>
+      <Section title={copy.sections.sizes}>
+        <View class="flex-row flex-wrap items-start gap-6">
+          <Oscilloscope label={copy.scope.label} samples={period("sine")} rate={RATE} size="small" />
+          <Oscilloscope label={copy.scope.label} samples={period("square")} rate={RATE} size="large" />
         </View>
       </Section>
     </View>

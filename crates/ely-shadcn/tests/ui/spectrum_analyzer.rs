@@ -14,9 +14,9 @@ fn Probe() -> impl IntoElement {
             spectrum_analyzer()
                 .label("fft")
                 .values(vec![0.4, 0.7, 0.9, 0.6, 0.5, 0.3, 0.2, 0.1])
-                .bands(vec!["60".into(), "1K".into(), "16K".into()])
-                .modes(vec!["BARS".into(), "LINE".into()])
-                .labels(vec!["HZ".into(), "FREEZE".into(), "{freq} HZ // {db} DB".into()])
+                .bands(vec!["60".into(), "1k".into(), "16k".into()])
+                .modes(vec!["Bars".into(), "Line".into()])
+                .labels(vec!["Hz".into(), "Freeze".into(), "{freq} Hz · {db} dB".into()])
                 .on_freeze(move |on: &bool| said.set(format!("freeze {on}")))
                 .on_mode(move |i: &u32| said.set(format!("mode {i}"))),
         )
@@ -26,8 +26,8 @@ fn Probe() -> impl IntoElement {
 fn freeze_and_mode_report() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    app.press("text:FREEZE").unwrap();
+    app.press("text:Freeze").unwrap();
     assert!(app.shows("said:freeze true"), "{:?}", app.screen().texts());
-    app.press("text:LINE").unwrap();
+    app.press("text:Line").unwrap();
     assert!(app.shows("said:mode 1"), "{:?}", app.screen().texts());
 }
