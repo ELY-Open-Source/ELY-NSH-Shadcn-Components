@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{AttachmentBarVariant, attachment_bar};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{file_list::nameless, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -56,4 +56,16 @@ fn the_fold_follows_the_files() {
     app.press("label:drop c.png").unwrap();
     assert!(app.settle());
     assert!(!app.screen().texts().iter().any(|t| t.contains("on") || t.contains("more")), "an empty bar counts nothing: {:?}", app.screen().texts());
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(attachment_bar().label("bar").files(names("a.txt,b.txt")).sizes(vec![f64::NAN]).max(1))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert!(app.shows("a.txt") && app.shows("b.txt"), "nothing folds without a name for the rest: {:?}", app.screen().texts());
 }

@@ -2,7 +2,7 @@
 
 use ely_nsh_shadcn::{ScrollAreaVariant, scroll_area};
 use nsh_core::prelude::*;
-use nsh_testing::Headless;
+use nsh_testing::{DragOptions, Headless};
 
 use crate::{start, start_desktop};
 
@@ -41,4 +41,16 @@ fn only_its_own_look_draws_a_thumb() {
     app.scroll("label:log", px(100.0)).unwrap();
     assert!(app.settle());
     assert!(!has_thumb(&app));
+}
+
+#[test]
+fn a_finger_on_the_thumb_scrolls_the_content() {
+    let (mut app, _) = start::<Probe>();
+    app.scroll("label:event log", px(100.0)).unwrap();
+    let nodes = app.screen().layout_nodes();
+    let thumb = nodes.iter().rfind(|n| n.bounds.origin.x >= px(390.0 - 8.0) && n.bounds.size.height > px(0.0) && n.bounds.size.height < px(300.0)).unwrap().id;
+    let top = |app: &Headless| app.screen().layout("text:line 0").unwrap().unwrap().bounds.origin.y;
+    let before = top(&app);
+    app.drag(&format!("view:{thumb}"), Point::new(px(0.0), px(60.0)), DragOptions::default()).unwrap();
+    assert!(top(&app) > before, "the thumb is too thin to hold: {before:?}, then {:?}", top(&app));
 }

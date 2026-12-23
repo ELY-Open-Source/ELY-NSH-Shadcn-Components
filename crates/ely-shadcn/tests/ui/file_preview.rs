@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FilePreviewVariant, file_preview};
 use nsh_core::{ViewKind, prelude::*};
 
-use crate::start;
+use crate::{file_list::nameless, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -50,4 +50,16 @@ fn each_kind_shows_as_it_can() {
     assert!(app.shows("1"), "an empty text has one line: {:?}", app.screen().texts());
     assert_eq!(app.screen().count("text:save"), Ok(3), "a narrow title bar has the button's icon alone");
     assert_eq!(app.screen().count("label:save"), Ok(4));
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(file_preview().label("a").name("a.txt").text("one")).child(view().w(px(200.0)).child(file_preview().label("b").name("b.bin")))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:button"), Ok(0));
 }

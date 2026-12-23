@@ -3,7 +3,10 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::badge::{BadgeVariant, badge},
+    styled::{
+        badge::{BadgeVariant, badge},
+        image::shape,
+    },
     tokens::{color, radius, space},
 };
 
@@ -20,8 +23,8 @@ pub enum AspectRatioVariant {
 /// The props of [`AspectRatio`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct AspectRatioProps {
-    /// Width over height.
-    #[prop(default = 1.777_777_8)]
+    /// Width over height; 16 over 9 where it is no number over 0.
+    #[prop(default = WIDE)]
     pub ratio: Prop<f32>,
     /// A badge in the corner, not shown in the plain look; empty shows none.
     #[prop(default)]
@@ -33,6 +36,9 @@ pub struct AspectRatioProps {
     pub children: Prop<Children>,
 }
 
+/// Sixteen over nine.
+const WIDE: f32 = 16.0 / 9.0;
+
 /// A box as wide as its container and as high as `ratio` says; its children are clipped to it.
 #[component]
 pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
@@ -40,7 +46,7 @@ pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
     view()
         .relative()
         .w_full()
-        .aspect_ratio(props.ratio)
+        .aspect_ratio(move || shape(props.ratio.get(), WIDE))
         .overflow_hidden()
         .rounded(move || if plain() { radius::NONE } else { radius::LG })
         .bg(move || if plain() { AdaptiveColor::TRANSPARENT } else { color::muted() })
