@@ -1,23 +1,29 @@
-//! 0342 SongArranger: song section blocks on track lanes under a bar ruler; a dragged block follows the finger natively and snaps to the bar, a selected block lifts its outline, and the playhead sweeps the song on the render thread (reference image 5 graticule, image 1 chart rails).
+//! 0342 SongArranger: the sections of a song as blocks on the lanes of its tracks; a dragged block snaps to the nearest bar.
 
 use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::text::{measure, typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        chart_legend::series_color,
+        form::frame,
+        knob::paint,
+        look::ringed,
+        text::{fill, measure, typeset},
+    },
+    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`SongArranger`]; `paper` is the zero value.
+/// The look of a [`SongArranger`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SongArrangerVariant {
-    /// Chart-colored blocks on bone lanes.
+    /// In a card.
     #[default]
-    Paper,
-    /// Chart-colored blocks on ink lanes.
-    Ink,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`SongArranger`].
@@ -34,16 +40,16 @@ pub struct SongArrangerProps {
     /// The blocks as flat quads: section, track, first bar from 0, length in bars.
     #[prop(default)]
     pub values: Prop<Vec<u32>>,
-    /// The length readout with `{bars}` and the spoken block with `{section}`, `{track}` and `{bar}`.
+    /// The length readout with `{bars}`, and what screen readers say for a block, with `{section}`, `{track}` and `{bar}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Whether the playhead runs.
+    /// Whether it plays.
     #[prop(default)]
     pub playing: Prop<bool>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SongArrangerVariant>,
-    /// The lane height: 32, 40 or 48 pt.
+    /// The height of a lane: 32, 40 or 48 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -59,35 +65,37 @@ pub enum SongArrangerEvent {
     Move(u32, u32),
 }
 
-/// The playhead tempo; a bar is four beats.
+/// The tempo the song plays at; a bar is four beats.
 const PLAY_BPM: f32 = 120.0;
-/// Width of the track name column.
-const NAMES: f32 = space::S16.0;
 
-/// The chart color of section `i`.
-fn tint(i: u32) -> AdaptiveColor {
-    match i % 5 {
-        0 => color::chart_1(),
-        1 => color::chart_2(),
-        2 => color::chart_3(),
-        3 => color::chart_4(),
-        _ => color::chart_5(),
-    }
-}
+/// The width of the track names.
+const NAMES: Points = space::S16;
 
-/// A song arranger: a press selects a block, a drag moves it; with a block focused, the arrow keys move it by a bar.
+/// Bars from one number to the next.
+const EVERY: u32 = 4;
+
+/// The type of a block's name.
+const NAME: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+
+/// The room beside a block's name: its bar and its padding.
+const CHROME: f32 = stroke::RING.0 + space::S1_5.0 * 2.0;
+
+/// A press selects a block and a drag moves it; with the focus on one, Left and Right move it by a bar.
 #[component]
 pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> impl IntoElement {
-    let lane = move || match props.size.get() {
-        Size::Small => space::S10.0,
-        Size::Default => space::S12.0,
-        Size::Large => space::S12.0 + space::S4.0,
+    let lane = move || {
+        touch_height(match props.size.get() {
+            Size::Small => space::S8,
+            Size::Default => space::S10,
+            Size::Large => space::S12,
+        })
+        .0
     };
-    let ink = move || props.variant.get() == SongArrangerVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let track_name = move |t: u32| props.tracks.with(|n| n.get(t as usize).cloned().unwrap_or_default());
     let blocks = signal(Vec::<(u32, u32, u32, u32)>::new());
     effect(move || blocks.set(props.values.with(|v| v.chunks_exact(4).map(|q| (q[0], q[1], q[2], q[3].max(1))).collect())));
-    let bars = move || blocks.with(|b| b.iter().map(|&(_, _, s, l)| s + l).max().unwrap_or(0)).max(16).next_multiple_of(4);
+    let bars = move || blocks.with(|b| b.iter().map(|&(_, _, s, l)| s + l).max().unwrap_or(0)).max(16).next_multiple_of(EVERY);
     let rows = move || props.tracks.with(Vec::len) as u32;
     let (wide, chosen) = (signal(0.0f32), signal(None::<usize>));
     let unit = move || wide.get() / bars() as f32;
@@ -107,8 +115,8 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
             return;
         };
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("right", keys.clone(), move |_| shift(i, 1));
-        on_key_with("left", keys.clone(), move |_| shift(i, -1));
+        on_key_with("right", keys, move |_| shift(i, 1));
+        on_key_with("left", keys, move |_| shift(i, -1));
     });
     let head = animated_value(0.0);
     effect(move || {
@@ -120,46 +128,31 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
             animate(&head, 0.0, motion::SLOW, motion::OUT);
         }
     });
-    let ruler = canvas(move || {
-        let (w, n) = (wide.get(), bars());
-        let line = if ink() { color::card_foreground() } else { color::foreground() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0);
-        for k in 0..=n {
-            let x = (k as f32 * w / n as f32).min(w - stroke::BORDER.0);
-            let tick = if k % 4 == 0 { space::S3.0 } else { space::S1.0 };
-            p = p.begin_path().move_to(x, space::S3.0 - tick).line_to(x, space::S3.0).stroke();
-        }
-        p
-    })
-    .h(space::S3)
-    .flex_1()
-    .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0));
-    let lanes = move || canvas(move || {
+    let number = |bar: u32| typeset(text(bar.to_string()), text::CAPTION).flex_1().tabular_nums().text_color(color::muted_foreground);
+    let ruler = dynamic(move || view().flex_1().flex_row().children((0..bars()).step_by(EVERY as usize).map(move |k| number(k + 1))));
+    let lines = canvas(move || {
         let (w, n, h, r) = (wide.get(), bars(), lane(), rows());
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(if ink() { color::border() } else { color::border() })).line_width(stroke::BORDER.0);
-        for k in (0..=n).step_by(4) {
-            let x = (k as f32 * w / n as f32).min(w - stroke::BORDER.0);
-            p = p.begin_path().move_to(x, 0.0).line_to(x, r as f32 * h).stroke();
-        }
-        for t in 1..r {
-            p = p.begin_path().move_to(0.0, t as f32 * h).line_to(w, t as f32 * h).stroke();
-        }
-        p
+        let line = |p: Painter, from: (f32, f32), to: (f32, f32)| p.begin_path().move_to(from.0, from.1).line_to(to.0, to.1).stroke();
+        let p = Painter::new().stroke_color(paint(color::border())).line_width(stroke::BORDER.0);
+        let p = (EVERY..n).step_by(EVERY as usize).fold(p, |p, k| line(p, (k as f32 * w / n as f32, 0.0), (k as f32 * w / n as f32, r as f32 * h)));
+        (1..r).fold(p, |p, t| line(p, (0.0, t as f32 * h), (w, t as f32 * h)))
     })
     .absolute()
     .inset(space::S0);
     let block = move |i: usize, (section, track, start, len): (u32, u32, u32, u32)| {
         let (u, h) = (unit(), lane());
         let drag = animated_value(0.0);
+        let tint = move || series_color(section as usize);
         let name = move || props.sections.with(|s| s.get(section as usize).cloned().unwrap_or_default());
         let picked = move || chosen.get() == Some(i);
+        let long = px(len as f32 * u) - stroke::LINE;
+        let fits = move || measure(&name(), NAME) <= long.0 - CHROME;
+        let words = typeset(text(name).whitespace_nowrap(), NAME).text_color(color::foreground).style_when(move || !fits(), |s| s.hidden());
+        let fill_of = state_transition(view()).flex_1().justify_center().px(space::S1_5).bg(move || tint().opacity(if picked() { opacity::LOW } else { opacity::ERROR_RING })).child(words);
         state_transition(view())
             .role(AccessibilityRole::Button)
             .focusable(true)
-            .label(move || {
-                let lane_name = props.tracks.with(|t| t.get(track as usize).cloned().unwrap_or_default());
-                SharedString::from(word(1).replace("{section}", &name()).replace("{track}", &lane_name).replace("{bar}", &(start + 1).to_string()))
-            })
+            .label(move || fill(&word(1), &[("section", &name()), ("track", &track_name(track)), ("bar", &(start + 1).to_string())]))
             .accessibility_state(move || AccessibilityState { selected: picked(), ..AccessibilityState::default() })
             .on_focus(move || focus.set(Some(i)))
             .on_blur(move || focus.set(None))
@@ -168,19 +161,13 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
                 cx.emit(SongArrangerEvent::Select(i as u32));
             })
             .absolute()
-            .left(px(start as f32 * u + stroke::BORDER.0))
-            .top(px(track as f32 * h + stroke::BORDER.0))
-            .w(px(len as f32 * u - stroke::BORDER.0))
-            .h(px(h - stroke::BORDER.0 * 2.0))
-            .hit_slop(touch_slop(nsh_core::Size::new(px(len as f32 * u - stroke::BORDER.0), px(h - stroke::BORDER.0 * 2.0))))
-            .px(space::S1)
-            .justify_center()
-            .overflow_hidden()
-            .rounded(radius::SM)
-            .bg(move || tint(section))
-            .border(move || if picked() { stroke::BORDER } else { stroke::BORDER })
-            .border_color(move || if picked() { color::foreground() } else { color::background() })
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+            .left(px(start as f32 * u) + stroke::BORDER)
+            .top(px(track as f32 * h))
+            .w(long)
+            .h(px(h))
+            .py(space::S0_5)
+            .group()
+            .cursor(Cursor::Grab)
             .bind_transform(TransformKind::TranslateX, &drag)
             .pan_values(Some(&drag), None)
             .on_pan_end(move |e: &PanEvent| {
@@ -188,35 +175,42 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
                 drag.set(0.0);
                 shift(i, by);
             })
-            .child(typeset(text(name), text::CAPTION).whitespace_nowrap().text_color(color::background).style_when(move || measure(&name(), text::CAPTION) > len as f32 * u - stroke::BORDER.0 - (space::S1.0 + stroke::BORDER.0) * 2.0, |s| s.hidden()))
+            .child(
+                state_transition(view())
+                    .flex_1()
+                    .flex_row()
+                    .overflow_hidden()
+                    .rounded(radius::SM)
+                    .bg(color::card)
+                    .group_focus_visible(ringed)
+                    .style_when(picked, move |s| s.inset_ring(stroke::BORDER).inset_ring_color(tint))
+                    .child(view().w(stroke::RING).bg(tint))
+                    .child(fill_of),
+            )
     };
-    let field = move || {
-        let r = rows();
-        view()
-            .relative()
-            .flex_1()
-            .h(px(r as f32 * lane()))
-            .child(lanes())
-            .children(blocks.get().into_iter().enumerate().map(move |(i, b)| block(i, b)))
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::destructive).bind_transform(TransformKind::TranslateX, &head))
-            .into_element()
-    };
-    let names = move || {
-        view()
-            .w(px(NAMES))
-            .children((0..rows()).map(move |t| typeset(text(move || props.tracks.with(|n| n.get(t as usize).cloned().unwrap_or_default())), text::CAPTION).h(px(lane())).number_of_lines(1).text_color(color::muted_foreground)))
-            .into_element()
-    };
-    view()
+    let playhead = view()
+        .absolute()
+        .top(space::S0)
+        .bottom(space::S0)
+        .left(space::S0)
+        .w(stroke::LINE)
+        .pointer_events(PointerEvents::None)
+        .bg(color::primary)
+        .bind_transform(TransformKind::TranslateX, &head)
+        .child(view().absolute().top(-space::S1).left((stroke::LINE - space::S2) / 2.0).size(space::S2).rounded(radius::FULL).bg(color::primary));
+    let lanes = view()
+        .relative()
+        .flex_1()
+        .h(move || px(rows() as f32 * lane()))
+        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+        .child(lines)
+        .child(dynamic(move || view().absolute().inset(space::S0).children(blocks.get().into_iter().enumerate().map(move |(i, b)| block(i, b))).into_element()))
+        .child(playhead);
+    let title = move |t: u32| view().h(move || px(lane())).justify_center().child(typeset(text(move || track_name(t)).number_of_lines(1), text::BODY).text_color(color::foreground));
+    let names = dynamic(move || view().w(NAMES).children((0..rows()).map(title)).into_element());
+    let length = typeset(text(move || fill(&word(0), &[("bars", &bars().to_string())])).number_of_lines(1), text::CAPTION).w(NAMES).tabular_nums().text_color(color::muted_foreground);
+    frame(view(), move || props.variant.get() == SongArrangerVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
-        .w_full()
-        .gap(space::S1)
-        .p(space::S2)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if ink() { color::card() } else { color::foreground() })
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .child(view().flex_row().items_center().gap(space::S1).child(typeset(text(move || word(0).replace("{bars}", &bars().to_string())), text::LABEL).w(px(NAMES)).text_color(move || if ink() { color::card_foreground() } else { color::foreground() })).child(ruler))
-        .child(view().flex_row().gap(space::S1).child(dynamic(names)).child(dynamic(field)))
+        .child(view().gap(space::S2).child(view().flex_row().child(length).child(ruler)).child(view().flex_row().border_y(stroke::BORDER).border_color(color::border).child(names).child(lanes)))
 }

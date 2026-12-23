@@ -1,4 +1,4 @@
-//! 0335 ArpeggiatorPanel: the mode selector and latch key report.
+//! 0335 ArpeggiatorPanel: the choice of modes and the latch button report.
 
 use ely_nsh_shadcn::arpeggiator_panel;
 use nsh_core::prelude::*;
@@ -13,9 +13,9 @@ fn Probe() -> impl IntoElement {
         .child(
             arpeggiator_panel()
                 .label("arp")
-                .modes(vec!["UP".into(), "DOWN".into()])
+                .modes(vec!["Up".into(), "Down".into()])
                 .rates(vec!["1/8".into(), "1/16".into()])
-                .labels(vec!["OCT".into(), "GATE".into(), "LATCH".into()])
+                .labels(vec!["Octaves".into(), "Gate".into(), "Latch".into(), "Mode".into(), "Rate".into()])
                 .on_mode(move |i: &u32| said.set(format!("mode {i}")))
                 .on_latch(move |on: &bool| said.set(format!("latch {on}"))),
         )
@@ -25,10 +25,10 @@ fn Probe() -> impl IntoElement {
 fn mode_and_latch_report() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    app.press("text:DOWN").unwrap();
+    app.press("text:Down").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:mode 1"), "{:?}", app.screen().texts());
-    app.press("label:LATCH").unwrap();
+    app.press("label:Latch").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:latch true"), "{:?}", app.screen().texts());
 }

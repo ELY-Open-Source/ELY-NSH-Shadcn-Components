@@ -1,28 +1,29 @@
-//! 0335 ArpeggiatorPanel: mode and rate selectors, an octave detent knob and a gate knob over a live preview; the preview redraws the arpeggio and a playhead steps through it at the rate (reference image 4 knob row, image 5 graticule).
+//! 0335 ArpeggiatorPanel: the order, rate, range and gate of an arpeggio, drawn over its controls note by note as it plays.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::state_transition,
     styled::{
-        knob::{KnobVariant, knob},
-        segmented_control::{SegmentedControlVariant, segmented_control},
-        stepped_knob::{SteppedKnobVariant, stepped_knob},
+        form::frame,
+        icon::IconGlyph,
+        knob::{KnobElement, knob, paint},
+        look::raised,
+        segmented_control::segmented_control,
         text::typeset,
+        toggle_button::{ToggleButtonVariant, toggle_button},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
-/// The look of an [`ArpeggiatorPanel`]; `panel` is the zero value.
+/// The look of an [`ArpeggiatorPanel`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ArpeggiatorPanelVariant {
-    /// Bone panel, ink controls.
+    /// In a card.
     #[default]
-    Panel,
-    /// Ink panel, light controls.
-    Ink,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`ArpeggiatorPanel`].
@@ -39,13 +40,13 @@ pub struct ArpeggiatorPanelProps {
     /// The mode, the rate, the octave count 1 to 4, and the gate 0 to 1.
     #[prop(default)]
     pub values: Prop<Vec<f32>>,
-    /// The octave knob, gate knob and latch key legends.
+    /// The names of the octave knob, the gate knob and the latch button, then the headings of the modes and the rates.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ArpeggiatorPanelVariant>,
-    /// The panel scale.
+    /// The widest it gets, 320, 384 or 448 pt, and the size of its knobs.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -72,8 +73,18 @@ pub enum ArpeggiatorPanelEvent {
 
 /// The chord the preview arpeggiates, in semitones.
 const TRIAD: [u32; 3] = [0, 4, 7];
+
 /// The preview tempo; a quarter is one beat.
 const PREVIEW_BPM: f32 = 120.0;
+
+/// The height of the preview.
+const SCREEN: Points = px(space::S16.0 + space::S4.0);
+
+/// The height of a note in the preview.
+const NOTE: Points = space::S1_5;
+
+/// The least gate, and its step.
+const GATE: f32 = 0.05;
 
 /// The preview's semitone per step for `mode` over `octaves`.
 fn pattern(mode: u32, octaves: u32) -> Vec<u32> {
@@ -86,15 +97,14 @@ fn pattern(mode: u32, octaves: u32) -> Vec<u32> {
     }
 }
 
-/// An arpeggiator, narrowing to the width given: the selectors and knobs set the pattern; the latch key holds it.
+/// The preview redraws as the controls move and steps through the notes at the rate; latch keeps the arpeggio going.
 #[component]
 pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanelEvent>) -> impl IntoElement {
-    let wide = move || match props.size.get() {
-        Size::Small => space::S16.0 * 3.0,
-        Size::Default => space::S16.0 * 4.0,
-        Size::Large => space::S16.0 * 5.0,
+    let widest = move || match props.size.get() {
+        Size::Small => space::S16 * 5.0,
+        Size::Default => space::S16 * 6.0,
+        Size::Large => space::S16 * 7.0,
     };
-    let ink = move || props.variant.get() == ArpeggiatorPanelVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let pick = move |i: usize, or: f32| props.values.with(|v| v.get(i).copied().unwrap_or(or));
     let (mode, rate, octaves, gate, latch) = (signal(0u32), signal(0u32), signal(1u32), signal(0.5f32), signal(false));
@@ -102,7 +112,7 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         mode.set(pick(0, 0.0) as u32 % 4);
         rate.set(pick(1, 1.0) as u32);
         octaves.set((pick(2, 1.0) as u32).clamp(1, 4));
-        gate.set(pick(3, 0.5).clamp(0.05, 1.0));
+        gate.set(pick(3, 0.5).clamp(GATE, 1.0));
     });
     let notes = move || pattern(mode.get(), octaves.get());
     let head = animated_value(0.0);
@@ -115,134 +125,77 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         }
         head.keyframes([Keyframe::new(0.0), Keyframe::new(n as f32)], KeyframeTiming::new(step_ms * n as f32).easing(motion::steps(n)).infinite());
     });
-    let preview = move || canvas(move || {
-        let (seq, w, g) = (notes(), wide(), gate.get());
-        let h = space::S16.0;
-        let (n, top) = (seq.len().max(1) as f32, (octaves.get() * 12) as f32);
-        let col = w / n;
-        let line = if ink() { color::border() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0);
-        for o in 0..=octaves.get() {
-            let y = h - (o * 12) as f32 / top * (h - space::S2.0) - space::S1.0;
-            p = p.begin_path().move_to(0.0, y).line_to(w, y).stroke();
-        }
-        p = p.fill_color(nsh_core::prelude::color(if ink() { color::primary() } else { color::foreground() }));
-        for (i, semitone) in seq.iter().enumerate() {
-            let y = h - *semitone as f32 / top * (h - space::S2.0) - space::S2.0;
-            p = p.fill_rect(i as f32 * col + stroke::BORDER.0, y, (col * g - stroke::BORDER.0).max(stroke::BORDER.0), space::S1.0);
-        }
-        p
-    })
-    .absolute()
-    .inset(space::S0);
-    let screen = move || {
-        let n = notes().len().max(1) as f32;
-        let col = wide() / n;
-        view()
-            .relative()
-            .w(px(wide()))
-            .h(space::S16)
-            .overflow_hidden()
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(move || if ink() { color::border() } else { color::foreground() })
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(col)).bg(color::border).bind_transform(TransformKind::TranslateX, &head.interpolate(&[0.0, n], &[0.0, n * col])))
-            .child(preview())
-            .into_element()
+    let room = signal(0.0f32);
+    let preview = move || {
+        let seq = notes();
+        let n = seq.len().max(1) as f32;
+        let col = room.get() / n;
+        let drawing = canvas(move || {
+            let top = (octaves.get() * 12) as f32;
+            let y = |semitone: u32| SCREEN.0 - space::S4.0 - semitone as f32 / top * (SCREEN.0 - space::S8.0);
+            let lines = Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::border()));
+            let p = (0..=octaves.get()).fold(lines, |p, o| p.begin_path().move_to(0.0, y(o * 12)).line_to(room.get(), y(o * 12)).stroke());
+            seq.iter().enumerate().fold(p, |p, (i, semitone)| {
+                let at = i as f32;
+                let sounds = head.interpolate(&[at - 0.01, at, at + 0.99, at + 1.0], &[0.0, 1.0, 1.0, 0.0]);
+                let area = Bounds::new(Point::new(px(at * col) + stroke::LINE, px(y(*semitone)) - NOTE / 2.0), nsh_core::Size::new(px((col * gate.get() - stroke::LINE.0).max(NOTE.0)), NOTE));
+                let bar = |p: Painter| p.begin_path().round_rect(area, NOTE / 2.0).fill();
+                bar(bar(p.global_alpha(1.0).fill_color(paint(color::primary()))).global_alpha(&sounds).fill_color(paint(color::chart_1())))
+            })
+        });
+        let step = view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(col)).bg(color::accent).bind_transform(TransformKind::TranslateX, &head.interpolate(&[0.0, n], &[0.0, n * col]));
+        view().absolute().inset(space::S0).child(step).child(drawing.absolute().inset(space::S0)).into_element()
     };
-    let caption = move |i: usize| typeset(text(move || word(i)), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() });
-    let hold = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(word(2)))
-        .selected(latch)
-        .on_press(move || {
-            let on = !latch.get_untracked();
-            latch.set(on);
-            cx.emit(ArpeggiatorPanelEvent::Latch(on));
-        })
-        .flex_row()
-        .items_center()
-        .gap(space::S1)
-        .px(space::S2)
-        .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::SM)
+    let screen = view()
+        .relative()
+        .h(SCREEN + stroke::BORDER * 2.0)
+        .overflow_hidden()
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(move || if ink() { color::border() } else { color::foreground() })
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if latch.get() { color::success() } else { color::muted() }))
-        .child(caption(2));
-    view()
+        .border_color(color::border)
+        .bg(raised)
+        .on_layout(move |b: &Bounds<Points>| room.set((b.size.width - stroke::BORDER * 2.0).0))
+        .child(dynamic(preview));
+    let modes = segmented_control().label(move || word(3)).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
+        mode.set(*i);
+        cx.emit(ArpeggiatorPanelEvent::Mode(*i));
+    });
+    let rates = segmented_control().label(move || word(4)).items(props.rates).value(move || rate.get()).size(Size::Small).on_change(move |i: &u32| {
+        rate.set(*i);
+        cx.emit(ArpeggiatorPanelEvent::Rate(*i));
+    });
+    let dial = move |at: usize, knob: KnobElement, figure: Memo<SharedString>| {
+        view()
+            .items_center()
+            .gap(space::S1)
+            .child(knob.label(move || word(at)).size(props.size))
+            .child(typeset(text(move || word(at)).number_of_lines(1), text::LABEL).text_color(color::foreground))
+            .child(typeset(text(figure), text::BODY).tabular_nums().text_color(color::muted_foreground))
+    };
+    let range = knob().value(move || octaves.get() as f32).min(1.0).max(4.0).step(1.0).on_change(move |v: &f32| {
+        let to = v.round() as u32;
+        octaves.set(to);
+        cx.emit(ArpeggiatorPanelEvent::Octaves(to));
+    });
+    let length = knob().value(move || gate.get()).min(GATE).max(1.0).step(GATE).on_change(move |v: &f32| {
+        gate.set(*v);
+        cx.emit(ArpeggiatorPanelEvent::Gate(*v));
+    });
+    let hold = toggle_button().label(move || word(2)).icon(Some(IconGlyph::Lock)).pressed(move || latch.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+        latch.set(*on);
+        cx.emit(ArpeggiatorPanelEvent::Latch(*on));
+    });
+    let dials = view()
+        .flex_row()
+        .gap(space::S6)
+        .child(dial(0, range, computed(move || SharedString::from(octaves.get().to_string()))))
+        .child(dial(1, length, computed(move || SharedString::from(format!("{:.0}%", gate.get() * 100.0)))));
+    frame(view(), move || props.variant.get() == ArpeggiatorPanelVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
         .self_start()
-        .max_w(relative(1.0))
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .gap(space::S3)
-        .p(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if ink() { color::card() } else { color::foreground() })
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .child(dynamic(screen))
-        .child(
-            segmented_control()
-                .label(props.label)
-                .items(props.modes)
-                .value(Prop::bind(move || mode.get()))
-                .variant(SegmentedControlVariant::Default)
-                .size(Size::Small)
-                .on_change(move |i: &u32| {
-                    mode.set(*i);
-                    cx.emit(ArpeggiatorPanelEvent::Mode(*i));
-                }),
-        )
-        .child(
-            segmented_control()
-                .label(props.label)
-                .items(props.rates)
-                .value(Prop::bind(move || rate.get()))
-                .size(Size::Small)
-                .on_change(move |i: &u32| {
-                    rate.set(*i);
-                    cx.emit(ArpeggiatorPanelEvent::Rate(*i));
-                }),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_end()
-                .gap(space::S4)
-                .child(
-                    view().items_center().gap(space::S1).child(
-                        stepped_knob()
-                            .label(Prop::bind(move || word(0)))
-                            .positions(Prop::bind(move || (1..=4).map(|o: u32| SharedString::from(o.to_string())).collect::<Vec<_>>()))
-                            .value(Prop::bind(move || octaves.get() - 1))
-                            .variant(Prop::bind(move || if ink() { SteppedKnobVariant::Filled } else { SteppedKnobVariant::Default }))
-                            .size(props.size)
-                            .on_change(move |i: &u32| {
-                                octaves.set(i + 1);
-                                cx.emit(ArpeggiatorPanelEvent::Octaves(i + 1));
-                            }),
-                    ),
-                )
-                .child(
-                    view().items_center().gap(space::S1).child(
-                        knob()
-                            .label(Prop::bind(move || word(1)))
-                            .value(Prop::bind(move || gate.get()))
-                            .min(0.05)
-                            .max(1.0)
-                            .step(0.05)
-                            .variant(Prop::bind(move || if ink() { KnobVariant::Filled } else { KnobVariant::Default }))
-                            .size(props.size)
-                            .on_change(move |g: &f32| {
-                                gate.set(*g);
-                                cx.emit(ArpeggiatorPanelEvent::Gate(*g));
-                            }),
-                    ),
-                )
-                .child(hold),
-        )
+        .max_w(widest)
+        .child(screen)
+        .child(view().gap(space::S4).child(modes).child(rates))
+        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(hold))
 }

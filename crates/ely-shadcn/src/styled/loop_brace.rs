@@ -1,4 +1,4 @@
-//! 0341 LoopBrace: a loop brace over a bar ruler; the in and out handles and the brace body follow the finger natively, the span is derived on the render thread, and a release snaps to the nearest bar (reference image 5 graticule, image 1 hatch).
+//! 0341 LoopBrace: a span of bars to repeat, held between two handles over a ruler; it snaps to the nearest bar.
 
 use nsh_core::{TransformKind, keymap::When, prelude::*};
 
@@ -6,18 +6,22 @@ use crate::{
     Size,
     adaptive::{touch_height, touch_slop},
     motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        knob::paint,
+        look::{raised, ringed},
+        text::{fill, typeset},
+    },
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`LoopBrace`]; `paper` is the zero value.
+/// The look of a [`LoopBrace`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LoopBraceVariant {
-    /// An accent brace over a bone ruler.
+    /// A ruler with a border.
     #[default]
-    Paper,
-    /// A signal brace over an ink ruler.
-    Ink,
+    Outline,
+    /// A ruler with a quiet fill.
+    Secondary,
 }
 
 /// The props of [`LoopBrace`].
@@ -31,13 +35,13 @@ pub struct LoopBraceProps {
     /// Bars on the ruler, 4 to 64.
     #[prop(default = 16)]
     pub total: Prop<u32>,
-    /// The in and out legends, the readout with `{start}` and `{end}`, and the length with `{n}`.
+    /// What screen readers call the two handles, the readout with `{start}` and `{end}`, and the length with `{n}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<LoopBraceVariant>,
-    /// The ruler height: 32, 48 or 64 pt.
+    /// The height of the ruler: 40, 48 or 64 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -50,7 +54,7 @@ pub enum LoopBraceEvent {
     Change(u32, u32),
 }
 
-/// Which part of the brace a drag or the keys move.
+/// Which part of the loop a drag or the keys move.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Part {
     In,
@@ -58,15 +62,23 @@ enum Part {
     Body,
 }
 
-/// A loop brace: drag a handle or the body; with a handle or the body focused, the arrow keys move it by a bar.
+/// The width of a handle.
+const HANDLE: Points = space::S3;
+
+/// Bars from one number to the next.
+const EVERY: u32 = 4;
+
+/// A handle or the span between them follows the finger; with the focus on one, Left and Right move it by a bar.
 #[component]
 pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoElement {
-    let tall = move || match props.size.get() {
-        Size::Small => space::S10.0,
-        Size::Default => space::S12.0 + space::S4.0,
-        Size::Large => space::S16.0,
+    let tall = move || {
+        touch_height(match props.size.get() {
+            Size::Small => space::S10,
+            Size::Default => space::S12,
+            Size::Large => space::S16,
+        })
     };
-    let ink = move || props.variant.get() == LoopBraceVariant::Ink;
+    let quiet = move || props.variant.get() == LoopBraceVariant::Secondary;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let total = move || props.total.get().clamp(4, 64);
     let (span, wide) = (signal((0u32, 4u32)), signal(0.0f32));
@@ -110,118 +122,106 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
             return;
         };
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("right", keys.clone(), move |_| nudge(part, 1));
-        on_key_with("left", keys.clone(), move |_| nudge(part, -1));
+        on_key_with("right", keys, move |_| nudge(part, 1));
+        on_key_with("left", keys, move |_| nudge(part, -1));
     });
-    let readout = move || {
-        let (s, e) = span.get();
-        (word(2).replace("{start}", &(s + 1).to_string()).replace("{end}", &e.to_string()), word(3).replace("{n}", &(e - s).to_string()))
-    };
-    let lit = move || if ink() { color::success() } else { color::primary() };
+    let bars = move || fill(&word(2), &[("start", &(span.get().0 + 1).to_string()), ("end", &span.get().1.to_string())]);
+    let length = move || fill(&word(3), &[("n", &(span.get().1 - span.get().0).to_string())]);
     let ruler = canvas(move || {
-        let (w, h, n) = (wide.get(), tall(), total());
-        let line = if ink() { color::card_foreground() } else { color::foreground() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h - stroke::BORDER.0).line_to(w, h - stroke::BORDER.0).stroke();
-        for k in 0..=n {
-            let x = (k as f32 * w / n as f32).min(w - stroke::BORDER.0);
-            let tick = if k % 4 == 0 { h * 0.5 } else { h * 0.25 };
-            p = p.begin_path().move_to(x, h - tick).line_to(x, h).stroke();
-        }
-        p
+        let (w, h, n) = (wide.get(), tall().0, total());
+        (1..n).fold(Painter::new().stroke_color(paint(color::input())).line_width(stroke::BORDER.0), |p, k| {
+            let x = k as f32 * w / n as f32;
+            let tick = if k % EVERY == 0 { h } else { space::S2.0 };
+            p.begin_path().move_to(x, h - tick).line_to(x, h).stroke()
+        })
     })
     .absolute()
     .inset(space::S0);
     let numbers = move || {
         let (n, u) = (total(), unit());
-        view().absolute().inset(space::S0).children((0..n).step_by(4).map(move |k| typeset(text((k + 1).to_string()), text::CAPTION).absolute().left(px(k as f32 * u + space::S1.0)).top(space::S0).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }))).into_element()
+        let number = move |k: u32| typeset(text((k + 1).to_string()), text::CAPTION).absolute().left(px(k as f32 * u) + space::S1_5).top(space::S1).tabular_nums().text_color(color::muted_foreground);
+        view().absolute().inset(space::S0).children((0..n).step_by(EVERY as usize).map(number)).into_element()
     };
     let handle = move |part: Part, value: AnimatedValue| {
-        let at = value.add(&shift);
-        let legend = if part == Part::In { 0 } else { 1 };
-        state_transition(view())
+        let first = part == Part::In;
+        let grip = view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(color::primary_foreground);
+        let handle = state_transition(view())
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || SharedString::from({
-                let (at, n) = readout();
-                format!("{} {at} {n}", word(legend))
-            }))
+            .label(move || SharedString::from(format!("{} {} {}", word(usize::from(!first)), bars(), length())))
             .on_focus(move || focus.set(Some(part)))
             .on_blur(move || focus.set(None))
             .absolute()
             .top(space::S0)
-            .left(px(-space::S2.0))
-            .w(space::S4)
-            .h(move || touch_height(px(tall())))
+            .bottom(space::S0)
+            .left(if first { space::S0 } else { -HANDLE })
+            .w(HANDLE)
             .items_center()
-            .hit_slop(move || touch_slop(nsh_core::Size::new(space::S4, px(tall()))))
-            .bind_transform(TransformKind::TranslateX, &at)
+            .justify_center()
+            .bg(color::primary)
+            .cursor(Cursor::EwResize)
+            .hit_slop(move || touch_slop(nsh_core::Size::new(HANDLE, tall())))
+            .bind_transform(TransformKind::TranslateX, &value.add(&shift))
             .pan_values(Some(&value), None)
             .on_pan_end(move |e: &PanEvent| {
                 let (s, en) = span.get_untracked();
-                let bar = (e.value_x.expect("a brace handle's pan binds X") / unit().max(1.0)).round() as i32;
-                if part == Part::In { place(bar, en as i32) } else { place(s as i32, bar) }
+                let bar = (e.value_x.expect("a loop handle's pan binds X") / unit().max(1.0)).round() as i32;
+                if first { place(bar, en as i32) } else { place(s as i32, bar) }
             })
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(view().w(stroke::BORDER).h_full().bg(lit))
-            .child(typeset(text(move || word(legend)), text::CAPTION).absolute().whitespace_nowrap().top(space::S0).left(if part == Part::In { space::S3 } else { px(-space::S6.0) }).text_color(lit))
+            .focus_visible(ringed)
+            .child(grip);
+        if first { handle.rounded_l(radius::MD) } else { handle.rounded_r(radius::MD) }
     };
     let body = move || {
         let w = wide.get().max(1.0);
         state_transition(view())
-        .role(AccessibilityRole::Adjustable)
-        .focusable(true)
-        .label(move || SharedString::from({
-            let (at, n) = readout();
-            format!("{} {at} {n}", props.label.get())
-        }))
-        .on_focus(move || focus.set(Some(Part::Body)))
-        .on_blur(move || focus.set(None))
-        .absolute()
-        .left(space::S0)
-        .top(space::S0)
-        .bottom(space::S0)
-        .w(px(w))
-        .origin_left()
-        .bind_transform(TransformKind::TranslateX, &a.add(&shift))
-        .bind_transform(TransformKind::ScaleX, &b.sub(&a).div(w))
-        .pan_values(Some(&shift), None)
-        .on_pan_end(move |e: &PanEvent| {
-            let bars = (e.value_x.expect("a brace body's pan binds X") / unit().max(1.0)).round() as i32;
-            shift.set(0.0);
-            nudge(Part::Body, bars);
-        })
-        .bg(color::border)
-        .border_t(stroke::BORDER)
-        .border_color(lit)
-        .focus_visible(|s| s.bg(color::primary))
-        .into_element()
+            .role(AccessibilityRole::Adjustable)
+            .focusable(true)
+            .label(move || SharedString::from(format!("{} {} {}", props.label.get(), bars(), length())))
+            .on_focus(move || focus.set(Some(Part::Body)))
+            .on_blur(move || focus.set(None))
+            .absolute()
+            .left(space::S0)
+            .top(space::S0)
+            .bottom(space::S0)
+            .w(px(w))
+            .origin_left()
+            .cursor(Cursor::Grab)
+            .bind_transform(TransformKind::TranslateX, &a.add(&shift))
+            .bind_transform(TransformKind::ScaleX, &b.sub(&a).div(w))
+            .pan_values(Some(&shift), None)
+            .on_pan_end(move |e: &PanEvent| {
+                let bars = (e.value_x.expect("a loop body's pan binds X") / unit().max(1.0)).round() as i32;
+                shift.set(0.0);
+                nudge(Part::Body, bars);
+            })
+            .bg(|| color::primary().opacity(opacity::TINT))
+            .border_y(stroke::LINE)
+            .border_color(color::primary)
+            .hover(|s| s.bg(|| color::primary().opacity(opacity::REST)))
+            .focus_visible(|s| s.bg(|| color::primary().opacity(opacity::LOW)))
+            .into_element()
     };
-    view()
-        .role(AccessibilityRole::Group)
-        .label(props.label)
+    let strip = view()
+        .relative()
         .w_full()
-        .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .justify_between()
-                .child(typeset(text(move || readout().0), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(move || readout().1), text::LABEL).text_color(color::muted_foreground)),
-        )
-        .child(
-            view()
-                .relative()
-                .w_full()
-                .h(move || touch_height(px(tall())))
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(move || if ink() { color::card() } else { color::card() })
-                .on_layout(move |bounds: &Bounds<Points>| wide.set(bounds.size.width.0))
-                .child(ruler)
-                .child(dynamic(numbers))
-                .child(dynamic(body))
-                .child(handle(Part::In, a))
-                .child(handle(Part::Out, b)),
-        )
+        .h(move || tall() + stroke::BORDER * 2.0)
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
+        .border_color(move || if quiet() { AdaptiveColor::TRANSPARENT } else { color::input() })
+        .bg(move || if quiet() { color::muted() } else { raised() })
+        .style_when(move || !quiet(), |s| s.shadow(shadow::XS))
+        .on_layout(move |b: &Bounds<Points>| wide.set((b.size.width - stroke::BORDER * 2.0).0))
+        .child(ruler)
+        .child(dynamic(numbers))
+        .child(dynamic(body))
+        .child(handle(Part::In, a))
+        .child(handle(Part::Out, b));
+    let head = view()
+        .flex_row()
+        .justify_between()
+        .gap(space::S3)
+        .child(typeset(text(bars).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground))
+        .child(typeset(text(length).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
+    view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S2).child(head).child(strip)
 }

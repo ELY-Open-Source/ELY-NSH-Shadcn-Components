@@ -1,26 +1,27 @@
-//! 0338 SwingControl: one bar of note pairs; a drag across the strip pushes every offbeat late on the render thread, the readout counts the swing, and straight time snaps the offbeats home (reference image 5 graticule, image 3 key strips).
+//! 0338 SwingControl: how late every other note of a bar comes, shown as notes that a drag pushes off their places.
 
 use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::touch_height,
     motion::{animate, state_transition},
     styled::{
-        segmented_control::{SegmentedControlVariant, segmented_control},
-        text::typeset,
+        crossfader::choice,
+        look::{raised, ringed},
+        text::{fill, typeset},
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`SwingControl`]; `paper` is the zero value.
+/// The look of a [`SwingControl`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SwingControlVariant {
-    /// Ink notes on a bone strip.
+    /// A strip with a border.
     #[default]
-    Paper,
-    /// Accent notes on an ink strip.
-    Ink,
+    Outline,
+    /// A strip with a quiet fill.
+    Secondary,
 }
 
 /// The props of [`SwingControl`].
@@ -34,16 +35,16 @@ pub struct SwingControlProps {
     /// The grid names, eighths first.
     #[prop(default)]
     pub grids: Prop<Vec<SharedString>>,
-    /// The grid in use.
+    /// The grid in use: its index.
     #[prop(default)]
     pub grid: Prop<u32>,
-    /// The readout with `{value}` and the straight legend.
+    /// The readout with `{value}`, the word for no swing, and the name of the choice of grids.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SwingControlVariant>,
-    /// The strip height: 48, 64 or 80 pt.
+    /// The height of the strip: 48, 64 or 80 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -62,15 +63,21 @@ pub enum SwingControlEvent {
 /// One percent of swing as a share of the range.
 const STEP: f32 = 0.04;
 
-/// A swing control: drag across the strip, or with focus use the arrow keys.
+/// The length of a note as a share of its pair's.
+const NOTE: f32 = 0.2;
+
+/// How far a pair's second note moves at most, as a share of the pair.
+const REACH: f32 = 0.25;
+
+/// A drag along the strip swings the notes; with the focus, Left and Right do and 0 sets them straight.
 #[component]
 pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S12.0 + space::S4.0,
-        Size::Default => space::S16.0,
-        Size::Large => space::S16.0 + space::S4.0,
+        Size::Small => space::S12,
+        Size::Default => space::S16,
+        Size::Large => space::S16 + space::S4,
     };
-    let ink = move || props.variant.get() == SwingControlVariant::Ink;
+    let quiet = move || props.variant.get() == SwingControlVariant::Secondary;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let (amount, grid, wide) = (signal(0.0f32), signal(0u32), signal(0.0f32));
     effect(move || amount.set(props.value.get().clamp(0.0, 1.0)));
@@ -79,8 +86,7 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
     let drag = animated_value(0.0);
     effect(move || animate(&drag, amount.get() * wide.get(), motion::BASE, motion::OUT));
     let commit = move |to: f32| {
-        let to = (to / STEP).round() * STEP;
-        let to = to.clamp(0.0, 1.0);
+        let to = ((to / STEP).round() * STEP).clamp(0.0, 1.0);
         amount.set(to);
         animate(&drag, to * wide.get_untracked(), motion::FAST, motion::OUT);
         cx.emit(SwingControlEvent::Change(to));
@@ -91,44 +97,29 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("right", keys.clone(), move |_| commit(amount.get_untracked() + STEP));
-        on_key_with("left", keys.clone(), move |_| commit(amount.get_untracked() - STEP));
-        on_key_with("0", keys.clone(), move |_| commit(0.0));
+        on_key_with("right", keys, move |_| commit(amount.get_untracked() + STEP));
+        on_key_with("left", keys, move |_| commit(amount.get_untracked() - STEP));
+        on_key_with("0", keys, move |_| commit(0.0));
     });
     let percent = move || (50.0 + amount.get() * 25.0).round();
-    let readout = move || if amount.get() == 0.0 { word(1) } else { SharedString::from(word(0).replace("{value}", &format!("{:.0}", percent()))) };
-    let note = move || if ink() { color::primary() } else { color::foreground() };
-    let staff = canvas(move || {
-        let (w, h, n) = (wide.get(), tall(), pairs());
-        let slot = w / n as f32;
-        let line = if ink() { color::border() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line)).line_width(stroke::BORDER.0).begin_path().move_to(0.0, h / 2.0).line_to(w, h / 2.0).stroke();
-        for k in 0..n {
-            let x = k as f32 * slot;
-            p = p.begin_path().move_to(x, space::S2.0).line_to(x, h - space::S2.0).stroke().begin_path().move_to(x + slot * 0.75, h - space::S3.0).line_to(x + slot * 0.75, h - space::S2.0).stroke();
-            p = p.fill_color(nsh_core::prelude::color(note())).fill_rect(x + stroke::BORDER.0, h / 2.0 - space::S2.0, slot * 0.4, space::S4.0);
-        }
-        p
-    })
-    .absolute()
-    .inset(space::S0);
-    let offbeats = move || {
+    let straight = move || amount.get() == 0.0;
+    let readout = move || if straight() { word(1) } else { fill(&word(0), &[("value", &format!("{:.0}", percent()))]) };
+    let notes = move || {
         let (w, n) = (wide.get(), pairs());
-        let slot = w / n as f32;
-        let shift = drag.interpolate(&[0.0, w.max(1.0)], &[0.0, slot * 0.25]);
+        let pair = w / n as f32;
+        let shift = drag.interpolate(&[0.0, w.max(1.0)], &[0.0, pair * REACH]);
+        let note = move |at: f32| {
+            let high = space::S6;
+            view().absolute().left(px(at * pair) + space::S1).top((tall() - high) / 2.0 - stroke::BORDER).w(px(pair * NOTE)).h(high).rounded(radius::CHECK)
+        };
+        let line = move |k: i32| view().absolute().left(px(k as f32 * pair)).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::border);
         view()
             .absolute()
             .inset(space::S0)
-            .children((0..n).map(move |k| {
-                view()
-                    .absolute()
-                    .left(px(k as f32 * slot + slot / 2.0 + stroke::BORDER.0))
-                    .top(px(tall() / 2.0 - space::S2.0))
-                    .w(px(slot * 0.4))
-                    .h(space::S4)
-                    .bg(color::primary)
-                    .bind_transform(TransformKind::TranslateX, &shift)
-            }))
+            .children((1..n).map(line))
+            .children((0..n).map(move |k| note(k as f32).bg(|| color::primary().opacity(opacity::REST))))
+            .children((0..n).map(move |k| note(k as f32 + 0.5).border(stroke::BORDER).border_color(color::input)))
+            .children((0..n).map(move |k| note(k as f32 + 0.5).bg(color::primary).bind_transform(TransformKind::TranslateX, &shift)))
             .into_element()
     };
     let strip = state_transition(view())
@@ -140,40 +131,32 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
         .on_blur(move || focused.set(false))
         .relative()
         .w_full()
-        .h(move || touch_height(px(tall())))
+        .h(move || touch_height(tall()))
         .overflow_hidden()
-        .rounded(radius::MD)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .focus_visible(|s| s.border_color(color::ring))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(px(wide.get()), px(tall()))))
-        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+        .border_color(move || if quiet() { AdaptiveColor::TRANSPARENT } else { color::input() })
+        .bg(move || if quiet() { color::muted() } else { raised() })
+        .style_when(move || !quiet(), |s| s.shadow(shadow::XS))
+        .cursor(Cursor::EwResize)
+        .focus_visible(ringed)
+        .on_layout(move |b: &Bounds<Points>| wide.set((b.size.width - stroke::BORDER * 2.0).0))
         .pan_values(Some(&drag), None)
         .on_pan_end(move |e: &PanEvent| commit(e.value_x.expect("a swing strip's pan binds X") / wide.get_untracked().max(1.0)))
-        .child(staff)
-        .child(dynamic(offbeats));
-    view()
-        .w_full()
+        .child(dynamic(notes));
+    let pick = move |i: usize| {
+        grid.set(i as u32);
+        cx.emit(SwingControlEvent::Grid(i as u32));
+    };
+    let grids = choice(move || SharedString::from(format!("{} {}", props.label.get(), word(2)).trim_end().to_string()), move || props.grids.get(), move || grid.get() as usize, pick);
+    let figure = typeset(text(readout).number_of_lines(1), text::STAT).tabular_nums().text_color(move || if straight() { color::muted_foreground() } else { color::foreground() });
+    let head = view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
         .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .justify_between()
-                .items_center()
-                .child(typeset(text(readout), text::STAT).text_color(move || if amount.get() == 0.0 { color::muted_foreground() } else { color::foreground() }))
-                .child(
-                    segmented_control()
-                        .label(props.label)
-                        .items(props.grids)
-                        .value(Prop::bind(move || grid.get()))
-                        .variant(SegmentedControlVariant::Default)
-                        .size(Size::Small)
-                        .on_change(move |i: &u32| {
-                            grid.set(*i);
-                            cx.emit(SwingControlEvent::Grid(*i));
-                        }),
-                ),
-        )
-        .child(strip)
+        .child(figure)
+        .child(view().flex_row().items_center().gap(space::S3).child(typeset(text(move || word(2)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)).child(grids));
+    view().w_full().gap(space::S3).child(head).child(strip)
 }
