@@ -1,7 +1,7 @@
-//! 0253 ImageUploader: the empty frame asks for a picture; an upload shows its share; a filled frame replaces and removes.
+//! 0253 ImageUploader: the empty frame asks for a picture and takes a dropped one; an upload shows its share; a filled frame replaces and removes.
 
 use ely_nsh_shadcn::{ImageUploaderVariant, image_uploader};
-use nsh_core::prelude::*;
+use nsh_core::{platform::Os, prelude::*};
 
 use crate::start;
 
@@ -16,17 +16,47 @@ fn Probe() -> impl IntoElement {
     view()
         .w(px(200.0))
         .child(text(move || format!("said:{}", said.get())))
-        .child(image_uploader().label("empty").labels(labels.clone()).on_choose(move || said.set("choose".into())))
-        .child(image_uploader().label("full").src("b.png").labels(labels.clone()).on_remove(move || said.set("remove".into())))
+        .child(image_uploader().label("empty").labels(labels.clone()).on_choose(move || said.set("choose".into())).on_drop(move |f: &Vec<SharedString>| said.set(format!("drop {}", f.join(" ")))))
+        .child(image_uploader().label("full").src("b.png").labels(labels.clone()).on_choose(move || said.set("swap".into())).on_remove(move || said.set("remove".into())))
         .child(image_uploader().label("busy").src("a.png").progress(Some(0.4)).labels(labels).variant(ImageUploaderVariant::Wide))
 }
 
 #[test]
 fn the_frame_asks_shows_and_clears() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("png only") && app.shows("040%") && app.shows("sending"), "{:?}", app.screen().texts());
+    assert!(app.shows("png only") && app.shows("40%") && app.shows("sending"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().count("text:swap"), Ok(1), "a busy frame has no buttons: {:?}", app.screen().texts());
     app.press("text:upload").unwrap();
     assert!(app.shows("said:choose"));
+    app.press("text:swap").unwrap();
+    assert!(app.shows("said:swap"));
     app.press("label:clear").unwrap();
     assert!(app.shows("said:remove"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Ending() -> impl IntoElement {
+    let share = signal(Some(0.999));
+    view()
+        .w(px(300.0))
+        .child(view().on_press(move || share.set(Some(1.0))).p(px(16.0)).child(text("finish")))
+        .child(image_uploader().label("one").src("a.png").progress(share).labels(names("upload,swap,clear,png only,the panel,sending")))
+}
+
+#[test]
+fn an_upload_reads_100_only_as_it_ends() {
+    let (mut app, _) = start::<Ending>();
+    assert!(app.shows("99%") && !app.shows("swap"), "{:?}", app.screen().texts());
+    app.press("text:finish").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("swap") && !app.shows("sending"), "a sent picture can be replaced: {:?}", app.screen().texts());
+}
+
+#[test]
+fn a_dropped_picture_reports() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    app.drop_files("text:png only", vec!["file:///c/me.png".into()]).unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("said:drop file:///c/me.png"), "{:?}", app.screen().texts());
 }

@@ -1,28 +1,29 @@
-//! 0248 FileCard: one file as a part plate; its extension stamped large on a dog-eared sheet or its picture, kind, size and date under it; hover folds the corner further and rules the card in vermilion (reference image 1 part plates, image 10 photo plates).
+//! 0248 FileCard: one file as a card, its picture or its extension over its name, kind, size and date.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    motion::{animate, state_transition},
+    motion::state_transition,
     styled::{
-        file_list::extension,
-        file_upload::{bytes, units},
-        icon::IconGlyph,
+        file_list::{button_gap, dotted, extension, file_name, glyph, ringed_inside, shaded},
+        file_upload::{bytes, word},
+        icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
+        look,
         text::typeset,
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, radius, space, stroke, text},
 };
 
-/// The look of a [`FileCard`]; `tile` is the zero value.
+/// The look of a [`FileCard`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FileCardVariant {
-    /// The sheet over the words.
+    /// The picture over the words.
     #[default]
-    Tile,
-    /// A small sheet beside the words.
+    Default,
+    /// A small picture beside the words.
     Row,
 }
 
@@ -31,19 +32,19 @@ pub enum FileCardVariant {
 pub struct FileCardProps {
     /// The file's name.
     pub name: Prop<SharedString>,
-    /// What kind of file it is.
+    /// What kind of file it is, as written.
     #[prop(default)]
     pub kind: Prop<SharedString>,
-    /// Its size in bytes.
+    /// Its size in bytes; 0 shows none.
     #[prop(default)]
     pub bytes: Prop<f64>,
     /// When it last changed, as written.
     #[prop(default)]
     pub modified: Prop<SharedString>,
-    /// A picture of it; none stamps the extension.
+    /// A picture of it; empty shows an icon and the extension.
     #[prop(default)]
     pub src: Prop<SharedString>,
-    /// Open (`{name}`), download (`{name}`), remove (`{name}`) and the size units, in that order.
+    /// The texts, in order: open (`{name}`), download (`{name}`), delete (`{name}`), the size units split on `" | "`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -56,79 +57,121 @@ pub struct FileCardProps {
 pub enum FileCardEvent {
     /// The card was pressed.
     Open,
-    /// The download key was pressed.
+    /// The download button was pressed.
     Download,
-    /// The remove key was pressed.
+    /// The delete button was pressed.
     Remove,
 }
 
-/// A card a press opens, its download and remove keys under the words.
+/// The picture's width over its height.
+const RATIO: f32 = 16.0 / 10.0;
+
+/// The narrowest a row keeps the date beside the kind and size in.
+const BESIDE: f32 = space::S16.0 * 6.0;
+
+/// The picture of a file, `row` a small square one: `src`, else the file's glyph over its extension.
+fn cover(name: Prop<SharedString>, src: Prop<SharedString>, row: bool) -> View {
+    let (ratio, size) = if row { (1.0, Size::Default) } else { (RATIO, Size::Large) };
+    let blank = move || {
+        let stamp = || typeset(text(move || SharedString::from(name.with(|n| extension(n)))), text::CAPTION).text_color(color::muted_foreground);
+        view()
+            .absolute()
+            .inset(space::S0)
+            .items_center()
+            .justify_center()
+            .gap(space::S1)
+            .child(icon().glyph(Prop::bind(move || name.with(|n| glyph(n)))).variant(IconVariant::Muted).size(size))
+            .child((!row).then(stamp))
+    };
+    view()
+        .relative()
+        .aspect_ratio(ratio)
+        .overflow_hidden()
+        .bg(color::muted)
+        .child(when(move || src.with(|s| !s.is_empty()), move || image().src(src).ratio(ratio).variant(ImageVariant::Bleed)).otherwise(blank))
+}
+
+/// A card a press, Return or Space opens, with its download and delete buttons.
 #[component]
 pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElement {
-    let name = move |i: usize| SharedString::from(props.labels.with(|l| l.get(i).map(|t| t.replace("{name}", &props.name.get())).unwrap_or_default()));
+    let named = move |at: usize| SharedString::from(word(props.labels, at).replace("{name}", &props.name.get()));
+    let size = move || if props.bytes.get() > 0.0 { bytes(props.bytes.get(), &word(props.labels, 3)) } else { String::new() };
     let row = move || props.variant.get() == FileCardVariant::Row;
-    let pictured = move || props.src.with(|s| !s.is_empty());
-    let hovered = signal(false);
-    let fold = animated_value(1.0);
-    effect(move || animate(&fold, if hovered.get() { 1.6 } else { 1.0 }, motion::BASE, motion::OUT));
-    let ear = view()
-        .absolute()
-        .top(space::S0)
-        .right(space::S0)
-        .size(space::S6)
-        .origin_top_right()
-        .bind_transform(TransformKind::Scale, &fold)
-        .bg(color::background)
-        .border_l(stroke::BORDER)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground);
-    let sheet = view()
-        .relative()
-        .w_full()
-        .aspect_ratio(4.0 / 3.0)
-        .items_center()
-        .justify_center()
-        .bg(color::muted)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .overflow_hidden()
-        .style_when(move || row(), |s| s.w(space::S16).h(space::S16).aspect_ratio(1.0))
-        .child(typeset(text(move || SharedString::from(extension(&props.name.get()))), text::STAT).text_color(color::foreground).style_when(move || row(), |s| s.text_size(text::LABEL.size)))
-        .child(when(pictured, move || view().absolute().inset(space::S0).child(image().src(props.src).alt(props.name).variant(ImageVariant::Bleed).ratio(4.0 / 3.0))))
-        .child(ear);
-    let words = view()
-        .gap(space::S1)
-        .flex_1()
-        .child(typeset(text(props.name), text::LABEL).number_of_lines(1).text_color(color::foreground))
-        .child(typeset(text(props.kind), text::CAPTION).text_color(color::primary))
-        .child(
-            typeset(text(move || SharedString::from(format!("{}  {}", props.labels.with(|l| bytes(props.bytes.get(), &units(l, 3))), props.modified.get()))), text::CAPTION)
-                .text_color(color::muted_foreground),
-        );
-    let open = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(name(0)))
-        .on_press(move || cx.emit(FileCardEvent::Open))
-        .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
-        .gap(space::S3)
-        .flex_1()
-        .style_when(move || row(), |s| s.flex_row().items_center())
-        .child(sheet)
-        .child(words);
-    let keys = view()
-        .flex_row()
-        .gap(space::S1)
-        .justify_end()
-        .child(icon_button().glyph(IconGlyph::Download).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FileCardEvent::Download)))
-        .child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FileCardEvent::Remove)));
-    view()
-        .p(space::S3)
-        .gap(space::S2)
-        .bg(color::card)
-        .border(stroke::BORDER)
-        .border_color(move || if hovered.get() { color::primary() } else { color::border() })
-        .style_when(move || row(), |s| s.flex_row().items_center())
-        .focus_within(|s| s.border_color(color::ring))
-        .child(open)
-        .child(keys)
+    let quiet = |e: Text| typeset(e.number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground);
+    let slim = signal(!is_desktop());
+    let dated = move || props.modified.with(|m| !m.is_empty());
+    let details = move |date: bool| dotted([props.kind.get().to_string(), size(), if date { props.modified.get().to_string() } else { String::new() }]);
+    let about = move || details(row() && !slim.get());
+    let words = move || {
+        view()
+            .flex_1()
+            .gap(space::S0_5)
+            .child(file_name(props.name, text::LABEL))
+            .child(when(move || !about().is_empty(), move || quiet(text(about))))
+            .child(when(move || row() && slim.get() && dated(), move || quiet(text(props.modified))))
+    };
+    let action = move |glyph: IconGlyph, at: usize, event: FileCardEvent| {
+        icon_button()
+            .glyph(glyph)
+            .label(Prop::bind(move || named(at)))
+            .variant(IconButtonVariant::Ghost)
+            .size(Size::Small)
+            .on_press(move || cx.emit(event.clone()))
+    };
+    let actions = move || {
+        view()
+            .flex_row()
+            .gap(button_gap())
+            .child(action(IconGlyph::Download, 1, FileCardEvent::Download))
+            .child(action(IconGlyph::Trash, 2, FileCardEvent::Remove))
+    };
+    let open = move || {
+        nsh_base::button()
+            .accessibility_label(move || Some(named(0)))
+            .accessibility_description(move || details(true))
+            .on_press(move || cx.emit(FileCardEvent::Open))
+            .focus_visible(ringed_inside)
+    };
+    dynamic(move || {
+        let card = state_transition(look::card(view()))
+            .w_full()
+            .overflow_hidden()
+            .hover(shaded)
+            .on_layout(move |b: &Bounds<Points>| slim.set(b.size.width.0 < BESIDE));
+        if row() {
+            card.flex_row()
+                .items_center()
+                .pr(space::S2)
+                .child(
+                    open()
+                        .flex_1()
+                        .flex_row()
+                        .items_center()
+                        .gap(space::S3)
+                        .p(space::S2)
+                        .rounded_l(radius::XL)
+                        .child(cover(props.name, props.src, true).w(space::S12).flex_shrink_0().rounded(radius::MD))
+                        .child(words()),
+                )
+                .child(actions())
+        } else {
+            let foot = view()
+                .flex_row()
+                .items_center()
+                .gap(space::S2)
+                .pl(space::S3)
+                .pt(button_gap() / 2.0)
+                .pr(space::S1_5)
+                .pb(space::S1_5)
+                .child(quiet(text(props.modified)).flex_1())
+                .child(actions());
+            card.child(
+                open()
+                    .rounded_t(radius::XL)
+                    .child(cover(props.name, props.src, false).border_b(stroke::BORDER).border_color(color::border))
+                    .child(view().p(space::S3).pb(space::S0).child(words())),
+            )
+            .child(foot)
+        }
+    })
 }

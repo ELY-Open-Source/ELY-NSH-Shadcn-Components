@@ -1,28 +1,29 @@
-//! 0250 FileBrowser: a folder's contents under its path; the listing slides in from the side it came from, folders sit before files, a toggle swaps ruled columns for a grid of sheets (reference image 5 log columns, image 1 part plates, image 2 key rows).
+//! 0250 FileBrowser: a folder's contents under its path, folders first, as rows with columns or as a grid of tiles.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{FadingEdge, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::{animate, state_transition},
     styled::{
-        file_list::extension,
-        file_upload::{bytes, units},
+        file_list::{boxed, dotted, extension, file_name, glyph, ringed_inside, shaded},
+        file_upload::{bytes, word},
         icon::{IconGlyph, IconVariant, icon},
-        icon_button::{IconButtonVariant, icon_button},
+        icon_button::icon_button,
+        look::{raised, ringed},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
 
-/// The look a [`FileBrowser`] opens in; `list` is the zero value.
+/// The view a [`FileBrowser`] opens in; `list` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FileBrowserVariant {
-    /// Ruled rows with columns.
+    /// Rows with columns; the details go under the name where the space is narrow.
     #[default]
     List,
-    /// A grid of sheets.
+    /// A grid of tiles.
     Grid,
 }
 
@@ -37,13 +38,13 @@ pub struct FileBrowserProps {
     /// The folders in the one shown.
     #[prop(default)]
     pub folders: Prop<Vec<SharedString>>,
-    /// The files in the one shown: name, size in bytes, when it changed, kind.
+    /// The files in the one shown, each its name, size in bytes, date and kind; missing cells stay empty.
     #[prop(default)]
     pub rows: Prop<Vec<Vec<SharedString>>>,
-    /// The column names (split on `" | "`), up, list view, grid view, the empty line and the size units, in that order.
+    /// The texts, in order: the four column names split on `" | "`, the folder above, list view, grid view, an empty folder, the size units split on `" | "`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The look it opens in.
+    /// The view it opens in; the user switches it.
     #[prop(default)]
     pub variant: Prop<FileBrowserVariant>,
 }
@@ -51,142 +52,305 @@ pub struct FileBrowserProps {
 /// What a [`FileBrowser`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FileBrowserEvent {
-    /// A folder was opened.
+    /// A folder was pressed: its index in `folders`.
     #[args(index)]
     Enter(u32),
-    /// A file was opened.
+    /// A file was pressed: its index in `rows`.
     #[args(index)]
     Open(u32),
-    /// The path was cut back to this many folders below the top.
+    /// A folder of the path was pressed, or the one above: how many folders of `path` are left.
     #[args(depth)]
     Navigate(u32),
 }
 
-/// Sheets per row in the grid: desktop, phone.
-const COLUMNS: (usize, usize) = (4, 2);
+/// A folder or a file of the listing.
+#[derive(Debug, Clone, PartialEq)]
+struct Entry {
+    folder: bool,
+    index: u32,
+    name: SharedString,
+    size: String,
+    modified: String,
+    kind: String,
+}
 
-/// Folders and files a press or Enter opens; the path's parts and the up key climb back.
+impl Entry {
+    /// Folder `name`, the `index`th.
+    fn folder(index: usize, name: &SharedString) -> Self {
+        Self { folder: true, index: index as u32, name: name.clone(), size: String::new(), modified: String::new(), kind: String::new() }
+    }
+
+    /// The `index`th file from its cells, its size in `units`.
+    fn file(index: usize, cells: &[SharedString], units: &str) -> Self {
+        let cell = |at: usize| cells.get(at).cloned().unwrap_or_default();
+        Self {
+            folder: false,
+            index: index as u32,
+            name: cell(0),
+            size: cell(1).parse::<f64>().map(|n| bytes(n, units)).unwrap_or_default(),
+            modified: cell(2).to_string(),
+            kind: cell(3).to_string(),
+        }
+    }
+
+    /// What stands under the name, or is said after it.
+    fn details(&self) -> SharedString {
+        dotted([self.size.clone(), self.modified.clone(), self.kind.clone()])
+    }
+}
+
+/// The narrowest a listing shows its columns in.
+const COLUMNS: f32 = space::S16.0 * 8.0;
+
+/// The narrowest a tile gets.
+const TILE: f32 = space::S16.0 * 2.0;
+
+/// The widths of the size, date and kind columns.
+const WIDTHS: [Points; 3] = [space::S16, px(space::S16.0 * 1.75), px(space::S16.0 * 1.75)];
+
+/// A press, Return or Space opens an entry; the listing slides in from the side it lies on as the path changes.
 #[component]
 pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl IntoElement {
-    let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let column = move |i: usize| SharedString::from(name(0).split(" | ").nth(i).unwrap_or_default().to_string());
+    let word = move |at: usize| word(props.labels, at);
     let grid = signal(props.variant.get_untracked() == FileBrowserVariant::Grid);
     effect(move || grid.set(props.variant.get() == FileBrowserVariant::Grid));
     let depth = move || props.path.with(Vec::len);
-    let cell = move |r: usize, c: usize| props.rows.with(|rows| rows.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default());
-    let size = move |r: usize| SharedString::from(props.labels.with(|l| bytes(cell(r, 1).parse::<f64>().unwrap_or_default(), &units(l, 5))));
-    let (slide, shown) = (animated_value(0.0), animated_value(1.0));
-    let last = signal(depth());
+    let width = signal(if is_desktop() { f32::MAX } else { 0.0 });
+    let wide = computed(move || width.get() >= COLUMNS);
+    let (slide, shown, last) = (animated_value(0.0), animated_value(1.0), stored(untracked(depth)));
     effect(move || {
-        let now = depth();
-        let from = if now >= last.get_untracked() { space::S8.0 } else { -space::S8.0 };
-        last.set(now);
-        slide.set(from);
-        shown.set(0.0);
-        animate(&slide, 0.0, motion::BASE, motion::OUT);
-        animate(&shown, 1.0, motion::BASE, motion::OUT);
+        let (before, now) = (last.replace(depth()), depth());
+        if before != now {
+            slide.set(if now > before { space::S4.0 } else { -space::S4.0 });
+            shown.set(0.0);
+            animate(&slide, 0.0, motion::BASE, motion::OUT);
+            animate(&shown, 1.0, motion::BASE, motion::OUT);
+        }
     });
-    let crumbs = dynamic(move || {
-        view().flex_row().flex_wrap().items_center().flex_1().children((0..depth()).map(move |d| {
-            let part = props.path.with(|p| p.get(d).cloned().unwrap_or_default());
-            let here = d + 1 == depth();
+    let entries = computed(move || {
+        let units = word(5);
+        let folders = props.folders.with(|f| f.iter().enumerate().map(|(i, name)| Entry::folder(i, name)).collect::<Vec<_>>());
+        let files = props.rows.with(|rows| rows.iter().enumerate().map(|(i, cells)| Entry::file(i, cells, &units)).collect::<Vec<_>>());
+        [folders, files].concat()
+    });
+    let count = computed(move || entries.with(Vec::len));
+    let quiet = |e: Text, style: TypeStyle| typeset(e.number_of_lines(1), style).tabular_nums().text_color(color::muted_foreground);
+    let crumb = move |part: ReadSignal<SharedString>, at: ReadSignal<usize>| {
+        let here = move || at.get() + 1 == depth();
+        let link = nsh_base::link()
+            .current(here)
+            .accessibility_label(move || Some(part.get()))
+            .on_press(move || {
+                if !untracked(here) {
+                    cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1));
+                }
+            })
+            .min_w(touch_min())
+            .min_h(touch_min())
+            .justify_center()
+            .rounded(radius::SM)
+            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(typeset(text(part).number_of_lines(1), text::BODY).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))));
+        view()
+            .flex_row()
+            .items_center()
+            .gap(space::S1_5)
+            .child(when(move || at.get() > 0, || icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)))
+            .child(state_transition(link))
+    };
+    let choice = move |as_grid: bool| {
+        let on = move || grid.get() == as_grid;
+        let side = touch_height(space::S8 - space::S1);
+        let segment = nsh_base::radio()
+            .checked(on)
+            .accessibility_label(move || Some(word(if as_grid { 3 } else { 2 })))
+            .on_change(move |_: &bool| grid.set(as_grid))
+            .size(side)
+            .items_center()
+            .justify_center()
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+            .style_when(on, |s| s.bg(raised).shadow(shadow::SM))
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(icon().glyph(if as_grid { IconGlyph::Grid } else { IconGlyph::Menu }).size(Size::Small));
+        state_transition(segment)
+    };
+    // A path longer than its room scrolls sideways, the folder shown in view.
+    let trail = element_ref();
+    let path = scroll()
+        .horizontal()
+        .element_ref(&trail)
+        .scrollbar(false)
+        .fading_edge_length(|| FadingEdge::both(space::S4))
+        .role(AccessibilityRole::Navigation)
+        .label(props.label)
+        .flex_1()
+        .on_layout(move |_: &Bounds<Points>| trail.scroll_to_end(false))
+        .child(
             view()
                 .flex_row()
                 .items_center()
-                .child(typeset(text("/"), text::LABEL).text_color(color::muted_foreground).px(space::S1))
-                .child(
-                    state_transition(nsh_base::button())
-                        .accessibility_label(Some(part.clone()))
-                        .disabled(here)
-                        .on_press(move || cx.emit(FileBrowserEvent::Navigate(d as u32 + 1)))
-                        .px(space::S1)
-                        .min_h(touch_height(space::S8))
-                        .justify_center()
-                        .rounded(radius::MD)
-                        .hover(|s| s.bg(color::muted))
-                        .focus_visible(|s| s.bg(color::muted))
-                        .child(typeset(text(part), text::LABEL).text_color(if here { color::primary } else { color::foreground })),
-                )
-        }).collect::<Vec<_>>())
-    });
-    let view_key = move |as_grid: bool| {
-        icon_button()
-            .glyph(if as_grid { IconGlyph::Grid } else { IconGlyph::Menu })
-            .label(Prop::bind(move || name(if as_grid { 3 } else { 2 })))
-            .variant(Prop::bind(move || if grid.get() == as_grid { IconButtonVariant::Primary } else { IconButtonVariant::Ghost }))
-            .size(Size::Small)
-            .on_press(move || grid.set(as_grid))
-    };
+                .gap(space::S1_5)
+                .p(space::S1)
+                .on_layout(move |_: &Bounds<Points>| trail.scroll_to_end(!reduce_motion()))
+                .child(each(props.path, SharedString::clone, crumb)),
+        );
     let bar = view()
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .pb(space::S2)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(icon_button().glyph(IconGlyph::ChevronUp).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || depth() < 2)).on_press(move || cx.emit(FileBrowserEvent::Navigate(depth().saturating_sub(1) as u32))))
-        .child(crumbs)
-        .child(view_key(false))
-        .child(view_key(true));
-    let entries = move || props.folders.with(Vec::len) + props.rows.with(Vec::len);
-    let entry = move |k: usize| {
-        let folders = props.folders.with(Vec::len);
-        let folder = k < folders;
-        let r = k.saturating_sub(folders);
-        let title = if folder { props.folders.with(|f| f.get(k).cloned().unwrap_or_default()) } else { cell(r, 0) };
-        let press = move || if folder { cx.emit(FileBrowserEvent::Enter(k as u32)) } else { cx.emit(FileBrowserEvent::Open(r as u32)) };
-        let glyph = icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Primary } else { IconVariant::Muted }).size(Size::Small);
-        let detail = move |c: usize| typeset(text(if folder || c == 0 { SharedString::default() } else if c == 1 { size(r) } else { cell(r, c) }), text::CAPTION).text_color(color::muted_foreground).flex_1().number_of_lines(1);
-        let stamp = view()
-            .w_full()
-            .aspect_ratio(1.0)
+        .child(
+            icon_button()
+                .glyph(IconGlyph::ArrowLeft)
+                .label(Prop::bind(move || word(1)))
+                .size(Size::Small)
+                .disabled(Prop::bind(move || depth() < 2))
+                .on_press(move || cx.emit(FileBrowserEvent::Navigate(depth().saturating_sub(1) as u32))),
+        )
+        .child(path)
+        .child(
+            nsh_base::radio_group()
+                .accessibility_label(move || Some(props.label.get()))
+                .flex_row()
+                .p(space::S0_5)
+                .rounded(radius::LG)
+                .bg(color::muted)
+                .child(choice(false))
+                .child(choice(true)),
+        );
+    let press = move |entry: ReadSignal<Entry>| {
+        nsh_base::button()
+            .accessibility_label(move || Some(entry.with(|e| e.name.clone())))
+            .accessibility_description(move || entry.with(Entry::details))
+            .on_press(move || {
+                entry.with_untracked(|e| cx.emit(if e.folder { FileBrowserEvent::Enter(e.index) } else { FileBrowserEvent::Open(e.index) }));
+            })
+    };
+    let mark = move |entry: ReadSignal<Entry>, size: Size| {
+        icon()
+            .glyph(Prop::bind(move || entry.with(|e| if e.folder { IconGlyph::Folder } else { glyph(&e.name) })))
+            .variant(Prop::bind(move || if entry.with(|e| e.folder) { IconVariant::Current } else { IconVariant::Muted }))
+            .size(size)
+    };
+    let name = move |entry: ReadSignal<Entry>| file_name(move || entry.with(|e| e.name.clone()), text::BODY);
+    let part = |entry: ReadSignal<Entry>, of: fn(&Entry) -> String| text(move || SharedString::from(entry.with(of)));
+    let row = move |entry: ReadSignal<Entry>, index: ReadSignal<usize>| {
+        let columns = move || {
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .gap(space::S4)
+                .child(name(entry).flex_1())
+                .child(quiet(part(entry, |e| e.size.clone()), text::BODY).w(WIDTHS[0]).text_right())
+                .child(quiet(part(entry, |e| e.modified.clone()), text::BODY).w(WIDTHS[1]))
+                .child(quiet(part(entry, |e| e.kind.clone()), text::BODY).w(WIDTHS[2]))
+        };
+        let lines = move || {
+            let details = move || entry.with(Entry::details);
+            view().flex_1().py(space::S2).child(name(entry)).child(when(move || !details().is_empty(), move || quiet(text(details), text::CAPTION)))
+        };
+        state_transition(press(entry))
+            .flex_row()
+            .items_center()
+            .gap(space::S3)
+            .min_h(touch_height(space::S10))
+            .px(space::S3)
+            .border_b(move || if index.get() + 1 < count.get() { stroke::BORDER } else { space::S0 })
+            .border_color(color::border)
+            .hover(shaded)
+            .focus_visible(ringed_inside)
+            .child(mark(entry, Size::Small))
+            .child(when(wide, columns).otherwise(lines))
+    };
+    let tile = move |entry: ReadSignal<Entry>, _: ReadSignal<usize>| {
+        let cover = view()
+            .aspect_ratio(4.0 / 3.0)
             .items_center()
             .justify_center()
             .gap(space::S1)
+            .rounded(radius::MD)
+            .bg(color::muted)
+            .child(mark(entry, Size::Large))
+            .child(when(
+                move || entry.with(|e| !e.folder && !extension(&e.name).is_empty()),
+                move || quiet(part(entry, |e| extension(&e.name)), text::CAPTION),
+            ));
+        let words = view()
+            .px(space::S0_5)
+            .child(name(entry))
+            .child(when(move || entry.with(|e| !e.size.is_empty()), move || quiet(part(entry, |e| e.size.clone()), text::CAPTION)));
+        state_transition(press(entry))
+            .gap(space::S2)
+            .p(space::S2)
+            .rounded(radius::LG)
             .border(stroke::BORDER)
             .border_color(color::border)
-            .bg(color::muted)
-            .child(icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Primary } else { IconVariant::Current }).size(Size::Large))
-            .child(typeset(text(if folder { String::new() } else { extension(&title) }), text::CAPTION).text_color(color::muted_foreground));
-        state_transition(nsh_base::button())
-            .accessibility_label(Some(title.clone()))
-            .on_press(press)
-            .rounded(radius::MD)
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted).border_color(color::ring))
-            .style_when(move || !grid.get(), |s| s.flex_row().items_center().gap(space::S2).px(space::S2).min_h(touch_height(space::S10)).border_b(stroke::BORDER).border_color(color::border))
-            .style_when(move || grid.get(), |s| s.gap(space::S1).p(space::S1).basis(relative(1.0 / if is_desktop() { COLUMNS.0 } else { COLUMNS.1 } as f32)))
-            .child(view().style_when(move || grid.get(), |s| s.hidden()).child(glyph))
-            .child(view().w_full().style_when(move || !grid.get(), |s| s.hidden()).child(stamp))
-            .child(typeset(text(title), text::LABEL).number_of_lines(1).text_color(color::foreground).style_when(move || !grid.get(), |s| s.basis(relative(0.4))))
-            .child(view().flex_1().flex_row().gap(space::S2).style_when(move || grid.get() || !is_desktop(), |s| s.hidden()).child(detail(1)).child(detail(2)).child(detail(3)))
+            .hover(shaded)
+            .focus_visible(ringed)
+            .child(cover)
+            .child(words)
     };
-    let header = view()
-        .flex_row()
-        .gap(space::S2)
-        .px(space::S2)
-        .pl(space::S2 + space::S6)
-        .py(space::S1)
-        .style_when(move || grid.get() || !is_desktop(), |s| s.hidden())
-        .child(typeset(text(move || column(0)), text::CAPTION).text_color(color::muted_foreground).basis(relative(0.4)))
-        .child(view().flex_1().flex_row().gap(space::S2).children((1..4).map(move |c| typeset(text(move || column(c)), text::CAPTION).text_color(color::muted_foreground).flex_1()).collect::<Vec<_>>()));
-    let listing = dynamic(move || {
+    let key = |e: &Entry| (e.folder, e.name.clone());
+    let rows = move || {
+        let head = move || {
+            let title = move |at: usize| {
+                let name = move || SharedString::from(word(0).split(" | ").nth(at).unwrap_or_default().to_string());
+                quiet(text(name), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION })
+            };
+            view()
+                .flex_row()
+                .items_center()
+                .gap(space::S4)
+                .h(space::S8)
+                .pl(space::S3 * 2.0 + size::ICON_SMALL)
+                .pr(space::S3)
+                .border_b(stroke::BORDER)
+                .border_color(color::border)
+                .style_with(shaded)
+                .child(title(0).flex_1())
+                .child(title(1).w(WIDTHS[0]).text_right())
+                .child(title(2).w(WIDTHS[1]))
+                .child(title(3).w(WIDTHS[2]))
+        };
+        boxed(view().child(when(wide, head)).child(view().role(AccessibilityRole::List).label(props.label).child(each(entries, key, row))))
+    };
+    let tiles = move || {
         view()
-            .style_when(move || grid.get(), |s| s.flex_row().flex_wrap())
-            .children((0..entries()).map(entry).collect::<Vec<_>>())
+            .role(AccessibilityRole::List)
+            .label(props.label)
+            .grid()
+            .grid_template_columns(SharedString::from(format!("repeat(auto-fill, minmax({TILE}px, 1fr))")))
+            .gap(space::S3)
+            .child(each(entries, key, tile))
+    };
+    let blank = move || {
+        boxed(
+            view()
+                .items_center()
+                .gap(space::S2)
+                .px(space::S4)
+                .py(space::S12)
+                .child(icon().glyph(IconGlyph::Folder).variant(IconVariant::Muted).size(Size::Large))
+                .child(typeset(text(move || word(4)), text::BODY).text_center().text_color(color::muted_foreground)),
+        )
+    };
+    let listing = dynamic(move || match (count.get() == 0, grid.get()) {
+        (true, _) => blank(),
+        (false, true) => tiles(),
+        (false, false) => rows(),
     });
-    let empty = view()
-        .items_center()
-        .justify_center()
-        .py(space::S12)
-        .style_when(move || entries() > 0, |s| s.hidden())
-        .child(typeset(text(move || name(4)), text::BODY).text_color(color::muted_foreground));
     view()
-        .accessible(true)
-        .role(AccessibilityRole::Grid)
+        .role(AccessibilityRole::Group)
         .label(props.label)
-        .gap(space::S1)
+        .gap(space::S3)
+        .text_color(color::foreground)
+        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .child(bar)
-        .child(header)
-        .child(view().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&shown).child(listing).child(empty))
+        .child(view().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&shown).child(listing))
 }

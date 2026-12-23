@@ -1,51 +1,53 @@
-//! 0245 FileUpload: a choose key over the chosen files; each row slides in on a stagger, an oversize file is struck through with its fault in vermilion, a removed row folds away before it reports (reference image 3 form fields, image 5 log rows).
+//! 0245 FileUpload: a button that asks for files over the chosen ones, each with its size and a remove button; a file over the limit says so.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
     adaptive::touch_height,
     motion::animate,
     styled::{
-        button::{ButtonVariant, button},
+        button::{ButtonVariant, button, face, height},
+        file_list::{boxed, file_name, glyph},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         text::typeset,
+        text_field::{caption, hint_line},
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, motion, size, space, stroke, text},
 };
 
-/// The look of a [`FileUpload`]; `field` is the zero value.
+/// The look of a [`FileUpload`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FileUploadVariant {
-    /// The key, the hint and a row per file.
+    /// The button beside its hint, and a row per file.
     #[default]
-    Field,
-    /// The key and one line naming the choice.
+    Default,
+    /// One field that names what was chosen.
     Compact,
 }
 
 /// The props of [`FileUpload`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct FileUploadProps {
-    /// The field's name over the key.
+    /// The label above the button.
     pub label: Prop<SharedString>,
     /// The chosen files' names.
     #[prop(default)]
     pub files: Prop<Vec<SharedString>>,
-    /// Each chosen file's size in bytes.
+    /// Each file's size in bytes, in the same order; a missing one shows none.
     #[prop(default)]
     pub sizes: Prop<Vec<f64>>,
     /// The largest file taken, in bytes; 0 takes any.
     #[prop(default)]
     pub limit: Prop<f64>,
-    /// The key, the empty line, the hint, remove (`{name}`), too large (`{name}`, `{limit}`), the count (`{n}`) and the size units, in that order.
+    /// The texts, in order: the button, nothing chosen, the hint, remove (`{name}`), too large (`{name}`, `{limit}`), the count (`{n}`), the size units split on `" | "`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<FileUploadVariant>,
-    /// The key's size.
+    /// The button's height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -53,119 +55,133 @@ pub struct FileUploadProps {
 /// What a [`FileUpload`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FileUploadEvent {
-    /// The key was pressed: the app shows the system's picker.
+    /// The button was pressed: the app opens the system's picker.
     Choose,
-    /// A file was taken off.
+    /// A file's remove button was pressed: its index.
     #[args(index)]
     Remove(u32),
 }
 
-/// `n` bytes in the largest of `units` (B, KB, MB, GB) that keeps it at or over 1, one decimal past bytes.
-pub(crate) fn bytes(n: f64, units: &[SharedString]) -> String {
-    let mut value = n.max(0.0);
-    let mut step = 0;
-    while value >= 1024.0 && step + 1 < units.len() {
-        value /= 1024.0;
-        step += 1;
+/// How many of a unit make one of the next.
+const KILO: f64 = 1024.0;
+
+/// Text `at` of a component's `labels`; empty when it is not given.
+pub(crate) fn word(labels: Prop<Vec<SharedString>>, at: usize) -> SharedString {
+    labels.with(|l| l.get(at).cloned().unwrap_or_default())
+}
+
+/// `n` bytes in the largest of `units` that keeps it at or over 1, one decimal past bytes; the units go up from bytes, split on `" | "`.
+pub(crate) fn bytes(n: f64, units: &str) -> String {
+    let (mut value, mut places) = (n.max(0.0), 0);
+    let mut names = units.split(" | ").peekable();
+    let mut unit = names.next().unwrap_or_default();
+    // What rounds to 1024.0 of a unit reads as 1.0 of the next.
+    while (value * 10.0).round() / 10.0 >= KILO && names.peek().is_some() {
+        (value, places) = (value / KILO, 1);
+        unit = names.next().unwrap_or_default();
     }
-    let unit = units.get(step).map(|u| u.as_ref()).unwrap_or_default();
-    if step == 0 { format!("{value:.0} {unit}") } else { format!("{value:.1} {unit}") }
+    format!("{value:.places$} {unit}")
 }
 
-/// The units in the last of `labels`, split on `" | "`.
-pub(crate) fn units(labels: &[SharedString], at: usize) -> Vec<SharedString> {
-    labels.get(at).map(|u| u.split(" | ").map(|p| SharedString::from(p.to_string())).collect()).unwrap_or_default()
+/// `element` fading in over `BASE` as it is made.
+fn arriving(element: View) -> View {
+    let shown = animated_value(0.0);
+    animate(&shown, 1.0, motion::BASE, motion::OUT);
+    element.bind_opacity(&shown)
 }
 
-/// A key the app answers with the picker; rows past `limit` say so and count as faults.
+/// A field for files; the app shows the picker and keeps the list.
 #[component]
 pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl IntoElement {
-    let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |at: usize| word(props.labels, at);
     let compact = move || props.variant.get() == FileUploadVariant::Compact;
     let count = move || props.files.with(Vec::len);
-    let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied().unwrap_or_default());
-    let over = move |i: usize| props.limit.get() > 0.0 && size_of(i) > props.limit.get();
-    let shown = move |n: f64| props.labels.with(|l| bytes(n, &units(l, 6)));
-    let choose = move || button().label(Prop::bind(move || name(0))).variant(ButtonVariant::Outline).size(props.size).on_press(move || cx.emit(FileUploadEvent::Choose));
-    let summary = text(move || {
-        let n = count();
-        let line = match n {
-            0 => name(1),
-            1 => props.files.with(|f| f[0].clone()),
-            _ => SharedString::from(name(5).replace("{n}", &n.to_string())),
+    let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied());
+    let shown = move |n: f64| bytes(n, &word(6));
+    let over = move |i: usize| props.limit.get() > 0.0 && size_of(i).is_some_and(|n| n > props.limit.get());
+    let fault = move |file: &str| SharedString::from(word(4).replace("{name}", file).replace("{limit}", &shown(props.limit.get())));
+    let chosen = move || SharedString::from(word(5).replace("{n}", &count().to_string()));
+    let choose = move || cx.emit(FileUploadEvent::Choose);
+    let quiet = |e: Text| typeset(e, text::BODY).tabular_nums().text_color(color::muted_foreground);
+    let row = move |file: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+        let wrong = move || over(index.get());
+        let line = view()
+            .flex_row()
+            .items_center()
+            .gap(space::S3)
+            .min_h(touch_height(space::S10))
+            .pl(space::S3)
+            .pr(space::S1_5)
+            .child(
+                icon()
+                    .glyph(Prop::bind(move || if wrong() { IconGlyph::Alert } else { file.with(|f| glyph(f)) }))
+                    .variant(Prop::bind(move || if wrong() { IconVariant::Destructive } else { IconVariant::Muted }))
+                    .size(Size::Small),
+            )
+            .child(file_name(file, text::BODY).flex_1())
+            .child(quiet(text(move || SharedString::from(size_of(index.get()).map(shown).unwrap_or_default())).number_of_lines(1)))
+            .child(
+                icon_button()
+                    .glyph(IconGlyph::Close)
+                    .label(Prop::bind(move || SharedString::from(word(3).replace("{name}", &file.get()))))
+                    .variant(IconButtonVariant::Ghost)
+                    .size(Size::Small)
+                    .on_press(move || cx.emit(FileUploadEvent::Remove(index.get_untracked() as u32))),
+            );
+        let message = move || {
+            typeset(text(move || fault(&file.get())), text::BODY)
+                .role(AccessibilityRole::Alert)
+                .pl(space::S3 * 2.0 + size::ICON_SMALL)
+                .pr(space::S3)
+                .pb(space::S2)
+                .text_color(color::destructive)
         };
-        line
-    });
+        arriving(view())
+            .border_b(move || if index.get() + 1 < count() { stroke::BORDER } else { space::S0 })
+            .border_color(color::border)
+            .child(line)
+            .child(when(wrong, message))
+    };
+    let full = move || {
+        let target = button().label(Prop::bind(move || word(0))).icon(IconGlyph::Upload).variant(ButtonVariant::Outline).size(props.size).on_press(choose);
+        let hint = quiet(text(move || word(2))).max_w(relative(1.0));
+        view()
+            .gap(space::S3)
+            .child(view().flex_row().flex_wrap().items_center().gap(space::S3).child(target).child(hint))
+            .child(when(move || count() > 0, move || boxed(each(props.files, SharedString::clone, row)).role(AccessibilityRole::List).label(props.label)))
+    };
+    let field = move || {
+        let summary = move || match count() {
+            0 => word(1),
+            1 => props.files.with(|f| f[0].clone()),
+            _ => chosen(),
+        };
+        let target = nsh_base::button()
+            .on_press(choose)
+            .flex_row()
+            .items_center()
+            .gap(space::S2)
+            .h(move || touch_height(height(props.size.get())))
+            .px(space::S3);
+        view()
+            .gap(space::S2)
+            .child(
+                face(target, || ButtonVariant::Outline)
+                    .child(icon().glyph(IconGlyph::Upload).size(Size::Small))
+                    .child(text(move || word(0)).number_of_lines(1))
+                    .child(file_name(summary, text::BODY).flex_1().text_color(color::muted_foreground)),
+            )
+            .child(dynamic(move || {
+                let line = |(_, file): (usize, &SharedString)| hint_line(text(fault(file)), Prop::from(true)).role(AccessibilityRole::Alert);
+                props.files.with(|f| f.iter().enumerate().filter(|(i, _)| over(*i)).map(line).collect::<Vec<_>>())
+            }))
+    };
     let head = view()
         .flex_row()
-        .justify_between()
-        .items_end()
-        .child(typeset(text(props.label), text::LABEL).text_color(color::foreground))
-        .child(typeset(text(move || if count() == 0 { SharedString::default() } else { SharedString::from(name(5).replace("{n}", &count().to_string())) }), text::LABEL).text_color(color::muted_foreground));
-    let rows = dynamic(move || {
-        view().children((0..count()).map(move |i| {
-            let file = move || props.files.with(|f| f.get(i).cloned().unwrap_or_default());
-            let (rise, fold) = (animated_value(0.0), animated_value(1.0));
-            rise.keyframes([Keyframe::new(0.0), Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE + motion::FAST * i as f32).easing(motion::OUT));
-            let fault = view()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .pl(space::S8)
-                .child(icon().glyph(IconGlyph::Alert).variant(IconVariant::Primary).size(Size::Small))
-                .child(typeset(text(move || SharedString::from(name(4).replace("{name}", &file()).replace("{limit}", &shown(props.limit.get())))), text::CAPTION).text_color(color::primary));
-            view()
-                .origin_top()
-                .bind_opacity(&rise)
-                .bind_transform(TransformKind::ScaleY, &fold)
-                .border_b(stroke::BORDER)
-                .border_color(color::border)
-                .border_l(move || if over(i) { stroke::BORDER * 2.0 } else { space::S0 })
-                .border_l_color(color::primary)
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S2)
-                        .min_h(touch_height(space::S10))
-                        .px(space::S2)
-                        .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
-                        .child(
-                            view()
-                                .flex_1()
-                                .relative()
-                                .justify_center()
-                                .child(typeset(text(file()), text::LABEL).number_of_lines(1).text_color(move || if over(i) { color::muted_foreground() } else { color::foreground() }))
-                                .child(view().absolute().left(space::S0).right(space::S0).h(stroke::BORDER).bg(color::primary).style_when(move || !over(i), |s| s.hidden())),
-                        )
-                        .child(typeset(text(move || SharedString::from(shown(size_of(i)))), text::CAPTION).text_color(color::muted_foreground))
-                        .child(
-                            icon_button()
-                                .glyph(IconGlyph::Close)
-                                .label(Prop::bind(move || SharedString::from(name(3).replace("{name}", &file()))))
-                                .variant(IconButtonVariant::Ghost)
-                                .size(Size::Small)
-                                .on_press(move || {
-                                    animate(&fold, 0.0, motion::FAST, motion::IN);
-                                    set_timeout(std::time::Duration::from_millis(if reduce_motion() { 0 } else { motion::FAST as u64 }), move || cx.emit(FileUploadEvent::Remove(i as u32)));
-                                }),
-                        ),
-                )
-                .child(fault.style_when(move || !over(i), |s| s.hidden()))
-        }).collect::<Vec<_>>())
-    });
-    let field = view()
-        .gap(space::S2)
-        .style_when(move || compact(), |s| s.hidden())
-        .child(choose())
-        .child(typeset(text(move || name(2)), text::CAPTION).text_color(color::muted_foreground))
-        .child(rows);
-    let line = view()
-        .flex_row()
         .items_center()
-        .gap(space::S3)
-        .style_when(move || !compact(), |s| s.hidden())
-        .child(choose())
-        .child(typeset(summary, text::LABEL).flex_1().number_of_lines(1).text_color(move || if count() == 0 { color::muted_foreground() } else { color::foreground() }));
-    view().accessible(false).gap(space::S2).child(head).child(field).child(line)
+        .justify_between()
+        .gap(space::S4)
+        .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
+        .child(when(move || !compact() && count() > 0, move || quiet(text(chosen).number_of_lines(1))));
+    view().gap(space::S2).child(head).child(when(compact, field).otherwise(full))
 }

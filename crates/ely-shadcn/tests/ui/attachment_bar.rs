@@ -1,4 +1,4 @@
-//! 0254 AttachmentBar: chips past the limit fold into +N, which opens them; the clip key adds, a chip's key removes after it shuts.
+//! 0254 AttachmentBar: chips past the most fold into +N, which opens them; the clip button adds, a chip's button removes the file it stands for.
 
 use ely_nsh_shadcn::{AttachmentBarVariant, attachment_bar};
 use nsh_core::prelude::*;
@@ -9,14 +9,17 @@ fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
 }
 
+fn labels() -> Vec<SharedString> {
+    names("clip,drop {name},{n} on,more {n},B | KB | MB | GB")
+}
+
 #[component]
 fn Probe() -> impl IntoElement {
     let said = signal(String::new());
-    let labels = names("clip,drop {name},{n} on,more {n},B | KB | MB | GB");
     let files = names("a.txt,b.toml,c.png,d.pdf");
     view()
-        .child(attachment_bar().label("bar").files(files.clone()).sizes(vec![10.0, 20.0, 30.0, 40.0]).max(2).labels(labels.clone()).on_add(move || said.set("add".into())).on_remove(move |i: &u32| said.set(format!("remove {i}"))).on_open(move |i: &u32| said.set(format!("open {i}"))))
-        .child(attachment_bar().label("rail").files(files).labels(labels).variant(AttachmentBarVariant::Rail))
+        .child(attachment_bar().label("bar").files(files.clone()).sizes(vec![10.0, 20.0, 30.0, 40.0]).max(2).labels(labels()).on_add(move || said.set("add".into())).on_remove(move |i: &u32| said.set(format!("remove {i}"))).on_open(move |i: &u32| said.set(format!("open {i}"))))
+        .child(attachment_bar().label("rail").files(files).labels(labels()).variant(AttachmentBarVariant::Rail))
         .child(text(move || format!("said:{}", said.get())))
 }
 
@@ -34,4 +37,23 @@ fn the_fold_opens_and_chips_report() {
     app.press("label:drop b.toml >> nth=0").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:remove 1"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Editing() -> impl IntoElement {
+    let files = signal(names("a.txt,b.toml,c.png"));
+    view().child(attachment_bar().label("bar").files(files).max(1).labels(labels()).on_remove(move |i: &u32| files.update(|f| drop(f.remove(*i as usize)))))
+}
+
+#[test]
+fn the_fold_follows_the_files() {
+    let (mut app, _) = start::<Editing>();
+    assert!(app.shows("more 2") && app.shows("a.txt") && !app.shows("b.toml"), "{:?}", app.screen().texts());
+    app.press("label:drop a.txt").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("more 1") && app.shows("b.toml") && app.shows("2 on"), "{:?}", app.screen().texts());
+    app.press("label:drop b.toml").unwrap();
+    app.press("label:drop c.png").unwrap();
+    assert!(app.settle());
+    assert!(!app.screen().texts().iter().any(|t| t.contains("on") || t.contains("more")), "an empty bar counts nothing: {:?}", app.screen().texts());
 }

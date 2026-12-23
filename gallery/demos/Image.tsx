@@ -1,23 +1,27 @@
-import { View } from "nsh";
+import { Text, View } from "nsh";
 import { Image } from "ely/shadcn";
+import { Grid } from "../../ely/aliases";
 import panel from "../assets/panel.png?url";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
-/** 0087 Image: the hatched plate scans until the picture fades in; a broken source shows the crossed plate. */
+/** 0087 Image: cropped to its ratio, whole on a muted ground, or flush in a card; a few words stand in for a picture that cannot load. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-8 px-3">
-          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} />
-          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} variant="contain" />
-          <Image src={panel} alt={copy.image.alt} variant="bleed" ratio={2} />
-        </View>
+        <Grid columns={3} size="large">
+          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} ratio={1.2} />
+          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} ratio={1.2} variant="contain" />
+          <View class="self-start overflow-hidden rounded-xl border border-border">
+            <Image src={panel} alt={copy.image.alt} ratio={1.5} variant="bleed" />
+            <Text class="border-t border-border p-3 text-sm font-medium text-foreground">acme-web</Text>
+          </View>
+        </Grid>
       </Section>
       <Section title={copy.sections.states}>
-        <View class="px-3">
-          <Image src="asset:/gallery/assets/missing.png" alt={copy.image.broken_alt} fallback={copy.image.fallback} />
+        <View class="w-full max-w-xs">
+          <Image src="" alt={copy.image.broken_alt} fallback={copy.image.fallback} />
         </View>
       </Section>
     </View>

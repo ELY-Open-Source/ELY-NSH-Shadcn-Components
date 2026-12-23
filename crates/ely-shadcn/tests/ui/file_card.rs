@@ -1,7 +1,7 @@
-//! 0248 FileCard: the sheet stamps the extension; the card opens, its keys download and remove.
+//! 0248 FileCard: the card shows the extension until it has a picture; it opens, its buttons download and delete.
 
 use ely_nsh_shadcn::{FileCardVariant, file_card};
-use nsh_core::prelude::*;
+use nsh_core::{ViewKind, prelude::*};
 
 use crate::start;
 
@@ -15,18 +15,29 @@ fn Probe() -> impl IntoElement {
     let labels = names("open {name},get {name},del {name},B | KB | MB | GB");
     view()
         .child(file_card().name("take.wav").kind("wav audio").bytes(3_145_728.0).modified("today").labels(labels.clone()).on_open(move || said.set("open".into())).on_download(move || said.set("download".into())).on_remove(move || said.set("remove".into())))
-        .child(file_card().name("cal.toml").labels(labels).variant(FileCardVariant::Row))
+        .child(file_card().name("log.txt").kind("text").bytes(10.0).modified("monday").labels(labels.clone()).variant(FileCardVariant::Row))
+        .child(file_card().name("cal.toml").kind("config").labels(labels.clone()).variant(FileCardVariant::Row))
+        .child(file_card().name("shot.png").src("asset:/shot.png").labels(labels))
         .child(text(move || format!("said:{}", said.get())))
 }
 
 #[test]
-fn the_card_and_its_keys_report() {
+fn the_card_and_its_buttons_report() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("WAV") && app.shows("TOML") && app.shows("3.0 MB  today"), "{:?}", app.screen().texts());
+    assert!(app.shows("WAV") && app.shows("cal.toml") && app.shows("wav audio · 3.0 MB") && app.shows("today"), "{:?}", app.screen().texts());
     app.press("label:open take.wav").unwrap();
     assert!(app.shows("said:open"));
     app.press("label:get take.wav").unwrap();
     assert!(app.shows("said:download"));
     app.press("label:del take.wav").unwrap();
     assert!(app.shows("said:remove"));
+}
+
+#[test]
+fn what_is_not_given_leaves_nothing() {
+    let (app, _) = start::<Probe>();
+    assert!(app.shows("text · 10 B · monday"), "a wide row has all of it on one line: {:?}", app.screen().texts());
+    assert!(app.shows("config"), "no size, no date, no dot: {:?}", app.screen().texts());
+    assert!(!app.shows("PNG"), "a picture takes the extension's place: {:?}", app.screen().texts());
+    assert_eq!(app.screen().layout_nodes().iter().filter(|n| n.kind == ViewKind::Image).count(), 1);
 }

@@ -1,4 +1,4 @@
-//! 0109 Card: the action key reports.
+//! 0109 Card: the action button reports.
 
 use ely_nsh_shadcn::card;
 use nsh_core::prelude::*;

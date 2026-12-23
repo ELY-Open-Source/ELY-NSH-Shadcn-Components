@@ -1,19 +1,19 @@
-//! 0092 AspectRatio: a box held at a width-to-height ratio, ruled with crop marks and a corner tag naming the frame (reference image 1 frame corners, image 7 chart panels).
+//! 0092 AspectRatio: a box that keeps its width-to-height ratio at any width.
 
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::text::typeset,
-    tokens::{color, space, stroke, text},
+    styled::badge::{BadgeVariant, badge},
+    tokens::{color, radius, space},
 };
 
-/// The look of an [`AspectRatio`]; `frame` is the zero value.
+/// The look of an [`AspectRatio`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AspectRatioVariant {
-    /// Hairline frame, crop marks off its corners, the tag in its top left.
+    /// Rounded corners over a muted ground, the label in the top left.
     #[default]
-    Frame,
-    /// The box alone.
+    Default,
+    /// The ratio alone: no corners, no ground, no label.
     Plain,
 }
 
@@ -23,7 +23,7 @@ pub struct AspectRatioProps {
     /// Width over height.
     #[prop(default = 1.777_777_8)]
     pub ratio: Prop<f32>,
-    /// The tag in the corner; empty shows none.
+    /// A badge in the corner, not shown in the plain look; empty shows none.
     #[prop(default)]
     pub label: Prop<SharedString>,
     /// The look.
@@ -33,46 +33,20 @@ pub struct AspectRatioProps {
     pub children: Prop<Children>,
 }
 
-/// `e` placed `dx` and `dy` in from a corner of its parent.
-fn corner<E: Styled>(e: E, top: bool, left: bool, dx: Points, dy: Points) -> E {
-    let e = if top { e.top(dy) } else { e.bottom(dy) };
-    if left { e.left(dx) } else { e.right(dx) }
-}
-
-/// A box at `ratio` across the width, a frame's crop marks in the padding around it; its children are clipped to it.
+/// A box as wide as its container and as high as `ratio` says; its children are clipped to it.
 #[component]
 pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
-    let framed = move || props.variant.get() == AspectRatioVariant::Frame;
-    let out = -(space::S2 + space::S1);
-    let crop = move |top: bool, left: bool| {
-        view()
-            .absolute()
-            .inset(space::S0)
-            .child(corner(view().absolute().w(space::S2).h(stroke::BORDER).bg(color::foreground), top, left, out, space::S0))
-            .child(corner(view().absolute().h(space::S2).w(stroke::BORDER).bg(color::foreground), top, left, space::S0, out))
-    };
+    let plain = move || props.variant.get() == AspectRatioVariant::Plain;
     view()
         .relative()
         .w_full()
-        .p(move || if framed() { -out } else { space::S0 })
-        .child(
-            view()
-                .w_full()
-                .aspect_ratio(props.ratio)
-                .border(move || if framed() { stroke::BORDER } else { space::S0 })
-                .border_color(color::foreground)
-                .child(view().size_full().overflow_hidden().child(props.children)),
-        )
-        .child(dynamic(move || {
-            framed().then(|| {
-                view()
-                    .absolute()
-                    .inset(-out)
-                    .child(crop(true, true))
-                    .child(crop(true, false))
-                    .child(crop(false, true))
-                    .child(crop(false, false))
-                    .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| typeset(text(props.label), text::CAPTION).absolute().top(space::S0).left(space::S0).px(space::S1).bg(color::foreground).text_color(color::background))))
-            })
-        }))
+        .aspect_ratio(props.ratio)
+        .overflow_hidden()
+        .rounded(move || if plain() { radius::NONE } else { radius::LG })
+        .bg(move || if plain() { AdaptiveColor::TRANSPARENT } else { color::muted() })
+        .child(view().size_full().child(props.children))
+        .child(when(
+            move || !plain() && props.label.with(|l| !l.is_empty()),
+            move || view().absolute().top(space::S2).left(space::S2).child(badge().label(props.label).variant(BadgeVariant::Secondary)),
+        ))
 }

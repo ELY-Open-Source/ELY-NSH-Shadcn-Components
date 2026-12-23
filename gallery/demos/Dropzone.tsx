@@ -1,26 +1,28 @@
-import { Picker, View, signal } from "nsh";
+import { Picker, signal, View } from "nsh";
 import { Dropzone, FileList } from "ely/shadcn";
 import { copy } from "../copy/files";
 import { Section } from "../section";
 
-const d = copy.dropzone;
-const LABELS = [d.title, d.body, d.active, d.browse, d.rejected, d.hint];
-const ACCEPT = ["wav", "toml", "json", "bin"];
+const z = copy.dropzone;
 const l = copy.filelist;
-const LIST = [l.open_a11y, l.remove_a11y, l.empty_title, l.empty_body, l.count, copy.fileupload.units];
+const LABELS = [z.title, z.body, z.active, z.browse, z.rejected, z.hint];
+const LIST = [l.open_a11y, l.remove_a11y, l.empty_title, l.empty_body, l.count, copy.units];
+const ACCEPT = ["csv", "json", "zip"];
 
-/** 0246 Dropzone: drag files over it on a desktop; the marks spread, the formats light in turn, a drop pulses the frame. */
+/** 0246 Dropzone: drag files over it, or browse for them; what it takes is listed under it. */
 export function Demo() {
   const files = signal<string[]>([]);
-  const add = (names: string[]) => files.set([...files(), ...names.map((n) => decodeURIComponent(n.split("/").pop() ?? n))]);
-  const browse = async () => add((await Picker.pickFiles({ multiple: true })).map((f) => f.name));
+  const add = (names: string[]) => files.set([...files(), ...names.map((name) => decodeURIComponent(name.split("/").pop() ?? name))]);
+  const browse = async () => add((await Picker.pickFiles({ multiple: true })).map((file) => file.name));
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-6">
-          <Dropzone label={d.label} labels={LABELS} accept={ACCEPT} onDrop={({ files: f }) => add(f)} onBrowse={browse} />
-          <Dropzone label={d.label} labels={LABELS} accept={ACCEPT} variant="strip" onDrop={({ files: f }) => add(f)} onBrowse={browse} />
-          <FileList label={l.label} files={files()} labels={LIST} variant="compact" onRemove={({ index }) => files.set(files().filter((_, k) => k !== index))} />
+          <Dropzone label={z.label} labels={LABELS} accept={ACCEPT} onDrop={({ files: dropped }) => add(dropped)} onBrowse={browse} />
+          <Dropzone label={z.label} labels={LABELS} accept={ACCEPT} variant="row" onDrop={({ files: dropped }) => add(dropped)} onBrowse={browse} />
+          {files().length > 0 ? (
+            <FileList label={l.label} files={files()} labels={LIST} onRemove={({ index }) => files.set(files().filter((_, i) => i !== index))} />
+          ) : null}
         </View>
       </Section>
     </View>

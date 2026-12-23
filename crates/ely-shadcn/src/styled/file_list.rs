@@ -1,28 +1,28 @@
-//! 0247 FileList: files under their count and total size, each tagged with its extension; rows slide in on a stagger, the hovered row lights a vermilion rule, an empty folder shows its plate (reference image 5 log rows, image 1 part tags).
+//! 0247 FileList: files under their count and total size, each row with its size and date, opened by a press and deleted by its button.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{EllipsizeMode, element::StyleRefinement, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::state_transition,
     styled::{
-        empty_state::{EmptyStateVariant, empty_state},
-        file_upload::{bytes, units},
-        icon::IconGlyph,
+        empty_state::empty_state,
+        file_upload::{bytes, word},
+        icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, opacity, radius, size, space, stroke, text},
 };
 
-/// The look of a [`FileList`]; `table` is the zero value.
+/// The look of a [`FileList`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FileListVariant {
-    /// Name, size and date in columns on desktop; stacked on phones.
+    /// Name, size and date in columns; the name over the rest where the space is narrow.
     #[default]
-    Table,
-    /// Name over size and date everywhere.
+    Default,
+    /// The name over the size and date everywhere.
     Compact,
 }
 
@@ -34,13 +34,13 @@ pub struct FileListProps {
     /// The files' names.
     #[prop(default)]
     pub files: Prop<Vec<SharedString>>,
-    /// Each file's size in bytes.
+    /// Each file's size in bytes, in the same order; a missing one shows none.
     #[prop(default)]
     pub sizes: Prop<Vec<f64>>,
-    /// When each file last changed, as written.
+    /// When each file last changed, as written, in the same order.
     #[prop(default)]
     pub modified: Prop<Vec<SharedString>>,
-    /// Open (`{name}`), remove (`{name}`), the empty title, the empty body, the count (`{n}`) and the size units, in that order.
+    /// The texts, in order: open (`{name}`), delete (`{name}`), the title and the line of an empty list, the count (`{n}`), the size units split on `" | "`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,110 +51,175 @@ pub struct FileListProps {
 /// What a [`FileList`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FileListEvent {
-    /// A file was opened.
+    /// A file was pressed: its index.
     #[args(index)]
     Open(u32),
-    /// A file was taken off.
+    /// A file's delete button was pressed: its index.
     #[args(index)]
     Remove(u32),
 }
 
-/// The extension of `file` in capitals, at most four letters; none for a name without one.
+/// What a file holds, by its extension; in the order the kinds are named in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileKind {
+    Image,
+    Text,
+    Audio,
+    Video,
+    Pdf,
+}
+
+/// The extensions of each kind.
+const KINDS: [(FileKind, &[&str]); 5] = [
+    (FileKind::Image, &["PNG", "JPG", "JPEG", "GIF", "WEBP", "AVIF", "SVG"]),
+    (
+        FileKind::Text,
+        &["TXT", "TOML", "JSON", "MD", "LOG", "CSV", "YAML", "YML", "HTML", "CSS", "JS", "JSX", "TS", "TSX", "RS", "GO", "PY", "SH", "SQL", "XML"],
+    ),
+    (FileKind::Audio, &["WAV", "MP3", "OGG", "FLAC", "M4A"]),
+    (FileKind::Video, &["MP4", "WEBM", "MOV"]),
+    (FileKind::Pdf, &["PDF"]),
+];
+
+/// The longest extension worth showing on its own.
+const EXTENSION: usize = 5;
+
+/// The narrowest a list shows its columns in.
+const COLUMNS: f32 = space::S16.0 * 7.0;
+
+/// The extension of `file` in capitals; none for a name without one.
 pub(crate) fn extension(file: &str) -> String {
     match file.rsplit_once('.') {
-        Some((_, ext)) => ext.chars().take(4).collect::<String>().to_uppercase(),
-        None => String::new(),
+        Some((stem, ext)) if !stem.is_empty() && ext.len() <= EXTENSION => ext.to_uppercase(),
+        _ => String::new(),
     }
 }
 
-/// Rows a press or Enter opens, each with a remove key beside it.
+/// What `file` holds; none for an extension no kind has.
+pub(crate) fn kind(file: &str) -> Option<FileKind> {
+    let ext = extension(file);
+    KINDS.iter().find(|(_, list)| list.contains(&ext.as_str())).map(|(kind, _)| *kind)
+}
+
+/// The glyph beside the name of `file`.
+pub(crate) fn glyph(file: &str) -> IconGlyph {
+    match kind(file) {
+        Some(FileKind::Image) => IconGlyph::Image,
+        Some(FileKind::Audio) => IconGlyph::Volume,
+        _ => IconGlyph::File,
+    }
+}
+
+/// A file's name on one line, cut in its middle so that the extension stays.
+pub(crate) fn file_name(name: impl IntoReactive<SharedString>, style: TypeStyle) -> Text {
+    typeset(text(name).number_of_lines(1).text_overflow(EllipsizeMode::Middle), style).flex_shrink(1.0).min_w(space::S0)
+}
+
+/// The parts that are not empty, with a dot between them.
+pub(crate) fn dotted(parts: impl IntoIterator<Item = String>) -> SharedString {
+    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ").into()
+}
+
+/// Rows of files in one border.
+pub(crate) fn boxed(rows: impl IntoElement) -> View {
+    view().overflow_hidden().rounded(radius::LG).border(stroke::BORDER).border_color(color::border).child(rows)
+}
+
+/// The gap between small icon buttons side by side: on touch screens each reaches 44 pt without the other.
+pub(crate) fn button_gap() -> Points {
+    if is_desktop() { space::S1 } else { size::TOUCH_MIN - size::CONTROL_SMALL }
+}
+
+/// A row under a pointer, light enough for its buttons to shade on it.
+pub(crate) fn shaded(style: StyleRefinement) -> StyleRefinement {
+    style.bg(|| color::muted().opacity(opacity::RING))
+}
+
+/// The keyboard focus of a target in a clipped box: a ring inside its edges.
+pub(crate) fn ringed_inside(style: StyleRefinement) -> StyleRefinement {
+    style.inset_ring(stroke::LINE).inset_ring_color(color::ring)
+}
+
+/// Rows a press, Return or Space opens, each with its delete button beside it.
 #[component]
 pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElement {
-    let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let stacked = move || props.variant.get() == FileListVariant::Compact || !is_desktop();
+    let word = move |at: usize| word(props.labels, at);
+    let named = move |at: usize, file: ReadSignal<SharedString>| SharedString::from(word(at).replace("{name}", &file.get()));
     let count = move || props.files.with(Vec::len);
-    let shown = move |n: f64| props.labels.with(|l| bytes(n, &units(l, 5)));
-    let total = move || props.sizes.with(|s| s.iter().sum::<f64>());
-    let head = view()
-        .flex_row()
-        .justify_between()
-        .items_end()
-        .pb(space::S2)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(typeset(text(move || SharedString::from(name(4).replace("{n}", &count().to_string()))), text::LABEL).text_color(color::foreground))
-        .child(typeset(text(move || SharedString::from(shown(total()))), text::LABEL).text_color(color::muted_foreground));
-    let rows = dynamic(move || {
-        view().children((0..count()).map(move |i| {
-            let file = move || props.files.with(|f| f.get(i).cloned().unwrap_or_default());
-            let when_changed = move || props.modified.with(|m| m.get(i).cloned().unwrap_or_default());
-            let size = move || SharedString::from(shown(props.sizes.with(|s| s.get(i).copied().unwrap_or_default())));
-            let (slide, rule) = (animated_value(-space::S3.0), animated_value(0.0));
-            animate(&slide, 0.0, motion::BASE + motion::FAST * i as f32, motion::OUT);
-            let hovered = signal(false);
-            effect(move || animate(&rule, if hovered.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-            let tag = view()
-                .w(space::S10)
-                .h(space::S6)
-                .items_center()
-                .justify_center()
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .rounded(radius::MD)
-                .child(typeset(text(extension(&file())), text::CAPTION).text_color(color::foreground));
-            let meta = view()
-                .flex_row()
-                .gap(space::S3)
-                .child(typeset(text(size()), text::CAPTION).text_color(color::muted_foreground).min_w(space::S16).text_right().style_when(move || stacked(), |s| s.min_w(space::S0).text_left()))
-                .child(typeset(text(when_changed()), text::CAPTION).text_color(color::muted_foreground));
-            let open = state_transition(nsh_base::button())
-                .accessibility_label(move || Some(SharedString::from(name(0).replace("{name}", &file()))))
-                .on_press(move || cx.emit(FileListEvent::Open(i as u32)))
-                .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
-                .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
+    let shown = move |n: f64| bytes(n, &word(5));
+    let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).map(shown).unwrap_or_default();
+    let changed = move |i: usize| props.modified.with(|m| m.get(i).map(ToString::to_string).unwrap_or_default());
+    let width = signal(if is_desktop() { f32::MAX } else { 0.0 });
+    let stacked = computed(move || props.variant.get() == FileListVariant::Compact || width.get() < COLUMNS);
+    let quiet = |e: Text, style: TypeStyle| typeset(e.number_of_lines(1), style).tabular_nums().text_color(color::muted_foreground);
+    let row = move |file: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+        let details = move || dotted([size_of(index.get()), changed(index.get())]);
+        let date = move || quiet(text(move || SharedString::from(changed(index.get()))), text::BODY).w(space::S16 * 2.0).text_right();
+        let columns = move || {
+            view()
                 .flex_1()
                 .flex_row()
                 .items_center()
-                .gap(space::S3)
-                .min_h(touch_height(space::S12))
-                .px(space::S2)
-                .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.bg(color::muted))
-                .child(tag)
-                .child(
-                    view()
-                        .flex_1()
-                        .gap(space::S1)
-                        .style_when(move || !stacked(), |s| s.flex_row().items_center().gap(space::S3))
-                        .child(typeset(text(file()), text::LABEL).flex_1().number_of_lines(1).text_color(color::foreground))
-                        .child(meta),
-                );
+                .gap(space::S4)
+                .child(file_name(file, text::BODY).flex_1())
+                .child(quiet(text(move || SharedString::from(size_of(index.get()))), text::BODY).w(space::S16).text_right())
+                .child(when(move || props.modified.with(|m| !m.is_empty()), date))
+        };
+        let lines = move || {
             view()
-                .relative()
-                .flex_row()
-                .items_center()
-                .bind_transform(TransformKind::TranslateX, &slide)
-                .border_b(stroke::BORDER)
-                .border_color(color::border)
-                .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER * 2.0).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &rule))
-                .child(open)
-                .child(
-                    icon_button()
-                        .glyph(IconGlyph::Trash)
-                        .label(Prop::bind(move || SharedString::from(name(1).replace("{name}", &file()))))
-                        .variant(IconButtonVariant::Ghost)
-                        .size(Size::Small)
-                        .on_press(move || cx.emit(FileListEvent::Remove(i as u32))),
-                )
-        }).collect::<Vec<_>>())
-    });
-    let empty = empty_state().title(Prop::bind(move || name(2))).body(Prop::bind(move || name(3))).variant(EmptyStateVariant::Inline);
+                .flex_1()
+                .py(space::S2)
+                .child(file_name(file, text::BODY))
+                .child(when(move || !details().is_empty(), move || quiet(text(details), text::CAPTION)))
+        };
+        let open = nsh_base::button()
+            .accessibility_label(move || Some(named(0, file)))
+            .accessibility_description(details)
+            .on_press(move || cx.emit(FileListEvent::Open(index.get_untracked() as u32)))
+            .flex_1()
+            .flex_row()
+            .items_center()
+            .gap(space::S3)
+            .min_h(touch_height(space::S10))
+            .pl(space::S3)
+            .pr(space::S1_5)
+            .focus_visible(ringed_inside)
+            .child(icon().glyph(Prop::bind(move || file.with(|f| glyph(f)))).variant(IconVariant::Muted).size(Size::Small))
+            .child(when(stacked, lines).otherwise(columns));
+        state_transition(view())
+            .flex_row()
+            .items_center()
+            .gap(space::S1_5)
+            .pr(space::S1_5)
+            .border_b(move || if index.get() + 1 < count() { stroke::BORDER } else { space::S0 })
+            .border_color(color::border)
+            .hover(shaded)
+            .child(open)
+            .child(
+                icon_button()
+                    .glyph(IconGlyph::Trash)
+                    .label(Prop::bind(move || named(1, file)))
+                    .variant(IconButtonVariant::Ghost)
+                    .size(Size::Small)
+                    .on_press(move || cx.emit(FileListEvent::Remove(index.get_untracked() as u32))),
+            )
+    };
+    let full = move || {
+        let counted = text(move || SharedString::from(word(4).replace("{n}", &count().to_string())));
+        let total = move || quiet(text(move || SharedString::from(shown(props.sizes.with(|s| s.iter().take(count()).sum())))), text::BODY);
+        let head = view()
+            .flex_row()
+            .justify_between()
+            .gap(space::S4)
+            .child(typeset(counted.number_of_lines(1), text::LABEL).tabular_nums())
+            .child(when(move || props.sizes.with(|s| !s.is_empty()), total));
+        view().gap(space::S3).child(head).child(boxed(each(props.files, SharedString::clone, row)))
+    };
+    let empty = move || empty_state().title(Prop::bind(move || word(2))).body(Prop::bind(move || word(3)));
     view()
-        .accessible(true)
         .role(AccessibilityRole::List)
         .label(props.label)
-        .gap(space::S1)
-        .child(head)
-        .child(rows)
-        .child(view().style_when(move || count() > 0, |s| s.hidden()).child(empty))
+        .text_color(color::foreground)
+        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+        .child(when(move || count() > 0, full).otherwise(empty))
 }

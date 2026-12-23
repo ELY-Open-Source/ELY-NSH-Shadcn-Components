@@ -4,26 +4,18 @@ import scope from "../assets/scope.mp4";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
-/** 0096 VideoFrame: the feed plays muted; the key pauses it, the tag and the blinking dot follow. */
+const v = copy.video;
+
+/** 0096 VideoFrame: with corners of its own, or flush in a card. */
 export function Demo() {
-  const frame = (variant?: "bare") => (
-    <VideoFrame
-      src={scope}
-      title={copy.video.title}
-      timecode={copy.video.timecode}
-      live={copy.video.live}
-      paused={copy.video.paused}
-      play={copy.video.play}
-      pause={copy.video.pause}
-      variant={variant}
-    />
-  );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {frame()}
-          {frame("bare")}
+        <View class="w-full max-w-lg gap-6">
+          <VideoFrame src={scope} title={v.title} timecode="{t}" live={v.live} paused={v.paused} play={v.play} pause={v.pause} />
+          <View class="overflow-hidden rounded-xl border border-border">
+            <VideoFrame src={scope} title={v.title} timecode="{t}" live={v.live} paused={v.paused} play={v.play} pause={v.pause} variant="bleed" />
+          </View>
         </View>
       </Section>
     </View>

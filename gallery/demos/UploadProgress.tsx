@@ -1,34 +1,44 @@
 import { signal, View } from "nsh";
-import { Button, UploadProgress } from "ely/shadcn";
+import { UploadProgress } from "ely/shadcn";
 import { copy } from "../copy/files";
 import { Section } from "../section";
 
 const u = copy.uploadprogress;
-const LABELS = [u.queued, u.uploading, u.done, u.failed, u.retry, u.cancel_a11y, u.rate, u.eta, u.summary, copy.fileupload.units];
-const FILES = u.files.split(" | ");
-const START = { progress: [1, 0.42, 0.18], states: [2, 1, 3] };
+const LABELS = [u.queued, u.uploading, u.done, u.failed, u.retry, u.cancel_a11y, u.rate, u.eta, u.summary, copy.units];
+const FILES = ["index.html", "product-tour.mp4", "customers.csv", "fonts.zip"];
+const [UPLOADING, DONE, FAILED] = [1, 2, 3];
 
-/** 0249 UploadProgress: the sending bar sweeps as it fills; a finished file stamps its check; a failed one retries. */
+/** 0249 UploadProgress: a failed file is sent again after a press on its button; a canceled one counts as failed. */
 export function Demo() {
-  const progress = signal(START.progress);
-  const states = signal(START.states);
-  const tick = () => {
-    const next = progress().map((p, i) => (states()[i] === 1 ? Math.min(1, p + 0.2) : p));
-    progress.set(next);
-    states.set(states().map((s, i) => (s === 1 && next[i] >= 1 ? 2 : s)));
+  const states = signal([DONE, UPLOADING, FAILED, 0]);
+  const progress = signal([1, 0.42, 0.18, 0]);
+  const put = (list: number[], at: number, value: number) => list.map((old, i) => (i === at ? value : old));
+  const send = (at: number) => {
+    const share = Math.min(1, progress()[at] + 0.08);
+    progress.set(put(progress(), at, share));
+    states.set(put(states(), at, share < 1 ? UPLOADING : DONE));
+    if (share < 1) setTimeout(() => states()[at] === UPLOADING && send(at), 200);
   };
-  const retry = (i: number) => states.set(states().map((s, k) => (k === i ? 1 : s)));
-  const cancel = (i: number) => states.set(states().map((s, k) => (k === i ? 3 : s)));
+  const queue = (variant?: "summary") => (
+    <UploadProgress
+      label={u.label}
+      files={FILES}
+      states={states()}
+      progress={progress()}
+      rates={[0, 2_400_000, 0, 0]}
+      etas={[0, 14, 0, 0]}
+      labels={LABELS}
+      variant={variant}
+      onRetry={({ index }) => send(index)}
+      onCancel={({ index }) => states.set(put(states(), index, FAILED))}
+    />
+  );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <UploadProgress label={u.label} files={FILES} progress={progress()} states={states()} rates={[0, 2_400_000, 0]} etas={[0, 14, 0]} labels={LABELS} onRetry={({ index }) => retry(index)} onCancel={({ index }) => cancel(index)} />
-          <UploadProgress label={u.label} files={FILES} progress={progress()} states={states()} labels={LABELS} variant="summary" onRetry={({ index }) => retry(index)} />
-          <View class="flex-row flex-wrap gap-2">
-            <Button label={u.uploading} variant="outline" onPress={tick} />
-            <Button label={u.retry} variant="ghost" onPress={() => { progress.set(START.progress); states.set(START.states); }} />
-          </View>
+        <View class="w-full max-w-lg gap-8">
+          {queue()}
+          {queue("summary")}
         </View>
       </Section>
     </View>

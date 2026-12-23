@@ -1,24 +1,34 @@
 import { Text, View } from "nsh";
-import { Divider } from "ely/shadcn";
+import { Button, Divider } from "ely/shadcn";
 import { copy } from "../copy/layout";
 import { Section } from "../section";
 
-/** 0103 Divider: each rule draws out from its middle; the label reads as a section header. */
+const LINKS = copy.divider.links.split(" | ");
+
+/** 0103 Divider: across between sections, down between links, and with a label between two ways to go on. */
 export function Demo() {
-  const words = (word: string) => <Text class="text-sm text-foreground">{word}</Text>;
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          {words(copy.divider.above)}
-          <Divider label={copy.divider.label} />
-          {words(copy.divider.below)}
-          <Divider variant="heavy" />
-          <Divider variant="dotted" label={copy.divider.label} />
-          <View class="flex-row items-center gap-3 h-8">
-            {words(copy.divider.above)}
-            <Divider variant="vertical" />
-            {words(copy.divider.below)}
+        <View class="flex-row flex-wrap gap-12">
+          <View class="w-full max-w-xs gap-4">
+            <View class="gap-1">
+              <Text class="text-sm font-medium text-foreground">acme-web</Text>
+              <Text class="text-sm text-muted-foreground">{copy.divider.body}</Text>
+            </View>
+            <Divider />
+            <View class="flex-row items-center gap-4">
+              <Text class="text-sm text-foreground">{LINKS[0]}</Text>
+              <Divider variant="vertical" />
+              <Text class="text-sm text-foreground">{LINKS[1]}</Text>
+              <Divider variant="vertical" />
+              <Text class="text-sm text-foreground">{LINKS[2]}</Text>
+            </View>
+          </View>
+          <View class="w-full max-w-xs gap-4">
+            <Button label={copy.divider.github} variant="outline" />
+            <Divider label={copy.divider.or} />
+            <Button label={copy.divider.email} />
           </View>
         </View>
       </Section>

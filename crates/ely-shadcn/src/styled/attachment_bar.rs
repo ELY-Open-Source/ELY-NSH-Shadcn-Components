@@ -1,19 +1,21 @@
-//! 0254 AttachmentBar: files attached to a message as tagged chips beside a clip key; chips snap in on a stagger, a removed chip squeezes shut before it reports, chips past the limit fold into a +N chip that opens them (reference image 1 part tags, image 2 key rows).
+//! 0254 AttachmentBar: the files attached to a message as chips beside a clip button; chips past the most fold into one that opens them.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{FadingEdge, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::state_transition,
     styled::{
-        file_list::extension,
-        file_upload::{bytes, units},
-        icon::IconGlyph,
+        button::{ButtonVariant, button},
+        file_list::{file_name, glyph, ringed_inside},
+        file_upload::{bytes, word},
+        icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
+        look::{appear, raised},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The look of an [`AttachmentBar`]; `chips` is the zero value.
@@ -22,7 +24,7 @@ pub enum AttachmentBarVariant {
     /// Chips that wrap onto more lines.
     #[default]
     Chips,
-    /// One line that scrolls sideways.
+    /// Chips on one line that scrolls sideways.
     Rail,
 }
 
@@ -34,13 +36,13 @@ pub struct AttachmentBarProps {
     /// The attached files' names.
     #[prop(default)]
     pub files: Prop<Vec<SharedString>>,
-    /// Each file's size in bytes.
+    /// Each file's size in bytes, in the same order; a missing one shows none.
     #[prop(default)]
     pub sizes: Prop<Vec<f64>>,
-    /// Chips shown before the rest fold into +N; 0 shows all.
+    /// The most chips before the rest fold into one; 0 shows all.
     #[prop(default)]
     pub max: Prop<u32>,
-    /// Attach, remove (`{name}`), the count (`{n}`), the fold (`{n}`) and the size units, in that order.
+    /// The texts, in order: attach, remove (`{name}`), the count (`{n}`), the folded chip (`{n}`), the size units split on `" | "`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,113 +53,114 @@ pub struct AttachmentBarProps {
 /// What an [`AttachmentBar`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum AttachmentBarEvent {
-    /// The clip key was pressed: the app shows the system's picker.
+    /// The clip button was pressed: the app opens the system's picker.
     Add,
-    /// A chip was pressed.
+    /// A chip was pressed: its index.
     #[args(index)]
     Open(u32),
-    /// A chip's remove key was pressed.
+    /// A chip's remove button was pressed: its index.
     #[args(index)]
     Remove(u32),
 }
 
-/// Chips a press opens, each with its remove key; the clip key asks the app for more.
+/// The widest a name gets in a chip.
+const NAME: Points = px(space::S16.0 * 2.5);
+
+/// The least room for chips beside the clip button; with less they go under it.
+const BESIDE: Points = px(space::S16.0 * 4.0);
+
+/// Chips a press, Return or Space opens, each with its remove button; a chip that comes grows in.
 #[component]
 pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -> impl IntoElement {
-    let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |at: usize| word(props.labels, at);
+    let counted = move |at: usize, n: usize| SharedString::from(word(at).replace("{n}", &n.to_string()));
     let rail = move || props.variant.get() == AttachmentBarVariant::Rail;
     let count = move || props.files.with(Vec::len);
     let opened = signal(false);
-    let limit = move || {
-        let max = props.max.get() as usize;
-        if max == 0 || opened.get() { count() } else { max.min(count()) }
+    let shown = move || {
+        let most = props.max.get() as usize;
+        if most == 0 || opened.get() { count() } else { most.min(count()) }
     };
-    let chips = move || dynamic(move || {
-        let shown = limit();
-        let hidden = count() - shown;
+    let folded = move || count() - shown();
+    let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).map(|n| bytes(n, &word(4))).unwrap_or_default();
+    // The border stands inside the height, so on touch screens a chip is taller by it.
+    let height = if is_desktop() { size::CONTROL_SMALL } else { size::TOUCH_MIN + stroke::BORDER * 2.0 };
+    let chip = move |file: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+        let open = nsh_base::button()
+            .accessibility_label(move || Some(SharedString::from(format!("{} {}", file.get(), size_of(index.get())).trim_end().to_string())))
+            .on_press(move || cx.emit(AttachmentBarEvent::Open(index.get_untracked() as u32)))
+            .flex_shrink(1.0)
+            .h_full()
+            .flex_row()
+            .items_center()
+            .gap(space::S1_5)
+            .px(space::S2)
+            .rounded_l(radius::MD)
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed_inside)
+            .child(icon().glyph(Prop::bind(move || file.with(|f| glyph(f)))).variant(IconVariant::Muted).size(Size::Small))
+            .child(file_name(file, text::LABEL).max_w(NAME))
+            .child(typeset(text(move || SharedString::from(size_of(index.get()))).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground));
+        let remove = nsh_base::button()
+            .accessibility_label(move || Some(SharedString::from(word(1).replace("{name}", &file.get()))))
+            .on_press(move || cx.emit(AttachmentBarEvent::Remove(index.get_untracked() as u32)))
+            .h_full()
+            .w(touch_height(space::S6))
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .rounded_r(radius::MD)
+            .text_color(color::muted_foreground)
+            .hover(|s| s.bg(color::accent).text_color(color::accent_foreground))
+            .focus_visible(ringed_inside)
+            .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+        appear(view())
+            .flex_row()
+            .items_center()
+            .h(height)
+            .max_w(relative(1.0))
+            .overflow_hidden()
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .bg(raised)
+            .text_color(color::foreground)
+            .child(state_transition(open))
+            .child(state_transition(remove))
+    };
+    let chips = move || {
+        let files = move || props.files.with(|f| f[..shown()].to_vec());
         view()
             .flex_row()
             .items_center()
             .gap(space::S2)
             .style_when(move || !rail(), |s| s.flex_wrap())
-            .children((0..shown).map(move |i| {
-                let file = move || props.files.with(|f| f.get(i).cloned().unwrap_or_default());
-                let size = props.labels.with(|l| bytes(props.sizes.with(|s| s.get(i).copied().unwrap_or_default()), &units(l, 4)));
-                let (pop, squeeze) = (animated_value(0.0), animated_value(1.0));
-                pop.keyframes([Keyframe::new(0.0), Keyframe::new(0.0), Keyframe::new(1.08), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE + motion::FAST * i.min(8) as f32).easing(motion::OUT));
-                view()
-                    .flex_row()
-                    .items_center()
-                    .origin_left()
-                    .bind_transform(TransformKind::Scale, &pop)
-                    .bind_transform(TransformKind::ScaleX, &squeeze)
-                    .bind_opacity(&squeeze)
-                    .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .rounded(radius::MD)
-                    .bg(color::card)
-                    .child(
-                        state_transition(nsh_base::button())
-                            .accessibility_label(Some(SharedString::from(format!("{} {size}", file()))))
-                            .on_press(move || cx.emit(AttachmentBarEvent::Open(i as u32)))
-                            .flex_row()
-                            .items_center()
-                            .gap(space::S2)
-                            .pl(space::S1)
-                            .pr(space::S2)
-                            .min_h(touch_height(space::S10))
-                            .hover(|s| s.bg(color::muted))
-                            .focus_visible(|s| s.bg(color::muted))
-                            .child(view().px(space::S1).bg(color::card).rounded(radius::MD).child(typeset(text(extension(&file())), text::CAPTION).text_color(color::primary)))
-                            .child(typeset(text(file()), text::LABEL).number_of_lines(1).max_w(space::S16 * 2.0).text_color(color::foreground))
-                            .child(typeset(text(size), text::CAPTION).text_color(color::muted_foreground)),
-                    )
-                    .child(
-                        view().border_l(stroke::BORDER).border_color(color::border).child(
-                            icon_button()
-                                .glyph(IconGlyph::Close)
-                                .label(Prop::bind(move || SharedString::from(name(1).replace("{name}", &file()))))
-                                .variant(IconButtonVariant::Ghost)
-                                .size(Size::Small)
-                                .on_press(move || {
-                                    animate(&squeeze, 0.0, motion::FAST, motion::IN);
-                                    set_timeout(std::time::Duration::from_millis(if reduce_motion() { 0 } else { motion::FAST as u64 }), move || cx.emit(AttachmentBarEvent::Remove(i as u32)));
-                                }),
-                        ),
-                    )
-            }).collect::<Vec<_>>())
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(Some(SharedString::from(name(3).replace("{n}", &hidden.to_string()))))
-                    .on_press(move || opened.set(true))
-                    .px(space::S3)
-                    .min_h(touch_height(space::S10))
-                    .justify_center()
-                    .border(stroke::BORDER)
-                    .border_color(color::primary)
-                    .rounded(radius::MD)
-                    .hover(|s| s.bg(color::muted))
-                    .focus_visible(|s| s.bg(color::muted))
-                    .style_when(move || hidden == 0, |s| s.hidden())
-                    .child(typeset(text(name(3).replace("{n}", &hidden.to_string())), text::LABEL).text_color(color::primary)),
-            )
-    });
-    let lead = view()
-        .flex_row()
-        .items_center()
-        .gap(space::S2)
-        .child(icon_button().glyph(IconGlyph::Attach).label(Prop::bind(move || name(0))).variant(IconButtonVariant::Outline).on_press(move || cx.emit(AttachmentBarEvent::Add)))
-        .child(typeset(text(move || SharedString::from(name(2).replace("{n}", &count().to_string()))), text::LABEL).text_color(color::muted_foreground));
+            .child(each(files, SharedString::clone, chip))
+            .child(when(move || folded() > 0, move || {
+                button().label(Prop::bind(move || counted(3, folded()))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || opened.set(true))
+            }))
+    };
+    let clip = icon_button()
+        .glyph(IconGlyph::Attach)
+        .label(Prop::bind(move || word(0)))
+        .variant(IconButtonVariant::Outline)
+        .size(Size::Small)
+        .on_press(move || cx.emit(AttachmentBarEvent::Add));
+    let tally = move || typeset(text(move || counted(2, count())).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground);
+    let line = move || scroll().horizontal().scrollbar(false).fading_edge_length(|| FadingEdge::both(space::S6)).child(chips());
     view()
-        .accessible(true)
         .role(AccessibilityRole::List)
         .label(props.label)
         .flex_row()
-        .items_start()
-        .gap(space::S3)
-        .py(space::S2)
-        .border_t(stroke::BORDER)
-        .border_color(color::border)
-        .child(lead)
-        .child(view().flex_1().min_w(space::S0).child(when(move || rail(), move || scroll().horizontal().child(chips()))).child(when(move || !rail(), chips)))
+        .flex_wrap()
+        .gap(space::S2)
+        .child(view().flex_row().items_center().gap(space::S2).h(height).child(clip).child(when(move || count() > 0, tally)))
+        .child(
+            view()
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .basis(BESIDE)
+                .max_w(relative(1.0))
+                .child(when(rail, line).otherwise(chips)),
+        )
 }
