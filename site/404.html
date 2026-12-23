@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{missing_title}}</title>
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script>
+      document.documentElement.dataset.scheme = localStorage.getItem("scheme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/styles/finale.css" />
+  </head>
+  <body>
+    <main>
+      <section class="finale">
+        <div class="words">
+          <h1>{{missing_title}}</h1>
+          <p class="lead">{{missing_body}}</p>
+          <a class="button" href="/">{{missing_home}}</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

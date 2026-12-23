@@ -1,0 +1,31 @@
+/* One component every 14 points; sections/spectrum.ts counts with it. */
+.spectrum { height: calc(100svh + 359 * 14px); }
+.still { position: sticky; top: 0; height: 100svh; overflow: clip; }
+.still > .wrap { height: 100%; display: grid; grid-template: "words slot" auto "reading slot" 1fr "scale scale" auto / minmax(280px, 430px) minmax(0, 1fr); gap: 24px 48px; padding-block: calc(var(--bar) + clamp(16px, 6vh, 64px)) clamp(20px, 4vh, 40px); }
+
+.spectrum .words { grid-area: words; display: grid; gap: 16px; }
+.spectrum .slot { grid-area: slot; align-self: center; justify-self: center; width: min(100%, 640px, 88svh); aspect-ratio: 1.6; }
+/* Where a surface lies under the canvas instead of on it, it brings the glass of its plate along. */
+#over > iframe[src*="specimen"] { background: var(--card); border-radius: 2.8% 2.8% 0 0 / 5% 5% 0 0; }
+.flat .spectrum .slot { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card); pointer-events: auto; }
+
+.reading { grid-area: reading; align-self: end; display: grid; justify-items: start; gap: 6px; }
+.reading .nm { display: flex; align-items: baseline; gap: 8px; font-size: clamp(56px, 7vw, 104px); font-weight: 600; line-height: 0.95; letter-spacing: -0.055em; font-variant-numeric: tabular-nums; }
+.reading .nm small { font-size: 0.26em; font-weight: 500; letter-spacing: -0.02em; color: var(--muted-foreground); }
+.reading h3 { font-size: 22px; font-weight: 600; letter-spacing: -0.025em; }
+.reading .description { min-height: 3lh; max-width: 34ch; font-size: 15px; color: var(--muted-foreground); text-wrap: pretty; }
+.reading .button { margin-top: 10px; }
+
+.scale { grid-area: scale; position: relative; display: grid; gap: 8px; padding-block: 14px 0; cursor: ew-resize; touch-action: pan-y; }
+.scale canvas { width: 100%; height: 26px; }
+.scale .marks { display: flex; white-space: nowrap; justify-content: space-between; font: 500 11px/1 "Geist Mono", monospace; color: var(--muted-foreground); }
+.scale::before { content: ""; position: absolute; top: 6px; left: calc(var(--at, 0) * 100%); width: 2px; height: 34px; margin-left: -1px; border-radius: 2px; background: var(--foreground); box-shadow: 0 0 18px 2px var(--hue, transparent); }
+
+@media (max-width: 900px) {
+  .still > .wrap { grid-template: "words" auto "slot" 1fr "reading" auto "scale" auto / minmax(0, 1fr); gap: 16px; padding-top: calc(var(--bar) + 8px); }
+  .spectrum .lead { display: none; }
+  .spectrum .slot { width: 100%; aspect-ratio: 1.25; }
+  .reading .nm { font-size: 52px; }
+  .scale .marks span:nth-child(2) { display: none; }
+  .reading .description { min-height: 2lh; font-size: 14px; }
+}

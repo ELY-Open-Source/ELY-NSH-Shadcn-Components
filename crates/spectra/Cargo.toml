@@ -1,0 +1,15 @@
+[package]
+name = "spectra"
+description = "A spectral ray tracer in the plane, for the light of the website."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
