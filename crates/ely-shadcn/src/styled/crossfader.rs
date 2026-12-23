@@ -1,23 +1,26 @@
-//! 0306 Crossfader: a horizontal cap blending two decks; the deck level bars follow the cap through the chosen curve with no engine work per frame, and the center detent is marked and spoken (reference image 4 fader slots, image 2 LED rows).
+//! 0306 Crossfader: a blend of two decks, a cap between them that clicks into the middle and the level of each deck over it.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, touch_min},
     behavior::dial::Dial,
     motion::state_transition,
-    styled::text::typeset,
-    tokens::{color, radius, size, space, stroke, text},
+    styled::{
+        look::{raised, ringed},
+        text::{measure, typeset},
+    },
+    tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`Crossfader`]; `slot` is the zero value.
+/// The look of a [`Crossfader`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CrossfaderVariant {
-    /// A slot on the panel, an ink cap.
+    /// A cap in the card color.
     #[default]
-    Slot,
-    /// An ink plate, an accent cap.
-    Plate,
+    Default,
+    /// A cap in the primary color.
+    Filled,
 }
 
 /// The props of [`Crossfader`].
@@ -25,16 +28,16 @@ pub enum CrossfaderVariant {
 pub struct CrossfaderProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The left deck, the right deck, then what screen readers say at the center detent.
+    /// The left deck's name, the right deck's, then what screen readers say in the middle.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The curve names: smooth, then sharp cut.
+    /// The curves' names: smooth, then sharp; empty shows no choice.
     #[prop(default)]
     pub curves: Prop<Vec<SharedString>>,
-    /// The blend, from -1 (left deck) to 1 (right deck).
+    /// The blend, from -1 (left deck) to 1 (right deck); the crossfader keeps where it was moved until the app sets another.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The curve chosen: 0 smooth, 1 sharp cut.
+    /// The curve: 0 smooth, 1 sharp.
     #[prop(default)]
     pub curve: Prop<u32>,
     /// The look.
@@ -47,115 +50,133 @@ pub struct CrossfaderProps {
 pub enum CrossfaderEvent {
     /// A drag ended or a key moved the blend to this value.
     Change(f32),
-    /// Another curve was chosen.
+    /// Another curve was chosen: its index.
     #[args(index)]
     Curve(u32),
 }
 
-/// A crossfader: the cap snaps in steps of 0.05 so the center is a detent; the sharp curve keeps each deck full until the last tenth of the throw.
+/// The width of the cap.
+const CAP: Points = space::S5;
+
+/// The step of the blend, so that the middle is a detent.
+const STEP: f32 = 0.05;
+
+/// The share of the throw over which the sharp curve fades a deck.
+const CUT: f32 = 0.1;
+
+/// The curves there are.
+const CURVES: usize = 2;
+
+/// The height of a deck's level.
+const LEVEL: Points = space::S1;
+
+/// The type of a choice.
+const CHOICE: crate::tokens::TypeStyle = text::LABEL;
+
+/// Buttons on a muted track of which one is on, a raised thumb springing under it: the short choices beside a control; none shows nothing.
+pub(crate) fn choice(label: impl Fn() -> SharedString + 'static, names: impl Fn() -> Vec<SharedString> + 'static, at: impl Fn() -> usize + Copy + 'static, choose: impl Fn(usize) + Copy + 'static) -> impl IntoElement {
+    let names = computed(names);
+    let count = move || names.with(Vec::len);
+    let label = computed(label);
+    let widest = move || names.with(|n| n.iter().map(|name| measure(name, CHOICE)).fold(0.0, f32::max));
+    let inner = touch_height(size::CONTROL_SMALL - space::S1 * 2.0);
+    let button = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+        let on = move || at() == index.get();
+        state_transition(
+            nsh_base::radio()
+                .checked(move || on())
+                .accessibility_label(move || Some(name.get()))
+                .on_change(move |_: &bool| choose(index.get_untracked()))
+                .flex_1()
+                .min_w(move || px((widest() + (space::S2_5 + stroke::BORDER).0 * 2.0).max(touch_min().0)))
+                .h(inner)
+                .items_center()
+                .justify_center()
+                .rounded(radius::MD)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed)
+                .child(typeset(text(name).number_of_lines(1), CHOICE)),
+        )
+    };
+    dynamic(move || {
+        (count() > 0).then(|| {
+            let thumb = view()
+                .absolute()
+                .top(space::S0)
+                .bottom(space::S0)
+                .left(space::S0)
+                .w(move || relative(1.0 / count().max(1) as f32))
+                .rounded(radius::MD)
+                .bg(raised)
+                .shadow(shadow::SM)
+                .translate_x(move || relative(at().min(count().saturating_sub(1)) as f32))
+                .transition_transform()
+                .ease_spring(motion::SNAP);
+            let group = nsh_base::radio_group().accessibility_label(move || Some(label.get())).flex_row().min_w(relative(1.0)).child(thumb).child(each(names, SharedString::clone, button));
+            view().flex_shrink(1.0).max_w(relative(1.0)).p(space::S1).rounded(radius::LG).bg(color::muted).child(scroll().horizontal().child(group))
+        })
+    })
+}
+
+/// A sideways drag moves the cap in steps of 0.05, so that it clicks into the middle; arrows, Page Up / Down, Home and End step it.
 #[component]
 pub fn Crossfader(props: CrossfaderProps, cx: Scope<CrossfaderEvent>) -> impl IntoElement {
-    let cap = space::S12.0;
-    let wide = signal(space::S16.0 * 3.0);
-    let span = move || (wide.get() - cap).max(0.0);
-    let fade = Dial::new(props.value, Prop::from(-1.0), Prop::from(1.0), Prop::from(0.05), span(), false);
-    effect(move || fade.resize(span()));
+    let wide = signal(0.0_f32);
+    let span = move || (wide.get() - CAP.0).max(0.0);
+    let dial = Dial::new(props.value, Prop::from(-1.0), Prop::from(1.0), Prop::from(STEP), Prop::bind(span), false);
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let curve = signal(props.curve.get_untracked());
-    effect(move || curve.set(props.curve.get()));
-    let plate = move || props.variant.get() == CrossfaderVariant::Plate;
-    let level = move |left: bool| {
-        let s = span();
-        let sharp = curve.get() == 1;
-        let node = match (left, sharp) {
-            (true, false) => fade.travel.interpolate(&[0.0, s], &[1.0, 0.0]),
-            (false, false) => fade.travel.interpolate(&[0.0, s], &[0.0, 1.0]),
-            (true, true) => fade.travel.interpolate(&[0.0, s * 0.9, s], &[1.0, 1.0, 0.0]),
-            (false, true) => fade.travel.interpolate(&[0.0, s * 0.1, s], &[0.0, 1.0, 1.0]),
-        };
-        view().w_full().h(space::S1).bg(color::primary).bind_transform(TransformKind::ScaleX, &node).into_element()
-    };
+    let curve = linked_signal(move || props.curve.get().min(CURVES as u32 - 1));
+    let filled = move || props.variant.get() == CrossfaderVariant::Filled;
     let deck = move |left: bool| {
-        view()
-            .flex_1()
-            .gap(space::S1)
-            .child(typeset(text(move || word(if left { 0 } else { 1 })), text::CAPTION).text_color(move || if plate() { color::card_foreground() } else { color::foreground() }))
-            .child(view().w_full().bg(color::muted).child(dynamic(move || level(left))))
+        let level = dynamic(move || {
+            let (s, edge) = (span().max(1.0), if curve.get() == 1 { CUT } else { 1.0 });
+            let level = if left { dial.travel.interpolate(&[s * (1.0 - edge), s], &[1.0, 0.0]) } else { dial.travel.interpolate(&[0.0, s * edge], &[0.0, 1.0]) };
+            let bar = view().size_full().rounded(radius::FULL).bg(color::primary);
+            (if left { bar.origin_left() } else { bar.origin_right() }).bind_transform(TransformKind::ScaleX, &level)
+        });
+        let name = typeset(text(move || word(if left { 0 } else { 1 })).number_of_lines(1), text::LABEL).text_color(color::foreground);
+        view().flex_1().gap(space::S2).child(if left { name.text_left() } else { name.text_right() }).child(view().h(LEVEL).rounded(radius::FULL).overflow_hidden().bg(color::muted).child(level))
     };
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let scale = canvas(move || {
-        let w = wide.get();
-        let mid_y = touch_height(size::CONTROL_LARGE).0 / 2.0;
-        let ink = if plate() { color::card_foreground() } else { color::foreground() };
-        let mut p = Painter::new().fill_color(paint(ink)).fill_rect(cap / 2.0, mid_y - stroke::BORDER.0 / 2.0, w - cap, stroke::BORDER.0).stroke_color(paint(ink)).line_width(stroke::BORDER.0);
-        for i in 0..=20 {
-            let x = cap / 2.0 + (w - cap) * i as f32 / 20.0;
-            let reach = if i == 10 { space::S4.0 } else if i % 5 == 0 { space::S3.0 } else { space::S2.0 };
-            p = p.begin_path().move_to(x, mid_y - reach).line_to(x, mid_y - space::S1.0).stroke();
-        }
-        p.line_width(stroke::LINE.0).begin_path().move_to(w / 2.0, mid_y + space::S1.0).line_to(w / 2.0, mid_y + space::S4.0).stroke()
-    })
-    .absolute()
-    .inset(space::S0);
-    let thumb = view()
+    let mark = move |share: f32, long: bool| {
+        let tall = if long { space::S6 } else { space::S3 };
+        view().absolute().left(relative(share)).w(space::S0).h_full().items_center().justify_center().child(view().w(stroke::BORDER).h(tall).bg(if long { color::muted_foreground } else { color::input }))
+    };
+    let marks = view().absolute().top(space::S0).bottom(space::S0).left(CAP / 2.0).right(CAP / 2.0).children([(0.0, false), (0.25, false), (0.5, true), (0.75, false), (1.0, false)].map(|(share, long)| mark(share, long)));
+    let slot = view().absolute().left(CAP / 2.0).right(CAP / 2.0).h(space::S1_5).rounded(radius::FULL).bg(color::muted);
+    let cap = view()
         .absolute()
-        .top(space::S1)
-        .bottom(space::S1)
         .left(space::S0)
-        .w(px(cap))
-        .rounded(radius::SM)
+        .w(CAP)
+        .h(size::CONTROL_SMALL)
         .items_center()
         .justify_center()
-        .bg(move || if plate() { color::primary() } else { color::card() })
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bind_transform(TransformKind::TranslateX, &fade.travel)
-        .child(view().w(stroke::BORDER).h(space::S4).bg(move || if plate() { color::primary_foreground() } else { color::card_foreground() }));
+        .border_color(move || if filled() { color::primary() } else { color::input() })
+        .bg(move || if filled() { color::primary() } else { color::card() })
+        .shadow(shadow::SM)
+        .group_hover(|s| s.shadow(shadow::MD))
+        .group_focus_visible(ringed)
+        .bind_transform(TransformKind::TranslateX, &dial.travel)
+        .child(view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }));
     let rail = view()
-        .relative()
-        .w_full()
+        .group()
         .h(touch_height(size::CONTROL_LARGE))
+        .justify_center()
+        .cursor(Cursor::EwResize)
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(px(wide.get()), touch_height(size::CONTROL_LARGE))))
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(AdaptiveColor::TRANSPARENT)
-        .focus(|s| s.border_color(color::ring))
-        .child(scale)
-        .child(thumb);
-    let track = fade.control(
-        rail,
-        props.label,
-        Prop::from(false),
-        move |v| if v.abs() < 0.025 { word(2).to_string() } else { format!("{v:+.2}") },
-        move |v| cx.emit(CrossfaderEvent::Change(v)),
-    );
-    let key = move |i: u32| {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(props.curves.with(|c| c.get(i as usize).cloned().unwrap_or_default())))
-            .selected(move || curve.get() == i)
-            .on_press(move || {
-                curve.set(i);
-                cx.emit(CrossfaderEvent::Curve(i));
-            })
-            .h(touch_height(size::CONTROL_SMALL))
-            .px(space::S2)
-            .justify_center()
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if curve.get() == i { color::foreground() } else { color::card() })
-            .text_color(move || if curve.get() == i { color::background() } else { color::foreground() })
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(typeset(text(move || props.curves.with(|c| c.get(i as usize).cloned().unwrap_or_default())), text::CAPTION))
+        .child(marks)
+        .child(slot)
+        .child(state_transition(cap));
+    let spoken = move |v: f32| if v.abs() < STEP / 2.0 { word(2).to_string() } else { format!("{v:+.2}") };
+    let rail = dial.control(rail, props.label, Prop::from(false), spoken, move |v| cx.emit(CrossfaderEvent::Change(v)));
+    let pick = move |i: usize| {
+        curve.set(i as u32);
+        cx.emit(CrossfaderEvent::Curve(i as u32));
     };
-    view()
-        .w_full()
-        .gap(space::S3)
-        .p(space::S3)
-        .rounded(radius::MD)
-        .bg(move || if plate() { color::card() } else { AdaptiveColor::TRANSPARENT })
-        .child(view().flex_row().gap(space::S4).child(deck(true)).child(deck(false)))
-        .child(track)
-        .child(view().flex_row().justify_center().gap(space::S2).child(key(0)).child(key(1)))
+    let curves = choice(move || props.label.get(), move || props.curves.with(|c| c.iter().take(CURVES).cloned().collect()), move || curve.get() as usize, pick);
+    view().w_full().gap(space::S3).child(view().flex_row().gap(space::S6).child(deck(true)).child(deck(false))).child(rail).child(view().items_center().child(curves))
 }

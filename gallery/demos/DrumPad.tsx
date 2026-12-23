@@ -5,22 +5,21 @@ import { Section } from "../section";
 
 const d = copy.drumpad;
 const PADS = d.pads.split(" | ");
-const LABELS = [d.velocity, ""];
 
-/** 0313 DrumPad: a pad fires on touch-down; hits nearer the middle play harder and ring out. */
+/** 0313 DrumPad: a pad fires as the finger lands, harder near its middle; with the focus on one, the number keys play too. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <DrumPad pads={PADS} labels={LABELS} />
-          <DrumPad pads={PADS} labels={LABELS} variant="filled" />
+        <View class="w-full max-w-lg gap-6">
+          <DrumPad pads={PADS} labels={[d.velocity]} />
+          <DrumPad pads={PADS} labels={[d.velocity]} variant="filled" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <DrumPad pads={PADS} labels={LABELS} size="small" />
-          <DrumPad pads={PADS} labels={LABELS} size="large" />
+        <View class="w-full max-w-lg gap-6">
+          <DrumPad pads={PADS} labels={[d.velocity]} size="small" />
+          <DrumPad pads={PADS} labels={[d.velocity]} size="large" />
         </View>
       </Section>
     </View>

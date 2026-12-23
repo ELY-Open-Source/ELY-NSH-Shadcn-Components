@@ -1,22 +1,21 @@
-//! 0317 SegmentDisplay: a seven-segment readout drawn segment by segment over its unlit ghost; a changed digit flashes its cell (reference image 4 LCD readouts, image 2 segment legends).
+//! 0317 SegmentDisplay: a reading in seven-segment digits over their unlit ghosts, its unit beside it.
 
-use nsh_core::prelude::*;
+use nsh_core::{canvas::LineJoin, prelude::*};
 
 use crate::{
     Size,
-    motion::animate,
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{knob::paint, look::card, text::resized},
+    tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
-/// The look of a [`SegmentDisplay`]; `led` is the zero value.
+/// The look of a [`SegmentDisplay`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SegmentDisplayVariant {
-    /// Accent segments in an ink window.
+    /// Digits in the primary color on a card.
     #[default]
-    Led,
-    /// Ink segments on a bone face.
-    Lcd,
+    Default,
+    /// Light digits on a face in the primary color.
+    Filled,
 }
 
 /// The props of [`SegmentDisplay`].
@@ -30,13 +29,13 @@ pub struct SegmentDisplayProps {
     /// The unit after the digits; empty shows none.
     #[prop(default)]
     pub unit: Prop<SharedString>,
-    /// How many digit cells the window holds; the reading is right-aligned.
+    /// The places it has, 1 to 16; a shorter reading stands at their right, a longer one takes more.
     #[prop(default = 6)]
     pub places: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SegmentDisplayVariant>,
-    /// The digit height: 24, 40 or 64 pt.
+    /// The digits' height: 24, 40 or 64 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -77,101 +76,157 @@ fn segments(c: char) -> u8 {
     }
 }
 
-/// One cell: its segments and whether the point after it is lit.
-fn cells(value: &str, places: usize) -> Vec<(u8, bool)> {
-    let mut out: Vec<(u8, bool)> = Vec::new();
+/// A place of the display: a digit's lit segments and whether the point after it is lit, or a colon.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Place {
+    Digit(u8, bool),
+    Colon,
+}
+
+/// The places of `value`, unlit ones before it up to `least`.
+fn places(value: &str, least: usize) -> Vec<Place> {
+    let mut out: Vec<Place> = Vec::new();
     for c in value.chars() {
         match (c, out.last_mut()) {
-            ('.' | ':', Some(last)) => last.1 = true,
-            ('.' | ':', None) => out.push((0, true)),
-            (c, _) => out.push((segments(c), false)),
+            ('.', Some(Place::Digit(_, point))) if !*point => *point = true,
+            ('.', _) => out.push(Place::Digit(0, true)),
+            (':', _) => out.push(Place::Colon),
+            (c, _) => out.push(Place::Digit(segments(c), false)),
         }
     }
-    let pad = places.saturating_sub(out.len());
-    std::iter::repeat_n((0, false), pad).chain(out).collect()
+    let digits = out.iter().filter(|p| **p != Place::Colon).count();
+    std::iter::repeat_n(Place::Digit(0, false), least.saturating_sub(digits)).chain(out).collect()
 }
 
-fn tall(size: Size) -> f32 {
-    match size {
-        Size::Small => space::S6.0,
-        Size::Default => space::S10.0,
-        Size::Large => space::S16.0,
-    }
-}
+/// A digit is drawn this high and scaled to its size.
+const HIGH: f32 = 100.0;
 
-/// The seven segment polygons of a cell `w` wide and `h` tall, each a hexagon `t` thick.
-fn shapes(w: f32, h: f32, t: f32) -> [[(f32, f32); 6]; 7] {
-    let (m, k) = (h / 2.0, t / 2.0);
-    let across = |y: f32| [(k, y), (t, y - k), (w - t, y - k), (w - k, y), (w - t, y + k), (t, y + k)];
-    let down = |x: f32, y0: f32, y1: f32| [(x, y0 + k), (x + k, y0 + t), (x + k, y1 - t), (x, y1 - k), (x - k, y1 - t), (x - k, y0 + t)];
+/// The width of a digit, of the room after it that holds its point, and of a colon with its own.
+const WIDE: f32 = 54.0;
+const ROOM: f32 = 18.0;
+const COLON: f32 = 26.0;
+
+/// The weight of a segment, the gap where two meet, and how far its corners are rounded.
+const WEIGHT: f32 = 12.0;
+const SEAM: f32 = 1.5;
+const ROUND: f32 = 3.0;
+
+/// The seven segments of a digit, each a hexagon.
+fn shapes() -> [[(f32, f32); 6]; 7] {
+    let (w, h, k) = (WIDE, HIGH, WEIGHT / 2.0);
+    let (m, slim) = (h / 2.0, k - ROUND / 2.0);
+    let across = |y: f32| {
+        let (from, to) = (k + SEAM + ROUND / 2.0, w - k - SEAM - ROUND / 2.0);
+        [(from, y), (from + slim, y - slim), (to - slim, y - slim), (to, y), (to - slim, y + slim), (from + slim, y + slim)]
+    };
+    let down = |x: f32, from: f32, to: f32| {
+        let (from, to) = (from + SEAM + ROUND / 2.0, to - SEAM - ROUND / 2.0);
+        [(x, from), (x + slim, from + slim), (x + slim, to - slim), (x, to), (x - slim, to - slim), (x - slim, from + slim)]
+    };
     [across(k), down(w - k, k, m), down(w - k, m, h - k), across(h - k), down(k, m, h - k), down(k, k, m), across(m)]
 }
 
-/// A seven-segment display, its digits shrinking to the width given; screen readers hear the label, reading and unit.
-#[component]
-pub fn SegmentDisplay(props: SegmentDisplayProps) -> impl IntoElement {
-    let lcd = move || props.variant.get() == SegmentDisplayVariant::Lcd;
-    let full = move || tall(props.size.get());
-    let fit = signal(None::<f32>);
-    let h = move || fit.get().map_or_else(full, |w| ((w - space::S2.0) / 0.55).min(full()));
-    let places = move || props.places.get().clamp(1, 16) as usize;
-    let cell = move |i: usize| {
-        let at = computed(move || props.value.with(|v| cells(v, places()).get(i).copied().unwrap_or_default()));
-        let (flash, last) = (animated_value(0.0), signal(at.get_untracked()));
-        effect(move || {
-            let now = at.get();
-            if now != last.get_untracked() {
-                last.set(now);
-                if !reduce_motion() {
-                    flash.set(1.0);
-                    animate(&flash, 0.0, motion::SLOW, motion::OUT);
+/// The width of `places` where a digit is 100 high; the last one needs no room after it unless its point is lit.
+fn width(places: &[Place]) -> f32 {
+    let all: f32 = places.iter().map(|p| if *p == Place::Colon { COLON } else { WIDE + ROOM }).sum();
+    let spare = if matches!(places.last(), Some(Place::Digit(_, false))) { ROOM } else { 0.0 };
+    (all - spare).max(WIDE)
+}
+
+/// `value` in seven segments, at least `least` places of them, `tall` high where there is room and smaller where there is not; `colon` is how strongly its colons show.
+pub(crate) fn digits(
+    value: impl Fn() -> String + 'static,
+    least: impl Fn() -> usize + 'static,
+    tall: impl Fn() -> Points + Copy + 'static,
+    colors: impl Fn() -> (AdaptiveColor, AdaptiveColor) + 'static,
+    colon: AnimatedValue,
+) -> View {
+    let places = computed(move || places(&value(), least()));
+    let whole = move || places.with(|p| width(p));
+    let wide = signal(0.0_f32);
+    let drawing = canvas(move || {
+        let (lit, unlit) = colors();
+        let scale = wide.get() / whole();
+        let segment = |p: Painter, x: f32, shape: &[(f32, f32); 6]| {
+            let p = p.begin_path().move_to(x + shape[0].0, shape[0].1);
+            shape[1..].iter().fold(p, |p, &(to_x, to_y)| p.line_to(x + to_x, to_y)).close_path().fill().stroke()
+        };
+        let dot = |p: Painter, x: f32, y: f32| p.begin_path().arc(x, y, WEIGHT / 2.0, 0.0, std::f32::consts::TAU).fill();
+        let tone = |p: Painter, color: AdaptiveColor| p.fill_color(paint(color)).stroke_color(paint(color));
+        let shapes = shapes();
+        let base = Painter::new().scale(scale, scale).line_width(ROUND).line_join(LineJoin::Round);
+        places.with(|places| {
+            places.iter().fold((base, 0.0), |(p, x), place| match *place {
+                Place::Digit(bits, point) => {
+                    let part = |p: Painter, on: bool| (0..shapes.len()).filter(|k| (bits & (1 << k) != 0) == on).fold(p, |p, k| segment(p, x, &shapes[k]));
+                    let p = part(tone(part(tone(p, unlit), false), lit), true);
+                    (if point { dot(p, x + WIDE + ROOM / 2.0, HIGH - WEIGHT / 2.0) } else { p }, x + WIDE + ROOM)
                 }
-            }
-        });
-        let face = canvas(move || {
-            let (height, (bits, point)) = (h(), at.get());
-            let (w, t) = (height * 0.55, height / 9.0);
-            let (on, off) = if lcd() { (color::foreground(), color::muted()) } else { (color::primary(), color::border()) };
-            let mut p = Painter::new();
-            for (k, shape) in shapes(w, height, t).iter().enumerate() {
-                let lit = bits & (1 << k) != 0;
-                p = p.fill_color(nsh_core::prelude::color(if lit { on } else { off })).begin_path().move_to(shape[0].0, shape[0].1);
-                for &(x, y) in &shape[1..] {
-                    p = p.line_to(x, y);
+                Place::Colon => {
+                    let mid = x + (COLON - ROOM) / 2.0;
+                    (dot(dot(tone(p, lit).global_alpha(&colon), mid, HIGH * 0.32), mid, HIGH * 0.68).global_alpha(1.0), x + COLON)
                 }
-                p = p.close_path().fill();
-            }
-            p.fill_color(nsh_core::prelude::color(if point { on } else { off })).fill_rect(w + t / 2.0, height - t, t, t)
+            })
         })
-        .w_full()
-        .h(move || px(h()));
-        view()
-            .relative()
-            .w(move || px(full() * 0.55 + space::S2.0))
-            .flex_shrink(1.0)
-            .min_w(space::S0)
-            .on_layout(move |b: &Bounds<Points>| if i == 0 { fit.set(Some(b.size.width.0)) })
-            .child(face)
-            .child(view().absolute().inset(space::S0).border_b(stroke::BORDER).border_color(color::primary).bind_opacity(&flash))
-    };
+        .0
+    });
     view()
-        .accessible(true)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), props.value.get(), props.unit.get()).trim().to_string()))
-        .flex_row()
-        .items_end()
-        .self_start()
+        .w(move || tall() * (whole() / HIGH))
         .max_w(relative(1.0))
         .flex_shrink(1.0)
-        .min_h(auto())
+        .min_w(space::S0)
+        .aspect_ratio(move || whole() / HIGH)
+        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+        .child(drawing.absolute().inset(space::S0))
+}
+
+/// The digits' height at `size`: 24, 40 or 64 pt.
+pub(crate) fn tall(size: Size) -> Points {
+    match size {
+        Size::Small => space::S6,
+        Size::Default => space::S10,
+        Size::Large => space::S16,
+    }
+}
+
+/// The lit and unlit colors of a display, `filled` in the primary color or on a card.
+pub(crate) fn tones(filled: bool) -> (AdaptiveColor, AdaptiveColor) {
+    if filled { (color::primary_foreground(), color::primary_foreground().opacity(opacity::TINT)) } else { (color::primary(), color::muted()) }
+}
+
+/// The face of a display: a small card, `filled` in the primary color or not.
+pub(crate) fn screen(filled: impl Fn() -> bool + Copy + 'static) -> View {
+    card(view())
+        .rounded(radius::LG)
+        .bg(move || if filled() { color::primary() } else { color::card() })
+        .border_color(move || if filled() { color::primary() } else { color::border() })
+        .text_color(move || if filled() { color::primary_foreground() } else { color::card_foreground() })
+}
+
+/// The words beside a reading at `size`, down on the line its digits stand on: muted on a card, light on a filled face.
+pub(crate) fn beside(words: Text, size: Prop<Size>, filled: impl Fn() -> bool + 'static) -> Text {
+    let style = move || if size.get() == Size::Small { text::CAPTION } else { text::BODY };
+    resized(words.number_of_lines(1), style).mb(move || (size::ICON_SMALL - style().line_height).min(space::S0) - stroke::BORDER).text_color(move || if filled() { color::primary_foreground() } else { color::muted_foreground() })
+}
+
+/// The digits shrink to the width given; screen readers hear the label, the reading and the unit.
+#[component]
+pub fn SegmentDisplay(props: SegmentDisplayProps) -> impl IntoElement {
+    let filled = move || props.variant.get() == SegmentDisplayVariant::Filled;
+    let reading = digits(move || props.value.get().to_string(), move || props.places.get().clamp(1, 16) as usize, move || tall(props.size.get()), move || tones(filled()), animated_value(1.0));
+    let unit = dynamic(move || (!props.unit.with(|u| u.is_empty())).then(|| beside(text(props.unit), props.size, filled)));
+    let face = screen(filled)
+        .accessible(true)
+        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), props.value.with(|v| v.trim().to_string()), props.unit.get()).trim().to_string()))
+        .flex_row()
+        .items_end()
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
         .gap(space::S2)
-        .px(space::S3)
-        .py(space::S2)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if lcd() { color::foreground() } else { color::card() })
-        .bg(move || if lcd() { color::card() } else { color::card() })
-        .child(dynamic(move || view().flex_row().flex_shrink(1.0).min_w(space::S0).gap(space::S1).children((0..places()).map(cell)).into_element()))
-        .child(dynamic(move || {
-            (!props.unit.with(|u| u.is_empty())).then(|| typeset(text(props.unit), text::LABEL).text_color(move || if lcd() { color::muted_foreground() } else { color::card_foreground() }))
-        }))
+        .px(space::S4)
+        .py(space::S3)
+        .child(reading)
+        .child(unit);
+    // Hugs the display in a column without leaving the middle of a row.
+    view().items_start().flex_shrink(1.0).min_h(auto()).child(face)
 }

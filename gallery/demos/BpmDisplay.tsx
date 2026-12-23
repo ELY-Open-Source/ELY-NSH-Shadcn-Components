@@ -6,25 +6,23 @@ import { Section } from "../section";
 const t = copy.bpm;
 const LABELS = [t.tap, t.unit, t.sync];
 
-/** 0326 BpmDisplay: the beat lamp flashes on each beat; taps set the tempo; sync locks it. */
+/** 0326 BpmDisplay: a dot beats the tempo; tap the button in time to set another. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <BpmDisplay label={t.label} labels={LABELS} />
-          <BpmDisplay label={t.label} value={128} labels={LABELS} variant="lcd" />
+        <View class="gap-6">
+          <BpmDisplay label={t.label} labels={LABELS} value={120} />
+          <BpmDisplay label={t.label} labels={LABELS} value={128} variant="filled" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <View class="gap-4">
-          <BpmDisplay label={t.label} value={96} labels={LABELS} connected />
-        </View>
+        <BpmDisplay label={t.label} labels={LABELS} value={96} connected />
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <BpmDisplay label={t.label} value={174} labels={LABELS} size="small" />
-          <BpmDisplay label={t.label} value={84} labels={LABELS} size="large" />
+        <View class="gap-6">
+          <BpmDisplay label={t.label} labels={LABELS} value={174} size="small" />
+          <BpmDisplay label={t.label} labels={LABELS} value={84.5} size="large" />
         </View>
       </Section>
     </View>

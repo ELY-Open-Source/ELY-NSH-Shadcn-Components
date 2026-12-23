@@ -4,22 +4,23 @@ import { copy } from "../copy/controls";
 import { Section } from "../section";
 
 const k = copy.steppedknob;
-const POSITIONS = k.positions.split(" | ");
+const WAVES = k.positions.split(" | ");
 
-/** 0303 SteppedKnob: the pointer clicks from legend to legend; press a legend to jump there. */
+/** 0303 SteppedKnob: turn it from name to name, or press a name to jump there. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <SteppedKnob label={k.label} positions={POSITIONS} />
-          <SteppedKnob label={k.label} positions={POSITIONS} value={2} variant="filled" />
+        <View class="flex-row flex-wrap gap-12">
+          <SteppedKnob label={k.label} positions={WAVES} value={1} />
+          <SteppedKnob label={k.label} positions={WAVES} value={3} variant="filled" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <SteppedKnob label={k.label} positions={POSITIONS} size="small" />
-          <SteppedKnob label={k.label} positions={POSITIONS} size="large" />
+        <View class="flex-row flex-wrap items-end gap-12">
+          <SteppedKnob label={k.label} positions={WAVES} value={2} size="small" />
+          <SteppedKnob label={k.label} positions={WAVES} value={2} />
+          <SteppedKnob label={k.label} positions={WAVES} value={2} size="large" />
         </View>
       </Section>
     </View>

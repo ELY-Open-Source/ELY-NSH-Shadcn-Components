@@ -1,21 +1,22 @@
-//! 0328 SignalBars: stepped bars beside an antenna mark; gained bars rise one after another, lost bars drop together, and a blinking caption reports no lock (reference image 2 status lamps, image 1 rails).
+//! 0328 SignalBars: the strength of a link in stepped bars, in words while there is none.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
+    motion::spring,
     styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, space, text},
 };
 
-/// The look of a [`SignalBars`]; `signal` is the zero value.
+/// The look of a [`SignalBars`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SignalBarsVariant {
-    /// Signal bars on outline slots.
+    /// Bars in the primary color.
     #[default]
-    Signal,
-    /// Ink bars on outline slots.
-    Ink,
+    Default,
+    /// Bars colored by strength: the error color up to a quarter, the warning color up to a half, green above.
+    Status,
 }
 
 /// The props of [`SignalBars`].
@@ -26,10 +27,10 @@ pub struct SignalBarsProps {
     /// How many bars are lit.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// How many bars there are, 3 to 8.
+    /// How many bars it has, 3 to 8.
     #[prop(default = 5)]
     pub total: Prop<u32>,
-    /// The no-lock caption and the spoken readout with `{bars}` and `{total}`.
+    /// The words beside the bars while none is lit, then what screen readers say after the label: `{bars}` of `{total}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -40,80 +41,56 @@ pub struct SignalBarsProps {
     pub size: Prop<Size>,
 }
 
-/// Signal bars; screen readers hear the label and the spoken readout.
+/// The shares of the bars up to which a link is weak, and fair.
+const WEAK: f32 = 0.25;
+const FAIR: f32 = 0.5;
+
+/// The height of the tallest bar at `size`, the width of a bar and the gap between two.
+fn shape(size: Size) -> (Points, Points, Points) {
+    match size {
+        Size::Small => (space::S4, space::S0_5 + space::S0_5 / 2.0, space::S0_5),
+        Size::Default => (space::S6, space::S1, space::S0_5 + space::S0_5 / 2.0),
+        Size::Large => (space::S8, space::S1_5, space::S1),
+    }
+}
+
+/// Bars grow in as they are gained and shrink as they are lost; screen readers hear the label and the number of bars.
 #[component]
 pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
-    let tall = move || match props.size.get() {
-        Size::Small => space::S4.0,
-        Size::Default => space::S6.0 + space::S1.0,
-        Size::Large => space::S8.0 + space::S2.0,
-    };
-    let ink = move || props.variant.get() == SignalBarsVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let total = move || props.total.get().clamp(3, 8);
-    let bars = move || props.value.get().min(total());
-    let blink = animated_value(1.0);
-    effect(move || {
-        if bars() == 0 && !reduce_motion() {
-            blink.keyframes([Keyframe::new(1.0), Keyframe::at(0.5, 0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).easing(motion::steps(2)).infinite());
-        } else {
-            blink.stop();
-            blink.set(1.0);
-        }
-    });
-    let spoken = move || word(1).replace("{bars}", &bars().to_string()).replace("{total}", &total().to_string());
-    let mast = canvas(move || {
-        let h = tall();
-        let line = if ink() { color::foreground() } else { color::success() };
-        Painter::new()
-            .stroke_color(nsh_core::prelude::color(if bars() == 0 { color::muted() } else { line }))
-            .line_width(stroke::LINE.0)
-            .begin_path()
-            .move_to(h * 0.25, h)
-            .line_to(h * 0.25, h * 0.3)
-            .move_to(0.0, 0.0)
-            .line_to(h * 0.25, h * 0.3)
-            .line_to(h * 0.5, 0.0)
-            .stroke()
-    })
-    .w(move || px(tall() * 0.5))
-    .h(move || px(tall()));
-    let row = move || {
-        let (n, h) = (total(), tall());
-        view()
-            .flex_row()
-            .items_end()
-            .gap(stroke::BORDER)
-            .children((0..n).map(move |i| {
-                let on = move || i < bars();
-                let rise = animated_value(if untracked(on) { 0.0 } else { 1.0 });
-                effect(move || {
-                    let lit = on();
-                    let ms = if reduce_motion() { motion::INSTANT } else { motion::BASE };
-                    rise.keyframes([Keyframe::new(if lit { 0.0 } else { 1.0 })], KeyframeTiming::new(ms).easing(motion::OUT).delay(if lit && !reduce_motion() { i as f32 * motion::FAST } else { 0.0 }));
-                });
-                let bar_h = h * (i + 1) as f32 / n as f32;
-                view()
-                    .relative()
-                    .w(space::S1)
-                    .h(px(bar_h))
-                    .overflow_hidden()
-                    .rounded(radius::NONE)
-                    .border(stroke::BORDER)
-                    .border_color(color::muted_foreground)
-                    .child(view().absolute().inset(space::S0).bg(move || if ink() { color::foreground() } else { color::success() }).bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[0.0, bar_h])))
-            }))
-            .into_element()
+    let lit = move || props.value.get().min(total());
+    let tone = move || match (props.variant.get(), lit() as f32 / total() as f32) {
+        (SignalBarsVariant::Default, _) => color::primary(),
+        (_, share) if share <= WEAK => color::destructive(),
+        (_, share) if share <= FAIR => color::warning(),
+        _ => color::success(),
     };
+    let row = dynamic(move || {
+        let (count, (tall, wide, gap)) = (total(), shape(props.size.get()));
+        let bar = move |i: u32| {
+            let on = move || if i < lit() { 1.0 } else { 0.0 };
+            let grown = animated_value(untracked(on));
+            effect(move || spring(&grown, on(), motion::SNAP));
+            view()
+                .w(wide)
+                .h(tall * ((i + 1) as f32 / count as f32))
+                .rounded(radius::FULL)
+                .overflow_hidden()
+                .bg(color::input)
+                .child(view().size_full().rounded(radius::FULL).bg(tone).origin_bottom().bind_transform(TransformKind::ScaleY, &grown))
+        };
+        view().flex_row().items_end().h(tall).gap(gap).children((0..count).map(bar))
+    });
+    let spoken = move || word(1).replace("{bars}", &lit().to_string()).replace("{total}", &total().to_string());
+    let none = dynamic(move || (lit() == 0 && !word(0).is_empty()).then(|| typeset(text(move || word(0)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)));
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {}", props.label.get(), spoken())))
+        .label(move || SharedString::from(format!("{} {}", props.label.get(), spoken()).trim().to_string()))
         .flex_row()
-        .items_end()
-        .self_start()
+        .items_center()
         .gap(space::S2)
-        .child(mast)
-        .child(dynamic(row))
-        .child(dynamic(move || (bars() == 0).then(|| typeset(text(move || word(0)), text::CAPTION).text_color(color::destructive).bind_opacity(&blink))))
+        .child(row)
+        .child(none)
 }

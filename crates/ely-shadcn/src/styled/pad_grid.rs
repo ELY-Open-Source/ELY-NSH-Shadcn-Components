@@ -1,26 +1,24 @@
-//! 0314 PadGrid: a four-by-four drum pad field under a row of bank keys; switching bank slides the field in from the bank's side and lights its lamp (reference image 3 key strips, image 2 LED rows).
+//! 0314 PadGrid: a field of drum pads in banks, the pads of another bank sliding in from its side.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::state_transition,
     styled::{
+        crossfader::choice,
         drum_pad::{DrumPadEvent, DrumPadVariant, drum_pad},
-        text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{motion, space},
 };
 
-/// The look of a [`PadGrid`]; `rubber` is the zero value.
+/// The look of a [`PadGrid`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PadGridVariant {
-    /// Bone pads lighting in accent.
+    /// Raised pads in the card color.
     #[default]
-    Rubber,
-    /// Ink pads lighting in signal color.
-    Ink,
+    Default,
+    /// Pads in the primary color.
+    Filled,
 }
 
 /// The props of [`PadGrid`].
@@ -28,19 +26,19 @@ pub enum PadGridVariant {
 pub struct PadGridProps {
     /// What screen readers call the grid.
     pub label: Prop<SharedString>,
-    /// The sixteen pad names.
+    /// The pads' names, four to a row; every bank has the same ones.
     #[prop(default)]
     pub pads: Prop<Vec<SharedString>>,
-    /// The bank names.
+    /// The banks' names; none shows no choice.
     #[prop(default)]
     pub banks: Prop<Vec<SharedString>>,
-    /// What screen readers call a pad with `{name}` and `{bank}`, then the velocity readout with `{value}`.
+    /// What screen readers call a pad, with `{name}` and `{bank}`, then the line under the pads: `{value}` is how hard the last one was hit, 1 to 127.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<PadGridVariant>,
-    /// The pad height.
+    /// The pads' height: 48, 64 or 96 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -48,67 +46,45 @@ pub struct PadGridProps {
 /// What a [`PadGrid`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PadGridEvent {
-    /// A pad was hit: its index counted across banks, and its velocity.
+    /// A pad was hit: its index counted on through the banks, and how hard, 1 to 127.
     #[args(pad, velocity)]
     Hit(u32, u32),
-    /// Another bank was chosen.
+    /// Another bank was chosen: its index.
     #[args(index)]
     Bank(u32),
 }
 
-/// A pad grid: each bank reuses the same sixteen pads; a hit reports `bank × pads + pad`.
+/// How far the pads of another bank slide in.
+const SLIDE: f32 = space::S4.0;
+
+/// Pads as [`DrumPad`](crate::DrumPad)'s, the same in every bank; a hit reports the bank's index times the number of pads, plus the pad's.
 #[component]
 pub fn PadGrid(props: PadGridProps, cx: Scope<PadGridEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let bank_name = move |i: usize| props.banks.with(|b| b.get(i).cloned().unwrap_or_default());
-    let bank = signal(0_usize);
+    let chosen = signal(0_usize);
+    let bank = computed(move || chosen.get().min(props.banks.with(Vec::len).saturating_sub(1)));
     let slide = animated_value(0.0);
     let pick = move |i: usize| {
-        let from = bank.get_untracked();
+        let from = bank.get();
         if i == from {
             return;
         }
-        bank.set(i);
+        chosen.set(i);
         if !reduce_motion() {
-            let shift = if i > from { space::S8.0 } else { -space::S8.0 };
-            slide.keyframes([Keyframe::new(shift), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+            slide.keyframes([Keyframe::new(if i > from { SLIDE } else { -SLIDE }), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
         }
         cx.emit(PadGridEvent::Bank(i as u32));
     };
-    let key = move |i: usize| {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(bank_name(i)))
-            .selected(move || bank.get() == i)
-            .on_press(move || pick(i))
-            .flex_row()
-            .items_center()
-            .gap(space::S2)
-            .h(touch_height(size::CONTROL))
-            .px(space::S3)
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if bank.get() == i { color::foreground() } else { color::card() })
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if bank.get() == i { color::success() } else { color::muted() }))
-            .child(typeset(text(move || bank_name(i)), text::LABEL).text_color(move || if bank.get() == i { color::background() } else { color::foreground() }))
-    };
-    let field = drum_pad()
+    let pads = drum_pad()
         .pads(props.pads)
-        .labels(move || vec![word(1), SharedString::from(word(0).replace("{bank}", &bank_name(bank.get())))])
-        .variant(move || if props.variant.get() == PadGridVariant::Ink { DrumPadVariant::Filled } else { DrumPadVariant::Default })
+        .labels(move || vec![word(1), SharedString::from(word(0).replace("{bank}", &props.banks.with(|b| b.get(bank.get()).cloned().unwrap_or_default())))])
+        .variant(move || if props.variant.get() == PadGridVariant::Filled { DrumPadVariant::Filled } else { DrumPadVariant::Default })
         .size(props.size)
-        .on_hit(move |e: &DrumPadEvent| {
-            let DrumPadEvent::Hit(pad, velocity) = e;
-            let per = props.pads.with(Vec::len) as u32;
-            cx.emit(PadGridEvent::Hit(bank.get_untracked() as u32 * per + pad, *velocity));
+        .on_hit(move |DrumPadEvent::Hit(pad, velocity): &DrumPadEvent| {
+            let before = bank.get() as u32 * props.pads.with(Vec::len) as u32;
+            cx.emit(PadGridEvent::Hit(before + pad, *velocity));
         });
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Group)
-        .label(props.label)
-        .w_full()
-        .gap(space::S3)
-        .child(dynamic(move || view().flex_row().gap(space::S2).children((0..props.banks.with(Vec::len)).map(key)).into_element()))
-        .child(view().w_full().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&slide.interpolate(&[-space::S8.0, 0.0, space::S8.0], &[0.3, 1.0, 0.3])).child(field))
+    let field = view().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&slide.interpolate(&[-SLIDE, 0.0, SLIDE], &[0.0, 1.0, 0.0])).child(pads);
+    let banks = choice(move || props.label.get(), move || props.banks.get(), move || bank.get(), pick);
+    view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S3).child(view().items_start().child(banks)).child(field)
 }

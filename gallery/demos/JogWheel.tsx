@@ -6,18 +6,18 @@ import { Section } from "../section";
 const j = copy.jogwheel;
 const MODES = j.modes.split(" | ");
 
-/** 0308 JogWheel: a fling coasts frame by frame; scrub mode steps ten at a time. */
+/** 0308 JogWheel: jog moves a frame a notch and coasts on after a flick; scrub moves ten. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <JogWheel label={j.label} modes={MODES} readout={j.readout} />
-          <JogWheel label={j.label} modes={MODES} readout={j.readout} value={240} mode={1} variant="ink" />
+        <View class="flex-row flex-wrap gap-12">
+          <JogWheel label={j.label} modes={MODES} readout={j.readout} value={1482} />
+          <JogWheel label={j.label} modes={MODES} readout={j.readout} value={240} mode={1} variant="filled" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
+        <View class="flex-row flex-wrap items-end gap-12">
           <JogWheel label={j.label} modes={MODES} readout={j.readout} size="small" />
           <JogWheel label={j.label} modes={MODES} readout={j.readout} size="large" />
         </View>

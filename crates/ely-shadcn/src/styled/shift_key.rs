@@ -1,41 +1,44 @@
-//! 0316 ShiftKey: a hardware shift key; holding it, or latching it with a double tap, lights the secondary legends one after another so their keys fire the second function (reference image 2 SHIFT key, image 3 silkscreen legends).
+//! 0316 ShiftKey: a button that wakes the second functions beside it while it is held, or until a second double press once latched.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::state_transition,
+    adaptive::{touch_height, touch_min},
+    motion::control_transition,
     styled::{
+        badge::{BadgeVariant, badge},
+        button::{ButtonVariant, button, colors},
         icon::{IconGlyph, icon},
+        look::ringed,
         text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`ShiftKey`]; `key` is the zero value.
+/// The look of a [`ShiftKey`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ShiftKeyVariant {
-    /// A framed bone key with secondary legends in accent.
+    /// A border over the page until it is on.
     #[default]
-    Key,
-    /// An ink key with secondary legends in signal color.
-    Ink,
+    Default,
+    /// A quiet fill until it is on.
+    Secondary,
 }
 
 /// The props of [`ShiftKey`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ShiftKeyProps {
-    /// The key's legend, the latched readout, then the hint.
+    /// The button's label, the word beside it while it is latched, then the line under the functions; an empty one shows nothing.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The secondary functions shift reveals.
+    /// The labels of the second functions, which take presses only while it is on.
     #[prop(default)]
     pub secondary: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ShiftKeyVariant>,
-    /// The key height.
+    /// The button's height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -43,120 +46,82 @@ pub struct ShiftKeyProps {
 /// What a [`ShiftKey`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ShiftKeyEvent {
-    /// Shift engaged or released.
+    /// It went on or off: whether it is on.
     #[args(on)]
     Shift(bool),
-    /// A secondary function key was pressed while shifted.
+    /// A second function was pressed: its index.
     #[args(index)]
     Select(u32),
 }
 
-/// A shift key: hold to shift, double tap or Enter latches; secondary keys work only while shifted.
+/// How far the button sinks while it is held.
+const HELD: f32 = 0.98;
+
+/// On while it is held; a double press, or Return with the focus on it, latches it on and off again.
 #[component]
 pub fn ShiftKey(props: ShiftKeyProps, cx: Scope<ShiftKeyEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let (held, latched) = (signal(false), signal(false));
     let on = move || held.get() || latched.get();
-    let was = signal(false);
-    effect(move || {
-        let now = on();
-        if now != was.get_untracked() {
-            was.set(now);
-            cx.emit(ShiftKeyEvent::Shift(now));
+    let turn = move |part: Signal<bool>, to: bool| {
+        let before = on();
+        part.set(to);
+        if on() != before {
+            cx.emit(ShiftKeyEvent::Shift(on()));
         }
-    });
-    let breath = animated_value(1.0);
-    effect(move || {
-        if latched.get() && !reduce_motion() {
-            breath.keyframes([Keyframe::new(1.0), Keyframe::at(0.5, 0.4), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-        } else {
-            breath.set(1.0);
-        }
-    });
-    let ink = move || props.variant.get() == ShiftKeyVariant::Ink;
-    let lit = move || if ink() { color::success() } else { color::primary() };
-    let tall = move || match props.size.get() {
-        Size::Small => size::CONTROL,
-        Size::Default => size::CONTROL_LARGE,
-        Size::Large => space::S12,
     };
-    let shift = state_transition(view())
+    let look = move || match (on(), props.variant.get()) {
+        (true, _) => ButtonVariant::Default,
+        (false, ShiftKeyVariant::Default) => ButtonVariant::Outline,
+        (false, ShiftKeyVariant::Secondary) => ButtonVariant::Secondary,
+    };
+    let tall = move || match props.size.get() {
+        Size::Small => size::CONTROL_SMALL,
+        Size::Default => size::CONTROL,
+        Size::Large => size::CONTROL_LARGE,
+    };
+    let shift = control_transition(view())
         .role(AccessibilityRole::Button)
-        .focusable(true)
         .label(move || word(0))
         .accessibility_state(move || AccessibilityState { selected: on(), ..AccessibilityState::default() })
-        .on_press_down(move |_: &PressEvent| held.set(true))
-        .on_press_up(move |_: &PressEvent| held.set(false))
+        .focusable(true)
+        .on_press_down(move |_: &PressEvent| turn(held, true))
+        .on_press_up(move |_: &PressEvent| turn(held, false))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 0 || e.clicks == 2 {
-                latched.set(!latched.get_untracked());
+                turn(latched, !latched.get());
             }
         })
         .flex_row()
         .items_center()
+        .justify_center()
         .gap(space::S2)
         .h(move || touch_height(tall()))
+        .min_w(touch_min())
         .px(space::S4)
-        .self_start()
-        .rounded(radius::SM)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if on() { color::foreground() } else if ink() { color::card() } else { color::card() })
-        .text_color(move || if on() { color::background() } else if ink() { color::card_foreground() } else { color::foreground() })
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(icon().glyph(IconGlyph::Shift))
-        .child(typeset(text(move || word(0)), text::LABEL));
-    let legend = move |i: usize, name: SharedString| {
-        let glow = animated_value(0.0);
-        effect(move || {
-            let to = if on() { 1.0 } else { 0.0 };
-            if reduce_motion() {
-                glow.set(to);
-            } else {
-                let delay = if to > 0.0 { motion::FAST * i as f32 } else { 0.0 };
-                glow.keyframes([Keyframe::new(1.0 - to), Keyframe::new(to)], KeyframeTiming::new(motion::BASE).easing(motion::OUT).delay(delay));
-            }
-        });
-        state_transition(nsh_base::button())
-            .accessibility_label({
-                let name = name.clone();
-                move || Some(name.clone())
-            })
-            .disabled(move || !on())
-            .on_press(move || cx.emit(ShiftKeyEvent::Select(i as u32)))
-            .relative()
-            .flex_row()
-            .items_center()
-            .gap(space::S1)
-            .h(touch_height(size::CONTROL_SMALL))
-            .px(space::S2)
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .border_color(color::border)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(view().size(space::S1).bg(lit).bind_opacity(&glow))
-            .child(typeset(text(name), text::CAPTION).text_color(color::muted_foreground))
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(lit).bind_transform(TransformKind::ScaleX, &glow))
+        .border_color(move || colors(look()).1)
+        .bg(move || colors(look()).0)
+        .text_color(move || colors(look()).2)
+        .shadow(shadow::XS)
+        .cursor(Cursor::Pointer)
+        .hover(move |s| s.bg(move || if look() == ButtonVariant::Outline { color::accent() } else { colors(look()).0.opacity(opacity::HOVER) }))
+        .active(|s| s.scale(HELD))
+        .focus_visible(ringed)
+        .child(icon().glyph(IconGlyph::Shift).size(Size::Small))
+        .child(typeset(text(move || word(0)).number_of_lines(1), text::LABEL));
+    let lock = view()
+        .accessible(true)
+        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
+        .child(dynamic(move || (latched.get() && !word(1).is_empty()).then(|| badge().label(word(1)).variant(BadgeVariant::Secondary))));
+    let function = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+        button().label(name).variant(ButtonVariant::Outline).size(Size::Small).disabled(move || !on()).on_press(move || cx.emit(ShiftKeyEvent::Select(index.get() as u32)))
     };
+    let hint = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || word(2)), text::BODY).text_color(color::muted_foreground)));
     view()
         .gap(space::S3)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S3)
-                .child(shift)
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S1)
-                        .accessible(true)
-                        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
-                        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if latched.get() { lit() } else { color::muted() }).bind_opacity(&breath))
-                        .child(typeset(text(move || if latched.get() { word(1) } else { SharedString::default() }), text::LABEL).text_color(color::foreground)),
-                ),
-        )
-        .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S2).children(props.secondary.get().into_iter().enumerate().map(|(i, n)| legend(i, n))).into_element()))
-        .child(typeset(text(move || word(2)), text::BODY).text_color(color::muted_foreground))
+        .child(view().flex_row().items_center().gap(space::S3).child(shift).child(lock))
+        .child(view().flex_row().flex_wrap().gap(space::S2).child(each(props.secondary, SharedString::clone, function)))
+        .child(hint)
 }

@@ -1,25 +1,27 @@
-//! 0303 SteppedKnob: a rotary that clicks into named positions printed round its face; the drag sweeps the pointer, release snaps it to a detent, and the landed name lights (reference image 4 0303 STEPPEDKNOB, image 3 silkscreen legends).
+//! 0303 SteppedKnob: a knob that clicks from one named position to the next, the names around it.
 
-use std::f32::consts::PI;
-
-use nsh_core::prelude::*;
+use nsh_core::{canvas::LineCap, element::linked_signal, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::{touch_height, touch_min},
     behavior::dial::Dial,
     motion::state_transition,
-    styled::text::typeset,
-    tokens::{color, dial, radius, space, stroke, text},
+    styled::{
+        knob::{GAP, SWING, cap, face, paint, pointer, radians, spot},
+        look::ringed,
+        text::{measure, typeset},
+    },
+    tokens::{TypeStyle, color, dial, radius, space, stroke, text},
 };
 
 /// The look of a [`SteppedKnob`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SteppedKnobVariant {
-    /// Bone face, ink detents.
+    /// A cap in the card color.
     #[default]
     Default,
-    /// Ink face, light detents.
+    /// A cap in the primary color.
     Filled,
 }
 
@@ -28,16 +30,16 @@ pub enum SteppedKnobVariant {
 pub struct SteppedKnobProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The position names, from the left stop clockwise.
+    /// The positions' names, clockwise from the left stop; where they do not fit around the cap, the chosen one stands under it.
     #[prop(default)]
     pub positions: Prop<Vec<SharedString>>,
-    /// The position chosen.
+    /// The chosen position's index; the knob keeps where it was turned until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SteppedKnobVariant>,
-    /// The face: 48, 64 or 96 pt.
+    /// The cap: 48, 64 or 96 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -45,109 +47,146 @@ pub struct SteppedKnobProps {
 /// What a [`SteppedKnob`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum SteppedKnobEvent {
-    /// The knob clicked into this position.
+    /// The knob clicked into this position, or its name was pressed: its index.
     #[args(index)]
     Change(u32),
 }
 
-fn face(size: Size) -> f32 {
-    match size {
-        Size::Small => space::S12.0,
-        Size::Default => space::S16.0,
-        Size::Large => space::S16.0 + space::S8.0,
-    }
+/// The length of a position's tick.
+const TICK: Points = space::S1_5;
+
+/// The most positions with a tick each.
+const TICKS: usize = 48;
+
+/// The widest the names reach left and right of the knob's middle, so that it fits a small phone.
+const REACH: f32 = space::S16.0 * 2.25;
+
+/// The type of a name; its box is as wide as the name in the weight it has while chosen.
+const NAME: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+
+/// How far the names stand from the middle and how far they reach to the sides, up and down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Around {
+    r: f32,
+    sides: f32,
+    up: f32,
+    down: f32,
 }
 
-/// The angle in radians of the left stop; positions spread clockwise over the sweep.
-fn start() -> f32 {
-    PI / 2.0 + (360.0 - dial::SWEEP_DEGREES).to_radians() / 2.0
+/// How many degrees clockwise from the top position `i` of `count` stands.
+fn degrees(i: usize, count: usize) -> f32 {
+    if count > 1 { SWING * (2.0 * i as f32 / (count - 1) as f32 - 1.0) } else { -SWING }
 }
 
-/// A stepped knob: a name pressed on the ring jumps there; drags and keys move one detent at a time.
+/// The nearest ring, from `r` outwards, on which boxes `widths` wide and `height` tall stand clear of each other; none if they reach too far.
+fn arrange(widths: &[f32], height: f32, r: f32) -> Option<Around> {
+    let place = |r: f32, i: usize| {
+        let (y, x) = radians(degrees(i, widths.len())).sin_cos();
+        (x * (r + widths[i] / 2.0), y * (r + height / 2.0))
+    };
+    let apart = |r: f32| {
+        (1..widths.len()).all(|i| {
+            let ((x, y), (to_x, to_y)) = (place(r, i - 1), place(r, i));
+            (to_x - x).abs() >= (widths[i - 1] + widths[i]) / 2.0 || (to_y - y).abs() >= height
+        })
+    };
+    let steps = ((REACH - r) / space::S1.0).max(0.0) as usize;
+    let r = (0..=steps).map(|i| r + i as f32 * space::S1.0).find(|&r| apart(r))?;
+    let far = |reach: &dyn Fn(usize) -> f32| (0..widths.len()).map(reach).fold(r, f32::max);
+    let around = Around { r, sides: far(&|i| place(r, i).0.abs() + widths[i] / 2.0), up: far(&|i| height / 2.0 - place(r, i).1), down: far(&|i| height / 2.0 + place(r, i).1) };
+    (around.sides <= REACH).then_some(around)
+}
+
+/// A drag up or down turns the cap, the arrow keys step it, and a press on a name jumps there.
 #[component]
 pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl IntoElement {
-    let at = signal(props.value.get_untracked());
-    effect(move || at.set(props.value.get()));
-    let last = move || props.positions.with(Vec::len).saturating_sub(1) as f32;
-    let knob = Dial::new(Prop::bind(move || at.get() as f32), Prop::from(0.0), Prop::bind(move || last().max(1.0)), Prop::from(1.0), dial::TRAVEL.0 / 2.0, true);
-    let sweep = dial::SWEEP_DEGREES.to_radians();
-    let angle = knob.travel.interpolate(&[0.0, knob.span.get_untracked()], &[start() + sweep, start()]);
+    let at = linked_signal(move || props.value.get());
+    let count = move || props.positions.with(Vec::len);
+    let last = Prop::bind(move || count().saturating_sub(1) as f32);
+    let dial = Dial::new(Prop::bind(move || at.get() as f32), Prop::from(0.0), last, Prop::from(1.0), dial::TRAVEL.0 / 2.0, true);
+    let turn = dial.travel.interpolate(&[0.0, dial::TRAVEL.0 / 2.0], &[SWING, -SWING]);
     let name = move |i: usize| props.positions.with(|p| p.get(i).cloned().unwrap_or_default());
-    let inverse = move || props.variant.get() == SteppedKnobVariant::Filled;
-    let r = move || face(props.size.get()) / 2.0;
-    let total = move || face(props.size.get()) + 2.0 * space::S16.0;
-    let spot = move |i: usize| start() + if last() > 0.0 { i as f32 / last() * sweep } else { 0.0 };
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let body = canvas(move || {
-        let (r, mid) = (r(), face(props.size.get()) / 2.0 + space::S1.0);
-        let (fill, line) = if inverse() { (color::card(), color::border()) } else { (color::card(), color::foreground()) };
-        let mut p = Painter::new().line_width(stroke::LINE.0).stroke_color(paint(color::foreground()));
-        for i in 0..=last() as usize {
-            let a = spot(i);
-            p = p.begin_path().move_to(mid + (r - space::S1.0) * a.cos(), mid + (r - space::S1.0) * a.sin()).line_to(mid + (r + space::S1.0) * a.cos(), mid + (r + space::S1.0) * a.sin()).stroke();
+    let chosen = move || dial.shown() as usize;
+    let pick = move |i: usize| {
+        if i < count() {
+            at.set(i as u32);
+            cx.emit(SteppedKnobEvent::Change(i as u32));
         }
-        p.fill_color(paint(fill))
-            .stroke_color(paint(line))
-            .begin_path()
-            .arc(mid, mid, r - space::S1.0, 0.0, 2.0 * PI)
-            .fill()
-            .stroke()
-            .save()
-            .translate(mid, mid)
-            .rotate(&angle)
-            .fill_color(paint(color::primary()))
-            .fill_rect(0.0, -space::S1.0 / 2.0, r - space::S2.0, space::S1.0)
-            .fill_color(paint(if inverse() { color::card_foreground() } else { color::foreground() }))
-            .begin_path()
-            .arc(0.0, 0.0, space::S1.0, 0.0, 2.0 * PI)
-            .fill()
-            .restore()
+    };
+    let side = move || face(props.size.get());
+    let height = touch_height(NAME.line_height);
+    let around = computed(move || {
+        let widths: Vec<f32> = props.positions.with(|p| p.iter().map(|n| (measure(n, NAME) + (space::S1 + stroke::BORDER).0 * 2.0).max(touch_min().0)).collect());
+        arrange(&widths, height.0, side().0 / 2.0 + (GAP * 2.0 + TICK).0)
+    });
+    let bare = move || side().0 / 2.0 + (GAP + TICK).0;
+    let edge = move |pick: fn(Around) -> f32| around.get().map_or_else(bare, pick);
+    let ticks = canvas(move || {
+        let (mid, from) = (bare(), side().0 / 2.0 + GAP.0);
+        let shown = if count() > TICKS { 0 } else { count() };
+        (0..shown).fold(Painter::new().line_cap(LineCap::Butt), |p, i| {
+            let (tone, weight) = if i == chosen() { (color::primary(), stroke::LINE) } else { (color::muted_foreground(), stroke::BORDER) };
+            let ((x, y), (to_x, to_y)) = (spot(mid, from, degrees(i, count())), spot(mid, from + TICK.0, degrees(i, count())));
+            p.stroke_color(paint(tone)).line_width(weight.0).begin_path().move_to(x, y).line_to(to_x, to_y).stroke()
+        })
     })
-    .size(move || px(face(props.size.get()) + space::S2.0));
-    let control = knob
-        .control(
-            view()
-                .absolute()
-                .left(move || px(total() / 2.0 - r() - space::S1.0))
-                .top(move || px(total() / 2.0 - r() - space::S1.0))
-                .hit_slop(move || touch_slop(nsh_core::Size::new(px(r() * 2.0), px(r() * 2.0))))
-                .rounded(radius::FULL)
-                .border(stroke::BORDER)
-                .border_color(AdaptiveColor::TRANSPARENT)
-                .focus(|s| s.border_color(color::ring))
-                .child(body),
-            props.label,
-            Prop::from(false),
-            move |v| name(v as usize).to_string(),
-            move |v| {
-                at.set(v as u32);
-                cx.emit(SteppedKnobEvent::Change(v as u32));
-            },
-        );
+    .absolute()
+    .inset(space::S0);
+    let filled = move || props.variant.get() == SteppedKnobVariant::Filled;
+    let knob = view()
+        .group()
+        .absolute()
+        .left(move || px(edge(|a| a.sides) - bare()))
+        .top(move || px(edge(|a| a.up) - bare()))
+        .size(move || px(bare() * 2.0))
+        .min_w(touch_min())
+        .items_center()
+        .justify_center()
+        .rounded(radius::FULL)
+        .cursor(Cursor::NsResize)
+        .on_pan_start(move |_: &PanEvent| dial.follow())
+        .child(ticks)
+        .child(cap(side, filled).child(pointer(&turn, filled)));
+    let knob = dial.control(knob, props.label, Prop::from(false), move |v| name(v as usize).to_string(), move |v| pick(v as usize));
     let legend = move |i: usize| {
-        let a = spot(i);
-        let reach = r() + space::S6.0;
-        state_transition(nsh_base::button())
+        let on = move || chosen() == i;
+        let (y, x) = radians(degrees(i, count())).sin_cos();
+        let word = state_transition(nsh_base::button())
             .accessibility_label(move || Some(name(i)))
-            .on_press(move || {
-                at.set(i as u32);
-                cx.emit(SteppedKnobEvent::Change(i as u32));
-            })
+            .selected(move || on())
+            .on_press(move || pick(i))
+            .flex_shrink_0()
+            .min_w(touch_min())
+            .h(height)
+            .justify_center()
+            .px(space::S1)
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .translate_x(relative(x / 2.0))
+            .translate_y(relative(y / 2.0))
+            .child(typeset(text(move || name(i)).whitespace_nowrap(), text::CAPTION).style_when(on, |s| s.font_weight(FontWeight(NAME.weight))).self_center());
+        let from = move |a: Around, along: f32| px(a.r * along);
+        view()
             .absolute()
-            .left(px(total() / 2.0 + reach * a.cos() - space::S16.0 / 2.0))
-            .top(px(total() / 2.0 + reach * a.sin() - space::S2.0))
-            .w(space::S16)
-            .h(space::S4)
+            .left(move || around.get().map_or(space::S0, |a| px(a.sides) + from(a, x)))
+            .top(move || around.get().map_or(space::S0, |a| px(a.up) + from(a, y)))
+            .size(space::S0)
             .items_center()
             .justify_center()
-            .border_b(stroke::BORDER)
-            .border_color(move || if at.get() as usize == i { color::primary() } else { AdaptiveColor::TRANSPARENT })
-            .focus_visible(|s| s.border_color(color::ring))
-            .child(typeset(text(move || name(i)), text::CAPTION).text_color(move || if at.get() as usize == i { color::foreground() } else { color::muted_foreground() }))
+            .child(word)
     };
-    view()
-        .relative()
-        .size(move || px(total()))
-        .child(control)
-        .child(dynamic(move || view().absolute().inset(space::S0).children((0..=last() as usize).map(legend)).into_element()))
+    let names = dynamic(move || around.with(Option::is_some).then(|| view().absolute().inset(space::S0).children((0..count()).map(legend))));
+    let under = dynamic(move || around.with(Option::is_none).then(|| typeset(text(move || name(chosen())).number_of_lines(1), text::LABEL).text_color(color::foreground)));
+    // Hugs the knob in a column without leaving the middle of a row.
+    view().items_start().child(
+        view()
+            .items_center()
+            .gap(space::S2)
+            .child(view().w(move || px(edge(|a| a.sides) * 2.0)).h(move || px(edge(|a| a.up) + edge(|a| a.down))).child(knob).child(names))
+            .child(under),
+    )
 }

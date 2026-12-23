@@ -1,28 +1,33 @@
-//! 0305 Fader: a vertical value in the look of reference image 4, its cap dragged on the UI thread.
+//! 0305 Fader: a value on an upright throw, a cap that slides along a slot filled up to it.
 
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::touch_height,
     behavior::dial::Dial,
-    tokens::{color, radius, size, space, stroke},
+    motion::state_transition,
+    styled::{
+        knob::paint,
+        look::{dimmed, ringed},
+    },
+    tokens::{color, radius, shadow, size, space, stroke},
 };
 
 /// The look of a [`Fader`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FaderVariant {
-    /// Ink cap (image 4 FADERBANK CH 01).
+    /// A cap in the card color.
     #[default]
     Default,
-    /// Accent cap (image 4 FADERBANK CH 03).
+    /// A cap in the primary color, for the fader of the whole mix.
     Filled,
 }
 
 /// The props of [`Fader`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct FaderProps {
-    /// The value, in `min..=max`.
+    /// The value, in `min..=max`; the fader keeps where it was moved until the app sets another.
     #[prop(default)]
     pub value: Prop<f32>,
     /// The value at the bottom.
@@ -39,10 +44,10 @@ pub struct FaderProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<FaderVariant>,
-    /// The track: 128, 160 or 224 pt.
+    /// The height: 128, 160 or 224 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No moving; drawn in the disabled color.
+    /// No moving.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -54,105 +59,84 @@ pub enum FaderEvent {
     Change(f32),
 }
 
-fn height(size: Size) -> f32 {
+/// The height of the cap.
+const CAP: Points = space::S5;
+
+/// The width of the cap.
+const CAP_WIDTH: Points = px(space::S6.0 + space::S1.0);
+
+/// The width of the slot.
+const SLOT: Points = space::S1_5;
+
+/// The even parts of the throw the scale marks.
+const PARTS: u32 = 4;
+
+/// The length of a mark of the scale.
+const MARK: Points = space::S1;
+
+/// The height at `size`: 128, 160 or 224 pt.
+pub(crate) fn height(size: Size) -> Points {
     match size {
-        Size::Small => 2.0 * space::S16.0,
-        Size::Default => 2.0 * space::S16.0 + space::S8.0,
-        Size::Large => 3.0 * space::S16.0 + space::S8.0,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 2.0 + space::S8,
+        Size::Large => space::S16 * 3.0 + space::S8,
     }
 }
 
-/// Scale marks on each side of the slot, every third one long.
-const MARKS: u32 = 12;
+/// The drag of the whole throw at `size`.
+pub(crate) fn throw(size: Size) -> f32 {
+    (height(size) - CAP).0
+}
 
-/// A vertical slot between scale marks and a flat cap with a center line, moved by a drag or the keys.
+/// The body of a fader for `dial`: the slot, the scale beside it and the cap, ringed with the keyboard focus.
+pub(crate) fn channel(dial: Dial, size: Prop<Size>, filled: impl Fn() -> bool + Copy + 'static) -> View {
+    let wide = touch_height(size::CONTROL_LARGE);
+    let body = dynamic(move || {
+        let (tall, span) = (height(size.get()), throw(size.get()));
+        let travel = dial.travel.interpolate(&[0.0, span], &[0.0, span]);
+        let scale = canvas(move || {
+            let p = Painter::new().stroke_color(paint(color::muted_foreground())).line_width(stroke::BORDER.0);
+            (0..=PARTS).fold(p, |p, i| {
+                let y = CAP.0 / 2.0 + span * i as f32 / PARTS as f32;
+                p.begin_path().move_to(0.0, y).line_to(MARK.0, y).move_to(wide.0 - MARK.0, y).line_to(wide.0, y).stroke()
+            })
+        });
+        let slot = view()
+            .absolute()
+            .top(CAP / 2.0)
+            .bottom(CAP / 2.0)
+            .left((wide - SLOT) / 2.0)
+            .w(SLOT)
+            .rounded(radius::FULL)
+            .overflow_hidden()
+            .bg(color::muted)
+            .child(view().size_full().bg(color::primary).bind_translate_y(&travel));
+        let cap = view()
+            .absolute()
+            .top(space::S0)
+            .left((wide - CAP_WIDTH) / 2.0)
+            .w(CAP_WIDTH)
+            .h(CAP)
+            .items_center()
+            .justify_center()
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(move || if filled() { color::primary() } else { color::input() })
+            .bg(move || if filled() { color::primary() } else { color::card() })
+            .shadow(shadow::SM)
+            .group_hover(|s| s.shadow(shadow::MD))
+            .group_focus_visible(ringed)
+            .bind_translate_y(&travel)
+            .child(view().w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }));
+        view().w(wide).h(tall).child(scale.absolute().inset(space::S0)).child(slot).child(state_transition(cap))
+    });
+    view().group().w(wide).flex_shrink_0().cursor(Cursor::NsResize).disabled_style(dimmed).child(body)
+}
+
+/// A drag moves the cap; arrows, Page Up / Down, Home and End step it.
 #[component]
 pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
-    let cap = space::S6.0;
-    let span = move || height(props.size.get()) - cap;
-    let dial = Dial::new(props.value, props.min, props.max, props.step, span(), true);
-    effect(move || dial.resize(span()));
-    let travel = dial.travel.interpolate(&[0.0, span()], &[0.0, span()]);
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let width = size::CONTROL_LARGE.0;
-    let scale = canvas(move || {
-        let (h, off) = (height(props.size.get()), props.disabled.get());
-        let mid = width / 2.0;
-        let ink = if off {
-            color::muted_foreground()
-        } else {
-            color::foreground()
-        };
-        let mut p = Painter::new()
-            .fill_color(paint(ink))
-            .fill_rect(mid - space::S1.0 / 2.0, cap / 2.0, space::S1.0, h - cap)
-            .line_width(stroke::BORDER.0);
-        for i in 0..=MARKS {
-            let y = cap / 2.0 + (h - cap) * i as f32 / MARKS as f32;
-            let reach = if i % 3 == 0 { space::S3.0 } else { space::S2.0 };
-            p = p
-                .stroke_color(paint(if i % 3 == 0 {
-                    ink
-                } else {
-                    color::muted_foreground()
-                }))
-                .begin_path()
-                .move_to(mid - space::S1.0 - reach, y)
-                .line_to(mid - space::S1.0, y)
-                .move_to(mid + space::S1.0, y)
-                .line_to(mid + space::S1.0 + reach, y)
-                .stroke();
-        }
-        p
-    })
-    .absolute()
-    .inset(space::S0);
-    let line = view().w_full().h(stroke::BORDER).bg(move || {
-        match (props.disabled.get(), props.variant.get()) {
-            (true, _) => color::background(),
-            (false, FaderVariant::Default) => color::primary_foreground(),
-            (false, FaderVariant::Filled) => color::primary_foreground(),
-        }
-    });
-    let thumb = view()
-        .absolute()
-        .top(space::S0)
-        .left(px((width - space::S8.0) / 2.0))
-        .w(space::S8)
-        .h(px(cap))
-        .rounded(radius::SM)
-        .justify_center()
-        .px(space::S1)
-        .bg(move || match (props.disabled.get(), props.variant.get()) {
-            (true, _) => color::muted_foreground(),
-            (false, FaderVariant::Default) => color::primary(),
-            (false, FaderVariant::Filled) => color::primary(),
-        })
-        .border(stroke::BORDER)
-        .border_color(move || {
-            if props.disabled.get() {
-                color::muted_foreground()
-            } else {
-                color::foreground()
-            }
-        })
-        .bind_translate_y(&travel)
-        .child(line);
-    let fader = view()
-        .w(px(width))
-        .h(move || px(height(props.size.get())))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(px(width), px(height(props.size.get())))))
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(AdaptiveColor::TRANSPARENT)
-        .focus(|s| s.border_color(color::ring))
-        .child(scale)
-        .child(thumb);
-    dial.control(
-        fader,
-        props.label,
-        props.disabled,
-        |v| format!("{v:.2}"),
-        move |v| cx.emit(FaderEvent::Change(v)),
-    )
+    let dial = Dial::new(props.value, props.min, props.max, props.step, Prop::bind(move || throw(props.size.get())), true);
+    let fader = channel(dial, props.size, move || props.variant.get() == FaderVariant::Filled);
+    dial.control(fader, props.label, props.disabled, |v| format!("{v:.2}"), move |v| cx.emit(FaderEvent::Change(v)))
 }

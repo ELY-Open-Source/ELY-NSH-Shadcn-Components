@@ -7,14 +7,14 @@ const c = copy.crossfader;
 const LABELS = [c.left, c.right, c.center_a11y];
 const CURVES = c.curves.split(" | ");
 
-/** 0306 Crossfader: the cap blends deck A into deck B along the chosen curve and settles on the center detent. */
+/** 0306 Crossfader: the cap blends deck A into deck B along the chosen curve and clicks into the middle. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Crossfader label={c.label} labels={LABELS} curves={CURVES} />
-          <Crossfader label={c.label} labels={LABELS} curves={CURVES} value={-0.5} curve={1} variant="plate" />
+        <View class="w-full max-w-md gap-10">
+          <Crossfader label={c.label} labels={LABELS} curves={CURVES} value={-0.3} />
+          <Crossfader label={c.label} labels={LABELS} curves={CURVES} value={0.95} curve={1} variant="filled" />
         </View>
       </Section>
     </View>

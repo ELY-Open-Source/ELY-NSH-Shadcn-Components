@@ -1,38 +1,38 @@
-//! 0313 DrumPad: rubber pads in rows of four that fire on touch-down; a hit nearer the middle row plays harder, the pad lights to its velocity and a ring rings out from it (reference image 3 key strips, image 1 accent fills).
+//! 0313 DrumPad: pads in rows of four that fire as a finger lands, harder near their middle, and light up as hard as they were hit.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{element::element_ref, keymap::When, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    motion::{animate, control_transition},
+    styled::{look::ringed, text::typeset},
+    tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
 /// The look of a [`DrumPad`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DrumPadVariant {
-    /// Bone pads lighting in accent.
+    /// Raised pads in the card color.
     #[default]
     Default,
-    /// Ink pads lighting in signal color.
+    /// Pads in the primary color.
     Filled,
 }
 
 /// The props of [`DrumPad`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DrumPadProps {
-    /// Each pad's name; four pads to a row.
+    /// The pads' names, four to a row.
     #[prop(default)]
     pub pads: Prop<Vec<SharedString>>,
-    /// The velocity readout with `{value}`, then what screen readers call a pad with `{name}` (empty: the name).
+    /// The line under the pads, after the name of the last one hit: `{value}` is how hard, 1 to 127. Then what screen readers call a pad, with `{name}`; empty is its name.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<DrumPadVariant>,
-    /// The pad height: 48, 64 or 96 pt.
+    /// The pads' height: 48, 64 or 96 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -40,142 +40,123 @@ pub struct DrumPadProps {
 /// What a [`DrumPad`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum DrumPadEvent {
-    /// A pad was hit, with a velocity in `1..=127`.
+    /// A pad was hit: its index, and how hard, 1 to 127.
     #[args(pad, velocity)]
     Hit(u32, u32),
 }
 
-/// Pads to a row.
+/// The pads in a row.
 const ROW: usize = 4;
-/// The velocity of a hit from the keyboard or a screen reader.
+
+/// The hardest hit.
+const HARDEST: f32 = 127.0;
+
+/// The share of a hit's strength lost at a pad's upper and lower edge.
+const SOFTER: f32 = 0.6;
+
+/// How hard a key or a screen reader hits.
 const KEYED: u32 = 100;
 
-fn tall(size: Size) -> f32 {
+/// The pads with a number key.
+const NUMBERED: usize = 9;
+
+/// How far a pad sinks while it is held.
+const HELD: f32 = 0.97;
+
+/// The height of a pad at `size`.
+fn tall(size: Size) -> Points {
     match size {
-        Size::Small => space::S12.0,
-        Size::Default => space::S16.0,
-        Size::Large => space::S16.0 + space::S8.0,
+        Size::Small => space::S12,
+        Size::Default => space::S16,
+        Size::Large => space::S16 + space::S8,
     }
 }
 
-/// Drum pads: touch-down fires at once, before the finger lifts; Enter, Space and, while a pad has focus, the number keys fire at a fixed velocity.
+/// A pad fires on touch-down, before the finger lifts; Return, Space and, while a pad has the focus, the keys 1 to 9 fire at a fixed strength.
 #[component]
 pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let name = move |i: usize| props.pads.with(|p| p.get(i).cloned().unwrap_or_default());
+    let filled = move || props.variant.get() == DrumPadVariant::Filled;
     let last = signal(None::<(usize, u32)>);
-    let ink = move || props.variant.get() == DrumPadVariant::Filled;
-    let lit = move || if ink() { color::success() } else { color::primary() };
-    let (focused, strike) = (signal(0_u32), signal(None::<(usize, u64)>));
-    effect(move || {
-        if focused.get() == 0 {
-            return;
-        }
-        for n in 1..=props.pads.with(Vec::len).min(9) {
-            on_key_with(&n.to_string(), KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| {
-                strike.set(Some((n - 1, strike.get_untracked().map_or(0, |(_, k)| k + 1))));
-            });
-        }
-    });
+    let (pads, within) = (element_ref(), signal(false));
+    pads.on_focus_in(move || within.set(true));
+    pads.on_focus_out(move || within.set(false));
+    let high = move || touch_height(tall(props.size.get()));
+    let words = TypeStyle { weight: text::LABEL.weight, ..if is_desktop() { text::BODY } else { text::CAPTION } };
     let pad = move |i: usize| {
-        let (glow, ring) = (animated_value(0.0), animated_value(0.0));
+        let glow = animated_value(0.0);
         let hit = move |velocity: u32| {
             last.set(Some((i, velocity)));
-            glow.set(velocity as f32 / 127.0);
-            animate(&glow, 0.0, motion::SLOW, motion::OUT);
-            if !reduce_motion() {
-                ring.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
-            }
+            glow.set(velocity as f32 / HARDEST);
+            animate(&glow, 0.0, motion::EMPHASIS, motion::OUT);
             cx.emit(DrumPadEvent::Hit(i as u32, velocity));
         };
         effect(move || {
-            if strike.get().is_some_and(|(k, _)| k == i) {
-                untracked(move || hit(KEYED));
+            if within.get() && i < NUMBERED {
+                on_key_with(&(i + 1).to_string(), KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| hit(KEYED));
             }
         });
-        let h = move || tall(props.size.get());
-        state_transition(view())
+        let light = view()
+            .absolute()
+            .inset(space::S0)
+            .bg(move || if filled() { color::primary_foreground() } else { color::primary() })
+            .bind_opacity(&glow.interpolate(&[0.0, 1.0], &[0.0, opacity::RING]));
+        let number = typeset(text((i + 1).to_string()), text::CAPTION)
+            .absolute()
+            .top(space::S2)
+            .right(space::S2)
+            .tabular_nums()
+            .text_color(move || if filled() { color::primary_foreground().opacity(opacity::RING) } else { color::muted_foreground() });
+        control_transition(view())
             .role(AccessibilityRole::Button)
+            .label(move || if word(1).is_empty() { name(i) } else { SharedString::from(word(1).replace("{name}", &name(i))) })
             .focusable(true)
-            .on_focus(move || focused.set(focused.get_untracked() + 1))
-            .on_blur(move || focused.set(focused.get_untracked().saturating_sub(1)))
-            .label(move || {
-                let pattern = word(1);
-                if pattern.is_empty() { name(i) } else { SharedString::from(pattern.replace("{name}", &name(i))) }
-            })
             .on_press_down(move |e: &PressEvent| {
-                let half = touch_height(px(h())).0 / 2.0;
+                let half = high().0 / 2.0;
                 let off = ((e.position.y.0 - half).abs() / half).min(1.0);
-                hit((127.0 * (1.0 - 0.6 * off)).round().max(1.0) as u32);
+                hit((HARDEST * (1.0 - SOFTER * off)).round() as u32);
             })
             .on_press(move |e: &PressEvent| {
                 if e.clicks == 0 {
                     hit(KEYED);
                 }
             })
-            .relative()
             .flex_1()
-            .h(move || touch_height(px(h())))
+            .min_w(space::S0)
+            .h(high)
+            .justify_end()
             .p(space::S2)
-            .rounded(radius::MD)
+            .rounded(radius::LG)
             .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if ink() { color::card() } else { color::card() })
+            .border_color(move || if filled() { color::primary() } else { color::border() })
+            .bg(move || if filled() { color::primary() } else { color::card() })
+            .text_color(move || if filled() { color::primary_foreground() } else { color::card_foreground() })
+            .shadow(shadow::XS)
             .overflow_hidden()
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(
-                canvas(move || {
-                    let dot = if ink() { color::border() } else { color::border() };
-                    let mut p = Painter::new().fill_color(nsh_core::prelude::color(dot));
-                    for row in 0..8 {
-                        for col in 0..16 {
-                            p = p.fill_rect(space::S2.0 + col as f32 * space::S3.0, space::S6.0 + row as f32 * space::S3.0, stroke::BORDER.0, stroke::BORDER.0);
-                        }
-                    }
-                    p
-                })
-                .absolute()
-                .inset(space::S0),
-            )
-            .child(view().absolute().inset(space::S0).bg(lit).bind_opacity(&glow))
-            .child(
-                view()
-                    .absolute()
-                    .inset(space::S0)
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        view()
-                            .size(move || px(h() * 0.6))
-                            .rounded(radius::FULL)
-                            .border(stroke::BORDER)
-                            .border_color(lit)
-                            .bind_transform(TransformKind::Scale, &ring.interpolate(&[0.0, 1.0], &[0.4, 1.8]))
-                            .bind_opacity(&ring.interpolate(&[0.0, 0.1, 1.0], &[0.0, 1.0, 0.0])),
-                    ),
-            )
-            .child(typeset(text(move || name(i)), text::CAPTION).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
-            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).absolute().right(space::S2).bottom(space::S2).text_color(color::muted_foreground))
+            .cursor(Cursor::Pointer)
+            .active(|s| s.scale(HELD))
+            .focus_visible(ringed)
+            .child(light)
+            .child(number)
+            .child(typeset(text(move || name(i)).number_of_lines(2), words))
     };
-    let rows = move || {
+    let rows = dynamic(move || {
         let count = props.pads.with(Vec::len);
-        view()
-            .gap(space::S2)
-            .children((0..count.div_ceil(ROW)).map(|r| view().flex_row().gap(space::S2).children((r * ROW..(r * ROW + ROW).min(count)).map(pad))))
-            .into_element()
+        let row = move |r: usize| {
+            let spare = (r * ROW + ROW).saturating_sub(count).min(ROW);
+            view().flex_row().gap(space::S2).children((r * ROW..(r * ROW + ROW).min(count)).map(pad)).children((0..spare).map(|_| view().flex_1()))
+        };
+        (0..count.div_ceil(ROW)).map(row).collect::<Vec<_>>()
+    });
+    let line = move || match last.get().filter(|&(i, _)| i < props.pads.with(Vec::len)) {
+        Some((i, velocity)) => SharedString::from(format!("{} · {}", name(i), word(0).replace("{value}", &velocity.to_string()))),
+        None => SharedString::default(),
     };
+    let readout = typeset(text(line).number_of_lines(1), text::BODY).tabular_nums().min_h(text::BODY.line_height).text_color(color::muted_foreground);
     view()
         .w_full()
-        .gap(space::S2)
-        .child(dynamic(rows))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .accessible(true)
-                .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
-                .child(view().w(space::S1).h(space::S4).bg(lit))
-                .child(typeset(text(move || last.get().map(|(i, v)| format!("{} {}", name(i), word(0).replace("{value}", &v.to_string()))).unwrap_or_default()), text::LABEL).text_color(color::foreground)),
-        )
+        .gap(space::S3)
+        .child(view().element_ref(&pads).gap(space::S2).child(rows))
+        .child(view().accessible(true).accessibility_live_region(|| nsh_core::LiveRegion::Polite).child(readout))
 }

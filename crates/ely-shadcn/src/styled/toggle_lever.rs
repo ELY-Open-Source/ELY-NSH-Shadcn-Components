@@ -1,41 +1,41 @@
-//! 0311 ToggleLever: a row of bat levers in slots with a stop per named position; a press throws the lever to the next position and a drag drops it in the nearest, landing with a small overshoot while its legend lights (reference image 3 key strips, image 3 silkscreen legends).
+//! 0311 ToggleLever: a row of lever switches, each with a stop for every one of its named positions.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{canvas::LineCap, element::linked_signal, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::state_transition,
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    adaptive::touch_min,
+    motion::{spring, state_transition},
+    styled::{knob::paint, look::ringed, text::typeset},
+    tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`ToggleLever`]; `bat` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ToggleLeverVariant {
-    /// A narrow ink bat in an open slot.
+    /// A bat that tips from its pivot to the position.
     #[default]
     Bat,
-    /// A full-width accent rocker in a framed slot.
+    /// A block that slides over the position.
     Rocker,
 }
 
 /// The props of [`ToggleLever`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ToggleLeverProps {
-    /// Each lever's name.
+    /// The levers' names, in order.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Each lever's position names, top first.
+    /// The names of each lever's positions, from the top down.
     #[prop(default)]
     pub positions: Prop<Vec<Vec<SharedString>>>,
-    /// Each lever's position.
+    /// Each lever's position, 0 the top one; a missing one is 0. The levers keep where they were thrown until the app sets another list.
     #[prop(default)]
     pub values: Prop<Vec<u32>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ToggleLeverVariant>,
-    /// The slot pitch.
+    /// The height of a position: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -43,12 +43,74 @@ pub struct ToggleLeverProps {
 /// What a [`ToggleLever`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ToggleLeverEvent {
-    /// A lever landed in a position.
+    /// A lever landed in a position: the lever's index, then the position's.
     #[args(lever, position)]
     Change(u32, u32),
 }
 
-/// Toggle levers: press or Space throws to the next position, arrows move up and down, a drag picks the nearest.
+/// The width of a slot.
+const SLOT: Points = space::S8;
+
+/// The weight of a bat between its pivot and its tip.
+const STEM: f32 = space::S2.0;
+
+/// The radius of a bat's tip.
+const TIP: f32 = space::S2.0 + stroke::BORDER.0;
+
+/// The radius of a bat's pivot.
+const PIVOT: f32 = space::S2_5.0;
+
+/// The room between a rocker's block and its slot.
+const INSET: Points = space::S0_5;
+
+/// A slot `tall` high with a bat that tips from the middle to `travel`, the first position at 0 and each `pitch` on.
+fn bat(travel: AnimatedValue, pitch: f32, tall: f32) -> View {
+    let tip = travel.interpolate(&[0.0, (tall - pitch).max(stroke::BORDER.0)], &[pitch / 2.0, tall - pitch / 2.0]);
+    let drawing = canvas(move || {
+        let (mid, pivot, round) = (SLOT.0 / 2.0 - stroke::BORDER.0, tall / 2.0 - stroke::BORDER.0, std::f32::consts::TAU);
+        let tip = tip.sub(stroke::BORDER.0);
+        Painter::new()
+            .fill_color(paint(color::card()))
+            .stroke_color(paint(color::input()))
+            .line_width(stroke::BORDER.0)
+            .begin_path()
+            .arc(mid, pivot, PIVOT, 0.0, round)
+            .fill()
+            .stroke()
+            .fill_color(paint(color::primary()))
+            .stroke_color(paint(color::primary()))
+            .line_cap(LineCap::Round)
+            .line_width(STEM)
+            .begin_path()
+            .move_to(mid, pivot)
+            .line_to(mid, &tip)
+            .stroke()
+            .begin_path()
+            .arc(mid, &tip, TIP, 0.0, round)
+            .fill()
+    });
+    view().rounded(radius::FULL).child(drawing.absolute().inset(space::S0))
+}
+
+/// A slot with a block that slides over the position at `travel`.
+fn rocker(travel: AnimatedValue, pitch: f32) -> View {
+    let block = view()
+        .absolute()
+        .top(INSET)
+        .left(INSET)
+        .right(INSET)
+        .h(px(pitch) - (INSET + stroke::BORDER) * 2.0)
+        .items_center()
+        .justify_center()
+        .rounded(radius::SM)
+        .bg(color::primary)
+        .shadow(shadow::SM)
+        .bind_translate_y(&travel)
+        .child(view().w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(color::primary_foreground));
+    view().rounded(radius::MD).child(block)
+}
+
+/// A press or Space throws a lever to its next position, the up and down arrows move it by one, and a drag drops it in the nearest.
 #[component]
 pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl IntoElement {
     let pitch = move || match props.size.get() {
@@ -56,101 +118,68 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
         Size::Default => size::CONTROL.0,
         Size::Large => size::CONTROL_LARGE.0,
     };
-    let rocker = move || props.variant.get() == ToggleLeverVariant::Rocker;
     let lever = move |i: usize| {
-        let names = move || props.positions.with(|p| p.get(i).cloned().unwrap_or_default());
-        let count = move || names().len().max(1);
-        let name = move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-        let at = signal(props.values.with_untracked(|v| v.get(i).copied().unwrap_or_default()));
-        effect(move || at.set(props.values.with(|v| v.get(i).copied().unwrap_or_default())));
-        let travel = animated_value(at.get_untracked() as f32 * pitch());
-        let throw = move |to: usize, start: f32| {
+        let names = computed(move || props.positions.with(|p| p.get(i).cloned().unwrap_or_default()));
+        let count = move || names.with(Vec::len).max(1);
+        let name = Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
+        let thrown = linked_signal(move || props.values.with(|v| v.get(i).copied().unwrap_or_default()) as usize);
+        let at = computed(move || thrown.get().min(count() - 1));
+        let travel = animated_value(untracked(|| at.get() as f32 * pitch()));
+        let last = stored(untracked(pitch));
+        effect(move || {
+            let (to, pitch) = (at.get() as f32 * pitch(), pitch());
+            if last.replace(pitch) == pitch { spring(&travel, to, motion::SNAP) } else { travel.set(to) }
+        });
+        let throw = move |to: usize| {
             let to = to.min(count() - 1);
-            let end = to as f32 * pitch();
-            if reduce_motion() {
-                travel.set(end);
-            } else {
-                let over = end + if end >= start { space::S1.0 } else { -space::S1.0 };
-                travel.keyframes([Keyframe::new(start), Keyframe::at(0.7, over), Keyframe::new(end)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-            }
-            at.set(to as u32);
+            thrown.set(to);
+            spring(&travel, to as f32 * pitch(), motion::SNAP);
             cx.emit(ToggleLeverEvent::Change(i as u32, to as u32));
         };
-        let rest = move || at.get_untracked() as f32 * pitch();
         let focused = signal(false);
         effect(move || {
             if !focused.get() {
                 return;
             }
             let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-            on_key_with("up", keys.clone(), move |_| throw((at.get_untracked() as usize).saturating_sub(1), rest()));
-            on_key_with("down", keys.clone(), move |_| throw(at.get_untracked() as usize + 1, rest()));
+            on_key_with("up", keys, move |_| throw(at.get().saturating_sub(1)));
+            on_key_with("down", keys, move |_| throw(at.get() + 1));
         });
-        let bat = view()
-            .absolute()
-            .top(space::S0)
-            .left(move || if rocker() { space::S0 } else { px(space::S8.0 / 2.0 - space::S2.0 / 2.0 - stroke::BORDER.0) })
-            .w(move || if rocker() { px(space::S8.0 - 2.0 * stroke::BORDER.0) } else { space::S2 })
-            .h(move || px(pitch() - 2.0 * stroke::BORDER.0))
-            .rounded(move || if rocker() { radius::MD } else { radius::FULL })
-            .bg(move || if rocker() { color::primary() } else { color::card() })
-            .bind_transform(TransformKind::TranslateY, &travel)
-            .child(view().absolute().left(space::S0).right(space::S0).top(space::S1).h(stroke::BORDER).bg(move || if rocker() { color::primary_foreground() } else { color::card_foreground() }));
-        let slot = state_transition(view())
+        let slot = dynamic(move || {
+            let (pitch, tall) = (pitch(), pitch() * count() as f32);
+            let slot = if props.variant.get() == ToggleLeverVariant::Rocker { rocker(travel, pitch) } else { bat(travel, pitch, tall) };
+            state_transition(slot.w(SLOT).h(px(tall)).border(stroke::BORDER).border_color(color::border).bg(color::muted).group_focus_visible(ringed))
+        });
+        let spoken = move || {
+            let at = names.with(|n| n.get(at.get()).cloned().unwrap_or_default());
+            SharedString::from(if at.is_empty() { name.get().to_string() } else { format!("{}: {at}", name.get()) })
+        };
+        let control = view()
+            .group()
+            .min_w(touch_min())
+            .min_h(touch_min())
+            .items_start()
+            .cursor(Cursor::Pointer)
             .role(AccessibilityRole::Button)
+            .label(spoken)
             .focusable(true)
             .on_focus(move || focused.set(true))
             .on_blur(move || focused.set(false))
-            .label(move || SharedString::from(format!("{}: {}", name(), names().get(at.get() as usize).cloned().unwrap_or_default())))
-            .on_press(move || throw((at.get_untracked() as usize + 1) % count(), rest()))
+            .on_press(move || throw((at.get() + 1) % count()))
             .pan_values(None, Some(&travel))
-            .on_pan_end(move |e: &PanEvent| {
-                let ended = e.value_y.expect("a lever's pan binds its travel");
-                throw((ended / pitch()).round().max(0.0) as usize, ended);
-            })
-            .relative()
-            .w(space::S8)
-            .h(move || touch_height(px(pitch() * count() as f32)))
-            .p(stroke::BORDER)
-            .rounded(radius::MD)
-            .border(move || if rocker() { stroke::BORDER } else { stroke::BORDER })
-            .border_color(color::foreground)
-            .bg(color::muted)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(
-                canvas(move || {
-                    let (h, mid) = (pitch() * count() as f32, space::S8.0 / 2.0 - stroke::BORDER.0);
-                    let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::BORDER.0);
-                    if !rocker() {
-                        p = p.begin_path().move_to(mid, space::S1.0).line_to(mid, h - space::S1.0).stroke();
-                    }
-                    for k in 0..count() {
-                        let y = (k as f32 + 0.5) * pitch();
-                        p = p.begin_path().move_to(0.0, y).line_to(space::S1.0, y).stroke();
-                    }
-                    p
-                })
-                .absolute()
-                .inset(space::S0),
-            )
-            .child(bat);
-        let legends = move || {
-            view()
-                .children(names().into_iter().enumerate().map(|(p, label)| {
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S1)
-                        .h(px(pitch()))
-                        .child(view().w(space::S2).h(stroke::BORDER).bg(move || if at.get() as usize == p { color::primary() } else { color::border() }))
-                        .child(typeset(text(label), text::CAPTION).text_color(move || if at.get() as usize == p { color::foreground() } else { color::muted_foreground() }))
-                }))
-                .into_element()
+            .on_pan_end(move |e: &PanEvent| throw((e.value_y.expect("a lever's pan binds its travel") / pitch()).round().max(0.0) as usize))
+            .child(slot);
+        let legend = move |word: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+            let on = move || at.get() == index.get();
+            state_transition(typeset(text(word).number_of_lines(1), text::BODY))
+                .style_when(on, |s| s.font_weight(FontWeight(text::LABEL.weight)))
+                .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+                .line_height(move || px(pitch()))
         };
         view()
-            .gap(space::S2)
+            .gap(space::S3)
             .child(typeset(text(name), text::LABEL).text_color(color::foreground))
-            .child(view().flex_row().gap(space::S2).child(slot).child(dynamic(legends)))
+            .child(view().flex_row().gap(space::S3).child(control).child(view().child(each(names, SharedString::clone, legend))))
     };
-    view().child(dynamic(move || view().flex_row().flex_wrap().gap(space::S6).children((0..props.labels.with(Vec::len)).map(lever)).into_element()))
+    view().flex_row().flex_wrap().gap(space::S10).child(dynamic(move || (0..props.labels.with(Vec::len)).map(lever).collect::<Vec<_>>()))
 }

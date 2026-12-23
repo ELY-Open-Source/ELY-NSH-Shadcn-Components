@@ -1,55 +1,43 @@
 import { signal, Text, View } from "nsh";
 import { Fader } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
 import { copy, fill } from "../copy/controls";
 import { Section } from "../section";
 
-const CHANNELS = ["01", "02", "03", "04", "05", "06"];
+const CHANNELS = copy.fader.channels.split(" | ");
+const LEVELS = [-6, -10.5, -18, -4, -22, 0];
 
-/** A channel fader from -48 to +6 dB with its readout below. */
-function Channel(props: { n: string; variant?: "default" | "filled"; size?: "small" | "default" | "large"; disabled?: boolean }) {
-  const db = signal(0);
-  const label = fill(copy.fader.channel, { n: props.n });
+/** A channel's fader from -48 to 6 dB, its name and level under it. */
+function Channel(props: { name: string; level: number; variant?: "filled"; size?: "small" | "default" | "large"; disabled?: boolean }) {
+  const level = signal(props.level);
   return (
-    <View class="items-center gap-2">
-      <Fader
-        label={label}
-        value={db()}
-        min={-48}
-        max={6}
-        variant={props.variant}
-        size={props.size}
-        disabled={props.disabled}
-        onChange={({ value }) => db.set(value)}
-      />
-      <Text class="text-sm text-foreground">{label}</Text>
-      <Text class="text-sm text-muted-foreground">{fill(copy.fader.readout, { value: db().toFixed(1) })}</Text>
+    <View class="w-16 items-center gap-1">
+      <Fader label={props.name} value={level()} min={-48} max={6} step={0.5} variant={props.variant} size={props.size} disabled={props.disabled} onChange={({ value }) => level.set(value)} />
+      <Text class="mt-1 text-sm font-medium text-foreground">{props.name}</Text>
+      <Text class="text-xs tabular-nums text-muted-foreground">{fill(copy.fader.readout, { value: level().toFixed(1).replace("-", "−") })}</Text>
     </View>
   );
 }
 
-/** 0305 Fader: six channels and a master; drag the cap or use the arrow keys. */
+/** 0305 Fader: drag the cap, or focus it and use the arrow keys. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          {CHANNELS.map((n) => (
-            <Channel n={n} variant={n === "06" ? "filled" : "default"} />
+        <View class="flex-row flex-wrap gap-2">
+          {CHANNELS.map((name, i) => (
+            <Channel name={name} level={LEVELS[i]} variant={i === CHANNELS.length - 1 ? "filled" : undefined} />
           ))}
-        </HStack>
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <Channel n="01" size="small" />
-          <Channel n="02" />
-          <Channel n="03" size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-end gap-2">
+          <Channel name={copy.size.small} level={-12} size="small" />
+          <Channel name={copy.size.default} level={-12} />
+          <Channel name={copy.size.large} level={-12} size="large" />
+        </View>
       </Section>
       <Section title={copy.sections.states}>
-        <HStack>
-          <Channel n="01" disabled />
-        </HStack>
+        <Channel name={CHANNELS[0]} level={-12} disabled />
       </Section>
     </View>
   );
