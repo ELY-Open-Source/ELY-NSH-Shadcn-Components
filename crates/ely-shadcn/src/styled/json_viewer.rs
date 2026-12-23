@@ -135,6 +135,7 @@ fn flatten(value: &Value, path: String, depth: usize, key: String, shut: &HashSe
 pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let shut = signal(HashSet::<String>::new());
     let copied = signal(false);
+    let clearing = stored(None::<Spawned<()>>);
     let parsed = computed(move || {
         props.source.with(|s| serde_json::from_str::<Value>(s)).map_err(|e| {
             log::warn!("json viewer: the source is not JSON: {e}");
@@ -215,7 +216,9 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let copier = move || {
         copy_button().value(props.source).label(props.copy).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(move || {
             copied.set(true);
-            set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false));
+            if let Some(clock) = clearing.replace(Some(set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false)))) {
+                clock.cancel();
+            }
         })
     };
     let header = view()
@@ -229,7 +232,7 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
         .border_color(color::border)
         .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
         .child(typeset(text(props.label).number_of_lines(1), text::CODE).flex_1())
-        .child(dynamic(move || copied.get().then(|| typeset(text(props.copied), text::CAPTION).accessibility_live_region(|| nsh_core::LiveRegion::Polite).text_color(color::muted_foreground))))
+        .child(dynamic(move || (copied.get() && !props.copied.with(|c| c.is_empty())).then(|| typeset(text(props.copied), text::CAPTION).accessibility_live_region(|| nsh_core::LiveRegion::Polite).text_color(color::muted_foreground))))
         .child(named(move || props.copy.get(), copier));
     frame(view()).role(AccessibilityRole::Group).label(props.label).w_full().child(header).child(view().py(space::S2).child(body))
 }

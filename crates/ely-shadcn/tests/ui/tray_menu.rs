@@ -31,3 +31,14 @@ fn opens_and_reports_the_action() {
     assert!(app.settle());
     assert!(app.shows("said:select 1"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Quiet() -> impl IntoElement {
+    view().child(tray_menu().label("bare").items(vec!["quit".into()]))
+}
+
+#[test]
+fn a_tray_without_a_status_leaves_no_empty_words() {
+    let (app, _) = start::<Quiet>();
+    assert!(!app.screen().layout_nodes().iter().any(|n| n.text.as_ref().is_some_and(|t| t.text.text.is_empty())), "an empty text takes a gap");
+}

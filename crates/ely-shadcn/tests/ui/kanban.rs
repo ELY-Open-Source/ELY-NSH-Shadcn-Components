@@ -147,3 +147,17 @@ fn a_cards_buttons_show_under_the_pointer_also_after_a_drag_off_the_board() {
     assert!(app.settle(), "the app never settled");
     assert_eq!(opacity(&app, "move one to done"), 1.0);
 }
+
+#[component]
+fn Braces() -> impl IntoElement {
+    let board = || kanban().columns(vec!["todo".into(), "done".into()]).cards(vec!["fix {column}".into()]).lanes(vec![0]);
+    view().child(board().label("named").shift("move {card} to {column}")).child(board().label("unnamed"))
+}
+
+#[test]
+fn a_card_named_like_a_placeholder_keeps_its_name_and_no_words_leave_no_buttons() {
+    let (app, seen) = start::<Braces>();
+    assert!(app.screen().matches("label:move fix {column} to done").unwrap(), "{:?}", app.screen().texts());
+    let presses = seen.lock().unwrap().iter().filter(|i| matches!(i, nsh_core::MountItem::Events { events, .. } if events.contains(nsh_core::EventKind::Press))).count();
+    assert_eq!(presses, 1, "a move button without a name is there");
+}

@@ -91,3 +91,20 @@ fn no_rows_leave_the_titles_without_a_line_under_them() {
     let (app, _) = start::<Empty>();
     assert_eq!(crate::data_table::line_under(&app, "unit"), 0.0, "it doubles the frame's own line");
 }
+
+#[component]
+fn Skipping() -> impl IntoElement {
+    let row = |name: &str| vec![SharedString::from(name.to_string())];
+    tree_table().label("odd").rows(vec![row("top"), row("deep"), row("less"), row("last")]).depths(vec![1, 4, 2])
+}
+
+#[test]
+fn depths_that_skip_or_run_out_leave_every_row_in_view() {
+    let (mut app, _) = start::<Skipping>();
+    for name in ["top", "deep", "less", "last"] {
+        assert!(app.shows(name), "{name}: {:?}", app.screen().texts());
+    }
+    app.press("top").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(!app.shows("deep") && !app.shows("less") && app.shows("last"), "{:?}", app.screen().texts());
+}

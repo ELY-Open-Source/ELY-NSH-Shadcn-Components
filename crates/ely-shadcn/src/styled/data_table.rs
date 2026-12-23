@@ -57,14 +57,16 @@ pub enum DataTableEvent {
     Select(u32),
 }
 
-/// The type of a table's column titles.
+/// The type of small headings over fields and groups.
 pub(crate) const TITLE: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
 
 /// The room on either side of what a cell shows.
 pub(crate) const PAD: Points = space::S3;
 
-/// The strength of a stripe under the full shade of a hovered or chosen row.
-const STRIPE: f32 = opacity::DISABLED;
+/// The fill of a row under a pointer: half the shade of a chosen one, which keeps its own.
+pub(crate) fn hovered(chosen: bool) -> AdaptiveColor {
+    if chosen { color::muted() } else { color::muted().opacity(opacity::VEIL) }
+}
 
 /// The most rows shown at once.
 const VISIBLE: usize = 10;
@@ -219,7 +221,7 @@ fn columns(titles: &[SharedString], rows: &[Vec<SharedString>]) -> Vec<Column> {
     let of = |(at, title): (usize, &SharedString)| {
         let cells = || rows.iter().filter_map(|row| row.get(at)).map(|s| s.as_ref());
         let mut widths = Widths::new(cell_type(at));
-        let head = measure(title, TITLE) + space::S1.0 + side(Size::Small).0;
+        let head = measure(title, text::LABEL) + space::S1.0 + side(Size::Small).0;
         Column { width: (cells().map(|c| widths.of(c)).fold(head, f32::max) + PAD.0 * 2.0).ceil(), figures: figures(cells()) }
     };
     titles.iter().enumerate().map(of).collect()
@@ -269,10 +271,9 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
             .px(PAD)
             // The mark stands on the inner side of a title over numbers, which ends where they do.
             .style_when(move || right(c), |s| s.flex_row_reverse())
-            .text_color(move || if by().is_some() { color::foreground() } else { color::muted_foreground() })
-            .hover(|s| s.text_color(color::foreground))
+            .hover(|s| s.bg(|| hovered(false)))
             .focus_visible(ringed_inside)
-            .child(typeset(text(title.clone()).number_of_lines(1), TITLE))
+            .child(typeset(text(title.clone()).number_of_lines(1), text::LABEL))
             .child(sort_mark(by));
         state_transition(button)
     };
@@ -289,11 +290,8 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
         let on = move || selected.get() == Some(index());
         let cell = move |c: usize| props.rows.with(|rows| rows.get(index() as usize).and_then(|row| row.get(c)).cloned().unwrap_or_default());
         let striped = move || props.variant.get() == DataTableVariant::Striped;
-        let fill = move || match on() {
-            true => color::muted(),
-            false if striped() && at.index() % 2 == 1 => color::muted().opacity(STRIPE),
-            false => AdaptiveColor::TRANSPARENT,
-        };
+        let stripe = move || striped() && at.index() % 2 == 1;
+        let fill = move || if on() || stripe() { hovered(on()) } else { AdaptiveColor::TRANSPARENT };
         let number = typeset(text(move || (at.index() + 1).to_string()).number_of_lines(1), text::MONO).px(PAD).w(move || gutter.get()).text_right().tabular_nums().text_color(color::muted_foreground);
         let button = nsh_base::button()
             .selected(on)
@@ -309,7 +307,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
             .border_b(move || if striped() || at.index() + 1 == count() { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
             .bg(fill)
-            .hover(|s| s.bg(color::muted))
+            .hover(move |s| s.bg(move || hovered(on() || stripe())))
             .focus_visible(ringed_inside)
             .child(rail(on))
             .child(number.style_when(move || !ledger(), |s| s.hidden()))

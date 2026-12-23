@@ -12,7 +12,7 @@ use crate::{
     adaptive::touch_height,
     icon,
     motion::{animate, state_transition},
-    styled::{data_table::ringed_inside, look::ringed},
+    styled::{data_table::ringed_inside, look::{named, ringed}},
     tokens::{color, motion, radius, size, space},
 };
 
@@ -154,6 +154,6 @@ pub fn WindowControls(props: WindowControlsProps, cx: Scope<WindowControlsEvent>
                 .flex_row()
                 .items_stretch()
                 .style_when(mac, |s| s.items_center())
-                .children(order.map(|control| if mac { lamp(control).into_element() } else { caption(control).into_element() }))
+                .children(order.map(|control| named(move || name(control), move || if mac { lamp(control).into_element() } else { caption(control).into_element() })))
         }))
 }

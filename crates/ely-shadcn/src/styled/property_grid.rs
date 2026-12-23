@@ -10,7 +10,7 @@ use crate::{
         data_table::{TITLE, frame},
         editable_table::cell_field,
         icon::{IconGlyph, IconVariant, icon},
-        look::appear,
+        look::{appear, named as given},
         text::{measure, typeset},
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -98,8 +98,9 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
             set(i, v.into());
             true
         };
+        let restorable = move || changed(i) && !props.reset.with(|r| r.is_empty());
         let back = dynamic(move || {
-            changed(i).then(|| {
+            restorable().then(|| {
                 let button = icon_button().glyph(IconGlyph::Undo).label(props.reset).variant(IconButtonVariant::Ghost).size(Size::Small);
                 appear(view()).child(button.on_press(move || set(i, original(i))))
             })
@@ -117,7 +118,7 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
             .child(typeset(text(name).number_of_lines(1), text::BODY).w(move || px(named.get())).max_w(relative(NAME)).flex_shrink(0.0).text_color(color::muted_foreground))
             .child(cell_field(move || value(i), name, keep, |i| i.select_text_on_focus(true)).flex_1())
             // On phones the button takes room from its field only once it is there.
-            .child(view().w(move || if is_desktop() || changed(i) { touch_height(size::CONTROL_SMALL) } else { space::S0 }).ml(-space::S2).items_center().child(back))
+            .child(view().w(move || if is_desktop() || restorable() { touch_height(size::CONTROL_SMALL) } else { space::S0 }).ml(-space::S2).items_center().child(back))
     };
     let members = move |g: usize| props.members.with(|m| m.iter().enumerate().filter(|(_, at)| **at as usize == g).map(|(i, _)| i).collect::<Vec<_>>());
     let shown = move |g: usize| members(g).into_iter().filter(|i| matches(*i)).count();
@@ -148,19 +149,19 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
         let empty = !query.with(String::is_empty) && (0..groups()).all(|g| shown(g) == 0);
         empty.then(|| view().h(space::S16).items_center().justify_center().border_t(stroke::BORDER).border_color(color::border).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted)))
     });
-    let filter = search_field().label(props.title).placeholder(props.placeholder).clear(props.reset).size(Size::Small).on_change(move |t: &String| query.set(t.clone()));
-    let header = view()
+    let filter = move || view().flex_1().basis(FILTER).child(search_field().label(props.title).placeholder(props.placeholder).clear(props.reset).size(Size::Small).on_change(move |t: &String| query.set(t.clone())));
+    let header = move || view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .gap(space::S3)
         .p(space::S4)
         .child(typeset(text(props.title).number_of_lines(1), text::TITLE).flex_1().basis(FILTER).role(AccessibilityRole::Header).text_color(color::foreground))
-        .child(view().flex_1().basis(FILTER).child(filter));
+        .child(filter());
     frame(view())
         .w_full()
         .style_when(move || !panel(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
-        .child(header)
+        .child(given(move || props.title.get(), header))
         .child(dynamic(move || (0..groups()).map(group).collect::<Vec<_>>()))
         .child(none)
 }

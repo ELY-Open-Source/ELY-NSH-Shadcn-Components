@@ -8,12 +8,12 @@ use crate::{
     adaptive::touch_height,
     motion::duration,
     styled::{
-        data_table::{PAD, TITLE, cell_type, figures, frame, row_height},
+        data_table::{PAD, cell_type, figures, frame, row_height},
         icon::{IconGlyph, IconVariant, icon, side},
         look::faded,
         text::{measure, typeset},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`TreeTable`]; `table` is the zero value.
@@ -63,7 +63,22 @@ const FOLD: &str = "group-aria-expanded:rotate-90";
 
 /// The colors of a row by state: shaded under a pointer and while chosen, ringed inside its edges by the keyboard.
 fn states() -> SharedString {
-    format!("group hover:bg-muted selected:bg-muted focus-visible:inset-ring-[{}px] focus-visible:inset-ring-ring {}", stroke::LINE.0, faded()).into()
+    format!("group hover:bg-muted/{} selected:bg-muted selected:hover:bg-muted focus-visible:inset-ring-[{}px] focus-visible:inset-ring-ring {}", opacity::VEIL * 100.0, stroke::LINE.0, faded()).into()
+}
+
+/// The depth of each of `rows` rows under the rows that hold it: 0 at the top, never more than one below the row before, whatever `given` leaves out or skips.
+fn nested(given: &[u32], rows: usize) -> Vec<u32> {
+    let mut around = Vec::new();
+    (0..rows)
+        .map(|i| {
+            let depth = given.get(i).copied().unwrap_or(0);
+            while around.last().is_some_and(|of| *of >= depth) {
+                around.pop();
+            }
+            around.push(depth);
+            around.len() as u32 - 1
+        })
+        .collect()
 }
 
 /// The items of `names` nested by `depths`, each with its row's index as id.
@@ -108,8 +123,9 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
     let line = move || if table() { row_height(Size::Default) } else { touch_height(size::CONTROL_SMALL) };
     let cell = move |r: usize, c: usize| props.rows.with(|rows| rows.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default());
     let shut = signal(Vec::<SharedString>::new());
+    let depths = computed(move || props.depths.with(|d| nested(d, props.rows.with(Vec::len))));
     let height = move || {
-        let rows = props.depths.with(|d| shut.with(|shut| shown(d, props.rows.with(Vec::len), shut)));
+        let rows = depths.with(|d| shut.with(|shut| shown(d, props.rows.with(Vec::len), shut)));
         line() * rows.min(VISIBLE) as f32
     };
     let none = move || props.rows.with(Vec::is_empty);
@@ -118,8 +134,8 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
     let needs = computed(move || {
         let of = |c: usize| {
             props.rows.with(|rows| {
-                let indent = |r: usize| if c == 0 { props.depths.with(|d| d.get(r).copied().unwrap_or(0) + 1) as f32 * INDENT.0 + space::S1.0 } else { 0.0 };
-                let head = props.columns.with(|t| t.get(c).map_or(0.0, |t| measure(t, TITLE)));
+                let indent = |r: usize| if c == 0 { depths.with(|d| d.get(r).copied().unwrap_or(0) + 1) as f32 * INDENT.0 + space::S1.0 } else { 0.0 };
+                let head = props.columns.with(|t| t.get(c).map_or(0.0, |t| measure(t, text::LABEL)));
                 let widest = rows.iter().enumerate().filter_map(|(r, row)| row.get(c).map(|t| measure(t, cell_type(c)) + indent(r))).fold(head, f32::max);
                 ((widest + PAD.0 * 2.0).ceil(), figures(rows.iter().filter_map(|row| row.get(c)).map(|s| s.as_ref())))
             })
@@ -130,13 +146,13 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
     let right = move |c: usize| needs.with(|n| n.get(c).is_some_and(|n| n.1));
     let head = dynamic(move || {
         table().then(|| {
-            let titles = props.columns.with(|t| t.iter().enumerate().map(|(c, title)| typeset(text(title.clone()).number_of_lines(1), TITLE).flex_grow(1.0).basis(move || width(c)).px(PAD).style_when(move || right(c), |s| s.text_right())).collect::<Vec<_>>());
-            view().flex_row().items_center().h(line).px(space::S1).border_b(move || if none() { space::S0 } else { stroke::BORDER }).border_color(color::border).text_color(color::muted_foreground).children(titles)
+            let titles = props.columns.with(|t| t.iter().enumerate().map(|(c, title)| typeset(text(title.clone()).number_of_lines(1), text::LABEL).flex_grow(1.0).basis(move || width(c)).px(PAD).style_when(move || right(c), |s| s.text_right())).collect::<Vec<_>>());
+            view().flex_row().items_center().h(line).px(space::S1).border_b(move || if none() { space::S0 } else { stroke::BORDER }).border_color(color::border).children(titles)
         })
     });
     let items = computed(move || {
         let names: Vec<SharedString> = props.rows.with(|rows| rows.iter().map(|r| r.first().cloned().unwrap_or_default()).collect());
-        props.depths.with(|d| outline(&names, d))
+        depths.with(|d| outline(&names, d))
     });
     // A column: the row drawn inside the item's wrappers stretches to its width, so that its cells share it.
     let item = move |s: StyleRefinement| {
@@ -177,7 +193,7 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
     };
     let tree = nsh_base::tree()
         .items(items)
-        .expanded(move || Some(props.depths.with(|d| shut.with(|shut| unfolded(d, shut)))))
+        .expanded(move || Some(depths.with(|d| shut.with(|shut| unfolded(d, shut)))))
         .on_collapse(move |id: &SharedString| shut.update(|s| s.push(id.clone())))
         .on_expand(move |id: &SharedString| shut.update(|s| s.retain(|of| of != id)))
         .reveal(true)
@@ -199,4 +215,26 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
         .w_full()
         .style_when(move || !table(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
         .child(scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(view().w(whole).child(head).child(body)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{nested, shown, unfolded};
+
+    #[test]
+    fn any_depths_nest_with_every_row_in_reach() {
+        for code in 0..4_u32.pow(5) {
+            let given: Vec<u32> = (0..5).map(|i| code / 4_u32.pow(i) % 4).collect();
+            for listed in 0..=5 {
+                let depths = nested(&given[..listed], 5);
+                assert_eq!(depths.len(), 5);
+                assert_eq!(depths[0], 0, "{given:?}");
+                assert!(depths.windows(2).all(|d| d[1] <= d[0] + 1), "{given:?}: {depths:?}");
+                assert_eq!(nested(&depths, 5), depths, "{given:?}");
+                assert_eq!(shown(&depths, 5, &[]), 5);
+                assert_eq!(unfolded(&depths, &[]).len(), depths.windows(2).filter(|d| d[1] == d[0] + 1).count());
+            }
+        }
+        assert_eq!(nested(&[2, 1, 3, 3, 0], 6), [0, 0, 1, 1, 0, 0]);
+    }
 }

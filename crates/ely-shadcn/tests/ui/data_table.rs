@@ -182,3 +182,15 @@ pub(crate) fn line_under(app: &Headless, words: &str) -> f32 {
     let row = app.screen().layout_nodes().into_iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == words)).unwrap().parent;
     app.screen().view_style(&format!("view:{row}")).unwrap().unwrap().border_widths[2].0
 }
+
+#[test]
+fn a_row_under_the_pointer_is_lighter_than_a_chosen_one() {
+    let mut app = start_desktop::<Probe>();
+    let resting = fill(&app, "R000003");
+    app.hover("R000003").unwrap();
+    assert!(app.settle());
+    let hovered = fill(&app, "R000003");
+    app.press("R000003").unwrap();
+    assert!(app.settle());
+    assert!(hovered != resting && fill(&app, "R000003") != hovered, "{resting} {hovered}");
+}

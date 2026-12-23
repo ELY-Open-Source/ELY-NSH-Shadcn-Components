@@ -10,6 +10,7 @@ use crate::{
     search_field,
     styled::{
         data_table::{TITLE, frame},
+        look::named,
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, text},
@@ -63,7 +64,10 @@ const LIST: Points = px(space::S16.0 * 5.0);
 
 /// The keys of `combo` (`Ctrl+Shift+K`).
 fn parts(combo: &str) -> impl Iterator<Item = &str> {
-    combo.split('+').map(str::trim)
+    let combo = combo.trim();
+    // A plus at the end is the plus key.
+    let (held, plus) = combo.strip_suffix('+').map_or((combo, None), |held| (held, Some("+")));
+    held.split('+').map(str::trim).filter(|key| !key.is_empty()).chain(plus)
 }
 
 /// Whether `combo` is the press `e`, holding a modifier.
@@ -82,6 +86,7 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let query = signal(String::new());
     let lit = signal(None::<usize>);
+    let clearing = stored(None::<Spawned<()>>);
     let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
     let count = move || props.actions.with(Vec::len);
     let hit = move |i: usize| {
@@ -91,11 +96,9 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
     let press = move |e: &KeyEvent| {
         if let Some(i) = props.keys.with_untracked(|k| k.iter().position(|c| matches(c, e))) {
             lit.set(Some(i));
-            set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
-                if lit.get_untracked() == Some(i) {
-                    lit.set(None);
-                }
-            });
+            if let Some(clock) = clearing.replace(Some(set_timeout(Duration::from_millis(motion::HOLD as u64), move || lit.set(None)))) {
+                clock.cancel();
+            }
         }
     };
     let row = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
@@ -133,12 +136,12 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
     };
     let body = move || {
         let none = move || (0..count()).all(|i| !hit(i));
-        let search = search_field().label(move || word(1)).placeholder(move || word(1)).clear(move || word(4)).on_change(move |t: &String| query.set(t.clone()));
+        let search = move || search_field().label(move || word(1)).placeholder(move || word(1)).clear(move || word(4)).on_change(move |t: &String| query.set(t.clone()));
         let groups = view().gap(space::S3).child(dynamic(move || (0..props.groups.with(Vec::len)).map(group).collect::<Vec<_>>()));
         view()
             .gap(space::S3)
             .on_key_down(press)
-            .child(search)
+            .child(named(move || word(1), search))
             .child(scroll().max_h(LIST).mx(-space::S2).child(groups))
             .child(when(none, move || typeset(text(move || word(2).replace("{query}", query.get().trim())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground)))
     };
@@ -146,8 +149,8 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
         if props.variant.get() == KeyboardShortcutHelpVariant::Dialog {
             return dialog().open(props.open).title(move || word(0)).on_close(move || cx.emit(KeyboardShortcutHelpEvent::Close)).child(body()).into_element();
         }
-        let close = icon_button().label(move || word(3)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(KeyboardShortcutHelpEvent::Close));
+        let close = move || icon_button().label(move || word(3)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(KeyboardShortcutHelpEvent::Close));
         let title = typeset(text(move || word(0)), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground);
-        frame(view()).w_full().gap(space::S4).p(space::S4).child(view().flex_row().items_center().gap(space::S2).child(title).child(close)).child(body()).into_element()
+        frame(view()).w_full().gap(space::S4).p(space::S4).child(view().flex_row().items_center().gap(space::S2).child(title).child(named(move || word(3), close))).child(body()).into_element()
     })
 }

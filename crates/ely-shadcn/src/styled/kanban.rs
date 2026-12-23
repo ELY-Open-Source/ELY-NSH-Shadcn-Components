@@ -11,8 +11,8 @@ use crate::{
     motion::{control_transition, spring},
     styled::{
         icon::IconGlyph,
-        look::{appear, card as surface},
-        text::typeset,
+        look::{appear, card as surface, named},
+        text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
@@ -136,6 +136,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
     let lifted = signal(None::<Lifted>);
     let landing = signal(None::<(usize, Point<Points>)>);
     let left = signal(None::<(usize, usize, f32)>);
+    let settling = stored(None::<Spawned<()>>);
     let tall = move |i: usize| sizes.with_untracked(|s| s.get(&i).map_or(0.0, |s| s.height.0));
     let slot = move |i: usize| tall(i) + GAP.0;
     let put = move |card: usize, c: usize, place: usize| {
@@ -176,7 +177,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
         to.map(|to| {
             icon_button()
                 .glyph(if back { IconGlyph::ArrowLeft } else { IconGlyph::ArrowRight })
-                .label(Prop::bind(move || SharedString::from(props.shift.with(|s| s.replace("{card}", &name(i)).replace("{column}", &title(to))))))
+                .label(Prop::bind(move || props.shift.with(|s| fill(s, &[("card", &name(i)), ("column", &title(to))]))))
                 .variant(IconButtonVariant::Ghost)
                 .size(Size::Small)
                 .on_press(move || send(i, c, to))
@@ -231,7 +232,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .translate_x(move || -grab.get().x)
             .translate_y(move || -grab.get().y)
             .child(face(view()).w(move || sizes.with(|s| s.get(&i).map_or(COLUMN, |s| s.width))).shadow(shadow::XL).bind_transform(TransformKind::Rotate, &lift).child(words(i)));
-        let steps = control_transition(view())
+        let steps = move || control_transition(view())
             .flex_row()
             .items_center()
             .style_when(is_desktop(), |s| {
@@ -276,7 +277,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .bind_transform(TransformKind::TranslateY, &y)
             .bind_transform(TransformKind::Rotate, &lean)
             .child(words(i))
-            .child(steps);
+            .child(named(move || props.shift.get(), steps));
         let sent = left.get_untracked().is_some() && !untracked(lands);
         view()
             .z_index(move || i32::from(lands()))
@@ -344,7 +345,9 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
                 let from = e.position - grab.get_untracked() - start.get_untracked() - Point::new(space::S0, px(top));
                 lifted.set(None);
                 landing.set(Some((card, from)));
-                set_timeout(Duration::from_millis(motion::SLOW as u64), move || landing.set(None));
+                if let Some(clock) = settling.replace(Some(set_timeout(Duration::from_millis(motion::SLOW as u64), move || landing.set(None)))) {
+                    clock.cancel();
+                }
                 put(card, c, place);
             })
             .child(heading)

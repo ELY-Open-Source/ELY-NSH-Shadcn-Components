@@ -15,7 +15,7 @@ use crate::{
         look::{popup, popup_away, turn},
         text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`TrayMenu`]; `default` is the zero value.
@@ -58,9 +58,6 @@ pub enum TrayMenuEvent {
 /// The least width of the menu.
 const MENU: Points = px(space::S16.0 * 3.0);
 
-/// How far the live dot fades as it pulses.
-const FAINT: f32 = 0.3;
-
 /// The dot pulses while the menu is closed; the system tray, where there is one, carries the same words and actions.
 #[component]
 pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElement {
@@ -80,10 +77,11 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
         if open.get() || reduce_motion() {
             pulse.set(1.0);
         } else {
-            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(FAINT), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         }
     });
     let dot = move || view().size(space::S2).flex_shrink(0.0).rounded(radius::FULL).bg(color::success).bind_opacity(&pulse);
+    let said = move || !props.title.with(|t| t.is_empty());
     let words = move || typeset(text(props.title).number_of_lines(1), text::LABEL);
     let trigger = nsh_base::button()
         .accessibility_label(move || Some(props.label.get()))
@@ -98,7 +96,7 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
         .px(move || if bare() { space::S0 } else { space::S3 });
     let trigger = face(trigger, || ButtonVariant::Outline)
         .child(dot())
-        .child(when(move || !bare(), words))
+        .child(when(move || !bare() && said(), words))
         .child(when(move || !bare(), move || turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))));
     let count = computed(move || props.items.with(Vec::len));
     let rule = || view().h(stroke::BORDER).mx(-space::S1).my(space::S1).bg(color::border);
@@ -106,7 +104,7 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
         let item = menu_item().label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default())).on_select(move || cx.emit(TrayMenuEvent::Select(i as u32)));
         view().children((i > 0 && i + 1 == count.get()).then(rule)).child(item)
     };
-    let head = when(bare, move || view().child(view().flex_row().items_center().gap(space::S2).px(space::S2).py(space::S1_5).child(dot()).child(words())).child(rule()));
+    let head = when(move || bare() && said(), move || view().child(view().flex_row().items_center().gap(space::S2).px(space::S2).py(space::S1_5).child(dot()).child(words())).child(rule()));
     nsh_base::menu()
         .placement(Placement::Bottom)
         .align(Align::Start)

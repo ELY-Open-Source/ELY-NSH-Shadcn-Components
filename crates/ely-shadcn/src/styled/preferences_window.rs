@@ -13,6 +13,7 @@ use crate::{
     styled::{
         data_table::{frame, ringed_inside},
         diff_viewer::uncaptioned,
+        look::named,
         text::typeset,
     },
     switch,
@@ -86,6 +87,7 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
     effect(move || values.set(props.values.get()));
     let category = signal(0_usize);
     let restored = signal(Vec::<usize>::new());
+    let clearing = stored(None::<Spawned<()>>);
     let value = move |r: usize| values.with(|v| v.get(r).copied().unwrap_or(0));
     let set = move |r: usize, next: u32| {
         values.update(|v| {
@@ -132,7 +134,9 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
         let changed = (0..start.len()).filter(|r| values.with_untracked(|v| v.get(*r) != start.get(*r))).collect();
         values.set(start);
         restored.set(changed);
-        set_timeout(Duration::from_millis(motion::EMPHASIS as u64), move || restored.set(Vec::new()));
+        if let Some(clock) = clearing.replace(Some(set_timeout(Duration::from_millis(motion::EMPHASIS as u64), move || restored.set(Vec::new())))) {
+            clock.cancel();
+        }
         cx.emit(PreferencesWindowEvent::Reset);
     };
     let shown = animated_value(1.0);
@@ -180,11 +184,11 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
         .px(space::S6)
         .pb(space::S4)
         .child(view().bind_opacity(&shown).child(settings))
-        .child(view().flex_row().justify_end().pt(space::S2).child(button().label(move || word(1)).variant(ButtonVariant::Outline).size(Size::Small).on_press(restore)));
+        .child(named(move || word(1), move || view().flex_row().justify_end().pt(space::S2).child(button().label(move || word(1)).variant(ButtonVariant::Outline).size(Size::Small).on_press(restore))));
     let strip = move || {
         let title = typeset(text(move || word(0)), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground);
-        let close = icon_button().label(move || word(2)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(PreferencesWindowEvent::Close));
-        view().flex_row().items_center().gap(space::S2).h(touch_height(size::HEADER)).pl(space::S4).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(title).child(close)
+        let close = move || icon_button().label(move || word(2)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(PreferencesWindowEvent::Close));
+        view().flex_row().items_center().gap(space::S2).h(touch_height(size::HEADER)).pl(space::S4).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(title).child(named(move || word(2), close))
     };
     frame(view())
         .w_full()

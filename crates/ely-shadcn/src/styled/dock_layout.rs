@@ -9,7 +9,7 @@ use crate::{
     icon_button,
     styled::{
         kanban::ground,
-        look::{card, scrim_style},
+        look::{card, named, scrim_style},
         split_pane::{grip_states, grip_target, line_states},
         tabbed_document::{close_button, underline},
         text::typeset,
@@ -87,6 +87,20 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     let wide = signal(0.0_f32);
     let narrow = computed(move || (wide.get() > 0.0).then(|| wide.get() < COMPACT));
     let closed = signal(Vec::<usize>::new());
+    // Panels the app adds go to the center or the dock by their place; those it takes away leave.
+    let known = signal(props.panels.with_untracked(Vec::len));
+    effect(move || {
+        let (count, before) = (props.panels.with(Vec::len), known.get_untracked());
+        known.set(count);
+        let Some(api) = area.api::<DockAreaApi>().filter(|_| count != before) else { return };
+        for i in before..count {
+            api.add_panel(PanelId::from(i.to_string()), Some(if i < CENTER { DockPlacement::Center } else { DockPlacement::Bottom }), None);
+        }
+        for i in (count..before).filter(|i| !closed.with_untracked(|c| c.contains(i))) {
+            api.remove_panel(PanelId::from(i.to_string()));
+        }
+        closed.update(|c| c.retain(|i| *i < count));
+    });
     // The panels of the dock, which name the button that brings it up.
     let docked = move || {
         let open = (CENTER..props.panels.with(Vec::len)).filter(|i| !closed.with(|c| c.contains(i)));
@@ -108,15 +122,18 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     let tab = move |t: &DockTab| {
         let (panel, on, i) = (t.panel.clone(), t.active, index(&t.panel));
         let close = t.closable.then(|| {
-            close_button(
-                move || word(0).replace("{panel}", &name(i)).into(),
-                || false,
-                move || {
-                    if let Some(api) = area.api::<DockAreaApi>() {
-                        api.close_panel(panel.clone());
-                    }
-                },
-            )
+            named(move || word(0), move || {
+                let panel = panel.clone();
+                close_button(
+                    move || word(0).replace("{panel}", &name(i)).into(),
+                    || false,
+                    move || {
+                        if let Some(api) = area.api::<DockAreaApi>() {
+                            api.close_panel(panel.clone());
+                        }
+                    },
+                )
+            })
         });
         view()
             .relative()
@@ -182,6 +199,9 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             }
         })
         .on_panel_remove(move |p: &PanelId| {
+            if index(p) >= props.panels.with_untracked(Vec::len) {
+                return;
+            }
             closed.update(|c| c.push(index(p)));
             cx.emit(DockLayoutEvent::Close(index(p) as u32));
         })

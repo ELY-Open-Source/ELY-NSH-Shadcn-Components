@@ -69,3 +69,21 @@ fn a_property_without_a_value_takes_one() {
     assert!(app.shows("said:96000"), "{:?}", app.screen().texts());
     assert_eq!(value(&app, "rate"), "96000");
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    let said = signal(String::new());
+    view()
+        .child(property_grid().groups(vec!["clock".into()]).members(vec![0]).properties(vec!["rate".into()]).values(vec!["1".into()]).on_change(move |v: &Vec<String>| said.set(v.join(","))))
+        .child(text(move || format!("said:{}", said.get())))
+}
+
+#[test]
+fn without_words_a_changed_value_has_no_button_and_the_filter_is_not_there() {
+    let (mut app, seen) = start::<Wordless>();
+    app.type_text("label:rate", "2\n").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("said:2"), "{:?}", app.screen().texts());
+    assert_eq!(crate::closed_controls(&app, &seen.lock().unwrap()), Vec::<String>::new());
+    assert_eq!(app.screen().layout_nodes().iter().filter(|n| n.kind == nsh_core::ViewKind::Input).count(), 1);
+}

@@ -13,7 +13,7 @@ use crate::{
         stat_card::spoken,
         text::{measure, typeset},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`Timeline`]; `rail` is the zero value.
@@ -61,9 +61,6 @@ pub enum TimelineEvent {
 /// The side of the marks drawn beside the check, as wide as its ring.
 const MARK: Points = px(space::S3.0 + space::S0_5.0);
 
-/// How far the current mark fades as it pulses.
-const FAINT: f32 = 0.3;
-
 /// Events the Up and Down keys open one after another; one at a time is open.
 #[component]
 pub fn Timeline(props: TimelineProps, cx: Scope<TimelineEvent>) -> impl IntoElement {
@@ -75,7 +72,7 @@ pub fn Timeline(props: TimelineProps, cx: Scope<TimelineEvent>) -> impl IntoElem
         if reduce_motion() || !live.get() {
             pulse.set(1.0);
         } else {
-            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(FAINT), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         }
     });
     let gutter = computed(move || props.times.with(|t| t.iter().map(|s| measure(s, text::BODY)).fold(0.0, f32::max)).ceil() + stroke::BORDER.0);
@@ -152,7 +149,7 @@ pub fn Timeline(props: TimelineProps, cx: Scope<TimelineEvent>) -> impl IntoElem
         let count = props.events.with_untracked(Vec::len);
         let next = match (e.key.as_ref(), open.get_untracked()) {
             ("ArrowDown", Some(at)) if at + 1 < count => at + 1,
-            ("ArrowUp", Some(at)) if at > 0 => at - 1,
+            ("ArrowUp", Some(at)) if at > 0 && count > 0 => (at - 1).min(count - 1),
             ("ArrowDown" | "ArrowUp", None) if count > 0 => (props.current.get_untracked() as usize).min(count - 1),
             _ => return,
         };

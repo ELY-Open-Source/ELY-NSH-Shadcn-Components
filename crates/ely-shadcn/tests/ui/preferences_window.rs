@@ -43,3 +43,13 @@ fn categories_switch_rows_and_report() {
     assert!(app.settle());
     assert!(app.shows("said:reset"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    preferences_window().categories(vec!["audio".into()]).members(vec![0]).rows(vec!["mute".into()]).choices(vec![vec![]])
+}
+
+#[test]
+fn settings_without_words_have_neither_a_close_nor_a_restore_button() {
+    assert!(start::<Wordless>().0.shows("mute"));
+}

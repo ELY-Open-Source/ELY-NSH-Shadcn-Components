@@ -94,10 +94,9 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
         let open = signal(true);
         let heading = move || props.sections.with(|s| s.get(g).cloned().unwrap_or_default());
         let range = computed(move || {
-            let start: u32 = props.counts.with(|c| c.iter().take(g).sum());
-            let count = props.counts.with(|c| c.get(g).copied().unwrap_or(0));
-            let end = (start + count).min(props.fields.with(Vec::len) as u32);
-            (start.min(end) as usize, end as usize)
+            let most = props.fields.with(Vec::len);
+            let until = |sections: usize| props.counts.with(|c| c.iter().take(sections).fold(0_usize, |sum, n| sum.saturating_add(*n as usize))).min(most);
+            (until(g), until(g + 1))
         });
         let button = nsh_base::button()
             .accessibility_label(move || Some(heading()))

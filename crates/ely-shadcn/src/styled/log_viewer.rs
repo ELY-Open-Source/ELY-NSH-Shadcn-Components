@@ -8,6 +8,7 @@ use crate::{
         data_table::frame,
         diff_viewer::uncaptioned,
         icon::{IconGlyph, IconVariant, icon, side},
+        look::named,
         text::{measure, typeset},
     },
     toggle_button,
@@ -70,9 +71,9 @@ fn split(line: &str) -> (&str, &str, &str) {
         end += word.len() + 1;
     }
     let (time, rest) = (line[..end].trim_end(), &line[end..]);
-    let named = |level: &str| !level.is_empty() && !level.contains(char::is_whitespace);
+    let level_like = |level: &str| !level.is_empty() && !level.contains(char::is_whitespace);
     let parts = [rest.split_once(": "), rest.strip_prefix('[').and_then(|r| r.split_once("] "))];
-    match parts.into_iter().flatten().find(|(level, _)| named(level)) {
+    match parts.into_iter().flatten().find(|(level, _)| level_like(level)) {
         Some((level, message)) => (time, level, message),
         None => (time, "", rest),
     }
@@ -180,14 +181,15 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
         })
         .h(HEIGHT)
         .w_full();
-    let toggle = toggle_button()
-        .label(move || if following.get() { props.follow.get() } else { props.paused.get() })
+    let state = move || if following.get() { props.follow.get() } else { props.paused.get() };
+    let toggle = move || toggle_button()
+        .label(state)
         .icon(move || Some(if following.get() { IconGlyph::Pause } else { IconGlyph::Play }))
         .pressed(following)
         .size(Size::Small)
         .on_change(move |on: &bool| following.set(*on));
-    let search = search_field().label(props.placeholder).placeholder(props.placeholder).clear(props.clear).value(move || SharedString::from(filter.get())).size(Size::Small).on_change(move |t: &String| filter.set(t.clone()));
-    let levels = segmented_control().label(props.label).items(props.levels).value(level).size(Size::Small).on_change(move |i: &u32| level.set(*i));
+    let search = move || view().flex_1().basis(ROOM).child(search_field().label(props.placeholder).placeholder(props.placeholder).clear(props.clear).value(move || SharedString::from(filter.get())).size(Size::Small).on_change(move |t: &String| filter.set(t.clone())));
+    let levels = move || uncaptioned(segmented_control().label(props.label).items(props.levels).value(level).size(Size::Small).on_change(move |i: &u32| level.set(*i)));
     let toolbar = view()
         .flex_row()
         .flex_wrap()
@@ -196,8 +198,8 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
         .p(space::S2)
         .border_b(stroke::BORDER)
         .border_color(color::border)
-        .child(view().flex_1().basis(ROOM).child(search))
-        .child(view().flex_row().flex_grow(1.0).max_w(relative(1.0)).items_center().justify_between().gap(space::S2).child(uncaptioned(levels)).child(view().flex_shrink(0.0).child(toggle)));
+        .child(named(move || props.placeholder.get(), search))
+        .child(view().flex_row().flex_grow(1.0).max_w(relative(1.0)).items_center().justify_between().gap(space::S2).child(when(move || !props.levels.with(Vec::is_empty), levels)).child(view().flex_shrink(0.0).child(named(state, toggle))));
     frame(view())
         .role(AccessibilityRole::Group)
         .label(props.label)

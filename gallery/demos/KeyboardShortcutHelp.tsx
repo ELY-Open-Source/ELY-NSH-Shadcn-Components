@@ -24,7 +24,7 @@ export function Demo() {
           </View>
           <KeyboardShortcutHelp {...SHORTCUTS} open={open()} onClose={() => open.set(false)} />
           <View class="w-full max-w-lg">
-            <KeyboardShortcutHelp {...SHORTCUTS} variant="card" />
+            <KeyboardShortcutHelp {...SHORTCUTS} labels={[s.title, s.search_placeholder, s.empty, "", s.clear_a11y]} variant="card" />
           </View>
         </View>
       </Section>

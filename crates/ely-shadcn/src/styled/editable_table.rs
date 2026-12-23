@@ -8,9 +8,10 @@ use crate::{
     adaptive::touch_height,
     motion::{animate, state_transition},
     styled::{
-        data_table::{PAD, TITLE, cell_type, figure, figures, frame},
+        data_table::{PAD, cell_type, figure, figures, frame},
         icon::{IconGlyph, icon},
         look::{raised, ringed, wrong},
+        stat_card::spoken,
         text::{measure, typeset},
         text_field::{entry, shake},
     },
@@ -38,7 +39,7 @@ pub struct EditableTableProps {
     /// The rows, one text per column; the table keeps edits until the app sets other rows.
     #[prop(default)]
     pub rows: Prop<Vec<Vec<SharedString>>>,
-    /// What screen readers hear on a cell; `{cell}` is the row's name and the column title.
+    /// What screen readers hear on a cell; `{cell}` is the row's name and the column title, heard alone without it.
     #[prop(default)]
     pub edit: Prop<SharedString>,
     /// The line under the table after a number cell was given text that is no number.
@@ -140,7 +141,7 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
             cells.with(|rows| {
                 let texts = || rows.iter().filter_map(|row| row.get(c)).map(|s| s.as_ref());
                 let least = if c == 0 { 0.0 } else { FIELD };
-                let widest = texts().map(|t| measure(t, cell_type(c))).fold(least.max(measure(title, TITLE)), f32::max);
+                let widest = texts().map(|t| measure(t, cell_type(c))).fold(least.max(measure(title, text::LABEL)), f32::max);
                 ((widest + PAD.0 * 2.0).ceil(), figures(texts()))
             })
         };
@@ -165,7 +166,7 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
         true
     };
     let head = dynamic(move || {
-        let titles = (0..count.get().1).map(|c| typeset(text(move || title(c)).number_of_lines(1), TITLE).flex_grow(1.0).basis(move || width(c)).px(PAD).style_when(move || right(c), |s| s.text_right()));
+        let titles = (0..count.get().1).map(|c| typeset(text(move || title(c)).number_of_lines(1), text::LABEL).flex_grow(1.0).basis(move || width(c)).px(PAD).style_when(move || right(c), |s| s.text_right()));
         view()
             .flex_row()
             .items_center()
@@ -173,12 +174,14 @@ pub fn EditableTable(props: EditableTableProps, cx: Scope<EditableTableEvent>) -
             .px(space::S1)
             .border_b(if count.get().0 == 0 { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
-            .text_color(color::muted_foreground)
             .children(titles.collect::<Vec<_>>())
     });
     let row = move |r: usize| {
         let field = move |c: usize| {
-            let name = move || SharedString::from(props.edit.with(|e| e.replace("{cell}", &format!("{} {}", cell(r, 0), title(c)))));
+            let name = move || {
+                let of = spoken([cell(r, 0), title(c)]);
+                SharedString::from(props.edit.with(|e| if e.is_empty() { of.clone() } else { e.replace("{cell}", &of) }))
+            };
             // The field reaches past its text, which stands under the title.
             view().flex_grow(1.0).basis(move || width(c)).px(PAD - space::S2 - stroke::BORDER).child(
                 cell_field(move || cell(r, c), name, move |value| keep(r, c, value), move |i| i.select_text_on_focus(true).style_when(move || right(c), |s| s.text_right())).style_when(move || refused.get() == Some((r, c)), wrong),

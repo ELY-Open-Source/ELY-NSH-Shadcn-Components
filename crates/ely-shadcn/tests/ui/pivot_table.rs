@@ -80,3 +80,9 @@ fn numbers_keep_their_decimals_and_a_missing_one_counts_as_none() {
         assert!(app.shows(number), "{number}: {:?}", app.screen().texts());
     }
 }
+
+#[test]
+fn a_table_without_fields_has_an_empty_corner() {
+    let (app, _) = start::<Fractions>();
+    assert!(!app.screen().texts().iter().any(|t| t.contains('/')), "{:?}", app.screen().texts());
+}

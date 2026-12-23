@@ -196,7 +196,7 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
                 .child(dynamic(move || count(tally(0, |l| matches!(l, Line::Added(_))).into(), color::success)))
                 .child(dynamic(move || count(tally(1, |l| matches!(l, Line::Removed(_))).into(), color::destructive))),
         )
-        .child(uncaptioned(segmented_control().label(props.label).items(props.modes).value(move || u32::from(unified.get())).size(Size::Small).on_change(move |i: &u32| unified.set(*i == 1))));
+        .child(when(move || !props.modes.with(Vec::is_empty), move || uncaptioned(segmented_control().label(move || SharedString::from(props.modes.get().join(" / "))).items(props.modes).value(move || u32::from(unified.get())).size(Size::Small).on_change(move |i: &u32| unified.set(*i == 1)))));
     let name = |words: SharedString| typeset(text(words).number_of_lines(1), text::CAPTION).flex_1().basis(space::S0).px(space::S4).py(space::S2).text_color(color::muted_foreground);
     let titles = view().flex_row().border_y(stroke::BORDER).border_color(color::border).child(dynamic(move || {
         if unified.get() { vec![name(format!("{} → {}", title(0), title(1)).into()).into_element()] } else { vec![name(title(0)).into_element(), rule().into_element(), name(title(1)).into_element()] }

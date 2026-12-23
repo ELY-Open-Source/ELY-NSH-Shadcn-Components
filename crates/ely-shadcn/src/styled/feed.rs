@@ -69,7 +69,7 @@ fn initials(name: &str) -> String {
 #[component]
 pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
     let cards = move || props.variant.get() == FeedVariant::Cards;
-    let waiting = move || props.unread.get() > 0;
+    let waiting = move || props.unread.get() > 0 && !props.fresh.with(|f| f.is_empty());
     let drop = animated_value(if untracked(waiting) { 1.0 } else { 0.0 });
     effect(move || spring(&drop, if waiting() { 1.0 } else { 0.0 }, motion::SNAP));
     let settled = signal(false);
