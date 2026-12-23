@@ -60,3 +60,15 @@ fn a_meter_without_words_is_its_segments_across_the_whole_width() {
     assert_eq!(row.bounds.size.width, meter.bounds.size.width, "the segments leave room for words there are none of");
     assert!(app.screen().accessibility(Some("role:progressbar")).unwrap().unwrap().value.is_none_or(|v| !v.is_empty()));
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    view().child(password_field().label("secret").words(vec![]).value("abc"))
+}
+
+#[test]
+fn without_a_name_there_is_no_eye() {
+    let (app, seen) = start::<Nameless>();
+    let presses = seen.lock().unwrap().iter().filter(|i| matches!(i, nsh_core::MountItem::Events { events, .. } if events.contains(nsh_core::EventKind::Press))).count();
+    assert_eq!(presses, 0, "{:?}", app.screen().texts());
+}

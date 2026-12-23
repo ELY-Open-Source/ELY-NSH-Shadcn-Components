@@ -112,7 +112,8 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
         },
     );
     let side = move || chip_height(size.get());
-    let room = move || if empty() { space::S0 } else { touch_height(space::S5) };
+    let clearable = move || !empty() && !word(1).is_empty();
+    let room = move || if !clearable() { space::S0 } else { touch_height(space::S5) };
     let trigger = view()
         .flex_row()
         .items_center()
@@ -153,7 +154,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
     };
     let (around, width) = (element_ref(), signal(px(0.0)));
     let reading = move || SharedString::from(chosen.with(|c| c.iter().map(|v| title(v).to_string()).collect::<Vec<_>>().join(", ")));
-    let rest = view().relative().flex_1().min_w(move || room() + space::S10).child(finder.present(trigger, reading, Some((around, width)))).child(dynamic(move || (!empty()).then(clear)));
+    let rest = view().relative().flex_1().min_w(move || room() + space::S10).child(finder.present(trigger, reading, Some((around, width)))).child(dynamic(move || clearable().then(clear)));
     view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
         field_box(view(), size, Prop::from(false), disabled)
             .element_ref(&around)

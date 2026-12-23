@@ -82,3 +82,14 @@ fn the_keys_close_the_list_and_take_the_chips_out() {
     assert!(app.settle());
     assert!(app.shows("value:") && app.shows("add some"), "the chip beside the one taken out has no focus: {:?}", app.screen().texts());
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    view().child(multi_select().label("channels").items(vec![SelectItem::new("a", "alpha")]).value(vec!["a".into()]).words(vec![]))
+}
+
+#[test]
+fn without_names_there_are_no_buttons() {
+    let (app, _) = start::<Nameless>();
+    assert_eq!(app.screen().count("role:button").unwrap(), 0, "{:?}", app.screen().texts());
+}

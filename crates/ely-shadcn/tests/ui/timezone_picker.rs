@@ -75,3 +75,17 @@ fn delete_on_the_closed_box_empties_it() {
     assert!(app.settle());
     assert!(app.shows("value:") && app.shows("pick"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(timezone_picker().label("zone").zones(vec![vec!["lab".into()], vec!["moon".into(), "soon".into()]]).value(Some(SharedString::from("lab"))).placeholder("pick"))
+}
+
+#[test]
+fn a_zone_without_an_offset_is_chosen_and_has_no_clock() {
+    let (mut app, _) = start::<Bare>();
+    assert!(app.shows("lab") && !app.shows("pick"), "{:?}", app.screen().texts());
+    app.press("label:zone").unwrap();
+    assert!(app.settle());
+    assert!(app.screen().texts().iter().all(|t| !t.contains(':')), "a clock without an offset: {:?}", app.screen().texts());
+}

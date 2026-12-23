@@ -12,7 +12,7 @@ use crate::{
         look::{faded, raised},
         text_field::{caption, field_height, hint_line, shake},
     },
-    tokens::{TypeStyle, opacity, radius, shadow, space, stroke, text},
+    tokens::{opacity, radius, shadow, size, space, stroke, text},
 };
 
 /// The kind of an [`OtpInput`]; `code` is the zero value.
@@ -67,11 +67,6 @@ pub enum OtpInputEvent {
 /// The least length that is split into two groups.
 const SPLIT: u32 = 6;
 
-/// The type of a character at `size`.
-fn character(size: Size) -> TypeStyle {
-    if size == Size::Small { text::LABEL } else { TypeStyle { weight: text::LABEL.weight, tracking: 0.0, ..text::TITLE } }
-}
-
 /// The classes of a slot by its place and state: neighbors share a border, the next one to fill stands over them in a ring.
 fn slot(invalid: bool) -> SharedString {
     let (border, tone, ring, strength) = if invalid { ("destructive", "destructive", "destructive", opacity::ERROR_RING) } else { ("input", "ring", "ring", opacity::RING) };
@@ -99,8 +94,7 @@ pub fn OtpInput(props: OtpInputProps, cx: Scope<OtpInputEvent>) -> impl IntoElem
     });
     let split = move || length.get() >= SPLIT;
     let slots = dynamic(move || {
-        let at = size.get();
-        let (side, digit) = (field_height(at), character(at));
+        let (side, digit) = (field_height(size.get()), text::INPUT);
         nsh_base::otp_input()
             .length(length)
             .value(move || Some(SharedString::from(typed.get())))
@@ -130,7 +124,7 @@ pub fn OtpInput(props: OtpInputProps, cx: Scope<OtpInputEvent>) -> impl IntoElem
                     .tabular_nums()
             })
             .caret_class("bg-foreground")
-            .caret_style(move |s| s.w(stroke::BORDER).h(digit.size))
+            .caret_style(|s| s.w(stroke::BORDER).h(size::ICON_SMALL))
             .on_change(move |code: &SharedString| {
                 typed.set(code.to_string());
                 cx.emit(OtpInputEvent::Change(code.to_string()));

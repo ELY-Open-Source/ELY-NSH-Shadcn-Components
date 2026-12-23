@@ -66,3 +66,14 @@ fn the_line_moves_with_the_clock_and_shows_only_within_the_hours() {
     let line = app.screen().layout_nodes().into_iter().find(|n| Some(n.id) == app.screen().id("label:now").ok());
     assert!(line.is_none_or(|n| n.hidden), "the line shows past the last hour");
 }
+
+#[test]
+fn a_schedule_of_today_goes_on_at_midnight() {
+    let late = chrono::Local::now().date_naive().and_hms_opt(23, 59, 0).unwrap().and_local_timezone(chrono::Local).unwrap();
+    let (mut app, _) = start_on::<Today>(Clock::manual(SystemTime::from(late)));
+    let day = |ahead: i64| (late + chrono::Duration::days(ahead)).format("%-d").to_string();
+    assert!(app.shows(&day(0)));
+    app.run_for(Duration::from_secs(120)).unwrap();
+    assert!(app.settle());
+    assert!(app.shows(&day(1)) && !app.shows(&day(0)), "{:?}", app.screen().texts());
+}

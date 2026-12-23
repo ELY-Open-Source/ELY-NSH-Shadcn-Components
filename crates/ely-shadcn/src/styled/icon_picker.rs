@@ -26,7 +26,7 @@ pub struct IconPickerProps {
     /// The chosen icon's index in [`GLYPHS`]; the picker keeps what is chosen until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The search field's placeholder; screen readers name the field by it.
+    /// The search field's placeholder; screen readers name the field by it, by `label` without it.
     #[prop(default)]
     pub search: Prop<SharedString>,
     /// The line while no icon matches the search.
@@ -114,7 +114,7 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
     let field = nsh_base::input()
         .value(query)
         .placeholder(move || props.search.get().to_string())
-        .label(props.search)
+        .label(move || if props.search.with(|s| s.is_empty()) { props.label.get() } else { props.search.get() })
         .disabled(disabled)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)

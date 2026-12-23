@@ -45,3 +45,11 @@ fn a_rejected_code_shows_its_error_within_a_narrow_phone() {
     let past = app.screen().layout_nodes().into_iter().filter(|n| n.bounds.origin.x.0 + n.bounds.size.width.0 > 288.5).count();
     assert_eq!(past, 0, "the slots spill out of 288 pt");
 }
+
+#[test]
+fn a_character_is_set_in_the_type_of_a_field() {
+    let (app, _) = start::<Rejected>();
+    let nodes = app.screen().layout_nodes();
+    let style = nodes.iter().filter_map(|n| n.text.as_ref()).find(|t| t.text.text == "4").unwrap().text.spans[0].style.clone();
+    assert_eq!(style.font_size, ely_nsh_shadcn::tokens::text::INPUT.size);
+}

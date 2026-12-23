@@ -38,7 +38,7 @@ pub struct ComboboxProps {
     /// Shown while nothing is chosen.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// Shown in the search row over the list while nothing is typed; screen readers name the row by it.
+    /// Shown in the search row over the list while nothing is typed; screen readers name the row by it, by `label` without it.
     #[prop(default)]
     pub search: Prop<SharedString>,
     /// The list's line while no item matches what is typed.
@@ -154,7 +154,7 @@ impl Finder {
         if !is_desktop() {
             let trigger = trigger.accessibility_state(move || AccessibilityState { expanded: Some(open.get()), has_popup: true, disabled: disabled.get(), ..AccessibilityState::default() }).on_press(move || flip(true));
             let sheet = nsh_base::sheet()
-                .open(move || Some(open.get()))
+                .open(move || Some(open.get() && !disabled.get()))
                 .on_open_change(move |e: &nsh_base::SheetEvent| {
                     if let nsh_base::SheetEvent::OpenChange(next, _) = e {
                         flip(*next);
@@ -211,7 +211,7 @@ impl Finder {
             .query(move || Some(SharedString::from(query.get())))
             .placeholder(move || Some(search.get()))
             .accessibility_label(move || Some(label.get()))
-            .search_accessibility_label(move || Some(search.get()))
+            .search_accessibility_label(move || Some(if search.with(|s| s.is_empty()) { label.get() } else { search.get() }))
             .auto_focus(is_desktop())
             .search_prefix(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
             .search_bar_style(move |s| search_row(s, size))

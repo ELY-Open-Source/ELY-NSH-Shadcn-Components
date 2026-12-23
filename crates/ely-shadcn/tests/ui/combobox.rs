@@ -87,3 +87,19 @@ fn escape_closes_the_list_with_a_query_in_it() {
     assert_eq!(app.screen().count("label:find").unwrap(), 0, "{:?}", app.screen().texts());
     assert!(app.shows("value:none query:al changes:0"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Plain() -> impl IntoElement {
+    view().child(combobox().label("source").items(vec![SelectItem::new("a", "alpha")]))
+}
+
+#[test]
+fn a_search_row_without_words_is_named_by_the_box() {
+    let mut app = start_desktop::<Plain>();
+    app.press("label:source").unwrap();
+    assert!(app.settle());
+    let nodes = app.screen().layout_nodes();
+    let input = nodes.iter().find(|n| n.kind == nsh_core::ViewKind::Input).unwrap().id;
+    let node = app.screen().accessibility(Some(&format!("view:{input}"))).unwrap().unwrap();
+    assert_eq!(node.label.as_deref(), Some("source"));
+}

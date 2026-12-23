@@ -40,3 +40,14 @@ fn a_strip_fits_a_narrow_phone_in_whole_swatches() {
     assert_eq!(frame("primary").origin.y, frame("amber").origin.y);
     assert_eq!(frame("green").origin.x, frame("primary").origin.x, "the second row does not stand under the first");
 }
+
+#[component]
+fn Few() -> impl IntoElement {
+    view().child(color_swatch_picker().label("trace").names(vec!["primary".into(), "".into(), "red".into()]))
+}
+
+#[test]
+fn swatches_without_names_are_not_there() {
+    let (app, _) = start::<Few>();
+    assert_eq!(app.screen().count("role:radio").unwrap(), 2);
+}

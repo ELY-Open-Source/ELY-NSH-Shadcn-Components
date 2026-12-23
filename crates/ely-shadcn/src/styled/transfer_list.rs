@@ -11,7 +11,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{dimmed, raised, ringed, row},
+        look::{dimmed, named, raised, ringed, row},
         search_field::{inset, search_row},
         text::typeset,
         text_field::entry,
@@ -119,7 +119,7 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
             .size(size::ICON_SMALL)
             .items_center()
             .justify_center()
-            .rounded(radius::SM)
+            .rounded(radius::CHECK)
             .border(stroke::BORDER)
             .border_color(move || if on() { color::primary() } else { color::input() })
             .bg(move || if on() { color::primary() } else { raised() })
@@ -168,9 +168,10 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 .on_change(move |q: &str| query.set(q.to_string()));
             search_row(view(), size).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(field, size, Prop::from(false)))
         };
-        let empty = move || rows.with(Vec::is_empty).then(|| typeset(text(move || props.words.with(|w| w.empty.clone())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground));
+        let empty = move || (rows.with(Vec::is_empty) && props.words.with(|w| !w.empty.is_empty())).then(|| typeset(text(move || props.words.with(|w| w.empty.clone())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground));
         view()
             .style_when(beside, |s| s.flex_1().min_w(LIST))
+            .style_when(move || disabled.get(), dimmed)
             .rounded(radius::LG)
             .border(stroke::BORDER)
             .border_color(color::input)
@@ -192,7 +193,7 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                     .child(typeset(text(title).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
                     .child(typeset(text(count).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
             )
-            .child((!on_right).then(filter))
+            .child((!on_right).then(|| when(move || props.words.with(|w| !w.search.is_empty()), filter)))
             .child(
                 scroll()
                     .h(move || touch_height(row_height(size.get())) * ROWS + if on_right && beside() { space::S0 } else { space::S1 * 2.0 })
@@ -205,16 +206,19 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
         let glyph = if to_right { IconGlyph::ChevronRight } else { IconGlyph::ChevronLeft };
         let arrow = move || icon().glyph(glyph).size(Size::Small);
         // Two chevrons, one over the other's edge, move everything.
-        let arrows = view().flex_row().rotate(turned).child(arrow()).child(all.then(|| view().ml(-space::S2_5).child(arrow())));
-        let button = nsh_base::button()
-            .accessibility_label(move || Some(props.words.with(word)))
-            .disabled(move || disabled.get() || moving(to_right, all).is_empty())
-            .on_press(move || shift(to_right, all))
-            .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
-            .size(size::CONTROL)
-            .items_center()
-            .justify_center();
-        face(button, || ButtonVariant::Outline).child(arrows)
+        let press = move || {
+            let arrows = view().flex_row().rotate(turned).child(arrow()).child(all.then(|| view().ml(-space::S2_5).child(arrow())));
+            let button = nsh_base::button()
+                .accessibility_label(move || Some(props.words.with(word)))
+                .disabled(move || disabled.get() || moving(to_right, all).is_empty())
+                .on_press(move || shift(to_right, all))
+                .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
+                .size(size::CONTROL)
+                .items_center()
+                .justify_center();
+            face(button, || ButtonVariant::Outline).child(arrows)
+        };
+        named(move || props.words.with(word), press)
     };
     let buttons = view()
         .gap(space::S2)
@@ -230,7 +234,6 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
         .gap(space::S4)
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .style_when(beside, |s| s.flex_row().items_stretch())
-        .style_when(move || disabled.get(), dimmed)
         .child(panel(false))
         .child(buttons)
         .child(panel(true))

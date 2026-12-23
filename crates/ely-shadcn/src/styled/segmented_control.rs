@@ -70,12 +70,16 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
     let thumb = signal((0.0_f32, 0.0_f32));
     let (shift, stretch) = (animated_value(0.0), animated_value(1.0));
     effect(move || {
-        let (x, w) = frames.with(|f| f.get(chosen.get() as usize).copied().unwrap_or_default());
+        let at = Some(chosen.get() as usize).filter(|at| *at < props.items.with(Vec::len));
+        let (x, w) = at.and_then(|at| frames.with(|f| f.get(at).copied())).unwrap_or_default();
         let (_, before) = thumb.get_untracked();
-        if (x, w) == thumb.get_untracked() || w <= 0.0 {
+        if (x, w) == thumb.get_untracked() {
             return;
         }
         thumb.set((x, w));
+        if w <= 0.0 {
+            return;
+        }
         if before > 0.0 {
             stretch.set(before / w);
             spring(&shift, x, motion::SNAP);
@@ -87,17 +91,12 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
     let inset = move || if outline() { space::S0 } else { INSET };
     let inner = move || touch_height(height(size.get()) - inset() * 2.0 - stroke::BORDER * 2.0);
     let label = text::LABEL;
-    let widest = signal(0.0_f32);
-    effect(move || widest.set(props.items.with(|v| v.iter().map(|w| measure(w, label)).fold(0.0, f32::max))));
+    let width = move |name: &str, pad: Points| (measure(name, label) + (pad + stroke::BORDER).0 * 2.0).max(touch_min().0);
+    let wide = move || if size.get() == Size::Small { space::S2_5 } else { space::S3 };
+    let natural = computed(move || props.items.with(|v| v.iter().map(|name| width(name, wide())).sum::<f32>()));
     let room = signal(0.0_f32);
     let pad = move || {
-        if room.get() > 0.0 && room.get() < (widest.get() + space::S3.0 * 2.0) * props.items.with(Vec::len) as f32 {
-            space::S1
-        } else if size.get() == Size::Small {
-            space::S2_5
-        } else {
-            space::S3
-        }
+        if room.get() > 0.0 && room.get() < natural.get() - stroke::BORDER.0 { space::S1 } else { wide() }
     };
     let segment = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let on = move || chosen.get() as usize == index.get();
@@ -113,7 +112,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 })
                 .flex_grow(1.0)
                 .flex_shrink(1.0)
-                .min_w(move || px((name.with(|n| measure(n, label)) + pad().0 * 2.0 + stroke::BORDER.0 * 2.0).max(touch_min().0)))
+                .min_w(move || px(name.with(|n| width(n, pad()))))
                 .h(inner)
                 .on_layout(move |frame: &Bounds<Points>| {
                     let at = index.get_untracked();
@@ -159,6 +158,8 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
             .bg(move || if outline() { raised() } else { color::muted() })
             .style_when(move || disabled.get(), dimmed)
             .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0 - (inset() + stroke::BORDER).0 * 2.0))
+            // Holds the track at the width it wants, so that closer segments do not narrow it and stay close for good.
+            .child(view().h(space::S0).w(move || px(natural.get())).max_w(relative(1.0)))
             .child(
                 scroll().horizontal().child(
                     nsh_base::radio_group()

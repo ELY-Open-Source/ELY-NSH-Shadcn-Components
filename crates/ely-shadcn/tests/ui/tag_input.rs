@@ -65,3 +65,14 @@ fn a_chip_taken_out_by_its_button_leaves_the_keys_in_the_field() {
     assert!(app.settle());
     assert!(app.shows("log:-0-0") && !app.shows("STEREO"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    view().child(tag_input().label("tags").tags(vec!["ANALOG".into()]).remove(""))
+}
+
+#[test]
+fn without_a_name_a_chip_has_no_button() {
+    let (app, _) = start::<Nameless>();
+    assert_eq!(app.screen().count("role:button").unwrap(), 0, "{:?}", app.screen().texts());
+}

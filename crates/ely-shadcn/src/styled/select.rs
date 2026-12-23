@@ -5,10 +5,10 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::touch_height,
     motion::state_transition,
     styled::{
-        icon::{IconGlyph, IconVariant, icon, side},
+        icon::{IconGlyph, IconVariant, icon},
         look::{heading, popup, popup_away, row, row_states, scrim_style, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
@@ -89,7 +89,6 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             )
             .child(dynamic(move || (cleanable() && title.with(Option::is_some)).then(|| view().w(touch_height(space::S5)))))
             .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
-        let glyph = side(Size::Small);
         nsh_base::select()
             .relative()
             .items(props.items)
@@ -120,7 +119,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                     .child(typeset(text(e.title.clone()).number_of_lines(1), text::BODY).flex_1())
                     .child(dynamic(move || on().then(|| icon().glyph(IconGlyph::Check).size(Size::Small))))
             })
-            .trigger(state_transition(trigger.hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))))
+            .trigger(state_transition(trigger))
             .on_open_change(move |e: &nsh_base::SelectEvent| {
                 if let nsh_base::SelectEvent::OpenChange(next, _) = e {
                     open.set(*next);
