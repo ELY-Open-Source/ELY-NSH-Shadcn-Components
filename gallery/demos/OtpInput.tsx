@@ -24,10 +24,10 @@ export function Demo() {
         <View class="gap-4 items-start">
           <OtpInput label={copy.otp.label} onComplete={({ value }) => verified.set(value)} />
           <HStack>
-            <Text class="font-mono text-xs text-muted-foreground">{fill(copy.otp.expires, { time: clock(left()) })}</Text>
-            <Text class="font-mono text-xs text-muted-foreground">{fill(copy.otp.resend, { time: clock(left() - (WINDOW - RESEND)) })}</Text>
+            <Text class="text-sm text-muted-foreground">{fill(copy.otp.expires, { time: clock(left()) })}</Text>
+            <Text class="text-sm text-muted-foreground">{fill(copy.otp.resend, { time: clock(left() - (WINDOW - RESEND)) })}</Text>
           </HStack>
-          <Text class="font-mono text-xs text-foreground">{fill(copy.otp.verified, { code: verified() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.otp.verified, { code: verified() })}</Text>
           <OtpInput label={copy.pin.label} length={4} variant="pin" />
         </View>
       </Section>

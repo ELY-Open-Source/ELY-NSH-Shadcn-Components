@@ -26,7 +26,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
           <ButtonGroup items={ITEMS} label={copy.group.label} disabled />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.group.last, { action: last() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.group.last, { action: last() })}</Text>
         </View>
       </Section>
     </View>

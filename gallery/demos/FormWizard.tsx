@@ -22,7 +22,7 @@ export function Demo() {
           <TextField label={FIELDS[2]} />
         </FormWizard>
       </Section>
-      {done() ? <Text class="font-mono text-xs text-foreground">{copy.wizard.done}</Text> : null}
+      {done() ? <Text class="text-sm text-foreground">{copy.wizard.done}</Text> : null}
     </View>
   );
 }

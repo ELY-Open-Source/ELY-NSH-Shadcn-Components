@@ -29,7 +29,7 @@ export function Demo() {
           {pager("compact")}
         </View>
       </Section>
-      <Text class="font-mono text-xs text-muted-foreground">{fill(copy.pages.caption, { n: page(), total: TOTAL })}</Text>
+      <Text class="text-sm text-muted-foreground">{fill(copy.pages.caption, { n: page(), total: TOTAL })}</Text>
     </View>
   );
 }

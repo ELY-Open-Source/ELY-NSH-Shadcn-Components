@@ -25,7 +25,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
           <HoldButton label={copy.hold.confirm} disabled />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.hold.confirmed, { n: confirmed() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.hold.confirmed, { n: confirmed() })}</Text>
         </View>
       </Section>
     </View>

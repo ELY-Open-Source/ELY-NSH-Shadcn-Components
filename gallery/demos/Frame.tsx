@@ -5,7 +5,7 @@ import { Section } from "../section";
 
 /** 0110 Frame: the corner brackets slide in and the tag settles into the top edge; the ruler look ticks two edges. */
 export function Demo() {
-  const body = () => <Text class="font-mono text-xs text-foreground">{copy.frame2.body}</Text>;
+  const body = () => <Text class="text-sm text-foreground">{copy.frame2.body}</Text>;
   return (
     <View class="gap-6">
       <Section title={copy.sections.variants}>

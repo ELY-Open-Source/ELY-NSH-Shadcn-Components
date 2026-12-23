@@ -25,7 +25,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
           <Button label={copy.loading.toggle} variant="ghost" onPress={() => loading.set(!loading())} />
-          {done() ? <Text class="font-mono text-xs text-foreground">{copy.loading.done}</Text> : <View />}
+          {done() ? <Text class="text-sm text-foreground">{copy.loading.done}</Text> : <View />}
         </View>
       </Section>
     </View>

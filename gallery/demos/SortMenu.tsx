@@ -20,7 +20,7 @@ export function Demo() {
           {menu("bare")}
         </View>
       </Section>
-      <Text class="font-mono text-xs text-foreground">{`${KEYS[key()]} ${down() ? copy.sort.descending : copy.sort.ascending}`}</Text>
+      <Text class="text-sm text-foreground">{`${KEYS[key()]} ${down() ? copy.sort.descending : copy.sort.ascending}`}</Text>
     </View>
   );
 }

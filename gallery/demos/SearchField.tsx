@@ -16,12 +16,12 @@ export function Demo() {
           <SearchField label={copy.search.label} placeholder={copy.search.placeholder} clear={copy.search.clear} onChange={({ value }) => query.set(value)} />
           <View class="gap-1">
             {found().length === 0 ? (
-              <Text class="font-mono text-xs text-muted-foreground">{copy.search.empty}</Text>
+              <Text class="text-sm text-muted-foreground">{copy.search.empty}</Text>
             ) : (
-              found().map((item) => <Text class="font-mono text-xs text-foreground">{item}</Text>)
+              found().map((item) => <Text class="text-sm text-foreground">{item}</Text>)
             )}
           </View>
-          <Text class="font-mono text-xs text-muted-foreground">{fill(copy.search.count, { n: found().length })}</Text>
+          <Text class="text-sm text-muted-foreground">{fill(copy.search.count, { n: found().length })}</Text>
           <SearchField label={copy.search.label} placeholder={copy.search.placeholder} clear={copy.search.clear} variant="ghost" />
         </View>
       </Section>

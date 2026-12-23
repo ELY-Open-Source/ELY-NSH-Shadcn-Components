@@ -30,7 +30,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
           <Button label={copy.button.disabled} disabled />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.button.pressed, { n: pressed() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.button.pressed, { n: pressed() })}</Text>
         </View>
       </Section>
     </View>

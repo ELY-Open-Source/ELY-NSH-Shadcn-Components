@@ -22,7 +22,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           {agenda(EVENTS)}
-          <Text class="font-mono text-xs text-foreground">{fill(copy.agenda.picked, { title: opened() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.agenda.picked, { title: opened() })}</Text>
           {agenda(EVENTS, "compact")}
         </View>
       </Section>

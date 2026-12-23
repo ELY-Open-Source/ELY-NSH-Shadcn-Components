@@ -15,7 +15,7 @@ export function Demo() {
             <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} checked={on()} onChange={({ value }) => on.set(value)} />
             <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} variant="ink" />
           </HStack>
-          <Text class="font-mono text-xs text-foreground">{fill(copy.rocker.value, { state: on() ? copy.rocker.on : copy.rocker.off })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.rocker.value, { state: on() ? copy.rocker.on : copy.rocker.off })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

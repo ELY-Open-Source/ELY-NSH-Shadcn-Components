@@ -22,8 +22,8 @@ export function Demo() {
       <Drawer open={side() === "right" || side() === "left"} title={copy.drawer.title} close={copy.drawer.close_a11y} variant={side() === "left" ? "left" : "right"} onClose={close}>
         {ROWS.map((row, i) => (
           <View class="flex-row justify-between border-b border-border py-2">
-            <Text class="font-mono text-xs text-muted-foreground">{row}</Text>
-            <Text class="font-mono text-xs text-foreground">{VALUES[i]}</Text>
+            <Text class="text-sm text-muted-foreground">{row}</Text>
+            <Text class="text-sm text-foreground">{VALUES[i]}</Text>
           </View>
         ))}
         <Button label={copy.drawer.action} variant="default" onPress={close} />

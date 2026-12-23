@@ -21,7 +21,7 @@ export function Demo() {
           <Breadcrumb items={PATH} label={copy.crumbs.label} expand={copy.crumbs.expand} />
         </View>
       </Section>
-      <Text class="font-mono text-xs text-muted-foreground">{PATH[went()]}</Text>
+      <Text class="text-sm text-muted-foreground">{PATH[went()]}</Text>
     </View>
   );
 }

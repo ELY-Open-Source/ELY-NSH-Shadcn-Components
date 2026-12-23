@@ -11,7 +11,7 @@ export function Demo() {
   const at = signal(0);
   const list = (variant?: "index") => (
     <View class="gap-1">
-      <Text class="font-mono text-xs text-muted-foreground pb-2">{copy.anchors.heading}</Text>
+      <Text class="text-sm text-muted-foreground pb-2">{copy.anchors.heading}</Text>
       {SECTIONS.map((name, i) => (
         <Anchor label={name} jump={copy.anchors.jump} index={i + 1} current={at() === i} variant={variant} onPress={() => at.set(i)} />
       ))}
@@ -25,7 +25,7 @@ export function Demo() {
           {list("index")}
         </View>
       </Section>
-      <Text class="font-mono text-xs text-foreground border-l-2 border-accent pl-3">{BODIES[at()]}</Text>
+      <Text class="text-sm text-foreground border-l-2 border-accent pl-3">{BODIES[at()]}</Text>
     </View>
   );
 }

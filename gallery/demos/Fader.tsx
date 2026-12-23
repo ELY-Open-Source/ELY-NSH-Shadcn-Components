@@ -22,8 +22,8 @@ function Channel(props: { n: string; variant?: "default" | "filled"; size?: "sma
         disabled={props.disabled}
         onChange={({ value }) => db.set(value)}
       />
-      <Text class="font-mono text-xs text-foreground">{label}</Text>
-      <Text class="font-mono text-xs text-muted-foreground">{fill(copy.fader.readout, { value: db().toFixed(1) })}</Text>
+      <Text class="text-sm text-foreground">{label}</Text>
+      <Text class="text-sm text-muted-foreground">{fill(copy.fader.readout, { value: db().toFixed(1) })}</Text>
     </View>
   );
 }

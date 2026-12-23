@@ -38,7 +38,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
           {split(copy.split.export, undefined, undefined, true)}
-          <Text class="font-mono text-xs text-foreground">{fill(copy.split.last, { action: last() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.split.last, { action: last() })}</Text>
         </View>
       </Section>
     </View>

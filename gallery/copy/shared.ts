@@ -1,16 +1,25 @@
 // Writer's copy, verbatim.
 export const shared = {
-  sections: { variants: "VARIANTS", sizes: "SIZES", states: "STATES" },
-  knob: { gain: "GAIN", cutoff: "CUTOFF", reso: "RESO", readout: "{label}: {value}" },
+  sections: {
+    variants: "Variants",
+    sizes: "Sizes",
+    states: "States",
+  },
+  knob: {
+    gain: "Gain",
+    cutoff: "Cutoff",
+    reso: "Resonance",
+    readout: "{label}: {value}",
+  },
   dialog: {
-    open: "DELETE RECORD",
-    title: "DELETE RECORD",
-    body: "Delete record {id}? This action cannot be undone.",
-    confirm: "DELETE",
-    cancel: "CANCEL",
-    last: "LAST: {action}",
-    deleted: "DELETED",
-    kept: "KEPT",
+    open: "Delete project",
+    title: "Delete project",
+    body: "This permanently deletes {id} and cannot be undone.",
+    confirm: "Delete",
+    cancel: "Cancel",
+    last: "Last action: {action}",
+    deleted: "Deleted",
+    kept: "Kept",
   },
 };
 

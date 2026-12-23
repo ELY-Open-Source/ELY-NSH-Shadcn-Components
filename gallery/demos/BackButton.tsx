@@ -14,11 +14,11 @@ export function Demo() {
         <View class="gap-4">
           <HStack>
             <BackButton label={copy.back.label} announce={copy.back.a11y} onPress={press} />
-            <Text class="font-mono text-xs text-foreground self-center">{copy.back.current}</Text>
+            <Text class="text-sm text-foreground self-center">{copy.back.current}</Text>
           </HStack>
           <HStack>
             <BackButton label={copy.back.label} announce={copy.back.a11y} parent={copy.back.parent} variant="bare" onPress={press} />
-            <Text class="font-mono text-xs text-foreground self-center">{copy.back.current}</Text>
+            <Text class="text-sm text-foreground self-center">{copy.back.current}</Text>
           </HStack>
         </View>
       </Section>
@@ -28,7 +28,7 @@ export function Demo() {
           <BackButton label={copy.back.label} announce={copy.back.a11y} size="large" onPress={press} />
         </HStack>
       </Section>
-      <Text class="font-mono text-xs text-muted-foreground">{"<".repeat(backs() % 12)}</Text>
+      <Text class="text-sm text-muted-foreground">{"<".repeat(backs() % 12)}</Text>
     </View>
   );
 }

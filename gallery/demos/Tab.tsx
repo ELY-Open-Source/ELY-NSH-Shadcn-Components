@@ -20,7 +20,7 @@ export function Demo() {
                 <Tab label={name} variant={look} selected={on() === i} onPress={() => on.set(i)} />
               ))}
             </View>
-            <Text class="font-mono text-xs text-foreground p-3">{BODIES[on()]}</Text>
+            <Text class="text-sm text-foreground p-3">{BODIES[on()]}</Text>
           </View>
         </Section>
       ))}

@@ -31,8 +31,8 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
           <IconButton glyph="power" label={copy.iconButton.power} disabled />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.iconButton.pressed, { n: pressed() })}</Text>
-          {closed() ? <Text class="font-mono text-xs text-foreground">{copy.close.closed}</Text> : null}
+          <Text class="text-sm text-foreground">{fill(copy.iconButton.pressed, { n: pressed() })}</Text>
+          {closed() ? <Text class="text-sm text-foreground">{copy.close.closed}</Text> : null}
         </View>
       </Section>
     </View>

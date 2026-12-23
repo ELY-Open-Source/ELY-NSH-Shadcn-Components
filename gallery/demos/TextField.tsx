@@ -38,7 +38,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <View class="gap-4">
           <TextField label={copy.field.locked.label} value={copy.field.locked.value} disabled />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.field.value, { value: submitted() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.field.value, { value: submitted() })}</Text>
         </View>
       </Section>
     </View>

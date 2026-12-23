@@ -21,7 +21,7 @@ export function Demo() {
             onAdd={() => count.set(count() + 1)}
             onRemove={() => count.set(count() - 1)}
           />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.tag.count, { n: count() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.tag.count, { n: count() })}</Text>
           <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} variant="ink" />
           <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} variant="accent" />
         </View>

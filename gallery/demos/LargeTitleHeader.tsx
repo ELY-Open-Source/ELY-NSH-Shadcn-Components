@@ -10,7 +10,7 @@ const ROWS = l.rows.split(" | ");
 export function Demo() {
   const query = signal("");
   const rows = () => ROWS.filter((r) => r.toLowerCase().includes(query().toLowerCase()));
-  const body = () => rows().map((r) => <Text class="font-mono text-xs text-foreground px-4 py-3 border-b border-border">{r}</Text>);
+  const body = () => rows().map((r) => <Text class="text-sm text-foreground px-4 py-3 border-b border-border">{r}</Text>);
   return (
     <View class="gap-6">
       <Section title={copy.sections.variants}>

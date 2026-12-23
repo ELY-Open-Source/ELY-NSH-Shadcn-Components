@@ -5,7 +5,7 @@ import { Section } from "../section";
 
 /** 0108 Panel: the header rule draws across and the status LED breathes. */
 export function Demo() {
-  const body = () => <Text class="font-mono text-xs text-foreground">{copy.panel.body}</Text>;
+  const body = () => <Text class="text-sm text-foreground">{copy.panel.body}</Text>;
   return (
     <View class="gap-6">
       <Section title={copy.sections.variants}>

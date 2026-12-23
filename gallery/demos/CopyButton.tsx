@@ -25,7 +25,7 @@ export function Demo() {
         </HStack>
       </Section>
       <Section title={copy.sections.states}>
-        {copied() ? <Text class="font-mono text-xs text-foreground">{copy.copy.copied}</Text> : <View />}
+        {copied() ? <Text class="text-sm text-foreground">{copy.copy.copied}</Text> : <View />}
       </Section>
     </View>
   );

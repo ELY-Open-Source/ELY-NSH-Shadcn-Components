@@ -17,7 +17,7 @@ export function Demo() {
           <ValidationSummary heading={copy.summary.heading} items={ITEMS.slice(0, 2)} fields={FIELDS} label={copy.summary.label} jump={copy.summary.jump_a11y} variant="banner" />
         </View>
       </Section>
-      {went() >= 0 ? <Text class="font-mono text-xs text-foreground">{FIELDS[went()]}</Text> : null}
+      {went() >= 0 ? <Text class="text-sm text-foreground">{FIELDS[went()]}</Text> : null}
     </View>
   );
 }

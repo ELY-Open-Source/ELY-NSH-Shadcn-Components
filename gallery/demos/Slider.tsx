@@ -17,7 +17,7 @@ export function Demo() {
           <Slider label={copy.slider.label} value={[4]} range={{ min: 0, max: 7, step: 1 }} variant="steps" />
           <View class="gap-2">
             <Slider label={copy.range.label} value={band()} range={BAND} thumbs={[copy.range.low, copy.range.high]} variant="range" onChange={({ value }) => band.set(value)} />
-            <Text class="font-mono text-xs text-foreground">{fill(copy.range.value, { low: band()[0], high: band()[1] })}</Text>
+            <Text class="text-sm text-foreground">{fill(copy.range.value, { low: band()[0], high: band()[1] })}</Text>
           </View>
           <Slider label={copy.vslider.label} value={[-6]} range={{ min: -60, max: 12, step: 1 }} format={copy.vslider.value} variant="vertical" />
         </View>

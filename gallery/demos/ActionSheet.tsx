@@ -17,7 +17,7 @@ export function Demo() {
           <Button label={copy.actionsheet.open} variant="outline" onPress={() => open.set("joined")} />
         </View>
       </Section>
-      <Text class="font-mono text-xs text-foreground">{last()}</Text>
+      <Text class="text-sm text-foreground">{last()}</Text>
       <ActionSheet open={open() !== ""} title={copy.actionsheet.title} message={copy.actionsheet.message} actions={ACTIONS} danger={copy.actionsheet.danger} cancel={copy.actionsheet.cancel} variant={open() === "joined" ? "joined" : undefined} onSelect={({ index }) => { last.set(ACTIONS[index]); open.set(""); }} onCancel={() => open.set("")} />
     </View>
   );

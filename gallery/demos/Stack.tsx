@@ -15,9 +15,9 @@ export function Demo() {
         <Section title={look.toUpperCase()}>
           <View class="border border-border min-h-24">
             <Stack variant={look} columns={3}>
-              {look === "center" ? <Text class="font-mono text-xs text-foreground">{copy.boxes.center}</Text> : null}
-              {look === "container" ? <Text class="font-mono text-xs text-foreground">{copy.boxes.container}</Text> : null}
-              {look === "safe" ? <Text class="font-mono text-xs text-foreground">{copy.safe.note}</Text> : null}
+              {look === "center" ? <Text class="text-sm text-foreground">{copy.boxes.center}</Text> : null}
+              {look === "container" ? <Text class="text-sm text-foreground">{copy.boxes.container}</Text> : null}
+              {look === "safe" ? <Text class="text-sm text-foreground">{copy.safe.note}</Text> : null}
               {look === "center" || look === "container" || look === "safe" ? null : cells()}
             </Stack>
           </View>

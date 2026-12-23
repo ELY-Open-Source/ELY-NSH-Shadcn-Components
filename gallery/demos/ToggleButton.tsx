@@ -17,7 +17,7 @@ function Labeled(props: { label: string; variant?: "default" | "outline"; size?:
         disabled={props.disabled}
         onChange={({ value }) => on.set(value)}
       />
-      <Text class="font-mono text-xs text-foreground">
+      <Text class="text-sm text-foreground">
         {fill(copy.toggle.state, { label: props.label, state: on() ? copy.toggle.on : copy.toggle.off })}
       </Text>
     </View>

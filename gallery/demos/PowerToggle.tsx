@@ -15,7 +15,7 @@ export function Demo() {
             <PowerToggle label={copy.power.label} on={copy.power.on} off={copy.power.off} checked={on()} onChange={({ value }) => on.set(value)} />
             <PowerToggle label={copy.power.label} on={copy.power.on} off={copy.power.off} />
           </HStack>
-          <Text class="font-mono text-xs text-foreground">{fill(copy.power.value, { state: on() ? copy.power.on : copy.power.off })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.power.value, { state: on() ? copy.power.on : copy.power.off })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

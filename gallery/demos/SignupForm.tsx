@@ -18,7 +18,7 @@ export function Demo() {
           <SignupForm title={copy.signup.title} labels={LABELS} strength={STRENGTH} strengthLabel={copy.signup.strength_a11y} errors={ERRORS} submit={copy.signup.submit} variant="bare" />
         </View>
       </Section>
-      {made() ? <Text class="font-mono text-xs text-foreground">{made()}</Text> : null}
+      {made() ? <Text class="text-sm text-foreground">{made()}</Text> : null}
     </View>
   );
 }

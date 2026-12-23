@@ -45,7 +45,7 @@ export function Demo() {
               onPress={() => running.set(!running())}
             />
           </HStack>
-          <Text class="font-mono text-xs text-foreground">{fill(copy.scope.rate, { rate: shown().toFixed(2) })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.scope.rate, { rate: shown().toFixed(2) })}</Text>
         </View>
       </Section>
     </View>

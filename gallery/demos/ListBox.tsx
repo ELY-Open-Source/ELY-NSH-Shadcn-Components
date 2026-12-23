@@ -14,7 +14,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <ListBox label={copy.listbox.label} items={ITEMS} value={loaded()} onChange={({ value }) => loaded.set(value)} />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.listbox.value, { value: loaded() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.listbox.value, { value: loaded() })}</Text>
           <ListBox label={copy.listbox.label} items={ITEMS} variant="quiet" />
         </View>
       </Section>

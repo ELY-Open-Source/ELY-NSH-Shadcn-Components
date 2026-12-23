@@ -5,7 +5,7 @@ import { Section } from "../section";
 
 /** 0103 Divider: each rule draws out from its middle; the label reads as a section header. */
 export function Demo() {
-  const words = (word: string) => <Text class="font-mono text-xs text-foreground">{word}</Text>;
+  const words = (word: string) => <Text class="text-sm text-foreground">{word}</Text>;
   return (
     <View class="gap-6">
       <Section title={copy.sections.variants}>

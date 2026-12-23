@@ -20,11 +20,11 @@ export function Demo() {
         <View class="flex-row flex-wrap gap-6">
           <View class="w-80 gap-2">
             <Calendar label={copy.calendar.label} value={picked()} controls={CONTROLS} weekdays={WEEKDAYS} months={MONTHS} onChange={({ value }) => picked.set(value)} />
-            <Text class="font-mono text-xs text-foreground">{fill(copy.calendar.picked, { date: picked() })}</Text>
+            <Text class="text-sm text-foreground">{fill(copy.calendar.picked, { date: picked() })}</Text>
           </View>
           <View class="w-80 gap-2">
             <Calendar label={copy.calendar.label} value={range()} controls={CONTROLS} weekdays={WEEKDAYS} months={MONTHS} variant="plain" onChange={({ value }) => range.set(value)} />
-            <Text class="font-mono text-xs text-foreground">{fill(copy.calendar.picked, { date: range() })}</Text>
+            <Text class="text-sm text-foreground">{fill(copy.calendar.picked, { date: range() })}</Text>
           </View>
         </View>
       </Section>

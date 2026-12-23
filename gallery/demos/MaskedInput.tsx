@@ -14,7 +14,7 @@ export function Demo() {
           <MaskedInput label={copy.masked.date.label} mask={copy.masked.date.mask} hint={copy.masked.date.hint} onComplete={complete} />
           <MaskedInput label={copy.masked.card.label} mask={copy.masked.card.mask} onComplete={complete} />
           <MaskedInput label={copy.masked.phone.label} mask={copy.masked.phone.mask} onComplete={complete} />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.masked.done, { value: done() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.masked.done, { value: done() })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

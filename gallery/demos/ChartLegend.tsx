@@ -17,7 +17,7 @@ export function Demo() {
           <ChartLegend label={copy.legend.label} items={ITEMS} hidden={copy.legend.hidden_a11y} onToggle={({ index, shown: on }) => hidden.set(on ? hidden().filter((i) => i !== index) : [...hidden(), index])} />
           <LineChart label={copy.linechart.label} series={shown().map((i) => ITEMS[i])} values={shown().map((i) => VALUES[i])} unit={copy.linechart.unit} />
           <ChartLegend label={copy.legend.label} items={ITEMS} hidden={copy.legend.hidden_a11y} variant="column" />
-          <Text class="font-mono text-xs text-foreground">{hidden().map((i) => ITEMS[i]).join(" ")}</Text>
+          <Text class="text-sm text-foreground">{hidden().map((i) => ITEMS[i]).join(" ")}</Text>
         </View>
       </Section>
     </View>

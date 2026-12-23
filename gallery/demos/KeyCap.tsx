@@ -35,7 +35,7 @@ export function Demo() {
         </HStack>
       </Section>
       <Section title={copy.sections.states}>
-        <Text class="font-mono text-xs text-foreground">{fill(copy.keycap.last, { key: last() })}</Text>
+        <Text class="text-sm text-foreground">{fill(copy.keycap.last, { key: last() })}</Text>
       </Section>
     </View>
   );

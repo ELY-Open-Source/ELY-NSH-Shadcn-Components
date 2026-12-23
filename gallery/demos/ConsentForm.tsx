@@ -19,7 +19,7 @@ export function Demo() {
           {form("ink")}
         </View>
       </Section>
-      {answer() ? <Text class="font-mono text-xs text-foreground">{answer()}</Text> : null}
+      {answer() ? <Text class="text-sm text-foreground">{answer()}</Text> : null}
     </View>
   );
 }

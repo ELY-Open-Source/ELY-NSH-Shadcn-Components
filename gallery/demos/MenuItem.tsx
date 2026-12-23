@@ -25,7 +25,7 @@ export function Demo() {
           ))}
         </View>
       </Section>
-      <Text class="font-mono text-xs text-muted-foreground">{chosen()}</Text>
+      <Text class="text-sm text-muted-foreground">{chosen()}</Text>
     </View>
   );
 }

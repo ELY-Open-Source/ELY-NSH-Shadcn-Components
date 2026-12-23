@@ -19,7 +19,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <WeekView label={copy.weekview.label} start={iso(SUNDAY)} events={EVENTS} weekdays={WEEKDAYS} now={copy.weekview.now_a11y} onSelect={({ index }) => opened.set(EVENTS[index][3])} />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.weekview.picked, { title: opened() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.weekview.picked, { title: opened() })}</Text>
           <View class="w-80">
             <WeekView label={copy.weekview.day_label} events={EVENTS.map((event) => ["0", ...event.slice(1)])} weekdays={WEEKDAYS} now={copy.weekview.now_a11y} variant="day" />
           </View>

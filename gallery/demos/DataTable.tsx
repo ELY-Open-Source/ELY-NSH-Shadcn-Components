@@ -37,7 +37,7 @@ export function Demo() {
       <Section title={fill(copy.table.count, { n: ROWS.toLocaleString("en-US") })}>
         <View class="gap-2">
           <DataTable label={copy.table.label} columns={columns} rows={rows} onSelect={({ value }) => selected.set(rows[value][0])} />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.table.selected, { id: selected() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.table.selected, { id: selected() })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.variants}>
@@ -45,7 +45,7 @@ export function Demo() {
           <DataTable label={copy.table.label} columns={columns} rows={rows.slice(0, 8)} variant="striped" size="small" />
           <View class="gap-2">
             <DataTable label={copy.datatable.label} columns={RACK} rows={MODULES} sort={copy.datatable.sort_a11y} empty={copy.datatable.empty} onSelect={() => picked.set(1)} />
-            <Text class="font-mono text-xs text-foreground">{fill(copy.datatable.selected, { n: picked() })}</Text>
+            <Text class="text-sm text-foreground">{fill(copy.datatable.selected, { n: picked() })}</Text>
           </View>
         </View>
       </Section>

@@ -17,7 +17,7 @@ function Labeled(props: { label: string; variant?: "default" | "filled"; size?: 
         disabled={props.disabled}
         onChange={({ value: v }) => value.set(v)}
       />
-      <Text class="font-mono text-xs text-foreground">{fill(copy.knob.readout, { label: props.label, value: value().toFixed(2) })}</Text>
+      <Text class="text-sm text-foreground">{fill(copy.knob.readout, { label: props.label, value: value().toFixed(2) })}</Text>
     </View>
   );
 }

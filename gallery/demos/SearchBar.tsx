@@ -20,7 +20,7 @@ export function Demo() {
           {bar("inset")}
         </View>
       </Section>
-      {last() ? <Text class="font-mono text-xs text-foreground">{last()}</Text> : null}
+      {last() ? <Text class="text-sm text-foreground">{last()}</Text> : null}
     </View>
   );
 }

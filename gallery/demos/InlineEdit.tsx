@@ -13,7 +13,7 @@ export function Demo() {
         <View class="gap-3 items-start">
           <InlineEdit value={copy.inline.title.value} label={copy.inline.title.label} placeholder={copy.inline.title.placeholder} variant="title" onCommit={commit} />
           <InlineEdit value={copy.inline.name.value} label={copy.inline.name.label} onCommit={commit} />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.inline.saved, { value: saved() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.inline.saved, { value: saved() })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.states}>

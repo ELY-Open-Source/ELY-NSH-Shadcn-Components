@@ -32,7 +32,7 @@ export function Demo() {
           {GLYPHS.map(([glyph, name]) => (
             <View class="items-center gap-1 w-20">
               <Icon glyph={glyph} label={name} />
-              <Text class="font-mono text-xs text-muted-foreground">{name}</Text>
+              <Text class="text-sm text-muted-foreground">{name}</Text>
             </View>
           ))}
         </View>
@@ -54,7 +54,7 @@ export function Demo() {
       <Section title={copy.icon.indicator}>
         <HStack>
           <Icon glyph="record" label={copy.icon.record} />
-          <Text class="font-mono text-xs text-foreground">{copy.icon.record}</Text>
+          <Text class="text-sm text-foreground">{copy.icon.record}</Text>
         </HStack>
       </Section>
     </View>

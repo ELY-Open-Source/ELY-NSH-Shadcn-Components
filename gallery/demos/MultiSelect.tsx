@@ -22,7 +22,7 @@ export function Demo() {
             clear={copy.multi.clear}
             onChange={({ value }) => routed.set(value.length)}
           />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.multi.count, { n: routed() })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.multi.count, { n: routed() })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

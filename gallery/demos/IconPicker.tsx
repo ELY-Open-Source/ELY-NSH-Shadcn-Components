@@ -13,7 +13,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <IconPicker label={copy.picker.label} names={NAMES} search={copy.picker.search} empty={copy.picker.empty} value={chosen()} onChange={({ index }) => chosen.set(index)} />
-          <Text class="font-mono text-xs text-foreground">{fill(copy.picker.value, { name: NAMES[chosen()] })}</Text>
+          <Text class="text-sm text-foreground">{fill(copy.picker.value, { name: NAMES[chosen()] })}</Text>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

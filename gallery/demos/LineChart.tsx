@@ -18,7 +18,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-6">
           <LineChart label={copy.linechart.label} series={SERIES} values={values()} ticks={TICKS} unit={copy.linechart.unit} onHover={({ index }) => row.set(index ?? -1)} />
-          <Text class="font-mono text-xs text-foreground">{row() < 0 ? "" : TICKS[row()]}</Text>
+          <Text class="text-sm text-foreground">{row() < 0 ? "" : TICKS[row()]}</Text>
           <LineChart label={copy.linechart.area_label} series={SERIES} values={values()} ticks={TICKS} unit={copy.linechart.unit} variant="area" />
         </View>
       </Section>

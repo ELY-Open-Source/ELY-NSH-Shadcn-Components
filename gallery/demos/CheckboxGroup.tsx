@@ -19,7 +19,7 @@ export function Demo() {
         <View class="gap-6">
           <View class="gap-2 w-80">
             <CheckboxGroup label={copy.checks.label} items={ITEMS} hints={HINTS} value={START} onChange={({ value }) => active.set(value.length)} />
-            <Text class="font-mono text-xs text-foreground">{fill(copy.checks.count, { n: active(), total: ITEMS.length })}</Text>
+            <Text class="text-sm text-foreground">{fill(copy.checks.count, { n: active(), total: ITEMS.length })}</Text>
           </View>
           <CheckboxGroup label={copy.checkcard.label} items={TITLES} hints={BODIES} meta={META} value={[TITLES[0], TITLES[2]]} variant="card" />
         </View>

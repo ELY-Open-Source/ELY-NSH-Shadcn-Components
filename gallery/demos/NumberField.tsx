@@ -16,7 +16,7 @@ export function Demo() {
           <NumberField label={copy.number.label} hint={copy.number.hint} value={120} range={{ min: 20, max: 300, step: 1 }} />
           <View class="gap-2">
             <NumberField label={copy.stepper.label} value={4} range={{ min: 1, max: 16, step: 1 }} variant="stepper" onChange={({ value }) => channels.set(value)} />
-            <Text class="font-mono text-xs text-foreground">{fill(copy.stepper.value, { value: channels() })}</Text>
+            <Text class="text-sm text-foreground">{fill(copy.stepper.value, { value: channels() })}</Text>
           </View>
           <NumberField label={copy.currency.label} hint={copy.currency.hint} value={1240} range={{ min: 0, max: 100000, step: 0.01 }} units={[copy.currency.symbol]} variant="currency" />
           <NumberField label={copy.percent.label} hint={copy.percent.hint} value={35} units={[copy.percent.symbol]} variant="percent" />
