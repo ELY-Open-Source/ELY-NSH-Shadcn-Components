@@ -1,42 +1,43 @@
-//! 0224 CandlestickChart: open, high, low and close per period, rises hollow in ink, falls solid vermilion (reference image 7 readout, image 10 TANKLEVEL columns).
+//! 0224 CandlestickChart: where a value opened, closed and ranged in each period, rises pale under a line, falls solid.
 
-use nsh_base::plot::{AppearKey, AxisPlacement, BandScale, BarBase, DotRadius, Scale, TickFormat};
-use nsh_core::{element::RowAccessor, prelude::*};
+use nsh_base::plot::{AxisPlacement, BandScale, BarBase, BarCornerRadii, Scale};
+use nsh_core::prelude::*;
 
 use crate::{
     adaptive::touch_height,
     styled::{
-        line_chart::{HEIGHT, axis_room, chart_header, even, key, plot_motion, rows, scrub, tick_style},
-        text::typeset,
+        chart_legend::{Mark, WASH},
+        chart_tooltip::{Entry, Reading},
+        line_chart::{Bottom, Frame, HEIGHT, Ticks, chart, field, figure, header, in_order, nearest_band, places, rows},
     },
-    tokens::{color, radius, space, stroke, text},
+    tokens::{color, opacity, space, stroke},
 };
 
 /// The look of a [`CandlestickChart`]; `candle` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CandlestickChartVariant {
-    /// A body from open to close on a wick.
+    /// A body from open to close on a line from low to high.
     #[default]
     Candle,
-    /// A wick with square ticks at the open and the close.
+    /// A line from low to high, the open marked at its left and the close at its right.
     Ohlc,
 }
 
 /// The props of [`CandlestickChart`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CandlestickChartProps {
-    /// The caption; screen readers name the chart by it.
+    /// The title; screen readers name the chart by it.
     pub label: Prop<SharedString>,
     /// Each period: `[open, high, low, close]`.
     #[prop(default)]
     pub values: Prop<Vec<Vec<f64>>>,
-    /// The period names along the bottom axis.
+    /// The periods' names under the chart; where they would run together, every few are shown.
     #[prop(default)]
     pub ticks: Prop<Vec<SharedString>>,
     /// The unit after each value.
     #[prop(default)]
     pub unit: Prop<SharedString>,
-    /// The words for a rise and a fall.
+    /// The words for a rise and a fall, then for the open, the high, the low and the close.
     #[prop(default)]
     pub legend: Prop<Vec<SharedString>>,
     /// The look.
@@ -47,93 +48,168 @@ pub struct CandlestickChartProps {
 /// What a [`CandlestickChart`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum CandlestickChartEvent {
-    /// The cross line moved to another period; `null` once the pointer leaves.
+    /// The pointer, an arrow key or a finger moved to another period: its index, or `null` once it left.
     #[args(index)]
     Hover(Option<u32>),
 }
 
-/// The columns: high, low, then a rise's and a fall's top and base (empty on the other kind), then open and close.
-fn columns(periods: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    let mut out = vec![Vec::new(); 8];
-    for p in periods {
-        let [open, high, low, close] = [0, 1, 2, 3].map(|i| p.get(i).copied().unwrap_or(f64::NAN));
-        let rise = close >= open;
-        let pick = |up: bool, v: f64| if up { v } else { f64::NAN };
-        for (i, v) in [high, low, pick(rise, close), pick(rise, open), pick(!rise, open), pick(!rise, close), open, close].into_iter().enumerate() {
-            out[i].push(v);
-        }
-    }
-    out
+/// A period; its numbers are not numbers where one is missing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Period {
+    open: f64,
+    high: f64,
+    low: f64,
+    close: f64,
 }
 
-/// Candles: wicks and bodies grow in one period after another; the cross line reads out the period's open, high, low and close and whether it rose.
+impl Period {
+    fn of(values: &[f64]) -> Self {
+        let [open, high, low, close] = [0, 1, 2, 3].map(|i| values.get(i).copied().unwrap_or(f64::NAN));
+        Self { open, high, low, close }
+    }
+
+    /// It closed where it opened or higher.
+    fn rose(&self) -> bool {
+        self.close >= self.open
+    }
+
+    /// The lower and the upper end of its body, at least `least` apart.
+    fn body(&self, least: f64) -> (f64, f64) {
+        let (lo, hi) = (self.open.min(self.close), self.open.max(self.close));
+        let more = ((least - (hi - lo)) / 2.0).max(0.0);
+        (lo - more, hi + more)
+    }
+}
+
+/// What the marks read of a period; the first three of every one, the others of the rises or of the falls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Column {
+    /// Where the body starts.
+    Foot,
+    /// Where the mark at the open starts.
+    Open,
+    /// Where the mark at the close starts.
+    Close,
+    Low,
+    /// The lower end of the body.
+    Under,
+    /// The upper end of the body.
+    Over,
+    High,
+    /// The length of the body but its line.
+    Body,
+    /// The thickness of a line.
+    Line,
+}
+
+/// The columns of every period, then those of the rises, then those of the falls.
+const EVERY: [Column; 3] = [Column::Foot, Column::Open, Column::Close];
+const KIND: [Column; 6] = [Column::Low, Column::Under, Column::Over, Column::High, Column::Body, Column::Line];
+
+impl Column {
+    /// Its place among the plot's columns, for the rises or the falls.
+    fn at(self, rises: bool) -> usize {
+        let of = |columns: &[Column]| columns.iter().position(|c| *c == self);
+        of(&EVERY).or_else(|| of(&KIND).map(|at| EVERY.len() + at + if rises { 0 } else { KIND.len() })).expect("a column is in one of the two lists")
+    }
+
+    /// `period`'s value, its lines `line` thick.
+    fn of(self, period: &Period, line: f64) -> f64 {
+        let (foot, head) = period.body(line);
+        match self {
+            Self::Foot | Self::Under => foot,
+            Self::Open => period.open - line / 2.0,
+            Self::Close => period.close - line / 2.0,
+            Self::Low => period.low,
+            Self::Over => head,
+            Self::High => period.high,
+            Self::Body => head - foot - line,
+            Self::Line => line,
+        }
+    }
+}
+
+/// The plot's columns for `periods`; a rise is empty in those of the falls and a fall in those of the rises.
+fn columns(periods: &[Period], line: f64) -> Vec<Vec<f64>> {
+    let every = EVERY.map(|column| periods.iter().map(|p| column.of(p, line)).collect());
+    let kind = |rises: bool| KIND.map(|column| periods.iter().map(|p| if p.rose() == rises { column.of(p, line) } else { f64::NAN }).collect());
+    every.into_iter().chain(kind(true)).chain(kind(false)).collect()
+}
+
+/// The bands of the periods, narrow enough to stay apart.
+fn band() -> BandScale {
+    let mut band = BandScale::default();
+    band.padding_inner = Percentage(0.4);
+    band.padding_outer = Percentage(0.2);
+    band.max_band_width = Some(space::S4);
+    band
+}
+
+/// Candles that grow in once and then follow their data; the period under the pointer, the arrow keys or a finger reads its numbers.
 #[component]
 pub fn CandlestickChart(props: CandlestickChartProps, cx: Scope<CandlestickChartEvent>) -> impl IntoElement {
     let hovered = signal(None::<u32>);
-    let table = computed(move || props.values.with(|v| columns(v)));
-    let latest = move || hovered.get().map(|r| r as usize).or_else(|| props.values.with(Vec::len).checked_sub(1));
-    let readout = dynamic(move || {
-        view().flex_row().flex_wrap().items_center().gap(space::S2).children(latest().and_then(|r| props.values.with(|v| v.get(r).cloned())).map(|p| {
-            let rise = p.get(3) >= p.get(0);
-            let word = props.legend.with(|l| l.get(if rise { 0 } else { 1 }).cloned().unwrap_or_default());
-            let tone = move || if rise { color::foreground() } else { color::primary() };
-            let r = latest().unwrap_or(0);
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(typeset(text(props.ticks.with(|t| t.get(r).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
-                .child(typeset(text(format!("{:.2} {:.2} {:.2} {:.2} {}", p[0], p[1], p[2], p[3], props.unit.get())), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(word), text::CAPTION).px(space::S1).rounded(radius::NONE).border(stroke::BORDER).border_color(tone).text_color(tone))
-        }))
+    let candle = move || props.variant.get() == CandlestickChartVariant::Candle;
+    let periods = computed(move || props.values.with(|v| v.iter().map(|p| Period::of(p)).collect::<Vec<_>>()));
+    let names = computed(move || props.ticks.get());
+    let count = computed(move || periods.with(Vec::len));
+    let digits = computed(move || props.values.with(|v| places(v.iter().flatten().copied())));
+    let ticks = computed(move || periods.with(|p| Ticks::around(p.iter().flat_map(|p| [p.open, p.high, p.low, p.close]))));
+    let entries = move |row: usize| -> Vec<Entry> {
+        let Some(period) = periods.with(|p| p.get(row).copied()) else { return Vec::new() };
+        let word = |i: usize| props.legend.with(|l| l.get(i).cloned().unwrap_or_default());
+        let (mark, way) = if period.rose() { (Mark::Rise, word(0)) } else { (Mark::Fall, word(1)) };
+        let number = |(i, value): (usize, f64)| Entry { mark: None, name: word(i + 2), value: figure(value, digits.get(), &props.unit.get()) };
+        let numbers = [period.open, period.high, period.low, period.close].into_iter().enumerate().map(number);
+        std::iter::once(Entry { mark: Some((0, mark)), name: way, value: SharedString::default() }).chain(numbers).collect()
+    };
+    let reading = computed(move || {
+        let row = hovered.get().map(|r| r as usize).filter(|r| *r < count.get())?;
+        Some(Reading { title: names.with(|n| n.get(row).cloned().unwrap_or_default()), entries: entries(row) })
     });
+    let faded = Some(Percentage(opacity::DISABLED));
+    let marks = move |rises: bool, candle: bool| {
+        let tone = if rises { color::success } else { color::destructive };
+        let of = move |column: Column| field(column.at(rises));
+        let wick = move |from: Column, to: Column| {
+            nsh_base::plot::rule().value(of(to)).base(BarBase::Row(of(from))).inactive_opacity(faded).stroke_color(tone).stroke_width(if candle { stroke::BORDER } else { stroke::LINE })
+        };
+        // Rises and falls share a stack, which keeps them in the middle of the band; the other kind adds nothing to a period.
+        let bar = move |stack: &'static str, from: Column, length: Column, strength: f32, corners: Corners<Points>| {
+            nsh_base::plot::bar()
+                .value(of(length))
+                .base(BarBase::Row(of(from)))
+                .stack(Some(SharedString::from(stack)))
+                .corner_radii(BarCornerRadii::from(corners))
+                .inactive_opacity(faded)
+                .fill_color(move || tone().opacity(strength))
+        };
+        if !candle {
+            let mark = |stack, from| bar(stack, from, Column::Line, 1.0, Corners::default()).into_element();
+            return vec![wick(Column::Low, Column::High).into_element(), mark("open", Column::Open), mark("close", Column::Close)];
+        }
+        let foot = Corners { bottom_left: stroke::BORDER, bottom_right: stroke::BORDER, ..Corners::default() };
+        vec![
+            wick(Column::Low, Column::Under).into_element(),
+            wick(Column::Over, Column::High).into_element(),
+            bar("body", Column::Foot, Column::Body, if rises { WASH } else { 1.0 }, foot).into_element(),
+            bar("body", Column::Foot, Column::Line, 1.0, Corners::default()).into_element(),
+        ]
+    };
+    let frame = Frame { label: props.label, height: touch_height(HEIGHT), values: (AxisPlacement::Right, ticks), bottom: Bottom::Bands(names), count, reading };
     let report = move |row: Option<u32>| {
         hovered.set(row);
         cx.emit(CandlestickChartEvent::Hover(row));
     };
-    let chart = dynamic(move || {
-        let ohlc = props.variant.get() == CandlestickChartVariant::Ohlc;
-        let mut band = BandScale::default();
-        band.padding_inner = Percentage(0.35);
-        band.padding_outer = Percentage(0.15);
-        let field = |i: usize| RowAccessor::key(key(i));
-        let wick = |top: usize, base: usize, tone: fn() -> AdaptiveColor| nsh_base::plot::rule().value(field(top)).base(BarBase::Row(field(base))).stagger(Percentage(0.5)).stroke_color(tone).stroke_width(if ohlc { stroke::LINE } else { stroke::BORDER });
-        let base = nsh_base::plot::plot()
-            .data(move || table.with(|t| rows(t)))
-            .y(Some(field(0)))
-            .x_scale(Some(Scale::Band(band)))
-            .accessibility_label(move || Some(props.label.get()))
-            .motion(plot_motion())
-            .appear_generation(Some(AppearKey::from(0u32)))
-            .w_full()
-            .h(touch_height(HEIGHT))
-            .cross_line_style(|s| s.w(stroke::BORDER).bg(color::muted_foreground))
-            .on_hover_change(move |index: &Option<u32>| report(*index))
-            .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
-            .child(wick(0, 1, color::foreground))
-            .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Right).ticks(4).label_style(tick_style()).line_style(|s| s.bg(color::foreground)))
-            .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Bottom).format(TickFormat::from_fn(move |_, i| props.ticks.with(|t| t.get(i).cloned().unwrap_or_default()))).label_style(tick_style()).line_style(|s| s.bg(color::foreground)));
-        let marks = if ohlc {
-            base
-                .child(nsh_base::plot::dot().value(field(6)).r(DotRadius::Points(stroke::BORDER)).fill_color(color::foreground))
-                .child(nsh_base::plot::dot().value(field(7)).r(DotRadius::Points(stroke::BORDER)).fill_color(color::primary))
-        } else {
-            base
-                .child(nsh_base::plot::bar().value(field(2)).base(BarBase::Row(field(3))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::LINE))
-                .child(nsh_base::plot::bar().value(field(4)).base(BarBase::Row(field(5))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::primary))
-        };
-        view()
-            .relative()
-            .mr(move || props.values.with(|v| axis_room(v.iter().flatten().copied(), 4)))
-            .mb(text::CAPTION.line_height)
-            .child(marks)
-            .child(scrub(move |at| even(props.values.with_untracked(Vec::len), true, at), report))
-    });
-    view()
-        .gap(space::S2)
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .max_w(relative(1.0))
-        .child(chart_header(props.label, readout))
-        .child(chart)
+    let plot = frame.plot(
+        move |plot| {
+            plot.data(move || periods.with(|p| rows(&columns(p, ticks.with(|t| t.span(stroke::LINE))))))
+                .y(Some(field(Column::Foot.at(true))))
+                .x_scale(Some(Scale::Band(band())))
+                .child(in_order(candle, move |candle| [true, false].into_iter().flat_map(|rises| marks(rises, *candle)).collect()))
+        },
+        move |share| nearest_band(count.get_untracked(), share),
+        report,
+    );
+    chart(header(props.label, move || count.get().checked_sub(1).map(entries).unwrap_or_default()), plot)
 }

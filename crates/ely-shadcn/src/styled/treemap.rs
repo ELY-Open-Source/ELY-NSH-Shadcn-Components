@@ -1,40 +1,42 @@
-//! 0225 Treemap: shares as tiles cut by card-colored gaps, each tagged with its name where the name fits whole and its value (reference image 9 db grid, image 2 KEYCAP tags).
+//! 0225 Treemap: parts of a whole as tiles, each as large as its value.
 
-use nsh_base::plot::{AppearKey, RowClass, TreemapPadding, TreemapValueLabel};
+use nsh_base::plot::{AppearKey, BarCornerRadii, PlotAccessibilityValue, RowClass, TreemapPadding, TreemapValueLabel};
 use nsh_core::{
-    element::{RowAccessor, RowText, StyleRefinement},
+    element::{RowText, StyleRefinement},
     prelude::*,
 };
 
 use crate::{
-    adaptive::{touch_height, touch_min, touch_slop},
-    motion::state_transition,
+    adaptive::{touch_height, touch_min},
     styled::{
-        line_chart::{HEIGHT, chart_header, fill_class, ink, plot_motion, reading, rows},
+        chart_legend::{Mark, WASH, key, pick, picked_name, series_class},
+        chart_tooltip::Entry,
+        line_chart::{HEIGHT, chart, field, figure, places, plot_motion, rows, summary},
+        look::ringed,
         text::{measure, typeset},
     },
-    tokens::{TypeStyle, color, radius, size, space, stroke, text},
+    tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`Treemap`]; `tiles` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TreemapVariant {
-    /// Tiles in the chart colors.
+    /// Tiles washed in the colors of their marks.
     #[default]
     Tiles,
-    /// Card tiles framed in ink.
+    /// Bordered tiles without a fill.
     Outline,
 }
 
 /// The props of [`Treemap`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TreemapProps {
-    /// The caption; screen readers name the chart by it.
+    /// The title; screen readers name the chart by it.
     pub label: Prop<SharedString>,
-    /// The tile names.
+    /// The parts' names; their order gives them their colors.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// Each tile's value.
+    /// Each part's value; one of 0 or less has no tile.
     #[prop(default)]
     pub values: Prop<Vec<f64>>,
     /// The unit after each value.
@@ -48,99 +50,70 @@ pub struct TreemapProps {
 /// What a [`Treemap`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TreemapEvent {
-    /// Another tile is under the pointer or picked; `null` when none.
+    /// Another tile is under the pointer, the arrow keys, or picked by its name: its index, or `null` when none is.
     #[args(index)]
     Hover(Option<u32>),
 }
 
-/// A treemap: tiles open out one after another, the largest first; the pointer or a chip below picks one and the readout gives its value and share.
+/// Tiles that open once, the largest first, and then follow their data; the one under the pointer or the arrow keys, or picked by its name below, reads its value and share.
 #[component]
 pub fn Treemap(props: TreemapProps, cx: Scope<TreemapEvent>) -> impl IntoElement {
     let hovered = signal(None::<u32>);
+    let wide = signal(0.0_f32);
     let report = move |row: Option<u32>| {
         hovered.set(row);
         cx.emit(TreemapEvent::Hover(row));
     };
+    let count = computed(move || props.values.with(Vec::len));
+    let row = move || hovered.get().map(|r| r as usize).filter(|r| *r < count.get());
     let name = move |i: usize| props.items.with(|n| n.get(i).cloned().unwrap_or_default());
     let value = move |i: usize| props.values.with(|v| v.get(i).copied().unwrap_or(f64::NAN));
-    let sum = computed(move || props.values.with(|v| v.iter().sum::<f64>()).max(f64::EPSILON));
-    let wide = signal(0.0_f32);
-    let named = move |i: usize| {
-        let n = name(i);
-        let room = (value(i) / sum.get()) as f32 * wide.get();
-        if room >= measure(&n, text::LABEL) + space::S2.0 * 2.0 { n } else { SharedString::default() }
+    let digits = computed(move || props.values.with(|v| places(v.iter().copied())));
+    let whole = computed(move || props.values.with(|v| v.iter().filter(|v| **v > 0.0 && v.is_finite()).sum::<f64>()));
+    let share = move |i: usize| if whole.get() > 0.0 { value(i).max(0.0) / whole.get() } else { 0.0 };
+    let worth = move |value: f64| figure(value, digits.get(), &props.unit.get());
+    let reading = computed(move || match row() {
+        Some(i) => Entry { mark: None, name: name(i), value: format!("{} · {}", worth(value(i)), figure(share(i) * 100.0, 1, "%")).into() },
+        None => Entry { value: worth(whole.get()), ..Entry::default() },
+    });
+    // A tile is about as wide as it is tall; a name longer than that is left to the list below.
+    let fits = move |i: usize| measure(&name(i), text::LABEL) + space::S2.0 * 2.0 <= (share(i) as f32 * wide.get() * HEIGHT.0).sqrt();
+    let outline = move || props.variant.get() == TreemapVariant::Outline;
+    let tiles = nsh_base::plot::treemap()
+        .value(field(0))
+        .padding_inner(TreemapPadding::from(space::S0_5))
+        .corner_radii(BarCornerRadii::all(radius::SM))
+        .leaf_class(move || Some(if outline() { RowClass::All("fill-transparent stroke-border".into()) } else { RowClass::from_fn(|i| series_class(i, WASH)) }))
+        .leaf_style(|s: StyleRefinement| s.stroke_width(stroke::BORDER))
+        .label(RowText::from_fn(move |i| if fits(i) { name(i) } else { SharedString::default() }))
+        .value_label(TreemapValueLabel::from_fn(move |_, v| worth(v)))
+        .label_style(|s: StyleRefinement| typeset(s, text::LABEL).p(space::S2).text_color(color::foreground))
+        .value_label_style(|s: StyleRefinement| typeset(s, text::CAPTION).tabular_nums().text_color(color::muted_foreground))
+        .stagger(Percentage(0.5))
+        .inactive_opacity(Some(Percentage(opacity::DISABLED)))
+        .hover_style(|s: StyleRefinement| s.rounded(radius::SM).border(stroke::BORDER).border_color(color::primary));
+    let map = nsh_base::plot::plot()
+        .data(move || props.values.with(|v| rows(std::slice::from_ref(v))))
+        .accessibility_label(move || Some(props.label.get()))
+        .accessibility_value(move || Some(PlotAccessibilityValue { text: row().map(|_| reading.with(Entry::spoken)), ..PlotAccessibilityValue::default() }))
+        .motion(plot_motion())
+        .appear_generation(Some(AppearKey::from(0u32)))
+        .w_full()
+        .h(HEIGHT)
+        .rounded(radius::SM)
+        .focus_visible(ringed)
+        .on_hover_change(move |index: &Option<u32>| report(*index))
+        .child(tiles);
+    let part = move |i: usize| {
+        let on = move || row() == Some(i);
+        pick(move || name(i), on, move |next| report(next.then_some(i as u32)))
+            .h(touch_height(size::CONTROL_SMALL))
+            .min_w(touch_min())
+            .max_w(relative(1.0))
+            .child(key(i, Mark::Swatch))
+            .child(picked_name(move || name(i), on).flex_shrink(1.0))
     };
-    let readout = dynamic(move || {
-        view().flex_row().items_center().gap(space::S2).children(hovered.get().map(|i| {
-            let i = i as usize;
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-                .child(typeset(text(name(i)), text::CAPTION).text_color(color::muted_foreground))
-                .child(typeset(text(format!("{} · {:.1}%", reading(value(i), &props.unit.get()), value(i) / sum.get() * 100.0)), text::LABEL).text_color(color::foreground))
-        }))
-    });
-    let map = dynamic(move || {
-        let outline = props.variant.get() == TreemapVariant::Outline;
-        let tag = |t: TypeStyle| move |s: StyleRefinement| s.font_family(t.font).font_weight(FontWeight(t.weight)).text_size(t.size).bg(color::card).px(space::S1).text_color(color::foreground);
-        let shapes = nsh_base::plot::treemap()
-            .id(RowText::from_fn(|i| format!("t{i}").into()))
-            .parent(RowText::from_fn(|_| SharedString::default()))
-            .value(RowAccessor::key("s0"))
-            .padding_inner(TreemapPadding::from(stroke::BORDER))
-            .label(RowText::from_fn(named))
-            .value_label(TreemapValueLabel::from_fn(move |_, v| format!("{v:.0}").into()))
-            .label_style(tag(text::LABEL))
-            .value_label_style(tag(text::CAPTION))
-            .stagger(Percentage(0.5))
-            .inactive_opacity(Some(Percentage(0.4)))
-            .hover_style(|s| s.border(stroke::BORDER).border_color(color::primary));
-        let tiles = if outline {
-            shapes.leaf_style(|s| s.fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::BORDER))
-        } else {
-            shapes.leaf_class(Some(RowClass::from_fn(fill_class)))
-        };
-        nsh_base::plot::plot()
-            .data(move || props.values.with(|v| rows(&[v.clone()])))
-            .accessibility_label(move || Some(props.label.get()))
-            .motion(plot_motion())
-            .appear_generation(Some(AppearKey::from(0u32)))
-            .w_full()
-            .h(touch_height(HEIGHT))
-            .on_layout(move |frame: &Bounds<Points>| if wide.get_untracked() != frame.size.width.0 { wide.set(frame.size.width.0) })
-            .on_hover_change(move |index: &Option<u32>| report(*index))
-            .child(tiles)
-    });
-    let chips = dynamic(move || {
-        view().flex_row().flex_wrap().gap(space::S1).children((0..props.values.with(Vec::len)).map(|i| {
-            let on = move || hovered.get() == Some(i as u32);
-            state_transition(nsh_base::toggle())
-                .pressed(move || on())
-                .accessibility_label(move || Some(name(i)))
-                .on_change(move |next: &bool| report(next.then_some(i as u32)))
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S16, size::CONTROL_SMALL)))
-                .min_w(touch_min())
-                .justify_center()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .h(size::CONTROL_SMALL)
-                .px(space::S2)
-                .rounded(radius::NONE)
-                .border(stroke::BORDER)
-                .border_color(move || if on() { color::primary() } else { color::border() })
-                .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-                .child(typeset(text(move || name(i)), text::CAPTION).text_color(color::foreground))
-        }))
-    });
-    view()
-        .gap(space::S2)
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .max_w(relative(1.0))
-        .child(chart_header(props.label, readout))
-        .child(map)
-        .child(chips)
+    let list = view().flex_row().flex_wrap().gap_x(space::S1).child(each(move || (0..count.get()).collect::<Vec<_>>(), |i| *i, move |i, _| part(i.get_untracked())));
+    let map = view().on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).child(map);
+    chart(summary(props.label, move || reading.get()), view().gap(space::S2).child(map).child(list))
 }

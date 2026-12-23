@@ -1,37 +1,40 @@
-//! 0228 GaugeChart: a value on a 270° dial that sweeps round to each new reading (reference image 4 0301 KNOB ANGLE 270°, tick ring 10°).
+//! 0228 GaugeChart: one value on a dial from 0 to its limit, the figure in the middle.
 
-use nsh_base::plot::AppearKey;
-use nsh_core::{TransformKind, prelude::*};
+use nsh_base::plot::{AppearKey, PlotAccessibilityValue};
+use nsh_core::{TransformKind, element::Rows, prelude::*};
 
 use crate::{
     Size,
-    motion::animate,
-    styled::{line_chart::plot_motion, text::typeset},
-    tokens::{TypeStyle, color, dial, motion, space, stroke, text},
+    motion::spring,
+    styled::{
+        line_chart::{figure, places, plot_motion},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, dial, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`GaugeChart`]; `arc` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum GaugeChartVariant {
-    /// A thick band with a vermilion redline over its last tenth.
+    /// A band filled up to the value.
     #[default]
     Arc,
-    /// A tick ring and a needle.
+    /// Ticks lit up to the value, and a needle.
     Meter,
 }
 
 /// The props of [`GaugeChart`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct GaugeChartProps {
-    /// The caption; screen readers name the gauge by it.
+    /// The title; screen readers name the gauge by it.
     pub label: Prop<SharedString>,
-    /// The reading, from 0 to `max`.
+    /// The value, from 0 to `max`; past it the dial stays full.
     #[prop(default)]
     pub value: Prop<f64>,
-    /// The top of the scale.
-    #[prop(default)]
+    /// The end of the scale.
+    #[prop(default = 100.0)]
     pub max: Prop<f64>,
-    /// The unit after the reading.
+    /// The unit under the value.
     #[prop(default)]
     pub unit: Prop<SharedString>,
     /// The words at the two ends of the scale.
@@ -45,97 +48,86 @@ pub struct GaugeChartProps {
     pub size: Prop<Size>,
 }
 
-/// The dial's side at `size`, and the reading's type.
-fn dial_side(size: Size) -> (f32, TypeStyle) {
+/// The side of the dial at `size`, the width of its band and the type of the value.
+fn face(size: Size) -> (f32, f32, TypeStyle) {
     match size {
-        Size::Small => (space::S16.0 * 2.0, text::TITLE),
-        Size::Default => (space::S16.0 * 3.0, text::STAT),
-        Size::Large => (space::S16.0 * 4.0, text::STAT_LARGE),
+        Size::Small => (space::S16.0 * 2.0, space::S2.0, text::STAT),
+        Size::Default => (space::S16.0 * 3.0, space::S3.0, text::STAT_LARGE),
+        Size::Large => (space::S16.0 * 4.0, space::S4.0, text::DISPLAY),
     }
 }
 
-/// The share of the scale past which the band turns vermilion.
-const REDLINE: f32 = 0.9;
-/// A tick's half width, in radians.
-const TICK: f32 = 0.008;
+/// The parts of the scale between the ticks of a meter.
+const PARTS: usize = 10;
 
-/// A gauge: the value arc and the needle sweep to each reading over `SLOW`; the reading sits in the dial's middle with the scale's ends under it.
+/// Half the angle a tick takes, in radians.
+const TICK: f32 = 0.012;
+
+/// The angle of the left end of the dial, from the top; the right end mirrors it.
+fn start() -> f32 {
+    -dial::SWEEP_DEGREES.to_radians() / 2.0
+}
+
+/// A dial whose band or needle moves on to each new value; the scale's words stand under its ends.
 #[component]
 pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
     let sweep = dial::SWEEP_DEGREES.to_radians();
-    let start = -sweep / 2.0;
-    let share = move || (props.value.get() / props.max.get().max(f64::EPSILON)).clamp(0.0, 1.0) as f32;
-    let needle = animated_value(start);
-    effect(move || animate(&needle, start + sweep * share(), motion::SLOW, motion::OUT));
-    let mark = move |i: usize| props.marks.with(|m| m.get(i).cloned().unwrap_or_default());
-    let face = dynamic(move || {
-        let (side, reading) = dial_side(props.size.get());
+    let share = computed(move || {
+        let share = props.value.get() / props.max.get();
+        if share.is_finite() { share.clamp(0.0, 1.0) as f32 } else { 0.0 }
+    });
+    let words = move |unit: &str| figure(props.value.get(), places([props.value.get()].into_iter()), unit);
+    let turn = animated_value(start().to_degrees());
+    effect(move || spring(&turn, (start() + sweep * share.get()).to_degrees(), motion::GENTLE));
+    let quiet = |words: Text| typeset(words.number_of_lines(1), text::CAPTION).text_color(color::muted_foreground);
+    let dial = dynamic(move || {
+        let (side, band, figures) = face(props.size.get());
         let meter = props.variant.get() == GaugeChartVariant::Meter;
-        let ticks = (dial::SWEEP_DEGREES / dial::TICK_DEGREES) as usize;
-        let blank = nsh_base::plot::plot()
-            .data(nsh_core::element::Rows::from_columns(0, []))
+        let middle = side / 2.0;
+        let arc = move |from: f32| nsh_base::plot::arc().start_angle(Radians(from)).inner_radius(px(middle - band)).outer_radius(px(middle));
+        let plot = nsh_base::plot::plot()
+            .data(Rows::from_columns(0, []))
             .interactive(false)
             .accessibility_label(move || Some(props.label.get()))
-            .accessibility_value(move || Some(nsh_base::plot::PlotAccessibilityValue { min: Some(0.0), max: Some(props.max.get()), now: Some(props.value.get()), text: Some(format!("{:.1} {}", props.value.get(), props.unit.get()).into()) }))
+            .accessibility_value(move || Some(PlotAccessibilityValue { min: Some(0.0), max: Some(props.max.get()), now: Some(props.value.get()), text: Some(words(&props.unit.get())) }))
             .motion(plot_motion())
             .appear_generation(Some(AppearKey::from(0u32)))
             .absolute()
             .inset(space::S0);
-        let plate = if meter {
-            blank
-                .children((0..=ticks).map(move |k| {
-                    let at = start + sweep * k as f32 / ticks as f32;
-                    let long = k % 3 == 0;
-                    nsh_base::plot::arc().start_angle(Radians(at - TICK)).end_angle(Radians(at + TICK)).inner_radius(relative(if long { 0.78 } else { 0.86 })).outer_radius(relative(0.96)).fill_color(move || if at - start >= sweep * REDLINE { color::primary() } else { color::foreground() })
-                }))
-                .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(move || Radians(start + sweep * share())).inner_radius(relative(0.98)).outer_radius(relative(1.0)).fill_color(color::primary))
+        let plot = if meter {
+            plot.children((0..=PARTS).map(move |k| {
+                let part = k as f32 / PARTS as f32;
+                let at = start() + sweep * part;
+                arc(at - TICK).end_angle(Radians(at + TICK)).fill_color(move || if share.get() >= part { color::chart_1() } else { color::input() })
+            }))
         } else {
-            blank
-                .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(Radians(start + sweep)).inner_radius(relative(0.78)).fill_color(color::muted))
-                .child(nsh_base::plot::arc().start_angle(Radians(start + sweep * REDLINE)).end_angle(Radians(start + sweep)).inner_radius(relative(0.94)).fill_color(color::primary))
-                .child(nsh_base::plot::arc().start_angle(Radians(start)).end_angle(move || Radians(start + sweep * share())).inner_radius(relative(0.78)).outer_radius(relative(0.92)).fill_color(color::foreground))
+            plot.child(arc(start()).end_angle(Radians(start() + sweep)).corner_radius(px(band)).fill_color(color::muted))
+                .child(arc(start()).end_angle(move || Radians(start() + sweep * share.get())).corner_radius(px(band)).fill_color(color::chart_1))
         };
-        let hand = view()
+        let needle = move || {
+            let long = middle - band * 2.0;
+            let hand = view().absolute().left(px(middle - stroke::BORDER.0)).top(px(middle - long)).w(stroke::LINE).h(px(long)).rounded(radius::FULL).bg(color::foreground);
+            hand.origin_bottom().bind_transform(TransformKind::Rotate, &turn)
+        };
+        let hub = move || {
+            let from = px(middle - space::S1_5.0);
+            view().absolute().left(from).top(from).size(space::S3).rounded(radius::FULL).bg(color::foreground)
+        };
+        let value = view()
             .absolute()
-            .left(px(side / 2.0 - stroke::BORDER.0 / 2.0))
-            .top(px(side * 0.12))
-            .w(stroke::BORDER)
-            .h(px(side * 0.38))
-            .bg(color::primary)
-            .origin_bottom()
-            .bind_transform(TransformKind::Rotate, &needle);
-        let hub = view().absolute().left(px(side / 2.0 - space::S1.0)).top(px(side / 2.0 - space::S1.0)).size(space::S2).bg(color::foreground);
-        view()
-            .relative()
-            .size(px(side))
-            .child(plate)
-            .children(meter.then_some(hand))
-            .children(meter.then_some(hub))
-            .child(
-                view()
-                    .absolute()
-                    .left(space::S0)
-                    .right(space::S0)
-                    .top(px(side * if meter { 0.58 } else { 0.36 }))
-                    .items_center()
-                    .child(typeset(text(move || format!("{:.1}", props.value.get())), reading).text_color(color::foreground))
-                    .child(typeset(text(props.unit), text::CAPTION).text_color(color::muted_foreground)),
-            )
-            .child(
-                view()
-                    .absolute()
-                    .left(px(side * 0.12))
-                    .right(px(side * 0.12))
-                    .bottom(space::S0)
-                    .flex_row()
-                    .justify_between()
-                    .child(typeset(text(move || mark(0)), text::CAPTION).text_color(color::muted_foreground))
-                    .child(typeset(text(move || mark(1)), text::CAPTION).text_color(color::muted_foreground)),
-            )
+            .left(space::S0)
+            .right(space::S0)
+            .top(px(if meter { middle + space::S4.0 } else { middle - figures.line_height.0 / 2.0 }))
+            .items_center()
+            .child(typeset(text(move || words("")).number_of_lines(1), if meter { text::STAT } else { figures }).text_color(color::foreground))
+            .child(quiet(text(props.unit)));
+        // The ends of the dial stand this far from its middle, sideways and down.
+        let reach = (middle - band / 2.0) * std::f32::consts::FRAC_1_SQRT_2;
+        let end = move |i: usize, x: f32| {
+            let word = text(move || props.marks.with(|m| m.get(i).cloned().unwrap_or_default()));
+            view().absolute().left(px(x)).top(px(middle + reach + band)).w(space::S0).items_center().child(quiet(word).whitespace_nowrap())
+        };
+        view().relative().size(px(side)).child(plot).children(meter.then(needle)).children(meter.then(hub)).child(value).child(end(0, middle - reach)).child(end(1, middle + reach))
     });
-    view()
-        .gap(space::S2)
-        .items_center()
-        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
-        .child(face)
+    view().gap(space::S3).items_center().child(typeset(text(props.label), text::LABEL).text_center().text_color(color::foreground)).child(dial)
 }
