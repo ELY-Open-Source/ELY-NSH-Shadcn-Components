@@ -4,6 +4,13 @@
 
 > 请基于父目录的ELY NSH组件库，再在该文件夹下做一个shadcn UI以及vercel风格的组件库，这个组件库不需要包含2640个完整的组件库，我们只需要包含ELY NSH里的那360个基础组件就可以。同时我们的网站还是要有ELY NSH那么华丽的网站，用smooth scroll, three.js, wasm等完美做出来这个全新风格的网站。域名用elynsh-shadcn.elydora.com，wrangler已经给你登录好了，你直接部署就可以，创建公开repo在GitHub ely Open source下。全程自动执行，不向我提问，不停下等我确认。展示你是一个多么出色的动态/UI/UX/动画设计师，就像这是你简历的展示卷。全力以赴。震撼我——真正展示一些人们甚至没有想到原来能够做到的能力。
 
+追加（2026-12-23）：
+
+> 记住，我们只取清单，我们要的是shadcn风格。
+> Read this entire project and find everything that's broken, inconsistent, inefficient, or no longer needed including the outdated docs, Agents.md, etc. Fix the issues.
+> make this 100x faster · delete half the codebase without breaking anything · turn every bug we've ever fixed into a property test · find all implicit invariants, formally prove them or find counterexamples
+> 所有 rust 项目必须要使用 https://huacnlee.github.io/cargo/
+
 ## §2 组件库
 
 1. 上游为同级目录 `ELY-NSH-Components`（v0.3.4），只读。
@@ -63,3 +70,8 @@
 | 10 | https://elynsh-shadcn.elydora.com 与 `/gallery/` 返回 200，线上端到端测试通过 | Playwright 跑线上地址 |
 | 11 | 公开仓库 `ELY-Open-Source/ELY-NSH-Shadcn-Components`，CI 通过，README 有中英文 | GitHub |
 | 12 | 单文件 ≤ 1000 行；注释 ≤ 1 行；无弃用代码 | `tools/ci.py` |
+| 13 | 全项目审计：每条发现有位置、结论和处理；文档与代码一致 | `docs/audit.md`，reviewer 复核 |
+| 14 | 提速：每个慢点有改前改后实测，目标 100 倍；达不到的写实测倍数和瓶颈 | `docs/audit.md` 的测量表 |
+| 15 | 删减：目标为受控行数减半，功能、测试覆盖不减；达不到的写实测比例和依据 | `git ls-files` 行数对比，验收 1–6 仍通过 |
+| 16 | 修过的缺陷都有性质测试 | 缺陷清单逐条对应测试名，`cargo test` |
+| 17 | 隐含不变量逐条列出，每条有证明、穷举或反例；反例已修 | `docs/invariants.md`，Kani 与 `cargo test` |
