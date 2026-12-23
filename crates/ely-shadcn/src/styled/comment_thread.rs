@@ -8,7 +8,7 @@ use crate::{
     styled::{
         avatar::{avatar, metrics},
         look::{card, named},
-        message_bubble::aside,
+        message_bubble::{aside, joined},
         text::{fill, typeset},
         text_area::text_area,
     },
@@ -39,7 +39,7 @@ pub struct CommentThreadProps {
     /// Each comment's time.
     #[prop(default)]
     pub times: Prop<Vec<SharedString>>,
-    /// The words: reply, resolve, resolved, reopen, the reply field, and the button that shows the older replies (`{n}`). A button without its word is left out.
+    /// The words: reply, resolve, resolved, reopen, the reply field, and the button that shows the older replies (`{n}`), without which all show. A button without its word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -70,14 +70,14 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
     let author = move |i: usize| props.authors.with(|a| a.get(i).cloned().unwrap_or_default());
     let comment = move |i: usize| props.comments.with(|c| c.get(i).cloned().unwrap_or_default());
     let time = move |i: usize| props.times.with(|t| t.get(i).cloned().unwrap_or_default());
-    let folded = move || if whole.get() { 0 } else { props.comments.with(Vec::len).saturating_sub(1 + SHOWN) };
+    let folded = move || if whole.get() || word(5).is_empty() { 0 } else { props.comments.with(Vec::len).saturating_sub(1 + SHOWN) };
     let unfold = animated_value(1.0);
     let entry = move |i: usize| {
         view()
             .flex_row()
             .gap(space::S3)
             .accessible(true)
-            .label(move || format!("{}, {}: {}", author(i), time(i), comment(i)))
+            .label(move || joined(&[joined(&[author(i), time(i)], ", "), comment(i)], ": "))
             .child(when(move || !margin(), move || avatar().name(move || author(i))))
             .child(
                 view()
@@ -98,17 +98,12 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
     // What stands under the comments starts where their words do.
     let indent = move || if margin() { space::S0 } else { metrics(Size::Default).0 + space::S3 };
     let older = move || {
-        named(
-            move || word(5),
-            move || {
-                view().flex_row().pl(indent).ml(-space::S3).child(
-                    button().label(move || fill(&word(5), &[("n", &folded().to_string())])).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
-                        unfold.set(0.0);
-                        animate(&unfold, 1.0, motion::BASE, motion::OUT);
-                        whole.set(true);
-                    }),
-                )
-            },
+        view().flex_row().pl(indent).ml(-space::S3).child(
+            button().label(move || fill(&word(5), &[("n", &folded().to_string())])).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
+                unfold.set(0.0);
+                animate(&unfold, 1.0, motion::BASE, motion::OUT);
+                whole.set(true);
+            }),
         )
     };
     let comments = move || {
@@ -116,7 +111,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
             let hidden = folded();
             view()
                 .gap(space::S4)
-                .child(entry(0))
+                .child(props.comments.with(|c| !c.is_empty()).then(|| entry(0)))
                 .child((hidden > 0).then(older))
                 .child(view().gap(space::S4).bind_opacity(&unfold).children((1..props.comments.with(Vec::len)).filter(|i| hidden == 0 || *i > hidden).map(entry).collect::<Vec<_>>()))
         })

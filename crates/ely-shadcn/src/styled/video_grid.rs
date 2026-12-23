@@ -9,6 +9,7 @@ use crate::{
         avatar::avatar,
         icon_button::icon_button,
         look::named,
+        message_bubble::joined,
         text::{fill, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
@@ -20,7 +21,7 @@ pub enum VideoGridVariant {
     /// Tiles of one size, two in a row on phones and three on desktops, a pinned one first.
     #[default]
     Default,
-    /// The pinned one, or who speaks, large, with the others in a row under it.
+    /// The pinned one, or who speaks, large, with the others in a row under it that scrolls where it is short of room.
     Spotlight,
 }
 
@@ -62,6 +63,9 @@ pub enum VideoGridEvent {
 
 /// The width of a tile over its height.
 const RATIO: f32 = 16.0 / 9.0;
+
+/// The least width of a tile under the large one: a name, a face and a button side by side.
+const SMALL: Points = Points(space::S16.0 * 2.5);
 
 /// How small a tile is as it comes in.
 const AWAY: f32 = 0.96;
@@ -108,7 +112,7 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             let mut parts = vec![name(i)];
             parts.extend(speaks().then(|| of(1)));
             parts.extend(muted(i).then(|| of(0)));
-            parts.iter().filter(|p| !p.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", ")
+            joined(&parts, ", ")
         };
         let pin = move || {
             let label = move || SharedString::from(format!("{} {}", word(if held() { 3 } else { 2 }), name(i)));
@@ -171,15 +175,16 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             return view().into_element();
         }
         if spotlight() {
-            let lead = pinned.get().unwrap_or(props.speaker.get() as usize).min(all.len() - 1);
+            let lead = pinned.get().filter(|p| *p < all.len()).unwrap_or(props.speaker.get() as usize).min(all.len() - 1);
             let rest = all.into_iter().filter(|&i| i != lead).collect::<Vec<_>>();
             let hidden = rest.len().saturating_sub(max - 1);
             let row = view()
                 .flex_row()
+                .min_w(relative(1.0))
                 .gap(space::S2)
-                .children(rest.into_iter().take(max - 1).map(|i| view().flex_1().child(tile(i, false))).collect::<Vec<_>>())
-                .child((hidden > 0).then(|| view().flex_1().child(others(hidden))));
-            view().gap(space::S2).child(tile(lead, true)).child(row).into_element()
+                .children(rest.into_iter().take(max - 1).map(|i| view().flex_1().min_w(SMALL).child(tile(i, false))).collect::<Vec<_>>())
+                .child((hidden > 0).then(|| view().flex_1().min_w(SMALL).child(others(hidden))));
+            view().gap(space::S2).child(tile(lead, true)).child(scroll().horizontal().child(row)).into_element()
         } else {
             let hidden = all.len().saturating_sub(max);
             let share = relative(1.0 / if is_desktop() { 3.0 } else { 2.0 });

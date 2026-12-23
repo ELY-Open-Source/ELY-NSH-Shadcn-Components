@@ -54,3 +54,14 @@ fn tools_that_do_not_fit_are_in_the_menu_and_come_back() {
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().matches("label:tool 11").unwrap() && !app.screen().matches("label:more").unwrap(), "in a row that hugs it the tools come back once there is room");
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    toolbar().label("tools").tools((0..12).map(|i| SharedString::from(format!("tool {i}"))).collect::<Vec<_>>())
+}
+
+#[test]
+fn a_menu_without_a_name_is_not_there() {
+    let (app, _) = start::<Nameless>();
+    assert!(app.screen().matches("label:tool 0").unwrap());
+}

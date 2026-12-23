@@ -96,13 +96,14 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
     let compact = || horizontal_size_class() == SizeClass::Compact;
     let first = move |t: usize| props.columns.with(|c| c.iter().take(t).map(Vec::len).sum::<usize>());
     let note = move |at: usize| props.feature.with(|f| f.get(at).cloned().unwrap_or_default());
-    let link = move |column: usize, i: usize| {
-        let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|l| l.get(column).and_then(|c| c.get(i)).cloned().unwrap_or_default());
+    let link = move |t: usize, c: usize, i: usize| {
+        let column = move || first(t) + c;
+        let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|l| l.get(column()).and_then(|c| c.get(i)).cloned().unwrap_or_default());
         let link = nsh_base::link()
             .accessibility_label(move || Some(of(props.links)))
             .on_press(move || {
                 open.set(None);
-                cx.emit(MegaMenuEvent::Open(column as u32, i as u32));
+                cx.emit(MegaMenuEvent::Open(untracked(column) as u32, i as u32));
             })
             .min_h(touch_height(size::CONTROL_SMALL))
             .justify_center()
@@ -119,13 +120,12 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
     };
     let column = move |t: usize, c: usize| {
         let title = move || props.columns.with(|cols| cols.get(t).and_then(|row| row.get(c)).cloned().unwrap_or_default());
-        let at = untracked(|| first(t)) + c;
         view()
             .role(AccessibilityRole::Group)
             .label(title)
             .style_when(move || !compact(), |s| s.w(px(COLUMN)).flex_shrink(1.0))
-            .child(text(title).style_with(heading))
-            .child(each(move || (0..props.links.with(|l| l.get(at).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, move |i, _| link(at, i.get_untracked())))
+            .child(dynamic(move || (!title().is_empty()).then(|| text(title).style_with(heading))))
+            .child(each(move || (0..props.links.with(|l| l.get(first(t) + c).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, move |i, _| link(t, c, i.get_untracked())))
     };
     let feature = move || {
         view()

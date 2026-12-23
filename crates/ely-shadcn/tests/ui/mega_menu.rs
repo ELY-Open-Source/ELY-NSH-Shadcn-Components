@@ -73,3 +73,28 @@ fn the_note_shows_beside_the_columns_of_the_default_look_only() {
     app.wait(Duration::from_millis(400)).unwrap();
     assert!(app.shows("got:feature") && !app.shows("news"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Growing() -> impl IntoElement {
+    let first = signal(vec![SharedString::from("build")]);
+    let columns = move || vec![first.get(), vec!["".into()]];
+    view()
+        .child(mega_menu().label("site").triggers(vec!["products".into(), "docs".into()]).columns(columns).links(vec![vec!["deploy".into()], vec!["logs".into()], vec!["guides".into()]]))
+        .child(ely_nsh_shadcn::button().label("grow").on_press(move || first.set(vec!["build".into(), "observe".into()])))
+}
+
+#[test]
+fn an_open_panel_keeps_to_its_own_links_as_a_menu_before_it_grows() {
+    let mut app = start_desktop::<Growing>();
+    app.press("label:docs").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("logs") && !app.shows("guides"), "{:?}", app.screen().texts());
+    assert!(!app.screen().texts().iter().any(|t| t.is_empty()), "a column without a title has no heading: {:?}", app.screen().texts());
+    app.press("label:grow").unwrap();
+    app.wait(Duration::from_millis(600)).unwrap();
+    if !app.shows("guides") {
+        app.press("label:docs").unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("guides") && !app.shows("logs"), "{:?}", app.screen().texts());
+}

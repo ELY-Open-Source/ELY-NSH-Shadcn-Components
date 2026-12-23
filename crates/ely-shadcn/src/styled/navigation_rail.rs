@@ -7,9 +7,10 @@ use crate::{
         button::button,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
+        look::named,
         nav_item::{NavItemVariant, nav_item},
         side_bar::{faded_in, folder},
-        toolbar::tip,
+        tooltip::bubble,
     },
     tokens::{color, space, stroke},
 };
@@ -41,7 +42,7 @@ pub struct NavigationRailProps {
     /// The label of the main action's button, a plus alone while the rail is narrow; empty shows none.
     #[prop(default)]
     pub action: Prop<SharedString>,
-    /// What screen readers call the button that widens and narrows the rail.
+    /// What screen readers call the button that widens and narrows the rail; empty shows none.
     #[prop(default)]
     pub menu: Prop<SharedString>,
     /// The look.
@@ -85,7 +86,7 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
             if wide.get() {
                 button().icon(IconGlyph::Plus).label(props.action).on_press(act).into_element()
             } else {
-                icon_button().glyph(IconGlyph::Plus).label(props.action).variant(IconButtonVariant::Primary).tooltip(tip(move || props.action.get()).placement(Placement::Right)).self_center().on_press(act).into_element()
+                icon_button().glyph(IconGlyph::Plus).label(props.action).variant(IconButtonVariant::Primary).tooltip(bubble(props.action, || false).placement(Placement::Right)).self_center().on_press(act).into_element()
             }
         })
     };
@@ -101,7 +102,10 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
         .bg(color::background)
         .border_r(stroke::BORDER)
         .border_color(color::border)
-        .child(folder(move || props.menu.get(), move || wide.get(), move || wide.update(|w| *w = !*w)).self_start().style_when(move || !wide.get(), |s| s.self_center()))
+        .child(named(
+            move || props.menu.get(),
+            move || folder(move || props.menu.get(), move || wide.get(), move || wide.update(|w| *w = !*w)).self_start().style_when(move || !wide.get(), |s| s.self_center()),
+        ))
         .child(when(move || !props.action.with(|a| a.is_empty()), action))
         .child(scroll().flex_1().child(dynamic(move || {
             wide.get();

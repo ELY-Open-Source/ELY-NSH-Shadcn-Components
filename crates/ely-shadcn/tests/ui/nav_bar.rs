@@ -74,3 +74,15 @@ fn the_buttons_show_when_named_and_report() {
     assert!(app.settle());
     assert!(app.shows("said:search"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Sparse() -> impl IntoElement {
+    let many = || ["overview", "deployments", "domains", "settings"].map(SharedString::from).to_vec();
+    view().child(nav_bar().label("top").title("unit").items(many())).child(nav_bar().label("bare").title("a title much longer than a phone is wide, so that nothing fits").menu("open menu"))
+}
+
+#[test]
+fn a_menu_without_a_name_or_without_sections_is_not_there() {
+    let (app, _) = start::<Sparse>();
+    assert_eq!(app.screen().count("role:button"), Ok(0));
+}

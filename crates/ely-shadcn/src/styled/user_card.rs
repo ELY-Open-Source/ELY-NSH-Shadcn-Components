@@ -45,7 +45,7 @@ pub struct UserCardProps {
     /// The words: role, status, place, and the buttons to write and to call. What has no word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The dot of the status: 0 online, 1 away, 2 busy, 3 offline.
+    /// The dot of the status: 0 online, 1 away, 2 busy, 3 or more offline.
     #[prop(default)]
     pub presence: Prop<u32>,
     /// The look.
@@ -85,7 +85,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
                 .min_w(space::S0)
                 .child(typeset(text(props.name).number_of_lines(1), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground))
                 .child(when(move || !word(0).is_empty(), role))
-                .child(place()),
+                .child(when(move || !word(1).is_empty() || !word(2).is_empty(), place)),
         )
     };
     let buttons = move || {
@@ -97,7 +97,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
     };
     let room = signal(f32::INFINITY);
     let fit = computed(move || {
-        let need = props.values.with(|v| v.iter().map(|w| measure(w, text::H2)).fold(0.0, f32::max));
+        let need = props.values.with(|v| v.iter().take(props.stats.with(Vec::len)).map(|w| measure(w, text::H2)).fold(0.0, f32::max));
         if need <= 0.0 || room.get() + 0.5 >= need { 1.0 } else { (room.get() / need).max(0.0) }
     });
     let figure = move |i: usize| {

@@ -44,3 +44,14 @@ fn without_an_action_it_has_no_button_for_one() {
     let (app, _) = start::<Plain>();
     assert_eq!(app.screen().count("role:button"), Ok(1));
 }
+
+#[component]
+fn Fixed() -> impl IntoElement {
+    navigation_rail().label("rail").items(vec!["mix".into()])
+}
+
+#[test]
+fn without_a_name_the_button_that_widens_it_is_not_there() {
+    let (app, _) = start::<Fixed>();
+    assert_eq!(app.screen().count("role:button"), Ok(0));
+}

@@ -32,3 +32,21 @@ fn the_count_opens_the_rest_and_a_face_picks() {
     assert!(app.settle());
     assert!(app.shows("said:4"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Unknown() -> impl IntoElement {
+    let words = || vec!["online".into(), "away".into(), "busy".into(), "offline".into(), "+{n}".into(), "{n} more".into()];
+    view()
+        .child(presence_avatars().label("odd").names(vec!["ada".into(), "bo".into()]).statuses(vec![3, 9]).labels(words()))
+        .child(presence_avatars().label("many").names((0..12).map(|i| SharedString::from(format!("p{i}"))).collect::<Vec<_>>()).labels(words()).max(40u32))
+}
+
+#[test]
+fn a_crowd_wraps_and_no_target_lies_under_the_next() {
+    let (app, _) = start::<Unknown>();
+    assert!(app.screen().matches("label:bo, offline").unwrap());
+    let at = |i: usize| app.screen().layout(&format!("label:p{i}, online")).unwrap().unwrap().bounds;
+    let step = at(1).origin.x - at(0).origin.x;
+    assert!(step >= ely_nsh_shadcn::tokens::size::TOUCH_MIN, "{step:?}");
+    assert!(at(11).origin.y > at(0).origin.y, "twelve wrap on a phone");
+}

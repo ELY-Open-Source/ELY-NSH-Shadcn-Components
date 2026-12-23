@@ -74,11 +74,16 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
     let list = move || props.variant.get() == SpotlightVariant::List;
     let (query, only, highlighted, wide) = (signal(SharedString::default()), signal(None::<usize>), signal(None::<(usize, usize)>), signal(f32::MAX));
     let pick = move |from: Prop<Vec<Vec<SharedString>>>, (c, i): (usize, usize)| from.with(|r| r.get(c).and_then(|row| row.get(i)).cloned().unwrap_or_default());
+    let chosen = computed(move || only.get().filter(|c| *c < props.categories.with(Vec::len)));
     let items = computed(move || {
         let kind = move |c: usize| props.categories.with(|t| t.get(c).cloned().unwrap_or_default());
+        let item = move |c: usize, i: usize, name: &SharedString| {
+            let item = nsh_base::CommandItem::new(id_of(c, i), name.clone());
+            if kind(c).is_empty() { item } else { item.group(kind(c)) }
+        };
         props.results.with(|r| {
-            let shown = r.iter().enumerate().filter(|(c, _)| only.get().is_none_or(|o| o == *c));
-            shown.flat_map(|(c, row)| row.iter().enumerate().map(move |(i, name)| nsh_base::CommandItem::new(id_of(c, i), name.clone()).group(kind(c)))).collect::<Vec<_>>()
+            let shown = r.iter().enumerate().filter(|(c, _)| chosen.get().is_none_or(|o| o == *c));
+            shown.flat_map(|(c, row)| row.iter().enumerate().map(move |(i, name)| item(c, i, name))).collect::<Vec<_>>()
         })
     });
     let none = computed(move || {
@@ -92,7 +97,7 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
             let c = index.get_untracked();
             toggle_button()
                 .label(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default()))
-                .pressed(move || only.get() == Some(c))
+                .pressed(move || chosen.get() == Some(c))
                 .variant(ToggleButtonVariant::Outline)
                 .size(Size::Small)
                 .on_change(move |on: &bool| only.set(on.then_some(c)))

@@ -108,7 +108,7 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
     };
     let count = move || {
         when(
-            move || props.max.get() > 0,
+            move || props.max.get() > 0 && !word(3).is_empty(),
             move || {
                 let words = move || fill(&word(3), &[("n", &length().to_string()), ("max", &props.max.get().to_string())]);
                 typeset(text(words).number_of_lines(1), text::CAPTION).tabular_nums().text_color(move || if over() { color::destructive() } else { color::muted_foreground() })
@@ -151,7 +151,7 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
                     .items_end()
                     .gap(space::S1)
                     .p(space::S1_5)
-                    .child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach))
+                    .child(when(move || !word(1).is_empty(), move || row().h(line).child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach))))
                     .child(view().flex_1().min_w(space::S0).pl(move || if word(1).is_empty() { space::S2 } else { space::S0 }).child(field()))
                     .child(row().h(line).child(count()).child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji)).child(go))
                     .into_element()

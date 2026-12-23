@@ -33,7 +33,7 @@ pub struct InviteDialogProps {
     /// Whether the dialog shows.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The words: the label and the placeholder of the field, three roles and their heading, send (`{n}`), cancel, what is wrong with an address that is none or is there already, and what screen readers call the button that removes one (`{email}`). A button without its word is left out.
+    /// The words: the label and the placeholder of the field, up to three roles and their heading, which shows with them alone, send (`{n}`), cancel, what is wrong with an address that is none or is there already, and what screen readers call the button that removes one (`{email}`). A button without its word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -54,11 +54,11 @@ pub enum InviteDialogEvent {
 /// How small a tag is as it comes in.
 const AWAY: f32 = 0.9;
 
-/// Whether `email` reads as an address: one `@`, a name before it and a dotted domain after.
+/// Whether `email` reads as an address: one `@`, no comma, a name before it and a dotted domain after.
 fn valid(email: &str) -> bool {
     let mut parts = email.split('@');
     match (parts.next(), parts.next(), parts.next()) {
-        (Some(name), Some(domain), None) => !name.is_empty() && !email.contains(char::is_whitespace) && domain.split('.').count() > 1 && domain.split('.').all(|p| !p.is_empty()),
+        (Some(name), Some(domain), None) => !name.is_empty() && !email.contains(|c: char| c.is_whitespace() || c == ',') && domain.split('.').count() > 1 && domain.split('.').all(|p| !p.is_empty()),
         _ => false,
     }
 }
@@ -90,14 +90,14 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
         let pop = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         animate(&pop, 1.0, motion::BASE, motion::OUT);
         let gone = email.clone();
-        let address = email.clone();
         view().bind_opacity(&pop).bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[AWAY, 1.0])).child(
             tag()
                 .label(SharedString::from(email))
-                .remove(Prop::bind(move || fill(&word(10), &[("email", &address)])))
+                .remove(Prop::bind(move || SharedString::from(word(10).replace("{email}", "{label}"))))
                 .on_remove(move || emails.update(|e| e.retain(|x| *x != gone))),
         )
     };
+    let roles = move || (2..5).map(word).take_while(|w| !w.is_empty()).collect::<Vec<_>>();
     let form = move || {
         view()
             .gap(space::S5)
@@ -121,13 +121,10 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                     .on_submit(move |t: &String| add(t.clone())),
             )
             .child(when(move || emails.with(|e| !e.is_empty()), move || view().flex_row().flex_wrap().gap(space::S1_5).child(each(move || emails.get(), |e: &String| e.clone(), chip))))
-            .child(
-                segmented_control()
-                    .label(Prop::bind(move || word(5)))
-                    .items(Prop::bind(move || vec![word(2), word(3), word(4)]))
-                    .value(Prop::bind(move || role.get()))
-                    .on_change(move |at: &u32| role.set(*at)),
-            )
+            .child(when(
+                move || !roles().is_empty(),
+                move || segmented_control().label(Prop::bind(move || word(5))).items(Prop::bind(roles)).value(Prop::bind(move || role.get())).on_change(move |at: &u32| role.set(*at)),
+            ))
             .child(
                 view()
                     .flex_row()

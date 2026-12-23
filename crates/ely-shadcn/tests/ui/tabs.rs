@@ -68,3 +68,13 @@ fn all_closed_shows_no_panel_and_each_comes_back_in_its_place() {
     assert!(app.shows("one") && app.shows("panel 1") && !app.shows("two"), "{:?}", app.screen().texts());
     assert!(app.shows("said:close2 close0 close1 add0 show0"), "{:?}", app.screen().texts());
 }
+
+#[test]
+fn closing_another_tab_leaves_the_panel_as_it_is() {
+    let (mut app, seen) = start::<Reopening>();
+    seen.lock().unwrap().clear();
+    app.press("label:close three").unwrap();
+    assert!(app.settle());
+    let moved = seen.lock().unwrap().iter().filter(|item| matches!(item, nsh_core::MountItem::AnimationBindings { .. })).count();
+    assert_eq!(moved, 0, "the panel slid in again");
+}

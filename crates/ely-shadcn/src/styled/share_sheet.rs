@@ -39,7 +39,7 @@ pub struct ShareSheetProps {
     /// The link.
     #[prop(default)]
     pub link: Prop<SharedString>,
-    /// The words: shown once the link is copied, the heading of the access levels, the three levels, and what screen readers call the button that closes the sheet.
+    /// The words: shown once the link is copied, the heading of the access levels, the levels up to three, which show with their heading alone, and what screen readers call the button that closes the sheet.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -78,6 +78,11 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let name = move |at: usize| props.targets.with(|t| t.get(at).cloned().unwrap_or_default());
     let (access, copies, copied) = (signal(0u32), signal(0u32), signal(false));
+    effect(move || {
+        props.link.with(|_| ());
+        copied.set(false);
+    });
+    let levels = move || (2..5).map(word).take_while(|w| !w.is_empty()).collect::<Vec<_>>();
     let target = move |at: usize| {
         let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         if !reduce_motion() {
@@ -114,7 +119,7 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
         copied.set(true);
         copies.update(|n| *n += 1);
         let this = copies.get_untracked();
-        set_timeout(Duration::from_millis(motion::PULSE as u64), move || {
+        set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
             if copies.get_untracked() == this {
                 copied.set(false);
             }
@@ -152,14 +157,17 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
     let body = move || {
         view()
             .gap(space::S5)
-            .child(view().flex_row().flex_wrap().gap(space::S1).children((1..props.targets.with(Vec::len)).filter(|at| !name(*at).is_empty()).map(target).collect::<Vec<_>>()))
+            .child(dynamic(move || {
+                let shown = (1..props.targets.with(Vec::len)).filter(|at| !name(*at).is_empty()).collect::<Vec<_>>();
+                (!shown.is_empty()).then(|| view().flex_row().flex_wrap().gap(space::S1).children(shown.into_iter().map(target).collect::<Vec<_>>()))
+            }))
             .child(link())
             .child(when(
-                move || !word(1).is_empty(),
+                move || !word(1).is_empty() && !levels().is_empty(),
                 move || {
                     segmented_control()
                         .label(Prop::bind(move || word(1)))
-                        .items(Prop::bind(move || vec![word(2), word(3), word(4)]))
+                        .items(Prop::bind(levels))
                         .value(Prop::bind(move || access.get()))
                         .size(Size::Small)
                         .on_change(move |at: &u32| {

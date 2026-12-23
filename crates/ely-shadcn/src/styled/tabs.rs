@@ -141,6 +141,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
             .style_with(move |s| if line() { s.gap(space::S2) } else { s.p(INSET).bg(color::muted) })
             .child(each(move || open.get(), |i: &usize| *i, item))
     };
+    let there = computed(move || open.with(|o| o.contains(&current.get())));
     let panel = dynamic(move || {
         let at = current.get();
         let (slide, fade) = (animated_value(0.0), animated_value(1.0));
@@ -150,7 +151,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
             slide.keyframes([Keyframe::new(side * space::S2.0), Keyframe::new(0.0)], arrive);
             fade.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], arrive);
         }
-        open.with(|o| o.contains(&at)).then(|| {
+        there.get().then(|| {
             view()
                 .role(AccessibilityRole::TabPanel)
                 .label(move || name(at))

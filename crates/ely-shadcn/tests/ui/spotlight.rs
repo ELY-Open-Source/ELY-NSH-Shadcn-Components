@@ -80,3 +80,20 @@ fn the_list_shows_every_detail() {
     let (app, _) = start::<Listed>();
     assert!(app.shows("web is up") && app.shows("api is down"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Shrinking() -> impl IntoElement {
+    let kinds = signal(vec![SharedString::from("projects"), SharedString::from("guides")]);
+    let results = move || kinds.with(|k| if k.len() > 1 { vec![vec!["web".into()], vec!["rollbacks".into()]] } else { vec![vec!["web".into()]] });
+    view().child(spotlight().label("search").categories(kinds).results(results).empty("nothing")).child(ely_nsh_shadcn::button().label("shrink").on_press(move || kinds.set(vec!["projects".into()])))
+}
+
+#[test]
+fn a_chosen_category_that_is_gone_no_longer_narrows() {
+    let (mut app, _) = start::<Shrinking>();
+    app.press("role:button[guides]").unwrap();
+    assert!(app.settle());
+    app.press("label:shrink").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("web") && !app.shows("nothing"), "{:?}", app.screen().texts());
+}

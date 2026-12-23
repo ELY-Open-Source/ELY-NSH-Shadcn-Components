@@ -29,7 +29,7 @@ pub enum DropdownMenuVariant {
 pub struct DropdownMenuProps {
     /// What screen readers call the menu.
     pub label: Prop<SharedString>,
-    /// The setting's name, on the button; screen readers hear it before the choice in both looks.
+    /// The setting's name, on the button; screen readers hear it before the choice in both looks, and `label` without either.
     #[prop(default)]
     pub trigger: Prop<SharedString>,
     /// The choices.
@@ -71,7 +71,10 @@ pub fn DropdownMenu(props: DropdownMenuProps, cx: Scope<DropdownMenuEvent>) -> i
         })
     };
     let button = opener(nsh_base::button(), move || if ghost() { ButtonVariant::Ghost } else { ButtonVariant::Outline })
-        .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.trigger.get(), chosen.get()).trim().to_string())))
+        .accessibility_label(move || {
+            let said = format!("{} {}", props.trigger.get(), chosen.get());
+            Some(if said.trim().is_empty() { props.label.get() } else { SharedString::from(said.trim().to_string()) })
+        })
         .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(props.size.get()))))
         .h(move || height(props.size.get()))
         .pl(move || if props.size.get() == Size::Small { space::S2_5 } else { space::S3 })

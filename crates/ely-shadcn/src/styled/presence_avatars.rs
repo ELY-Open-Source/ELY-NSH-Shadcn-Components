@@ -4,11 +4,12 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size, StatusDotVariant,
-    adaptive::{touch_min, touch_slop},
+    adaptive::touch_min,
     motion::state_transition,
     styled::{
         avatar::{avatar, metrics},
         look::{named, ringed},
+        message_bubble::joined,
         status_dot::{mark, status_dot},
         text::{fill, typeset},
         tooltip::bubble,
@@ -34,7 +35,7 @@ pub struct PresenceAvatarsProps {
     /// The people's names.
     #[prop(default)]
     pub names: Prop<Vec<SharedString>>,
-    /// Each person's status: 0 online, 1 away, 2 busy, 3 offline.
+    /// Each person's status: 0 online, 1 away, 2 busy, 3 or more offline.
     #[prop(default)]
     pub statuses: Prop<Vec<u32>>,
     /// The words: the four statuses, how many more there are (`{n}`), and what screen readers say for the button that shows them (`{n}`), which is left out without it.
@@ -62,15 +63,18 @@ pub enum PresenceAvatarsEvent {
 /// The dot of status `at`.
 pub(crate) fn status(at: u32) -> StatusDotVariant {
     match at {
+        0 => StatusDotVariant::Online,
         1 => StatusDotVariant::Idle,
         2 => StatusDotVariant::Busy,
-        3 => StatusDotVariant::Offline,
-        _ => StatusDotVariant::Online,
+        _ => StatusDotVariant::Offline,
     }
 }
 
 /// The share of its side an avatar lies under the next one.
 const OVERLAP: f32 = 0.25;
+
+/// How many come out one after another; the ones after them come with the last.
+const STAGGER: usize = 8;
 
 /// The others come out one after another when their number is pressed.
 #[component]
@@ -79,33 +83,35 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let opened = signal(false);
     let side = move || metrics(props.size.get()).0;
+    // On touch screens what is left of each one to press stays 44 pt.
+    let overlap = move || (side() * OVERLAP).min(side().max(touch_min()) - touch_min());
     let total = move || props.names.with(Vec::len);
     let shown = move || if opened.get() { total() } else { total().min(props.max.get() as usize) };
     let rest = move || total() - shown();
     let name = move |i: usize| props.names.with(|n| n.get(i).cloned().unwrap_or_default());
-    let state = move |i: usize| props.statuses.with(|s| s.get(i).copied().unwrap_or(0));
+    let state = move |i: usize| props.statuses.with(|s| s.get(i).copied().unwrap_or(0).min(3));
     let face = move |i: usize| {
         let first = props.max.get_untracked() as usize;
         let enter = animated_value(if i < first || reduce_motion() { 1.0 } else { 0.0 });
         if i >= first && !reduce_motion() {
-            enter.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST / 2.0 * (i - first) as f32).easing(motion::OUT));
+            enter.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST / 2.0 * (i - first).min(STAGGER) as f32).easing(motion::OUT));
         }
-        let said = move || [name(i), word(state(i).min(3) as usize)].iter().filter(|p| !p.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", ");
+        let said = move || joined(&[name(i), word(state(i) as usize)], ", ");
         let badge = move || view().absolute().right(-space::S0_5).bottom(-space::S0_5).p(space::S0_5).rounded(radius::FULL).bg(color::background).child(dynamic(move || mark(status(state(i)), side() / 4.0)));
         let button = nsh_base::button()
-            .accessibility_label(move || Some(SharedString::from(said())))
+            .accessibility_label(move || Some(said()))
             .on_press(move || cx.emit(PresenceAvatarsEvent::Select(i as u32)))
-            .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
             .flex_row()
             .items_center()
             .gap(space::S3)
-            .ml(move || if list() || i == 0 { space::S0 } else { -(side() * OVERLAP) })
+            .ml(move || if list() { space::S0 } else { -overlap() })
             .min_w(touch_min())
+            .min_h(touch_min())
             // The first one lies on top, so that no status is covered.
             .z_index(move || if list() { 0 } else { (total() - i) as i32 })
             .style_when(list, |s| s.w_full().px(space::S2).py(space::S1_5).rounded(radius::MD))
             .hover(move |s| s.bg(move || if list() { color::accent() } else { AdaptiveColor::TRANSPARENT }))
-            .style_when(move || !list(), |s| s.rounded(radius::FULL))
+            .style_when(move || !list(), |s| s.justify_center().rounded(radius::FULL))
             .focus_visible(ringed)
             .bind_opacity(&enter)
             .bind_transform(TransformKind::TranslateX, &enter.interpolate(&[0.0, 1.0], &[-space::S3.0, 0.0]))
@@ -122,7 +128,7 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
                     .flex_1()
                     .min_w(space::S0)
                     .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL).text_color(color::foreground))
-                    .child(status_dot().label(move || word(state(i).min(3) as usize)).variant(move || status(state(i))).size(Size::Small))
+                    .child(status_dot().label(move || word(state(i) as usize)).variant(move || status(state(i))).size(Size::Small))
             }));
         state_transition(if list() { button } else { button.tooltip(bubble(Prop::bind(move || name(i)), || false)) })
     };
@@ -133,19 +139,15 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
                 state_transition(nsh_base::button())
                     .accessibility_label(move || Some(fill(&word(5), &[("n", &rest().to_string())])))
                     .on_press(move || opened.set(true))
-                    .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
-                    .size(side)
-                    .ml(move || if list() { space::S2 } else { -(side() * OVERLAP) })
+                    .size(move || side().max(touch_min()))
+                    .ml(move || if list() { space::S2 - (side().max(touch_min()) - side()) / 2.0 } else { -overlap() })
                     .items_center()
                     .justify_center()
                     .rounded(radius::FULL)
-                    .ring(stroke::LINE)
-                    .ring_color(color::background)
-                    .bg(color::muted)
                     .text_color(color::muted_foreground)
                     .hover(|s| s.text_color(color::foreground))
                     .focus_visible(ringed)
-                    .child(dynamic(move || typeset(text(move || fill(&word(4), &[("n", &rest().to_string())])).number_of_lines(1), metrics(props.size.get()).1).tabular_nums()))
+                    .child(view().size(side).items_center().justify_center().rounded(radius::FULL).ring(stroke::LINE).ring_color(color::background).bg(color::muted).child(dynamic(move || typeset(text(move || fill(&word(4), &[("n", &rest().to_string())])).number_of_lines(1), metrics(props.size.get()).1).tabular_nums())))
             },
         )
     };
@@ -158,7 +160,7 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
         .child(dynamic(move || {
             let column = list();
             view()
-                .style_when(move || !column, |s| s.flex_row().items_center())
+                .style_when(move || !column, |s| s.flex_row().flex_wrap().items_center().pl(overlap))
                 .children((0..shown()).map(face).collect::<Vec<_>>())
                 .child(when(move || rest() > 0, others))
         }))

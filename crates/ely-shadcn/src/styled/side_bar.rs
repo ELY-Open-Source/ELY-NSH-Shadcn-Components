@@ -12,7 +12,7 @@ use crate::{
         look::{heading, ringed},
         nav_item::nav_item,
         text::typeset,
-        toolbar::tip,
+        tooltip::bubble,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
@@ -66,8 +66,8 @@ pub enum SideBarEvent {
 /// The width of the open bar: 240 pt.
 const WIDTH: f32 = space::S16.0 * 3.75;
 
-/// The first two letters of a destination, for one without an icon in the folded bar.
-fn code(name: &str) -> SharedString {
+/// The first two letters of a name, for a mark without an icon.
+pub(crate) fn code(name: &str) -> SharedString {
     name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().into()
 }
 
@@ -106,7 +106,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
             .current(on)
             .accessibility_label(move || Some(name(i)))
             .on_press(move || go(i))
-            .tooltip(tip(move || name(i)).placement(Placement::Right))
+            .tooltip(bubble(Prop::bind(move || name(i)), || false).placement(Placement::Right))
             .size(touch_height(size::CONTROL_SMALL))
             .items_center()
             .justify_center()

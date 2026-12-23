@@ -8,8 +8,8 @@ use crate::{
     styled::{
         avatar::{avatar, metrics},
         icon_button::icon_button,
-        look::card,
-        message_bubble::{MessageBubbleVariant, aside, marker, message_bubble},
+        look::{card, named},
+        message_bubble::{MessageBubbleVariant, aside, joined, marker, message_bubble},
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, space, text},
@@ -42,7 +42,7 @@ pub struct ChatThreadProps {
     /// The author whose messages are own ones.
     #[prop(default)]
     pub me: Prop<SharedString>,
-    /// The words: the day over the messages, sent, delivered, read, how many are new (`{n}`), and what screen readers call the button to the newest.
+    /// The words: the day over the messages, sent, delivered, read, how many are new (`{n}`), and what screen readers call the button to the newest, which is left out without words.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -78,6 +78,8 @@ struct Place {
 #[component]
 pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
     let compact = move || props.variant.get() == ChatThreadVariant::Compact;
+    // Beside each other where there is room, else the name stands over the words.
+    let roomy = || horizontal_size_class() != SizeClass::Compact;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let time = move |i: usize| props.times.with(|t| t.get(i).cloned().unwrap_or_default());
     let count = move || props.messages.with(Vec::len);
@@ -87,6 +89,9 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
         let now = count();
         let before = seen.get_untracked();
         seen.set(now);
+        if now < before {
+            unseen.set(unseen.get_untracked().min(now));
+        }
         if now <= before {
             return;
         }
@@ -102,7 +107,7 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
     };
     let shown = animated_value(0.0);
     effect(move || animate(&shown, if at_foot.get() { 0.0 } else { 1.0 }, motion::BASE, motion::OUT));
-    let last_own = computed(move || props.authors.with(|a| a.iter().take(count()).rposition(|x| *x == props.me.get())));
+    let last_own = computed(move || props.authors.with(|a| a.iter().take(count()).rposition(|x| !x.is_empty() && *x == props.me.get())));
     let line = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
         let i = index.get_untracked();
         let body = move || props.messages.with(|m| m.get(i).cloned().unwrap_or_default());
@@ -141,10 +146,16 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
                 .rounded(radius::SM)
                 .hover(|s| s.bg(|| color::muted().opacity(opacity::VEIL)))
                 .accessible(true)
-                .label(move || format!("{} {}: {}", time(i), author(), body()))
-                .child(aside(text(move || time(i)).number_of_lines(1)).tabular_nums().line_height(text::BODY.line_height).w(TIME).flex_shrink_0())
-                .child(typeset(text(author).number_of_lines(1), text::LABEL).w(space::S16 / 4.0 * NAME).flex_shrink_0().text_color(color::foreground))
-                .child(typeset(text(body), text::BODY).flex_1().text_color(move || if system() { color::muted_foreground() } else { color::foreground() }))
+                .label(move || joined(&[joined(&[time(i), author()], " "), body()], ": "))
+                .child(aside(text(move || time(i)).number_of_lines(1)).tabular_nums().line_height(text::BODY.line_height).min_w(TIME).flex_shrink_0())
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(space::S0)
+                        .style_when(roomy, |s| s.flex_row().gap(space::S3))
+                        .child(when(move || roomy() || !system(), move || typeset(text(author).number_of_lines(1), text::LABEL).style_when(roomy, |s| s.w(space::S16 / 4.0 * NAME)).flex_shrink_0().text_color(color::foreground)))
+                        .child(typeset(text(body), text::BODY).style_when(roomy, |s| s.flex_1()).text_color(move || if system() { color::muted_foreground() } else { color::foreground() })),
+                )
         };
         dynamic(move || if compact() { row().into_element() } else { bubble().into_element() })
     };
@@ -193,10 +204,10 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
                 .child(when(
                     move || !at_foot.get(),
                     move || {
-                        let label = move || SharedString::from(if unseen.get() > 0 { fill(&word(4), &[("n", &unseen.get().to_string())]) } else { SharedString::default() });
+                        let label = move || if unseen.get() > 0 { fill(&word(4), &[("n", &unseen.get().to_string())]) } else { SharedString::default() };
                         view().bind_opacity(&shown).bind_transform(TransformKind::TranslateY, &shown.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0])).child(dynamic(move || {
                             if label().is_empty() {
-                                icon_button().glyph(IconGlyph::ChevronDown).label(move || word(5)).variant(IconButtonVariant::Outline).size(Size::Small).rounded(|| radius::FULL).style_when(|| true, |s| s.shadow(shadow::MD)).on_press(jump).into_element()
+                                named(move || word(5), move || icon_button().glyph(IconGlyph::ChevronDown).label(move || word(5)).variant(IconButtonVariant::Outline).size(Size::Small).rounded(|| radius::FULL).style_when(|| true, |s| s.shadow(shadow::MD)).on_press(jump))
                             } else {
                                 button().icon(Some(IconGlyph::ChevronDown)).label(label).variant(ButtonVariant::Outline).size(Size::Small).rounded(|| radius::FULL).style_when(|| true, |s| s.shadow(shadow::MD)).on_press(jump).into_element()
                             }

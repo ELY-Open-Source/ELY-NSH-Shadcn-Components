@@ -8,7 +8,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{appear, heading, row, row_states, scrim},
+        look::{appear, heading, named, row, row_states, scrim},
         menu::hugged,
         text::typeset,
     },
@@ -30,10 +30,10 @@ pub enum CommandPaletteVariant {
 pub struct CommandPaletteProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The label of the button that opens it.
+    /// The label of the button that opens it; empty shows none.
     #[prop(default)]
     pub trigger: Prop<SharedString>,
-    /// The hint in the search field; screen readers name the field by it.
+    /// The hint in the search field; screen readers name the field by it, and by `label` without it.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
     /// The headings of the groups.
@@ -140,7 +140,7 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
             .items(items)
             .placeholder(move || Some(props.placeholder.get()))
             .accessibility_label(move || Some(props.label.get()))
-            .search_accessibility_label(move || Some(props.placeholder.get()))
+            .search_accessibility_label(move || Some(if props.placeholder.with(|p| p.is_empty()) { props.label.get() } else { props.placeholder.get() }))
             .on_select(run)
             .on_cancel(move || open.set(false))
             .search_prefix(search_mark())
@@ -206,6 +206,6 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
             return palette().shadow(shadow::SM).into_element();
         }
         on_key(OPEN, move |_| open.set(true));
-        hugged(button()).child(when(open, modal)).into_element()
+        hugged(named(move || props.trigger.get(), button)).child(when(open, modal)).into_element()
     })
 }

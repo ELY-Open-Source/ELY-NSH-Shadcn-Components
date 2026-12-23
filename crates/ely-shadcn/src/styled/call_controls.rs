@@ -22,7 +22,7 @@ pub enum CallControlsVariant {
     /// A bar as wide as its container: the time, the buttons in the middle, and the one that leaves.
     #[default]
     Default,
-    /// A pill that floats over the video.
+    /// A pill that floats over the video; short of room its buttons wrap.
     Floating,
 }
 
@@ -175,7 +175,7 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
     };
     view().accessible(true).role(AccessibilityRole::Toolbar).label(props.label).child(dynamic(move || {
         if floating() {
-            card(view()).flex_row().items_center().gap(space::S3).self_center().pl(space::S4).pr(space::S2).py(space::S2).rounded(|| radius::FULL).shadow(shadow::LG).child(live()).child(buttons()).child(end()).into_element()
+            card(view()).flex_row().flex_wrap().items_center().justify_center().gap(space::S3).max_w(relative(1.0)).self_center().pl(space::S4).pr(space::S2).py(space::S2).rounded(|| radius::FULL).shadow(shadow::LG).child(live()).child(buttons()).child(end()).into_element()
         } else {
             card(view())
                 .flex_row()

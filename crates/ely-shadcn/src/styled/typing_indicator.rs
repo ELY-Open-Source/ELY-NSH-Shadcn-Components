@@ -116,5 +116,5 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
                 view().flex_row().items_center().gap(space::S2).child(faces()).child(view().px(space::S3).py(space::S2_5).rounded(radius::XL).bg(color::secondary).child(dots())).into_element()
             }
         }))
-        .child(resized(text(said).number_of_lines(1), style).flex_shrink(1.0).text_color(color::muted_foreground))
+        .child(resized(text(said), style).flex_shrink(1.0).text_color(color::muted_foreground))
 }

@@ -9,7 +9,7 @@ use crate::{
     styled::{
         avatar::avatar,
         look::{card, ringed},
-        message_bubble::aside,
+        message_bubble::{aside, joined},
         text::{fill, typeset},
         text_field::{entry, field_box},
     },
@@ -46,7 +46,7 @@ pub struct ConversationListProps {
     /// Each conversation's marks: 1 pinned, 2 muted, 3 both.
     #[prop(default)]
     pub marks: Prop<Vec<u32>>,
-    /// The words: the search field, the heading of the pinned ones, muted, how many are unread (`{n}`), and what shows when nothing matches.
+    /// The words: the search field, which is left out without them, the heading of the pinned ones, muted, how many are unread (`{n}`), and what shows when nothing matches.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -97,7 +97,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
             if muted() {
                 parts.push(word(2));
             }
-            SharedString::from(parts.iter().filter(|p| !p.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", "))
+            joined(&parts, ", ")
         };
         let title = dynamic(move || typeset(text(name(i)).number_of_lines(1), if unread(i) > 0 { UNREAD } else { text::LABEL }).flex_1().text_color(color::foreground));
         let count = move || {
@@ -165,16 +165,18 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
         })
     };
     let plain = Prop::from(Size::Default);
-    let find = nsh_base::input().value(query).label(move || word(0).to_string()).placeholder(move || word(0).to_string()).on_change(move |t: &str| query.set(t.to_string()));
-    let search = field_box(view(), plain, Prop::from(false), Prop::from(false))
-        .h(touch_height(size::CONTROL))
-        .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
-        .child(entry(find, plain, Prop::from(false)));
+    let search = move || {
+        let find = nsh_base::input().value(query).label(move || word(0).to_string()).placeholder(move || word(0).to_string()).on_change(move |t: &str| query.set(t.to_string()));
+        field_box(view(), plain, Prop::from(false), Prop::from(false))
+            .h(touch_height(size::CONTROL))
+            .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
+            .child(entry(find, plain, Prop::from(false)))
+    };
     card(view())
         .w_full()
         .gap(space::S2)
         .p(space::S2)
-        .child(search)
+        .child(when(move || !word(0).is_empty(), search))
         .child(
             view()
                 .accessible(true)

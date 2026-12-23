@@ -5,18 +5,17 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     adaptive::touch_min,
-    motion::duration,
     styled::{
         button::height,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{popup_away, raised, scrim_style},
+        look::{named, popup_away, raised, scrim_style},
         menu::{DROP, rows, surface},
         menu_item::menu_item,
         nav_bar::{fits, strut},
-        text::typeset,
+        tooltip::bubble,
     },
-    tokens::{color, motion, radius, shadow, space, stroke, text},
+    tokens::{color, radius, shadow, space, stroke},
 };
 
 /// The look of a [`Toolbar`]; `default` is the zero value.
@@ -46,7 +45,7 @@ pub struct ToolbarProps {
     /// The group of each tool, an index in `groups`; those without one come last.
     #[prop(default)]
     pub members: Prop<Vec<u32>>,
-    /// What screen readers call the button of the menu the tools fold into.
+    /// What screen readers call the button of the menu the tools fold into; without it that button is left out.
     #[prop(default)]
     pub more: Prop<SharedString>,
     /// The look.
@@ -63,17 +62,6 @@ pub enum ToolbarEvent {
     /// A tool was used: its index.
     #[args(index)]
     Use(u32),
-}
-
-/// A hint with an icon's name, shown under a resting pointer or with the keyboard focus.
-pub(crate) fn tip(words: impl Fn() -> SharedString + 'static) -> nsh_base::TooltipElement {
-    let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
-        unreachable!("motion::OUT is a cubic Bézier")
-    };
-    let away = || Some(SharedString::from("opacity-0 scale-95"));
-    nsh_base::tooltip().starting_class(away()).ending_class(away()).transition().duration(duration(motion::FAST)).ease_bezier(x1, y1, x2, y2).child(
-        typeset(text(words).number_of_lines(1), text::CAPTION).px(space::S3).py(space::S1_5).rounded(radius::MD).shadow(shadow::MD).bg(color::foreground).text_color(color::background),
-    )
 }
 
 /// The room between two buttons `side` wide: touches need 44 pt from one to the next.
@@ -116,7 +104,7 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
             .label(move || name(i))
             .variant(move || if outline() { IconButtonVariant::Outline } else { IconButtonVariant::Ghost })
             .size(props.size)
-            .tooltip(tip(move || name(i)))
+            .tooltip(bubble(Prop::bind(move || name(i)), || false))
             .on_press(move || cx.emit(ToolbarEvent::Use(i as u32)))
     };
     let group = move |index: ReadSignal<usize>, place: ReadSignal<usize>| {
@@ -156,6 +144,6 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
                 .items_center()
                 .style_when(move || !outline(), |s| s.p(space::S1).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(raised).shadow(shadow::XS))
                 .child(each(move || filled(shown.get()), |g: &usize| *g, group))
-                .child(when(move || shown.get() < count(), more)),
+                .child(when(move || shown.get() < count(), move || named(move || props.more.get(), more))),
         )
 }

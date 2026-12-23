@@ -30,7 +30,7 @@ pub enum HamburgerMenuVariant {
 pub struct HamburgerMenuProps {
     /// What screen readers call the button while the menu is closed, and the menu.
     pub open: Prop<SharedString>,
-    /// What screen readers call the button while the menu is open.
+    /// What screen readers call the button while the menu is open; empty keeps `open`.
     #[prop(default)]
     pub close: Prop<SharedString>,
     /// The destinations.
@@ -81,7 +81,7 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
                 .bind_transform(TransformKind::Rotate, &crossed.interpolate(&[0.0, 1.0], &[0.0, -CROSS * side]))
         };
         let button = nsh_base::button()
-            .accessibility_label(move || Some(if shown.get() { props.close.get() } else { props.open.get() }))
+            .accessibility_label(move || Some(if shown.get() && !props.close.with(|c| c.is_empty()) { props.close.get() } else { props.open.get() }))
             .on_press(move || shown.update(|s| *s = !*s))
             .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
             .size(size::CONTROL)

@@ -11,6 +11,7 @@ use crate::{
         icon::{IconGlyph, IconVariant, icon},
         look::{heading, popup, popup_away, ringed},
         menu::{DROP, hugged, opener},
+        side_bar::code,
         text::typeset,
     },
     tokens::{TypeStyle, color, radius, size, space, stroke, text},
@@ -64,11 +65,6 @@ const GRID: f32 = space::S16.0 * 8.0;
 
 /// The width of the list: 320 pt.
 const LIST: f32 = space::S16.0 * 5.0;
-
-/// The letters that stand for an app without an icon.
-fn code(name: &str) -> SharedString {
-    name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().into()
-}
 
 /// The app in use has a filled mark and a check; a press on it only closes the menu.
 #[component]

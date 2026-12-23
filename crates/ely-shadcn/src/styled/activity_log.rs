@@ -8,7 +8,7 @@ use crate::{
     styled::{
         avatar::avatar,
         look::named,
-        message_bubble::aside,
+        message_bubble::{aside, joined},
         text::typeset,
     },
     tokens::{color, motion, space, stroke, text},
@@ -41,7 +41,7 @@ pub struct ActivityLogProps {
     /// Each entry's time.
     #[prop(default)]
     pub times: Prop<Vec<SharedString>>,
-    /// The words: four filters with all entries first, the button for older entries, which is left out without it, and what shows when nothing matches.
+    /// The words: four filters with all entries first, of which one without its word is left out, the button for older entries, which is left out without it, and what shows when nothing matches.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -69,15 +69,16 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let filter = signal(0u32);
     let at = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
+    let kept = move || (0..FILTERS).filter(|f| !word(*f).is_empty()).collect::<Vec<_>>();
     let matching = move || {
-        let f = filter.get() as usize;
+        let f = Some(filter.get() as usize).filter(|f| !word(*f).is_empty()).unwrap_or_default();
         (0..props.actions.with(Vec::len)).filter(|&i| f == 0 || at(props.kinds, i) == word(f)).collect::<Vec<_>>()
     };
     let shown = animated_value(1.0);
     let entry = move |i: usize| {
-        let kind = move || badge().label(move || at(props.kinds, i)).variant(BadgeVariant::Outline);
+        let kind = move || when(move || !at(props.kinds, i).is_empty(), move || badge().label(move || at(props.kinds, i)).variant(BadgeVariant::Outline));
         let time = move || aside(text(move || at(props.times, i)).number_of_lines(1)).tabular_nums().line_height(text::BODY.line_height).flex_shrink_0();
-        let actor = move || typeset(text(move || at(props.actors, i)).number_of_lines(1), text::LABEL).flex_shrink_0().text_color(color::foreground);
+        let actor = move || typeset(text(move || at(props.actors, i)).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground);
         let action = move || typeset(text(move || at(props.actions, i)), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground);
         let body = move || {
             if compact() {
@@ -86,7 +87,7 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
                     .flex_1()
                     .items_start()
                     .gap(space::S3)
-                    .child(time().w(space::S10))
+                    .child(time().min_w(space::S10))
                     .child(view().flex_1().min_w(space::S0).flex_row().flex_wrap().gap_x(space::S1_5).child(actor()).child(action()))
                     .child(kind())
                     .into_element()
@@ -103,7 +104,7 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
         };
         view()
             .accessible(true)
-            .label(move || format!("{} {} {}, {}", at(props.times, i), at(props.actors, i), at(props.actions, i), at(props.kinds, i)))
+            .label(move || joined(&[joined(&[at(props.times, i), at(props.actors, i), at(props.actions, i)], " "), at(props.kinds, i)], ", "))
             .flex_row()
             .py(move || if compact() { space::S2 } else { space::S3 })
             .child(dynamic(body))
@@ -123,14 +124,15 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
         .child(
             segmented_control()
                 .label(props.label)
-                .items(Prop::bind(move || (0..FILTERS).map(word).filter(|w| !w.is_empty()).collect::<Vec<_>>()))
-                .value(Prop::bind(move || filter.get()))
+                .items(Prop::bind(move || kept().into_iter().map(word).collect::<Vec<_>>()))
+                .value(Prop::bind(move || kept().iter().position(|f| *f == filter.get() as usize).unwrap_or_default() as u32))
                 .size(Size::Small)
-                .on_change(move |f: &u32| {
-                    filter.set(*f);
+                .on_change(move |place: &u32| {
+                    let f = untracked(kept)[*place as usize] as u32;
+                    filter.set(f);
                     shown.set(0.0);
                     animate(&shown, 1.0, motion::BASE, motion::OUT);
-                    cx.emit(ActivityLogEvent::Filter(*f));
+                    cx.emit(ActivityLogEvent::Filter(f));
                 }),
         )
         .child(

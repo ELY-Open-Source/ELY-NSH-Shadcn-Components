@@ -13,7 +13,7 @@ use crate::{
         nav_bar::Glide,
         text::typeset,
     },
-    tokens::{TypeStyle, color, radius, shadow, space, stroke, text},
+    tokens::{color, radius, shadow, space, stroke, text},
 };
 
 /// The look of a [`SegmentedNav`]; `default` is the zero value.
@@ -93,7 +93,7 @@ pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> i
             .focus_visible(ringed)
             .child(typeset(text(name).number_of_lines(1), text::LABEL))
             .child(dynamic(move || {
-                (!count().is_empty()).then(|| typeset(text(count).number_of_lines(1), TypeStyle { weight: text::BODY.weight, ..text::BODY }).tabular_nums().text_color(color::muted_foreground))
+                (!count().is_empty()).then(|| typeset(text(count).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground))
             }));
         state_transition(link)
     };

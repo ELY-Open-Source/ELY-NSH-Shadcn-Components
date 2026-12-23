@@ -11,7 +11,7 @@ use crate::{
         look::ringed,
         text::{measure, typeset},
     },
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`StepsNav`]; `column` is the zero value.
@@ -149,7 +149,7 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
     let note = move || {
         dynamic(move || {
             let at = current.get();
-            (row() && !about(at).is_empty()).then(|| typeset(text(move || about(at)), TypeStyle { ..text::BODY }).text_color(color::muted_foreground))
+            (row() && !about(at).is_empty()).then(|| typeset(text(move || about(at)), text::BODY).text_color(color::muted_foreground))
         })
     };
     let steps = move || each(move || (0..total()).collect::<Vec<_>>(), |i: &usize| *i, step);

@@ -10,7 +10,7 @@ use crate::{
         button::height,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{popup_away, ringed, scrim_style},
+        look::{named, popup_away, ringed, scrim_style},
         menu::{DROP, choice, rows, surface},
         text::{measure, typeset},
     },
@@ -41,7 +41,7 @@ pub struct NavBarProps {
     /// The index of the section the user is in.
     #[prop(default)]
     pub current: Prop<u32>,
-    /// What screen readers call the button of the menu the sections fold into.
+    /// What screen readers call the button of the menu the sections fold into; without it that button is left out.
     #[prop(default)]
     pub menu: Prop<SharedString>,
     /// What screen readers call the search button; empty shows none.
@@ -150,7 +150,7 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
         let buttons = [props.back, props.search].into_iter().filter(|words| shown(*words)()).count() as f32 * button;
         props.title.with(|t| measure(t, text::TITLE)) + sections + buttons + (space::S4 * 4.0).0
     });
-    let folded = computed(move || !fits(need.get(), wide));
+    let folded = computed(move || !props.items.with(Vec::is_empty) && !fits(need.get(), wide));
     let go = move |i: usize| {
         current.set(i);
         cx.emit(NavBarEvent::Navigate(i as u32));
@@ -237,8 +237,8 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
                 .h(px(HEIGHT))
                 .px(space::S4)
                 .child(button(IconGlyph::ArrowLeft, props.back, NavBarEvent::Back))
-                .child(when(folded, menu))
-                .child(typeset(text(props.title).number_of_lines(1), text::TITLE).flex_shrink(1.0).mr(space::S2).text_color(color::foreground))
+                .child(when(folded, move || named(move || props.menu.get(), menu)))
+                .child(when(shown(props.title), move || typeset(text(props.title).number_of_lines(1), text::TITLE).flex_shrink(1.0).mr(space::S2).text_color(color::foreground)))
                 .child(when(move || !folded.get(), sections))
                 .child(view().flex_1())
                 .child(button(IconGlyph::Search, props.search, NavBarEvent::Search)),
