@@ -1,26 +1,41 @@
-import { signal, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { NavBar } from "ely/shadcn";
 import { copy } from "../copy/navigation";
 import { Section } from "../section";
 
 const ITEMS = copy.navbar.items.split(" | ");
 
-/** 0163 NavBar: the vermilion bar slides and stretches to the chosen section; narrow, the sections fold into the menu key. */
+/** 0163 NavBar: shaded or underlined at the current section; where the sections do not fit they fold into a menu. */
 export function Demo() {
   const at = signal(0);
-  const bar = (variant?: "ink") => (
-    <NavBar label={copy.navbar.label} title={copy.navbar.title} items={ITEMS} current={at()} menu={copy.navbar.menu_a11y} search={copy.navbar.search_a11y} back={copy.navbar.back_a11y} variant={variant} onNavigate={({ index }) => at.set(index)} />
+  const page = (variant?: "line", back?: string) => (
+    <View class="overflow-hidden rounded-xl border border-border">
+      <NavBar
+        label={copy.navbar.label}
+        title="Acme"
+        items={ITEMS}
+        current={at()}
+        menu={copy.navbar.menu_a11y}
+        search={copy.navbar.search_a11y}
+        back={back}
+        variant={variant}
+        onNavigate={({ index }) => at.set(index)}
+      />
+      <View class="gap-4 p-6">
+        <Text class="text-xl font-semibold tracking-tight text-foreground">{ITEMS[at()]}</Text>
+        <View class="h-28 flex-row gap-4">
+          <View class="flex-2 rounded-lg bg-muted" />
+          <View class="flex-1 rounded-lg bg-muted" />
+        </View>
+      </View>
+    </View>
   );
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          {bar()}
-          {bar("ink")}
-        </View>
-      </Section>
-      <Section title={copy.sections.states}>
-        <View class="w-80">{bar()}</View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>{page()}</Section>
+      <Section title={copy.looks.line}>{page("line", copy.navbar.back_a11y)}</Section>
+      <Section title={copy.looks.narrow}>
+        <View class="w-full max-w-xs">{page()}</View>
       </Section>
     </View>
   );

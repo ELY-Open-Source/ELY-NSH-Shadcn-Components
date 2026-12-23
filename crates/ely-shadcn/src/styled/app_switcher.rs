@@ -1,39 +1,49 @@
-//! 0179 AppSwitcher: the suite's apps behind one key, each a coded tile, the one in use marked (reference image 2 module rack, image 1 numbered callouts).
+//! 0179 AppSwitcher: the apps of a suite behind a button that names the one in use.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{look::{popup, popup_away}, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    Size,
+    adaptive::{touch_height, touch_slop},
+    motion::state_transition,
+    styled::{
+        button::ButtonVariant,
+        icon::{IconGlyph, IconVariant, icon},
+        look::{heading, popup, popup_away, ringed},
+        menu::{DROP, hugged, opener},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, radius, size, space, stroke, text},
 };
 
 /// The look of an [`AppSwitcher`]; `grid` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AppSwitcherVariant {
-    /// Tiles in a grid of three, each with its description.
+    /// Tiles three to a row, two on narrow screens.
     #[default]
     Grid,
-    /// One row per app: the code plate, the name, the description.
-    Strip,
+    /// A row for each app.
+    List,
 }
 
 /// The props of [`AppSwitcher`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct AppSwitcherProps {
-    /// What screen readers call it.
+    /// The heading over the apps; screen readers name the button by it.
     pub label: Prop<SharedString>,
-    /// The apps.
+    /// The names of the apps.
     #[prop(default)]
     pub apps: Prop<Vec<SharedString>>,
-    /// What each app does.
+    /// What each app does; missing lines show nothing.
     #[prop(default)]
     pub descriptions: Prop<Vec<SharedString>>,
-    /// The app in use.
+    /// The icon of each app; an app without one shows the first two letters of its name.
+    #[prop(default)]
+    pub glyphs: Prop<Vec<IconGlyph>>,
+    /// The index of the app in use.
     #[prop(default)]
     pub current: Prop<u32>,
-    /// What screen readers hear on an app; `{app}` is its name.
+    /// What screen readers say for an app, `{app}` its name; empty says the name.
     #[prop(default)]
     pub open: Prop<SharedString>,
     /// The look.
@@ -49,108 +59,126 @@ pub enum AppSwitcherEvent {
     Switch(u32),
 }
 
-/// The first two letters of an app, on its plate.
-fn code(name: &str) -> String {
-    name.chars().filter(|c| c.is_alphanumeric()).take(2).collect()
+/// The width of the grid: 512 pt.
+const GRID: f32 = space::S16.0 * 8.0;
+
+/// The width of the list: 320 pt.
+const LIST: f32 = space::S16.0 * 5.0;
+
+/// The letters that stand for an app without an icon.
+fn code(name: &str) -> SharedString {
+    name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().into()
 }
 
-/// An app switcher: the key's four squares turn a quarter as the tiles drop in.
+/// The app in use has a filled mark and a check; a press on it only closes the menu.
 #[component]
 pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl IntoElement {
-    let strip = move || props.variant.get() == AppSwitcherVariant::Strip;
-    let shown = signal(false);
-    let current = signal(props.current.get_untracked() as usize);
-    effect(move || current.set(props.current.get() as usize));
-    let turn = animated_value(0.0);
-    effect(move || animate(&turn, if shown.get() { std::f32::consts::FRAC_PI_2 } else { 0.0 }, motion::BASE, motion::OUT));
-    let name = move |i: usize| props.apps.with(|a| a.get(i).cloned().unwrap_or_default());
-    let plate = move |i: usize, here: bool| {
+    let list = move || props.variant.get() == AppSwitcherVariant::List;
+    let compact = || horizontal_size_class() == SizeClass::Compact;
+    let (shown, room) = (signal(false), signal(None::<Points>));
+    let current = linked_signal(move || props.current.get() as usize);
+    let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
+    let mark = move |i: usize, side: Points, filled: bool| {
         view()
-            .size(size::CONTROL)
+            .size(side)
+            .flex_shrink(0.0)
             .items_center()
             .justify_center()
-            .rounded(radius::SM)
-            .bg(if here { color::primary() } else { color::foreground() })
-            .child(typeset(text(code(&name(i))), text::LABEL).text_color(if here { color::primary_foreground() } else { color::background() }))
+            .rounded(radius::MD)
+            .bg(move || if filled { color::primary() } else { color::muted() })
+            .text_color(move || if filled { color::primary_foreground() } else { color::foreground() })
+            .child(dynamic(move || match props.glyphs.with(|g| g.get(i).copied()) {
+                Some(glyph) => icon().glyph(glyph).size(Size::Small).into_element(),
+                None => typeset(text(move || code(&of(props.apps, i))), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).into_element(),
+            }))
     };
-    let tile = move |i: usize| {
-        let here = current.get() == i;
-        state_transition(nsh_base::link())
-            .accessibility_label(move || Some(SharedString::from(props.open.with(|o| o.replace("{app}", &name(i))))))
+    let tile = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = index.get_untracked();
+        let here = move || current.get() == i;
+        let words = move || {
+            view()
+                .style_when(list, |s| s.flex_1().min_w(space::S0))
+                .child(typeset(text(move || of(props.apps, i)).number_of_lines(1), text::LABEL))
+                .child(dynamic(move || (!of(props.descriptions, i).is_empty()).then(|| typeset(text(move || of(props.descriptions, i)), text::CAPTION).text_color(color::muted_foreground))))
+        };
+        let check = move || dynamic(move || here().then(|| icon().glyph(IconGlyph::Check).size(Size::Small)));
+        let side = size::CONTROL_SMALL;
+        let link = nsh_base::link()
+            .accessibility_label(move || Some(if props.open.with(|o| o.is_empty()) { of(props.apps, i) } else { SharedString::from(props.open.with(|o| o.replace("{app}", &of(props.apps, i)))) }))
             .current(here)
             .on_press(move || {
                 shown.set(false);
-                if current.get() != i {
+                if current.get_untracked() != i {
                     current.set(i);
                     cx.emit(AppSwitcherEvent::Switch(i as u32));
                 }
             })
-            .gap(space::S2)
-            .p(space::S3)
-            .min_h(touch_height(size::CONTROL_LARGE))
+            .min_h(touch_height(size::CONTROL))
+            .p(space::S2)
             .rounded(radius::MD)
             .border(stroke::BORDER)
-            .border_color(if here { color::primary() } else { color::border() })
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted))
-            .style_when(strip, |s| s.flex_row().items_center().gap(space::S3).w_full())
-            .style_when(move || !strip(), |s| s.w(space::S16 * 3.0))
-            .child(plate(i, here))
-            .child(
-                view()
-                    .flex_1()
-                    .gap(space::S1)
-                    .child(typeset(text(name(i)), text::LABEL).text_color(color::foreground))
-                    .child(typeset(text(props.descriptions.with(|d| d.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground)),
-            )
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .child(dynamic(move || {
+                if list() {
+                    view().flex_row().items_center().gap(space::S3).child(mark(i, side, here())).child(words()).child(check())
+                } else {
+                    view().gap(space::S2).child(view().flex_row().items_start().justify_between().child(mark(i, side, here())).child(check())).child(words())
+                }
+            }));
+        state_transition(link)
     };
-    let squares = view()
-        .flex_row()
-        .flex_wrap()
-        .w(space::S4)
-        .gap(stroke::BORDER)
-        .bind_transform(TransformKind::Rotate, &turn)
-        .children((0..4).map(|k| view().size(space::S2 - stroke::BORDER).bg(if k == 0 { color::primary() } else { color::foreground() })));
-    let key = state_transition(nsh_base::button())
+    let button = opener(nsh_base::button(), || ButtonVariant::Outline)
         .accessibility_label(move || Some(props.label.get()))
-        .flex_row()
-        .items_center()
-        .gap(space::S2)
-        .h(touch_height(size::CONTROL_LARGE))
-        .px(space::S3)
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .hover(|s| s.bg(color::muted))
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(squares)
-        .child(typeset(text(move || name(current.get())), text::LABEL).text_color(color::foreground));
-    nsh_base::popover()
+        .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL_LARGE)))
+        .h(size::CONTROL_LARGE)
+        .pl(space::S2)
+        .pr(space::S2_5)
+        .child(dynamic(move || {
+            let at = current.get();
+            (at < props.apps.with(Vec::len)).then(|| mark(at, space::S6, true))
+        }))
+        .child(text(move || Some(of(props.apps, current.get())).filter(|name| !name.is_empty()).unwrap_or_else(|| props.label.get())).number_of_lines(1))
+        .child(icon().glyph(IconGlyph::ChevronsUpDown).variant(IconVariant::Muted).size(Size::Small));
+    let popover = nsh_base::popover()
         .open(move || Some(shown.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
             if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
                 shown.set(*next);
             }
         })
-        .placement(Placement::Bottom)
+        .on_position(move |e: &nsh_base::PopoverEvent| {
+            if let nsh_base::PopoverEvent::Position(_, _, available) = e {
+                room.set(Some(available.height));
+            }
+        })
         .align(Align::Start)
-        .offset(space::S1)
-        .popup_style(popup)
+        .offset(DROP)
+        .margin(space::S2)
+        .popup_style(|s| popup(s).p(space::S0))
         .popup_starting_style(popup_away)
         .popup_ending_style(popup_away)
-        .trigger(key)
+        .trigger(button)
         .child(
-            view()
-                .accessible(true)
-                .role(AccessibilityRole::Group)
-                .label(props.label)
-                .p(space::S2)
-                .gap(space::S2)
-                .max_w(space::S16 * 10.0)
-                .style_when(move || !strip(), |s| s.flex_row().flex_wrap())
-                .style_when(strip, |s| s.w(space::S16 * 7.0))
-                .child(typeset(text(props.label), text::CAPTION).w_full().pb(space::S1).border_b(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
-                .child(dynamic(move || view().gap(space::S2).style_when(move || !strip(), |s| s.flex_row().flex_wrap()).children((0..props.apps.with(Vec::len)).map(tile)))),
-        )
+            scroll().max_h(move || room.get().unwrap_or_else(|| window().height)).child(
+                view()
+                    .role(AccessibilityRole::Group)
+                    .label(props.label)
+                    .w(move || px(if list() { LIST } else { GRID }).min(window().width - space::S2 * 2.0 - stroke::BORDER * 2.0))
+                    .p(space::S1)
+                    .child(text(props.label).style_with(heading))
+                    .child(
+                        view()
+                            .grid()
+                            .grid_cols(move || match (list(), compact()) {
+                                (true, _) => 1_u16,
+                                (_, true) => 2,
+                                _ => 3,
+                            })
+                            .child(each(move || (0..props.apps.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, tile)),
+                    ),
+            ),
+        );
+    hugged(popover)
 }

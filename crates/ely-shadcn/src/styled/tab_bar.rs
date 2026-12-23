@@ -1,21 +1,22 @@
-//! 0165 TabBar: the app's main sections in a bar along the bottom, a glyph over each name with its alert count (reference image 4 transport keys, image 2 key row).
+//! 0165 TabBar: the main sections of a phone app along the bottom of the screen, an icon over each name.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
-    NavItemVariant, nav_item,
-    motion::animate,
-    styled::icon::IconGlyph,
-    tokens::{color, motion, radius, space, stroke},
+    styled::{
+        icon::IconGlyph,
+        nav_item::{NavItemVariant, nav_item},
+    },
+    tokens::{color, radius, shadow, space, stroke},
 };
 
-/// The look of a [`TabBar`]; `docked` is the zero value.
+/// The look of a [`TabBar`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TabBarVariant {
-    /// Full width along the bottom edge, ruled in ink above.
+    /// As wide as the screen, a line between it and the page.
     #[default]
-    Docked,
-    /// A framed plate floating off the edges.
+    Default,
+    /// A rounded card with a shadow, off the screen's edges.
     Floating,
 }
 
@@ -24,19 +25,19 @@ pub enum TabBarVariant {
 pub struct TabBarProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The section names.
+    /// The names of the sections, three to five short ones.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// The glyph over each name.
+    /// The icon over each name.
     #[prop(default)]
     pub glyphs: Prop<Vec<IconGlyph>>,
-    /// The alert count of each section; 0 shows none.
+    /// The count on each icon; 0 shows none.
     #[prop(default)]
     pub badges: Prop<Vec<u32>>,
-    /// What screen readers hear for a count; `{n}` is the count.
+    /// What screen readers say for a count, `{n}` the number.
     #[prop(default)]
     pub badge: Prop<SharedString>,
-    /// The section the user is in.
+    /// The index of the section the user is in.
     #[prop(default)]
     pub current: Prop<u32>,
     /// The look.
@@ -52,17 +53,13 @@ pub enum TabBarEvent {
     Change(u32),
 }
 
-/// A bottom bar: a vermilion block slides under the chosen section.
+/// Links of equal width; a pill springs open behind the icon of the current one.
 #[component]
 pub fn TabBar(props: TabBarProps, cx: Scope<TabBarEvent>) -> impl IntoElement {
     let floating = move || props.variant.get() == TabBarVariant::Floating;
-    let current = signal(props.current.get_untracked());
-    effect(move || current.set(props.current.get()));
-    let wide = signal(0.0_f32);
-    let count = move || props.items.with(Vec::len).max(1);
-    let x = animated_value(0.0);
-    effect(move || animate(&x, wide.get() / count() as f32 * current.get() as f32, motion::BASE, motion::OUT));
-    let slot = move |i: usize| {
+    let current = linked_signal(move || props.current.get());
+    let item = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = index.get_untracked();
         nav_item()
             .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
             .glyph(move || props.glyphs.with(|g| g.get(i).copied()))
@@ -74,30 +71,14 @@ pub fn TabBar(props: TabBarProps, cx: Scope<TabBarEvent>) -> impl IntoElement {
                 current.set(i as u32);
                 cx.emit(TabBarEvent::Change(i as u32));
             })
-            .flex_1()
             .basis(space::S0)
     };
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Navigation)
-        .label(props.label)
-        .relative()
-        .w_full()
+    let bar = view()
         .flex_row()
-        .bg(color::card)
-        .border_t(stroke::BORDER)
-        .border_color(color::foreground)
-        .style_when(floating, |s| s.m(space::S2).border(stroke::BORDER).rounded(radius::MD).overflow_hidden())
-        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .child(
-            view()
-                .absolute()
-                .bottom(space::S0)
-                .left(space::S0)
-                .w(move || Length::from(px(wide.get() / count() as f32)))
-                .h(space::S1)
-                .bg(color::primary)
-                .bind_transform(TransformKind::TranslateX, &x),
-        )
-        .child(dynamic(move || view().flex_row().flex_1().children((0..props.items.with(Vec::len)).map(slot))))
+        .px(space::S1)
+        .bg(color::background)
+        .border_color(color::border)
+        .style_with(move |s| if floating() { s.border(stroke::BORDER).rounded(radius::XL).bg(color::card).shadow(shadow::MD) } else { s.border_t(stroke::BORDER) })
+        .child(each(move || (0..props.items.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, item));
+    view().role(AccessibilityRole::Navigation).label(props.label).w_full().style_when(floating, |s| s.p(space::S3)).child(bar)
 }

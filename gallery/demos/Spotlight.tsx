@@ -4,21 +4,28 @@ import { copy } from "../copy/navigation";
 import { Section } from "../section";
 
 const CATEGORIES = copy.spotlight.categories.split(" | ");
-const ROWS = copy.spotlight.results.split(" | ").map((row) => row.split(" / "));
-const grouped = (part: number) => CATEGORIES.map((_, c) => ROWS.filter((row) => Number(row[0]) === c).map((row) => row[part]));
+const RESULTS = [["acme-web", "acme-docs", "acme-api"], ["acme.com", "docs.acme.com"], copy.spotlight.guides.split(" | ")];
+const DETAILS = [copy.spotlight.projects_details, copy.spotlight.domains_details, copy.spotlight.guides_details].map((details) => details.split(" | "));
 
-/** 0178 Spotlight: the highlight band slides between results; the preview rises in with each one. */
+/** 0178 Spotlight: the highlighted result beside the list, or a list with the details in it. */
 export function Demo() {
   const search = (variant?: "list") => (
-    <Spotlight label={copy.spotlight.label} placeholder={copy.spotlight.placeholder} categories={CATEGORIES} results={grouped(1)} details={grouped(2)} hint={copy.spotlight.hint} empty={copy.spotlight.empty} variant={variant} />
+    <Spotlight
+      label={copy.spotlight.label}
+      placeholder={copy.spotlight.placeholder}
+      categories={CATEGORIES}
+      results={RESULTS}
+      details={DETAILS}
+      hint={copy.spotlight.hint}
+      empty={copy.spotlight.empty}
+      variant={variant}
+    />
   );
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {search()}
-          <View class="w-full max-w-96">{search("list")}</View>
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>{search()}</Section>
+      <Section title={copy.looks.list}>
+        <View class="w-full max-w-md">{search("list")}</View>
       </Section>
     </View>
   );

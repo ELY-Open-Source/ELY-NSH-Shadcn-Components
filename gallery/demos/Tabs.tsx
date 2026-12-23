@@ -3,18 +3,26 @@ import { Tabs } from "ely/shadcn";
 import { copy } from "../copy/navigation";
 import { Section } from "../section";
 
-const TABS = copy.tabset.tabs.split(" | ");
-const PANELS = copy.tabset.panels.split(" | ");
+const PROJECTS = ["acme-web", "acme-docs", "acme-api"];
 
-/** 0166 Tabs: the panel slides in from the side of the chosen tab; closed tabs come back from the add key. */
+/** 0166 Tabs: on a track or over a line; with close buttons, closed tabs come back from the plus button. */
 export function Demo() {
-  const set = (variant?: "line") => <Tabs label={copy.tabset.label} tabs={TABS} panels={PANELS} close={copy.tabset.close_a11y} add={copy.tabset.add_a11y} variant={variant} />;
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {set()}
-          {set("line")}
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <View class="w-full max-w-lg">
+          <Tabs label={copy.tabset.label} tabs={copy.tabset.tabs.split(" | ")} panels={copy.tabset.panels.split(" | ")} />
+        </View>
+      </Section>
+      <Section title={copy.looks.line}>
+        <View class="w-full max-w-lg">
+          <Tabs label={copy.tabset.pages_label} tabs={copy.tabset.pages.split(" | ")} panels={copy.tabset.pages_panels.split(" | ")} variant="line" />
+        </View>
+      </Section>
+      <Section title={copy.looks.closable}>
+        <View class="w-full max-w-lg gap-8">
+          <Tabs label={copy.tabset.open_label} tabs={PROJECTS} panels={copy.tabset.open_panels.split(" | ")} close={copy.tabset.close_a11y} add={copy.tabset.add_a11y} />
+          <Tabs label={copy.tabset.open_label} tabs={PROJECTS} panels={copy.tabset.open_panels.split(" | ")} close={copy.tabset.close_a11y} add={copy.tabset.add_a11y} variant="line" />
         </View>
       </Section>
     </View>
