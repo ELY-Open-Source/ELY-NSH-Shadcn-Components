@@ -135,6 +135,12 @@ class Checks(unittest.TestCase):
         self.assertEqual(ci.check_access([using("pick")]), [])
         self.assertEqual(ci.check_access([using("picked_name")]), ["button.rs: 0001 Button 缺 role", "button.rs: 0001 Button 缺 键盘"])
 
+    def test_a_method_of_an_imported_type_counts_only_when_it_is_called(self):
+        def using(call):
+            return parsed("use crate::{\n    styled::{\n        mention_input::Suggesting,\n    },\n};\n" + BUTTON.replace("nsh_base::button()", call))
+        self.assertEqual(ci.check_access([using("Suggesting::nothing()")]), ["button.rs: 0001 Button 缺 role", "button.rs: 0001 Button 缺 键盘"])
+        self.assertEqual(ci.check_access([using("line.input().list()")]), [])
+
     def test_a_boolean_look_and_a_non_default_zero_value_are_reported(self):
         found = ci.check_props([parsed(BUTTON.replace("    #[default]\n", "").replace("pub label: Prop<SharedString>", "pub rounded: Prop<bool>"))])
         self.assertEqual(found, ["button.rs: Button.rounded 是布尔外观参数", "button.rs: ButtonVariant 的零值不是默认值"])

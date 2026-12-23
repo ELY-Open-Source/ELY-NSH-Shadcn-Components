@@ -93,15 +93,24 @@ def check_access(found):
 
 
 def helpers(c):
-    """The functions and methods `c` imports from the other styled modules, without their comments."""
-    found = []
+    """The functions and methods of other styled modules that `c` imports and calls, without their comments."""
+    found, body = [], USES.sub("", c.source)
     for module, group, single in IMPORT.findall("".join(USES.findall(c.source))):
         path = SRC / "styled" / f"{module}.rs"
-        if path.exists():
-            text = source.lex(path.read_text(encoding="utf-8"))
-            for name in re.findall(r"\w+", group or single):
-                found += re.findall(rf"^(?:pub(?:\([^)]*\))? )?(?:fn|impl) {name}\b.*?^\}}", text, re.M | re.S)
+        if not path.exists():
+            continue
+        text = source.lex(path.read_text(encoding="utf-8"))
+        for name in re.findall(r"\w+", group or single):
+            called = {name} if re.search(rf"\b{name}\(", body) else set()
+            found += [whole for whole, function in functions(text, "") if function in called]
+            for block in re.findall(rf"^impl {name}\b.*?^\}}", text, re.M | re.S):
+                found += [whole for whole, method in functions(block, "    ") if re.search(rf"(?:\.|\b{name}::){method}\(", body)]
     return "\n".join(found)
+
+
+def functions(text, indent):
+    """Every function in `text` that stands at `indent`: all of it, and its name."""
+    return [(m[0], m[1]) for m in re.finditer(rf"^{indent}(?:pub(?:\([^)]*\))? )?fn (\w+).*?^{indent}\}}", text, re.M | re.S)]
 
 
 def access(c):

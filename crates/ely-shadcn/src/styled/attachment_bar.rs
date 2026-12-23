@@ -39,10 +39,10 @@ pub struct AttachmentBarProps {
     /// Each file's size in bytes, in the same order; a missing one shows none.
     #[prop(default)]
     pub sizes: Prop<Vec<f64>>,
-    /// The most chips before the rest fold into one; 0 shows all.
+    /// The most chips before the rest fold into one; 0, or no text for the folded chip, shows all.
     #[prop(default)]
     pub max: Prop<u32>,
-    /// The texts, in order: attach, remove (`{name}`), the count (`{n}`), the folded chip (`{n}`), the size units split on `" | "`.
+    /// The texts, in order: attach, remove (`{name}`), the count (`{n}`), the folded chip (`{n}`), the size units split on `" | "`; a button without its text is not there.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -69,7 +69,7 @@ const NAME: Points = px(space::S16.0 * 2.5);
 /// The least room for chips beside the clip button; with less they go under it.
 const BESIDE: Points = px(space::S16.0 * 4.0);
 
-/// Chips a press, Return or Space opens, each with its remove button; a chip that comes grows in.
+/// Chips a press, Return or Space opens, each with a button that removes it when that has a text; a chip that comes grows in.
 #[component]
 pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -> impl IntoElement {
     let word = move |at: usize| word(props.labels, at);
