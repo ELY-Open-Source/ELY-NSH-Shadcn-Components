@@ -186,7 +186,7 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
         let i = cursor.get()?;
         let level = props.values.with(|v| v.get(i).copied())?;
         let hz = hertz(i, count());
-        let freq = if hz >= 1000.0 { format!("{:.1}k", hz / 1000.0) } else { format!("{hz:.0}") };
+        let freq = format!("{hz:.0}");
         let db = 20.0 * level.max(0.001).log10();
         Some(fill(&word(2), &[("freq", &freq), ("db", &format!("{db:.1}"))]))
     };

@@ -184,7 +184,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
         let i = chosen.get();
         let (share, gain) = bands.get()[i];
         let hz = hertz(share);
-        let freq = if hz >= 1000.0 { format!("{:.1}k", hz / 1000.0) } else { format!("{hz:.0}") };
+        let freq = format!("{hz:.0}");
         fill(&word(0), &[("band", &name(i)), ("freq", &freq), ("gain", &format!("{:+.1}", gain * RANGE))])
     };
     let node = move |i: usize| {

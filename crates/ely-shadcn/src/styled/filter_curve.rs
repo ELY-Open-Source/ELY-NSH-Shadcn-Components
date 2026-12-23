@@ -172,7 +172,7 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
     });
     let readout = move || {
         let hz = hertz(cutoff.get());
-        let freq = if hz >= 1000.0 { format!("{:.2}k", hz / 1000.0) } else { format!("{hz:.0}") };
+        let freq = format!("{hz:.0}");
         fill(&word(2), &[("freq", &freq), ("q", &format!("{:.2}", quality(reso.get())))])
     };
     let node = handle(color::primary)
