@@ -1,22 +1,28 @@
-//! 0167 Menu: grouped actions that drop from a key, each with its shortcut; held or right-clicked on an area it is the context menu (reference image 3 DROPDOWN, image 2 module labels).
+//! 0167 Menu: grouped actions that drop from a button, each with its shortcut; over an area it is the context menu of a right click or a held finger.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::StyleRefinement, platform::Idiom, prelude::*};
 
 use crate::{
-    MenuItemVariant, Size, menu_item,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    Size,
+    adaptive::{touch_min, touch_slop},
+    motion::state_transition,
+    styled::{
+        button::{ButtonVariant, face},
+        icon::{IconGlyph, IconVariant, icon},
+        look::{heading, popup, popup_away, raised, ringed, row, scrim_style, turn},
+        menu_item::{MenuItemVariant, menu_item},
+        text::typeset,
+    },
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The look of a [`Menu`]; `button` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MenuVariant {
-    /// Drops from a framed key named `trigger`.
+    /// Drops from a button named `trigger`.
     #[default]
     Button,
-    /// Alias 0169 ContextMenu: opens on a right click, a held finger or the menu key over a dashed area that shows `trigger`.
+    /// Alias 0169 ContextMenu: opens on a right click, a held finger or the menu key over an area that shows `trigger`.
     Context,
 }
 
@@ -25,22 +31,22 @@ pub enum MenuVariant {
 pub struct MenuProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The key's name, or the hint on the context area.
+    /// The button's label, or the hint in the context area.
     #[prop(default)]
     pub trigger: Prop<SharedString>,
-    /// The group headings; an empty heading draws a rule only.
+    /// The headings of the groups; a group with an empty one or none is only set apart by a line.
     #[prop(default)]
     pub groups: Prop<Vec<SharedString>>,
     /// The actions of each group.
     #[prop(default)]
     pub items: Prop<Vec<Vec<SharedString>>>,
-    /// The shortcut of each action, in the shape of `items`.
+    /// The shortcut of each action, in the shape of `items`; an empty one shows none.
     #[prop(default)]
     pub shortcuts: Prop<Vec<Vec<SharedString>>>,
-    /// The actions shown but not available, by name.
+    /// The names of the actions that cannot be chosen now.
     #[prop(default)]
     pub disabled: Prop<Vec<SharedString>>,
-    /// The actions that destroy, by name, drawn red.
+    /// The names of the actions that delete, in the destructive color.
     #[prop(default)]
     pub danger: Prop<Vec<SharedString>>,
     /// The look.
@@ -56,103 +62,158 @@ pub enum MenuEvent {
     Select(u32, u32),
 }
 
-/// A menu: the key's chevron turns as the panel drops, each row slides its vermilion tick in under the pointer.
+/// The least width of a menu: 224 pt.
+const WIDTH: f32 = space::S16.0 * 3.5;
+
+/// The least height of a context area: 144 pt.
+const AREA: f32 = space::S12.0 * 3.0;
+
+/// The gap between a button and what drops from it.
+pub(crate) const DROP: Points = space::S1;
+
+/// Whether menus are sheets at the bottom of the screen, as NSH decides: on phones, and on tablets in a narrow window.
+fn docked() -> bool {
+    !is_desktop() && !(idiom() == Idiom::Pad && horizontal_size_class() == SizeClass::Regular)
+}
+
+/// The surface of a menu, without a padding: a popup at its button, or a sheet flush with the bottom of the screen.
+pub(crate) fn surface(style: StyleRefinement) -> StyleRefinement {
+    popup(style).p(space::S0).style_when(docked, |s| s.border_x(space::S0).border_b(space::S0).rounded_b(radius::NONE).rounded_t(radius::XL))
+}
+
+/// How far the rows of a menu stand from its edges.
+fn inset() -> Points {
+    if docked() { space::S2 } else { space::S1 }
+}
+
+/// What stands in the [`surface`] of a menu: its rows, clear of the home bar in a sheet.
+pub(crate) fn rows() -> View {
+    view().min_w(px(WIDTH)).p(inset).style_when(docked, |s| s.pb_safe_area_plus(space::S2))
+}
+
+/// A line between two groups of a menu, from edge to edge.
+pub(crate) fn divider() -> impl IntoElement {
+    nsh_base::menu_separator().h(stroke::BORDER).mx(|| -inset()).my(space::S1).bg(color::border)
+}
+
+/// `element` as wide as its content in a column, without leaving the middle of a row.
+pub(crate) fn hugged(element: impl IntoElement) -> View {
+    view().items_start().flex_shrink(1.0).min_h(auto()).child(element)
+}
+
+/// The look of a button that opens a popup: [`face`], shaded while the popup shows.
+pub(crate) fn opener(button: nsh_base::ButtonElement, look: impl Fn() -> ButtonVariant + Copy + 'static) -> nsh_base::ButtonElement {
+    Styled::expanded(face(button.min_w(touch_min()).flex_row().items_center().gap(space::S2), look), |s| s.bg(color::accent))
+}
+
+/// The chevron of an [`opener`], turned while `open`.
+pub(crate) fn chevron(open: Signal<bool>) -> View {
+    turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))
+}
+
+/// A row of a menu that picks one of several: `name`, with a check at its end while `on`.
+pub(crate) fn choice(name: impl Fn() -> SharedString + Copy + 'static, on: impl Fn() -> bool + Copy + 'static, choose: impl Fn() + 'static) -> nsh_base::MenuItemElement {
+    let item = nsh_base::menu_item()
+        .role(AccessibilityRole::MenuItemRadio)
+        .checked(move || Some(on()))
+        .accessibility_label(move || Some(name()))
+        .on_select(choose)
+        .style_with(|s| row(s, Size::Default))
+        .text_color(color::popover_foreground)
+        .hover(|s| s.bg(color::accent))
+        .focus(|s| s.bg(color::accent))
+        .child(text(name).number_of_lines(1).flex_1())
+        .child(dynamic(move || on().then(|| icon().glyph(IconGlyph::Check).size(Size::Small))));
+    state_transition(item)
+}
+
+/// A menu the arrow keys and typed letters move through; on phones a sheet that a swipe down closes.
 #[component]
 pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
     let open = signal(false);
-    let turn = animated_value(0.0);
-    effect(move || animate(&turn, if open.get() { std::f32::consts::PI } else { 0.0 }, motion::BASE, motion::OUT));
-    let context = move || props.variant.get() == MenuVariant::Context;
-    let rows = move || {
-        view().min_w(space::S16 * 4.0).py(space::S1).children((0..props.groups.with(Vec::len)).map(move |g| {
-            let heading = move || props.groups.with(|t| t.get(g).cloned().unwrap_or_default());
-            let count = props.items.with(|t| t.get(g).map_or(0, Vec::len));
-            view()
-                .accessible(true)
-                .role(AccessibilityRole::Group)
-                .label(heading)
-                .border_t(if g > 0 { stroke::BORDER } else { space::S0 })
-                .border_color(color::border)
-                .child(typeset(text(heading), text::CAPTION).px(space::S3).pt(space::S2).pb(space::S1).text_color(color::muted_foreground).style_when(move || heading().is_empty(), |s| s.hidden()))
-                .children((0..count).map(move |i| {
-                    let name = move || props.items.with(|t| t.get(g).and_then(|row| row.get(i)).cloned().unwrap_or_default());
-                    menu_item()
-                        .label(name)
-                        .shortcut(move || props.shortcuts.with(|t| t.get(g).and_then(|row| row.get(i)).map(|s| SharedString::from(s.trim().to_string())).unwrap_or_default()))
-                        .disabled(move || props.disabled.with(|d| d.contains(&name())))
-                        .variant(move || if props.danger.with(|d| d.contains(&name())) { MenuItemVariant::Destructive } else { MenuItemVariant::Default })
-                        .on_select(move || cx.emit(MenuEvent::Select(g as u32, i as u32)))
-                }))
-        }))
+    let count = move |g: usize| props.items.with(|t| t.get(g).map_or(0, Vec::len));
+    let filled = move || (0..props.items.with(Vec::len)).filter(|g| count(*g) > 0).collect::<Vec<_>>();
+    let group = move |index: ReadSignal<usize>, place: ReadSignal<usize>| {
+        let g = index.get_untracked();
+        let title = move || props.groups.with(|t| t.get(g).cloned().unwrap_or_default());
+        let action = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+            let i = index.get_untracked();
+            let name = move || props.items.with(|t| t.get(g).and_then(|row| row.get(i)).cloned().unwrap_or_default());
+            menu_item()
+                .label(name)
+                .shortcut(move || props.shortcuts.with(|t| t.get(g).and_then(|row| row.get(i)).cloned().unwrap_or_default()))
+                .disabled(move || props.disabled.with(|d| d.contains(&name())))
+                .variant(move || if props.danger.with(|d| d.contains(&name())) { MenuItemVariant::Destructive } else { MenuItemVariant::Default })
+                .on_select(move || cx.emit(MenuEvent::Select(g as u32, i as u32)))
+        };
+        view()
+            .role(AccessibilityRole::Group)
+            .label(title)
+            .child(dynamic(move || (place.get() > 0).then(divider)))
+            .child(dynamic(move || (!title().is_empty()).then(|| text(title).number_of_lines(1).style_with(heading))))
+            .child(each(move || (0..count(g)).collect::<Vec<_>>(), |i: &usize| *i, action))
     };
-    let follow = move |e: &nsh_base::MenuEvent| {
-        if let nsh_base::MenuEvent::OpenChange(next, _) = e {
-            open.set(*next);
-        }
-    };
-    let key = move || {
-        state_transition(nsh_base::button())
-        .accessibility_label(move || Some(props.label.get()))
-        .flex_row()
-        .items_center()
-        .gap(space::S2)
-        .self_start()
-        .h(touch_height(size::CONTROL))
-        .px(space::S3)
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if open.get() { color::muted() } else { color::card() })
-        .hover(|s| s.bg(color::muted))
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(props.trigger), text::LABEL).text_color(color::foreground))
-        .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)))
+    let list = move || rows().child(each(filled, |g: &usize| *g, group));
+    let button = move || {
+        opener(nsh_base::button(), || ButtonVariant::Outline)
+            .accessibility_label(move || Some(props.label.get()))
+            .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL)))
+            .h(size::CONTROL)
+            .pl(space::S4)
+            .pr(space::S3)
+            .child(text(props.trigger).number_of_lines(1))
+            .child(chevron(open))
     };
     let area = move || {
-        view()
-        .accessible(true)
-        .focusable(true)
-        .role(AccessibilityRole::Button)
-        .label(props.label)
-        .min_h(size::CONTROL * 3.0)
-        .p(space::S4)
-        .justify_center()
-        .items_center()
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_dashed()
-        .border_color(move || if open.get() { color::primary() } else { color::foreground() })
-        .bg(color::muted)
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(props.trigger), text::BODY).text_center().px(space::S2).bg(color::card).text_color(color::foreground))
+        state_transition(view())
+            .accessible(true)
+            .focusable(true)
+            .role(AccessibilityRole::Button)
+            .label(props.label)
+            .min_h(px(AREA))
+            .p(space::S6)
+            .items_center()
+            .justify_center()
+            .rounded(radius::LG)
+            .border(stroke::BORDER)
+            .border_color(move || if open.get() { color::ring() } else { color::border() })
+            .bg(raised)
+            .focus_visible(ringed)
+            .child(typeset(text(props.trigger), text::BODY).text_center().text_color(color::muted_foreground))
     };
-    view().w_full().child(dynamic(move || {
-        if context() {
+    dynamic(move || {
+        if props.variant.get() == MenuVariant::Context {
             nsh_base::context_menu()
-                .offset(space::S1)
-                .popup_style(popup)
+                .offset(DROP)
+                .margin(space::S2)
+                .popup_style(surface)
                 .popup_starting_style(popup_away)
                 .popup_ending_style(popup_away)
+                .backdrop_style(scrim_style)
                 .on_open_change(move |e: &nsh_base::ContextMenuEvents| {
                     if let nsh_base::ContextMenuEvents::OpenChange(next, _) = e {
                         open.set(*next);
                     }
                 })
                 .trigger(area())
-                .child(rows())
+                .child(list())
                 .into_element()
         } else {
-            nsh_base::menu()
-                .placement(Placement::Bottom)
-                .align(Align::Start)
-                .offset(space::S1)
-                .popup_style(popup)
+            let menu = nsh_base::menu()
+                .offset(DROP)
+                .margin(space::S2)
+                .popup_style(surface)
                 .popup_starting_style(popup_away)
                 .popup_ending_style(popup_away)
-                .on_open_change(follow)
-                .trigger(key())
-                .child(rows())
-                .into_element()
+                .backdrop_style(scrim_style)
+                .on_open_change(move |e: &nsh_base::MenuEvent| {
+                    if let nsh_base::MenuEvent::OpenChange(next, _) = e {
+                        open.set(*next);
+                    }
+                })
+                .trigger(button())
+                .child(list());
+            hugged(menu).into_element()
         }
-    }))
+    })
 }

@@ -1,26 +1,23 @@
-import { signal, Text, View } from "nsh";
+import { signal, View } from "nsh";
 import { TableOfContents } from "ely/shadcn";
 import { copy } from "../copy/navigation";
 import { Section } from "../section";
 
-const HEADINGS = copy.toc.headings.split(" | ").map((row) => row.split(" / "));
-const BODIES = copy.toc.bodies.split(" | ");
+const HEADINGS = copy.toc.headings.split(" | ");
+const LEVELS = [0, 1, 1, 0, 1, 1, 0];
 
-/** 0177 TableOfContents: the vermilion stop slides down the rail to the section in view. */
+/** 0177 TableOfContents: beside a line that marks the heading in view, or with section numbers. */
 export function Demo() {
-  const at = signal(0);
-  const toc = (variant?: "numbered") => (
-    <TableOfContents title={copy.toc.title} headings={HEADINGS.map((row) => row[1])} levels={HEADINGS.map((row) => Number(row[0]) - 1)} current={at()} label={copy.toc.current_a11y} variant={variant} onJump={({ index }) => at.set(index)} />
+  const at = signal(1);
+  const contents = (variant?: "numbered") => (
+    <View class="w-60">
+      <TableOfContents title={copy.toc.title} headings={HEADINGS} levels={LEVELS} current={at()} label={copy.toc.current_a11y} variant={variant} onJump={({ index }) => at.set(index)} />
+    </View>
   );
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-6">
-          <View class="w-64">{toc()}</View>
-          <View class="w-64">{toc("numbered")}</View>
-        </View>
-      </Section>
-      <Text class="w-full max-w-96 text-sm text-muted-foreground">{BODIES[at()]}</Text>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>{contents()}</Section>
+      <Section title={copy.looks.numbered}>{contents("numbered")}</Section>
     </View>
   );
 }

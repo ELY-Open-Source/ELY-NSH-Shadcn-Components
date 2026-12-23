@@ -1,22 +1,30 @@
-//! 0174 MegaMenu: top-level names that open wide panels of link columns beside a featured note (reference image 1 parts list columns, image 6 header strip).
+//! 0174 MegaMenu: the menus of a website's header, each a wide panel of link columns with a featured note beside them.
 
-use nsh_core::{TransformKind, prelude::*};
+use std::time::Duration;
+
+use nsh_base::OpenChangeReason;
+use nsh_core::{prelude::*, time::now};
 
 use crate::{
-    ButtonVariant, Size, button,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
+    Size,
+    adaptive::{touch_height, touch_min, touch_slop},
+    motion::state_transition,
+    styled::{
+        button::{ButtonVariant, button},
+        look::{heading, popup, popup_away, ringed},
+        menu::{chevron, opener},
+        text::typeset,
+    },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
-/// The look of a [`MegaMenu`]; `panel` is the zero value.
+/// The look of a [`MegaMenu`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MegaMenuVariant {
-    /// Card panels, the feature on an ink plate.
+    /// Link columns, the featured note beside them.
     #[default]
-    Panel,
-    /// Columns only, no feature plate.
+    Default,
+    /// Link columns alone, whatever `feature` says.
     Columns,
 }
 
@@ -25,16 +33,19 @@ pub enum MegaMenuVariant {
 pub struct MegaMenuProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The top-level names.
+    /// The names of the menus.
     #[prop(default)]
     pub triggers: Prop<Vec<SharedString>>,
-    /// The column headings of each name's panel.
+    /// The headings of each menu's columns.
     #[prop(default)]
     pub columns: Prop<Vec<Vec<SharedString>>>,
-    /// The links of every column, columns counted across all panels in order.
+    /// The links of every column, the columns counted across all menus in order.
     #[prop(default)]
     pub links: Prop<Vec<Vec<SharedString>>>,
-    /// The featured note: its title, its text and its key.
+    /// A line under each link, in the shape of `links`; missing ones show nothing.
+    #[prop(default)]
+    pub notes: Prop<Vec<Vec<SharedString>>>,
+    /// The featured note: its title, its text and the label of its button; empty shows none.
     #[prop(default)]
     pub feature: Prop<Vec<SharedString>>,
     /// The look.
@@ -45,128 +56,159 @@ pub struct MegaMenuProps {
 /// What a [`MegaMenu`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum MegaMenuEvent {
-    /// A link was followed: its column, counted across all panels, and its index in the column.
+    /// A link was followed: its column, counted across all menus, and its index in the column.
     #[args(column, link)]
     Open(u32, u32),
-    /// The feature's key was pressed.
+    /// The button of the featured note was pressed.
     Feature,
 }
 
-/// A mega menu: the pointer over a name opens its panel, the links under it draw a vermilion underline.
+/// The width of a column and of the featured note where there is room for them: 208 pt.
+const COLUMN: f32 = space::S16.0 * 3.25;
+
+/// How long the pointer may be away before the menu it opened closes.
+const LINGER: f32 = motion::SLOW;
+
+/// How long after the pointer opened a menu a press on its name does not close it.
+const SETTLE: f32 = motion::EMPHASIS;
+
+/// Names that open their panel under the pointer or on a press; it closes on a choice, a press outside, Escape, or once the pointer has left it.
 #[component]
 pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElement {
     let open = signal(None::<usize>);
-    let plain = move || props.variant.get() == MegaMenuVariant::Columns;
+    let (pointed, leaving) = (stored(None), stored(None::<Spawned<()>>));
+    let stay = move || {
+        if let Some(clock) = leaving.replace(None) {
+            clock.cancel();
+        }
+    };
+    let enter = move |t: usize| {
+        stay();
+        if open.get_untracked() != Some(t) {
+            pointed.replace(Some(now()));
+            open.set(Some(t));
+        }
+    };
+    let leave = move || {
+        stay();
+        leaving.replace(Some(set_timeout(Duration::from_millis(LINGER as u64), move || open.set(None))));
+    };
+    let compact = || horizontal_size_class() == SizeClass::Compact;
     let first = move |t: usize| props.columns.with(|c| c.iter().take(t).map(Vec::len).sum::<usize>());
     let note = move |at: usize| props.feature.with(|f| f.get(at).cloned().unwrap_or_default());
     let link = move |column: usize, i: usize| {
-        let hot = signal(false);
-        let under = animated_value(0.0);
-        effect(move || animate(&under, if hot.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-        let name = move || props.links.with(|l| l.get(column).and_then(|c| c.get(i)).cloned().unwrap_or_default());
-        state_transition(nsh_base::link())
-            .accessibility_label(move || Some(name()))
+        let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|l| l.get(column).and_then(|c| c.get(i)).cloned().unwrap_or_default());
+        let link = nsh_base::link()
+            .accessibility_label(move || Some(of(props.links)))
             .on_press(move || {
                 open.set(None);
                 cx.emit(MegaMenuEvent::Open(column as u32, i as u32));
             })
-            .on_mouse_enter(move |_: &MouseEvent| hot.set(true))
-            .on_mouse_leave(move |_: &MouseEvent| hot.set(false))
-            .self_start()
             .min_h(touch_height(size::CONTROL_SMALL))
             .justify_center()
-            .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::BODY).text_color(color::foreground))
-            .child(view().h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &under))
+            .gap(space::S0_5)
+            .p(space::S2)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .child(typeset(text(move || of(props.links)), text::LABEL))
+            .child(dynamic(move || (!of(props.notes).is_empty()).then(|| typeset(text(move || of(props.notes)), text::BODY).text_color(color::muted_foreground))));
+        state_transition(link)
     };
     let column = move |t: usize, c: usize| {
-        let at = first(t) + c;
-        let heading = move || props.columns.with(|cols| cols.get(t).and_then(|row| row.get(c)).cloned().unwrap_or_default());
-        let count = props.links.with(|l| l.get(at).map_or(0, Vec::len));
+        let title = move || props.columns.with(|cols| cols.get(t).and_then(|row| row.get(c)).cloned().unwrap_or_default());
+        let at = untracked(|| first(t)) + c;
         view()
-            .accessible(true)
             .role(AccessibilityRole::Group)
-            .label(heading)
-            .flex_1()
-            .min_w(space::S16 * 3.0)
-            .gap(space::S1)
-            .child(typeset(text(heading), text::CAPTION).pb(space::S1).border_b(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
-            .children((0..count).map(move |i| link(at, i)))
+            .label(title)
+            .style_when(move || !compact(), |s| s.w(px(COLUMN)).flex_shrink(1.0))
+            .child(text(title).style_with(heading))
+            .child(each(move || (0..props.links.with(|l| l.get(at).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, move |i, _| link(at, i.get_untracked())))
     };
-    let panel = move |t: usize| {
-        let count = props.columns.with(|c| c.get(t).map_or(0, Vec::len));
+    let feature = move || {
         view()
-            .flex_row()
-            .flex_wrap()
-            .gap(space::S6)
-            .p(space::S4)
-            .max_w(space::S16 * 16.0)
-            .children((0..count).map(move |c| column(t, c)))
-            .child(
-                view()
-                    .min_w(space::S16 * 4.0)
-                    .flex_1()
-                    .gap(space::S2)
-                    .p(space::S4)
-                    .rounded(radius::MD)
-                    .bg(color::foreground)
-                    .style_when(plain, |s| s.hidden())
-                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::primary))
-                    .child(typeset(text(move || note(0)), text::TITLE).text_color(color::background))
-                    .child(typeset(text(move || note(1)), text::BODY).text_color(color::background))
-                    .child(button().label(Prop::bind(move || note(2))).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(MegaMenuEvent::Feature))),
-            )
-    };
-    let entry = move |t: usize| {
-        let on = move || open.get() == Some(t);
-        let turn = animated_value(0.0);
-        effect(move || animate(&turn, if on() { std::f32::consts::PI } else { 0.0 }, motion::BASE, motion::OUT));
-        let name = move || props.triggers.with(|n| n.get(t).cloned().unwrap_or_default());
-        let trigger = state_transition(nsh_base::button())
-            .accessibility_label(move || Some(name()))
-            .on_mouse_enter(move |_: &MouseEvent| open.set(Some(t)))
-            .flex_row()
-            .items_center()
+            .style_when(move || !compact(), |s| s.w(px(COLUMN)).flex_shrink(1.0))
+            .items_start()
             .gap(space::S1)
-            .h(touch_height(size::CONTROL_LARGE))
-            .px(space::S3)
-            .border_b(stroke::BORDER)
-            .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::LABEL).text_color(color::foreground))
-            .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
-        nsh_base::popover()
-            .open(move || Some(on()))
-            .on_open_change(move |e: &nsh_base::PopoverEvent| {
-                if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
-                    if *next {
-                        open.set(Some(t));
-                    } else if on() {
+            .p(space::S4)
+            .rounded(radius::MD)
+            .bg(color::muted)
+            .child(typeset(text(move || note(0)), text::LABEL))
+            .child(typeset(text(move || note(1)), text::BODY).text_color(color::muted_foreground))
+            .child(dynamic(move || {
+                (!note(2).is_empty()).then(|| {
+                    button().label(move || note(2)).variant(ButtonVariant::Outline).size(Size::Small).mt(space::S3).on_press(move || {
                         open.set(None);
-                    }
+                        cx.emit(MegaMenuEvent::Feature);
+                    })
+                })
+            }))
+    };
+    let menu = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let t = index.get_untracked();
+        let name = move || props.triggers.with(|n| n.get(t).cloned().unwrap_or_default());
+        let (shown, room) = (signal(false), signal(None::<Points>));
+        let featured = move || props.variant.get() == MegaMenuVariant::Default && !note(0).is_empty();
+        let trigger = opener(nsh_base::button(), || ButtonVariant::Ghost)
+            .accessibility_label(move || Some(name()))
+            .on_mouse_enter(move |_: &MouseEvent| enter(t))
+            .on_mouse_leave(move |_: &MouseEvent| leave())
+            .min_w(touch_min())
+            .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL)))
+            .h(size::CONTROL)
+            .gap(space::S1)
+            .pl(move || if compact() { space::S2 } else { space::S3 })
+            .pr(move || if compact() { space::S1 } else { space::S2 })
+            .child(text(name).number_of_lines(1))
+            .child(chevron(shown));
+        let panel = move || {
+            scroll().max_h(move || room.get().unwrap_or_else(|| window().height)).child(
+                view()
+                    .on_mouse_enter(move |_: &MouseEvent| stay())
+                    .on_mouse_leave(move |_: &MouseEvent| leave())
+                    .p(space::S2)
+                    .gap(space::S2)
+                    .style_when(move || !compact(), |s| s.flex_row())
+                    .child(each(move || (0..props.columns.with(|c| c.get(t).map_or(0, Vec::len))).collect::<Vec<_>>(), |c: &usize| *c, move |c, _| column(t, c.get_untracked())))
+                    .child(dynamic(move || featured().then(feature))),
+            )
+        };
+        nsh_base::popover()
+            .open(move || Some(open.get() == Some(t)))
+            .on_open_change(move |e: &nsh_base::PopoverEvent| {
+                let nsh_base::PopoverEvent::OpenChange(next, reason) = e else { return };
+                let settling = pointed.get().is_some_and(|at| now().saturating_duration_since(at) < Duration::from_millis(SETTLE as u64));
+                if *next {
+                    open.set(Some(t));
+                } else if open.get_untracked() == Some(t) && !(settling && *reason == OpenChangeReason::TriggerPress) {
+                    open.set(None);
                 }
             })
-            .placement(Placement::Bottom)
+            .on_open(move || shown.set(true))
+            .on_close(move || shown.set(false))
+            .on_position(move |e: &nsh_base::PopoverEvent| {
+                if let nsh_base::PopoverEvent::Position(_, _, available) = e {
+                    room.set(Some(available.height));
+                }
+            })
             .align(Align::Start)
-            .offset(space::S1)
-            .popup_style(popup)
+            .offset(space::S3)
+            .margin(space::S2)
+            .popup_style(|s| popup(s).p(space::S0))
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .trigger(trigger)
-            .child(panel(t))
+            .child(panel())
     };
     view()
-        .accessible(true)
         .role(AccessibilityRole::Navigation)
         .label(props.label)
         .w_full()
         .flex_row()
         .flex_wrap()
-        .gap(space::S1)
-        .px(space::S2)
-        .bg(color::card)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(dynamic(move || view().flex_row().flex_wrap().children((0..props.triggers.with(Vec::len)).map(entry))))
+        .items_center()
+        .gap(move || if compact() { space::S0 } else { space::S1 })
+        .child(each(move || (0..props.triggers.with(Vec::len)).collect::<Vec<_>>(), |t: &usize| *t, menu))
 }

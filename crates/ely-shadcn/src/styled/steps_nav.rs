@@ -1,22 +1,26 @@
-//! 0172 StepsNav: the steps of a long task as a path to walk back along, the current step's work described (reference image 5 sequencer steps, image 1 numbered callouts).
+//! 0172 StepsNav: the steps of a task with what each is for; a finished one leads back to it.
 
-use nsh_core::{AccessibilityState, KeyEvent, ScrollbarSetting, TransformKind, prelude::*};
+use nsh_core::{AccessibilityCurrent, AccessibilityState, ScrollbarSetting, TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, text::typeset},
-    tokens::{color, motion, size, space, stroke, text},
+    adaptive::{touch_height, touch_min},
+    motion::{animate, spring, state_transition},
+    styled::{
+        icon::{IconGlyph, icon},
+        look::ringed,
+        text::{measure, typeset},
+    },
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`StepsNav`]; `column` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum StepsNavVariant {
-    /// Steps down a column, each with its description.
+    /// The steps down a column, each with its description.
     #[default]
     Column,
-    /// Steps along a row, the current description below.
+    /// The steps in a row, the description of the current one below.
     Row,
 }
 
@@ -25,19 +29,19 @@ pub enum StepsNavVariant {
 pub struct StepsNavProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The step names.
+    /// The names of the steps.
     #[prop(default)]
     pub steps: Prop<Vec<SharedString>>,
-    /// What each step does.
+    /// What each step is for; missing lines show nothing.
     #[prop(default)]
     pub descriptions: Prop<Vec<SharedString>>,
-    /// The step the user is on.
+    /// The index of the current step; the ones before it are finished. An index past the last finishes all.
     #[prop(default)]
     pub current: Prop<u32>,
-    /// What screen readers hear on a step; `{n}`, `{total}` and `{step}` fill in.
+    /// What screen readers say for a step: `{n}`, `{total}` and `{step}`; empty says its name.
     #[prop(default)]
     pub step: Prop<SharedString>,
-    /// What screen readers hear on a finished step; `{step}` is its name.
+    /// What screen readers say for a finished step, `{step}` what `step` says for it.
     #[prop(default)]
     pub done: Prop<SharedString>,
     /// The look.
@@ -53,100 +57,113 @@ pub enum StepsNavEvent {
     Change(u32),
 }
 
-/// A step path: finished steps fill ink with a check, the current one rings vermilion, going back draws the track in again.
+/// The side of a step's ring.
+const RING: Points = space::S6;
+
+/// The room between a ring and the line to the next one.
+const GAP: Points = space::S1;
+
+/// Rings joined by a line that fills as steps are finished; only finished steps take presses.
 #[component]
 pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElement {
     let row = move || props.variant.get() == StepsNavVariant::Row;
-    let current = signal(props.current.get_untracked() as usize);
-    effect(move || current.set(props.current.get() as usize));
+    let current = linked_signal(move || props.current.get() as usize);
     let total = move || props.steps.with(Vec::len);
     let name = move |i: usize| props.steps.with(|t| t.get(i).cloned().unwrap_or_default());
     let about = move |i: usize| props.descriptions.with(|t| t.get(i).cloned().unwrap_or_default());
     let said = move |i: usize| {
-        let place = props.step.with(|s| s.replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()).replace("{step}", &name(i)));
-        if i < current.get() { props.done.with(|d| d.replace("{step}", &place)) } else { place }
+        let place = props.step.with(|s| if s.is_empty() { name(i).to_string() } else { s.replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()).replace("{step}", &name(i)) });
+        SharedString::from(if i < current.get() && !props.done.with(|d| d.is_empty()) { props.done.with(|d| d.replace("{step}", &place)) } else { place })
     };
-    let stop = move |i: usize| {
-        let done = move || i < current.get();
-        let here = move || i == current.get();
-        let fill = animated_value(if done() { 1.0 } else { 0.0 });
-        effect(move || animate(&fill, if done() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-        state_transition(view())
-            .accessible(true)
-            .role(AccessibilityRole::Button)
-            .label(move || said(i))
-            .accessibility_state(move || AccessibilityState { disabled: !done(), selected: here(), ..AccessibilityState::default() })
+    let level = |on: bool| if on { 1.0 } else { 0.0 };
+    // The least width of a step in a row: its longest name on one line.
+    let column = computed(move || props.steps.with(|t| t.iter().map(|s| measure(s, text::LABEL)).fold(touch_min().0, f32::max)).ceil() + space::S4.0);
+    let step = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = index.get_untracked();
+        let (done, here) = (move || i < current.get(), move || i == current.get());
+        let last = move || i + 1 == total();
+        let (check, filled) = (animated_value(level(untracked(done))), animated_value(level(untracked(done))));
+        effect(move || spring(&check, level(done()), motion::SNAP));
+        effect(move || animate(&filled, level(done()), motion::SLOW, motion::OUT));
+        let ring = move || {
+            state_transition(view())
+                .size(RING)
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(radius::FULL)
+                .border(stroke::BORDER)
+                .border_color(move || if done() || here() { color::primary() } else { color::input() })
+                .bg(move || if done() { color::primary() } else { AdaptiveColor::TRANSPARENT })
+                .group_focus_visible(ringed)
+                .child(
+                    typeset(text((i + 1).to_string()), text::CAPTION)
+                        .tabular_nums()
+                        .opacity(move || if done() { 0.0_f32 } else { 1.0 })
+                        .style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight)))
+                        .text_color(move || if here() { color::foreground() } else { color::muted_foreground() }),
+                )
+                .child(view().absolute().text_color(color::primary_foreground).bind_transform(TransformKind::Scale, &check).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
+        };
+        let line = move || {
+            let fill = view().size_full().rounded(radius::FULL).bg(color::primary).origin_top_left();
+            let track = view().flex_1().rounded(radius::FULL).bg(color::border);
+            if row() {
+                track.h(stroke::LINE).child(fill.bind_transform(TransformKind::ScaleX, &filled))
+            } else {
+                track.w(stroke::LINE).min_h(space::S4).child(fill.bind_transform(TransformKind::ScaleY, &filled))
+            }
+        };
+        let title = move || {
+            typeset(text(move || name(i)).number_of_lines(1), text::BODY)
+                .underline()
+                .underline_offset(space::S1)
+                .text_decoration_color(AdaptiveColor::TRANSPARENT)
+                .style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight)))
+                .text_color(move || if done() || here() { color::foreground() } else { color::muted_foreground() })
+                .group_hover(move |s| s.text_decoration_color(move || if done() { color::foreground() } else { AdaptiveColor::TRANSPARENT }))
+        };
+        let content = dynamic(move || {
+            if row() {
+                view().gap(space::S2).child(view().flex_row().items_center().gap(GAP).pr(GAP).child(ring()).child((!last()).then(line))).child(title())
+            } else {
+                let words = view().flex_1().pt((RING - text::BODY.line_height) / 2.0).pb(if last() { space::S0 } else { space::S5 }).child(title()).child(dynamic(move || {
+                    (!about(i).is_empty()).then(|| typeset(text(move || about(i)), text::BODY).text_color(color::muted_foreground))
+                }));
+                view().flex_row().gap(space::S3).child(view().items_center().gap(GAP).pb(GAP).child(ring()).child((!last()).then(line))).child(words)
+            }
+        });
+        nsh_base::button()
+            .disabled(move || !done())
+            .accessibility_label(move || Some(said(i)))
+            .accessibility_state(move || AccessibilityState { current: here().then_some(AccessibilityCurrent::Step), ..AccessibilityState::default() })
             .on_press(move || {
-                if done() {
-                    current.set(i);
-                    cx.emit(StepsNavEvent::Change(i as u32));
-                }
+                current.set(i);
+                cx.emit(StepsNavEvent::Change(i as u32));
             })
-            .on_key_down(move |e: &KeyEvent| {
-                if done() && matches!(e.key.as_ref(), "Enter" | " ") {
-                    current.set(i);
-                    cx.emit(StepsNavEvent::Change(i as u32));
-                }
-            })
-            .focusable(true)
-            .flex_row()
-            .items_center()
-            .gap(space::S3)
-            .min_h(touch_height(size::CONTROL))
-            .style_when(row, |s| s.flex_col().gap(space::S1))
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted))
-            .child(
-                view()
-                    .relative()
-                    .size(size::CONTROL_SMALL)
-                    .items_center()
-                    .justify_center()
-                    .border(stroke::BORDER)
-                    .border_color(move || if here() { color::primary() } else if done() { color::foreground() } else { color::border() })
-                    .bg(color::card)
-                    .child(view().absolute().inset(space::S0).bg(color::foreground).bind_transform(TransformKind::Scale, &fill))
-                    .child(view().text_color(color::background).style_when(move || !done(), |s| s.hidden()).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
-                    .child(typeset(text(format!("{}", i + 1)), text::CAPTION).text_color(move || if here() { color::primary() } else { color::muted_foreground() }).style_when(done, |s| s.hidden())),
-            )
-            .child(
-                view()
-                    .flex_1()
-                    .gap(space::S1)
-                    .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if here() || done() { color::foreground() } else { color::muted_foreground() }))
-                    .child(typeset(text(move || about(i)), text::BODY).text_color(color::muted_foreground).style_when(row, |s| s.hidden())),
-            )
+            .group()
+            .min_h(touch_height(RING))
+            .style_when(row, move |s| s.flex_1().basis(space::S0).min_w(move || px(column.get())))
+            .child(content)
     };
-    let track = move |i: usize| {
-        let lit = animated_value(if i < current.get_untracked() { 1.0 } else { 0.0 });
-        effect(move || animate(&lit, if i < current.get() { 1.0 } else { 0.0 }, motion::SLOW, motion::OUT));
-        view()
-            .relative()
-            .bg(color::border)
-            .style_when(row, |s| s.flex_1().h(stroke::BORDER).mt(size::CONTROL_SMALL / 2.0))
-            .style_when(move || !row(), |s| s.w(stroke::BORDER).h(space::S4).ml(size::CONTROL_SMALL / 2.0))
-            .child(view().absolute().inset(space::S0).bg(color::primary).origin_top_left().bind_transform(TransformKind::Scale, &lit))
+    let note = move || {
+        dynamic(move || {
+            let at = current.get();
+            (row() && !about(at).is_empty()).then(|| typeset(text(move || about(at)), TypeStyle { ..text::BODY }).text_color(color::muted_foreground))
+        })
     };
+    let steps = move || each(move || (0..total()).collect::<Vec<_>>(), |i: &usize| *i, step);
     view()
-        .accessible(true)
         .role(AccessibilityRole::List)
         .label(props.label)
         .w_full()
-        .gap(space::S3)
-        .child(scroll().horizontal().w_full().scrollbar(ScrollbarSetting::Hidden).child(dynamic(move || {
-            let n = total();
-            view().style_when(row, |s| s.flex_row().items_start().min_w(space::S16 * 2.5 * n as f32)).children((0..n).flat_map(move |i| {
-                let line = (i + 1 < n).then(|| track(i).into_element());
-                std::iter::once(stop(i).into_element()).chain(line)
-            }))
-        })))
-        .child(
-            typeset(text(move || about(current.get())), text::BODY)
-                .p(space::S3)
-                .border_l(stroke::BORDER)
-                .border_color(color::primary)
-                .bg(color::muted)
-                .text_color(color::foreground)
-                .style_when(move || !row(), |s| s.hidden()),
-        )
+        .gap(space::S4)
+        .child(dynamic(move || {
+            if row() {
+                scroll().horizontal().scrollbar(ScrollbarSetting::Hidden).child(view().flex_row().min_w(relative(1.0)).child(steps())).into_element()
+            } else {
+                view().child(steps()).into_element()
+            }
+        }))
+        .child(note())
 }

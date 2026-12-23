@@ -1,23 +1,27 @@
-//! 0168 MenuBar: an app's menus in a strip, each dropping its actions with their shortcuts (reference image 1 title block strip, image 3 DROPDOWN).
+//! 0168 MenuBar: an app's menus side by side, each dropping its actions with their shortcuts.
 
 use nsh_core::{KeyEvent, prelude::*};
 
 use crate::{
-    menu_item,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
-    styled::{look::{popup, popup_away}, text::typeset},
-    tokens::{color, radius, size, space, stroke, text},
+    styled::{
+        look::{popup_away, raised, ringed, scrim_style},
+        menu::{DROP, hugged, rows, surface},
+        menu_item::menu_item,
+        text::typeset,
+    },
+    tokens::{color, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`MenuBar`]; `strip` is the zero value.
+/// The look of a [`MenuBar`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MenuBarVariant {
-    /// A card strip ruled in ink below; the open menu's name fills ink.
+    /// A bordered bar around the names.
     #[default]
-    Strip,
-    /// An ink strip; the open menu's name fills vermilion.
-    Ink,
+    Default,
+    /// The names alone, for a title bar or a header.
+    Ghost,
 }
 
 /// The props of [`MenuBar`].
@@ -25,13 +29,13 @@ pub enum MenuBarVariant {
 pub struct MenuBarProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The menu names.
+    /// The names of the menus.
     #[prop(default)]
     pub menus: Prop<Vec<SharedString>>,
     /// The actions of each menu.
     #[prop(default)]
     pub items: Prop<Vec<Vec<SharedString>>>,
-    /// The shortcut of each action, in the shape of `items`.
+    /// The shortcut of each action, in the shape of `items`; an empty one shows none.
     #[prop(default)]
     pub shortcuts: Prop<Vec<Vec<SharedString>>>,
     /// The look.
@@ -47,84 +51,106 @@ pub enum MenuBarEvent {
     Select(u32, u32),
 }
 
-/// A menu strip: with one menu open, the pointer over another name or Left and Right move the open menu across.
+/// How far the names stand from the bar's edges.
+const INSET: Points = space::S1;
+
+/// A bar whose names scroll sideways where they do not fit; with one menu open, the pointer over another name or Left and Right open that one.
 #[component]
 pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement {
-    let ink = move || props.variant.get() == MenuBarVariant::Ink;
+    let ghost = move || props.variant.get() == MenuBarVariant::Ghost;
     let open = signal(None::<usize>);
+    // The names, and the menu the arrow keys opened: the focus follows to its name.
+    let (names, keyed) = (stored(Vec::<ElementRef>::new()), stored(None::<usize>));
     let count = move || props.menus.with(Vec::len);
-    let step = move |e: &KeyEvent| {
-        let (Some(at), n) = (open.get_untracked(), count()) else { return };
+    // The menu `e` leads to from menu `at`, around the ends.
+    let beside = move |at: usize, e: &KeyEvent| {
+        let n = untracked(count);
         match e.key.as_ref() {
-            "ArrowRight" if n > 0 => open.set(Some((at + 1) % n)),
-            "ArrowLeft" if n > 0 => open.set(Some((at + n - 1) % n)),
-            _ => {}
+            "ArrowRight" if n > 0 => Some((at + 1) % n),
+            "ArrowLeft" if n > 0 => Some((at + n - 1) % n),
+            _ => None,
         }
     };
-    let menu = move |m: usize| {
+    let menu = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let m = index.get_untracked();
         let on = move || open.get() == Some(m);
         let name = move || props.menus.with(|t| t.get(m).cloned().unwrap_or_default());
-        let size = props.items.with(|t| t.get(m).map_or(0, Vec::len));
-        let trigger = state_transition(nsh_base::button())
+        let node = element_ref();
+        names.with(|n| {
+            n.truncate(m);
+            n.push(node);
+        });
+        let button = nsh_base::button()
+            .element_ref(&node)
             .accessibility_label(move || Some(name()))
             .on_mouse_enter(move |_: &MouseEvent| {
                 if open.get_untracked().is_some_and(|at| at != m) {
                     open.set(Some(m));
                 }
             })
-            .h(touch_height(size::CONTROL))
+            .h(touch_height(size::CONTROL_SMALL - INSET))
+            .min_w(touch_min())
+            .items_center()
             .justify_center()
-            .px(space::S3)
+            .px(space::S2)
             .rounded(radius::SM)
-            .bg(move || match (on(), ink()) {
-                (true, true) => color::primary(),
-                (true, false) => color::foreground(),
-                _ => AdaptiveColor::TRANSPARENT,
-            })
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::LABEL).text_color(move || match (on(), ink()) {
-                (true, true) => color::primary_foreground(),
-                (true, false) | (false, true) => color::background(),
-                (false, false) => color::foreground(),
-            }));
-        nsh_base::menu()
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(color::foreground)
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .child(typeset(text(name).number_of_lines(1), text::LABEL));
+        let action = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+            let i = index.get_untracked();
+            let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|t| t.get(m).and_then(|row| row.get(i)).cloned().unwrap_or_default());
+            menu_item().label(move || of(props.items)).shortcut(move || of(props.shortcuts)).on_select(move || cx.emit(MenuBarEvent::Select(m as u32, i as u32)))
+        };
+        let actions = move || each(move || (0..props.items.with(|t| t.get(m).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, action);
+        let drop = nsh_base::menu()
             .open(move || Some(on()))
             .on_open_change(move |e: &nsh_base::MenuEvent| {
                 if let nsh_base::MenuEvent::OpenChange(next, _) = e {
                     if *next {
                         open.set(Some(m));
-                    } else if on() {
+                    } else if open.get_untracked() == Some(m) {
                         open.set(None);
                     }
                 }
             })
-            .placement(Placement::Bottom)
-            .align(Align::Start)
-            .offset(space::S1)
-            .popup_style(popup)
+            .on_open(move || {
+                if keyed.replace(None) == Some(m) {
+                    node.focus();
+                }
+            })
+            .offset(DROP + INSET)
+            .margin(space::S2)
+            .popup_style(surface)
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
-            .trigger(trigger)
-            .child(view().min_w(space::S16 * 4.0).py(space::S1).on_key_down(step).children((0..size).map(move |i| {
-                menu_item()
-                    .label(move || props.items.with(|t| t.get(m).and_then(|row| row.get(i)).cloned().unwrap_or_default()))
-                    .shortcut(move || props.shortcuts.with(|t| t.get(m).and_then(|row| row.get(i)).map(|s| SharedString::from(s.trim().to_string())).unwrap_or_default()))
-                    .on_select(move || cx.emit(MenuBarEvent::Select(m as u32, i as u32)))
-            })))
+            .backdrop_style(scrim_style)
+            .trigger(state_transition(Styled::expanded(button, |s| s.bg(color::accent))))
+            .child(
+                rows()
+                    .on_key_down(move |e: &KeyEvent| {
+                        if let Some(next) = beside(m, e) {
+                            keyed.replace(Some(next));
+                            open.set(Some(next));
+                        }
+                    })
+                    .child(actions()),
+            );
+        view()
+            .on_key_down(move |e: &KeyEvent| {
+                if open.get_untracked().is_none() && let Some(node) = beside(m, e).and_then(|next| names.with(|n| n.get(next).copied())) {
+                    node.focus();
+                }
+            })
+            .child(drop)
     };
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Menubar)
-        .label(props.label)
-        .w_full()
-        .flex_row()
-        .items_center()
-        .gap(space::S1)
-        .px(space::S2)
-        .py(space::S1)
-        .bg(move || if ink() { color::foreground() } else { color::card() })
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S1).children((0..count()).map(menu))))
+    let bar = view()
+        .max_w(relative(1.0))
+        .rounded(radius::MD)
+        .style_when(move || !ghost(), |s| s.p(INSET - stroke::BORDER).border(stroke::BORDER).border_color(color::border).bg(raised).shadow(shadow::XS))
+        .child(scroll().horizontal().child(view().flex_row().items_center().gap(space::S1).child(each(move || (0..count()).collect::<Vec<_>>(), |m: &usize| *m, menu))));
+    hugged(bar).role(AccessibilityRole::Menubar).label(props.label)
 }

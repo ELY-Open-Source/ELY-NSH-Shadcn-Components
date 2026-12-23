@@ -4,23 +4,29 @@ import { copy } from "../copy/navigation";
 import { Section } from "../section";
 
 const GROUPS = copy.palette.groups.split(" | ");
-const ROWS = copy.palette.commands.split(" | ").map((row) => row.split(" / "));
-const KEYS = copy.palette.shortcuts.split("|").map((key) => key.trim());
-const grouped = (values: string[]) => GROUPS.map((_, g) => values.filter((_, i) => Number(ROWS[i][0]) === g));
+const COMMANDS = [copy.palette.pages, copy.palette.actions, copy.palette.team].map((commands) => commands.split(" | "));
+const SHORTCUTS = [["G D", "G O", "G U"], ["⌘N", "⇧⌘R", ""], ["⌘I", ""]];
 
-/** 0171 CommandPalette: ⌘K drops the panel in; typing narrows the commands and the highlighted row lights its tick. */
+/** 0171 CommandPalette: in the page, or over it from a button and ⌘K. */
 export function Demo() {
-  const palette = (variant?: "inline") => (
-    <CommandPalette label={copy.palette.label} trigger={copy.palette.open} placeholder={copy.palette.placeholder} groups={GROUPS} commands={grouped(ROWS.map((row) => row[1]))} shortcuts={grouped(KEYS)} empty={copy.palette.empty} variant={variant} />
+  const palette = (variant: "inline" | "modal") => (
+    <CommandPalette
+      label={copy.palette.label}
+      trigger={copy.palette.open}
+      placeholder={copy.palette.placeholder}
+      groups={GROUPS}
+      commands={COMMANDS}
+      shortcuts={SHORTCUTS}
+      empty={copy.palette.empty}
+      variant={variant}
+    />
   );
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6 w-full max-w-96">
-          {palette()}
-          {palette("inline")}
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <View class="w-full max-w-md">{palette("inline")}</View>
       </Section>
+      <Section title={copy.looks.button}>{palette("modal")}</Section>
     </View>
   );
 }

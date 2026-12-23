@@ -1,46 +1,50 @@
-//! 0178 Spotlight: one large search over every kind of thing in the app, narrowed by category, the highlighted result previewed (reference image 9 db.query console, image 8 readout window).
+//! 0178 Spotlight: one search over every kind of thing in the app, narrowed by kind, the highlighted result shown beside the list.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    Size, ToggleButtonVariant, search_field, toggle_button,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    Size,
+    styled::{
+        command_palette::{id_of, list_height, place_of, rule, search_bar, search_entry, search_mark},
+        look::{self, heading, row, row_states},
+        nav_bar::{fits, strut},
+        text::typeset,
+        toggle_button::{ToggleButtonVariant, toggle_button},
+    },
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The look of a [`Spotlight`]; `preview` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SpotlightVariant {
-    /// Results beside a preview of the highlighted one; stacked when narrow.
+    /// The names beside a pane with the highlighted result and its detail; the pane moves below where there is little room.
     #[default]
     Preview,
-    /// Results only, each with its detail on a second line.
+    /// The names, each with its detail under it.
     List,
 }
 
 /// The props of [`Spotlight`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SpotlightProps {
-    /// What screen readers call it.
+    /// What screen readers call the search and its field.
     pub label: Prop<SharedString>,
-    /// The search field's hint.
+    /// The hint in the search field.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// The categories.
+    /// The kinds of results: a button for each that shows only those, and the headings over them.
     #[prop(default)]
     pub categories: Prop<Vec<SharedString>>,
-    /// The results of each category.
+    /// The results of each kind.
     #[prop(default)]
     pub results: Prop<Vec<Vec<SharedString>>>,
     /// The detail of each result, in the shape of `results`.
     #[prop(default)]
     pub details: Prop<Vec<Vec<SharedString>>>,
-    /// The keys line under the results.
+    /// A line about the keys under the results, not shown on touch screens; empty shows none.
     #[prop(default)]
     pub hint: Prop<SharedString>,
-    /// Shown when nothing matches; `{query}` is the search.
+    /// Shown when nothing matches; `{query}` is what was typed.
     #[prop(default)]
     pub empty: Prop<SharedString>,
     /// The look.
@@ -58,144 +62,114 @@ pub enum SpotlightEvent {
     Close,
 }
 
-/// A spotlight search: the highlight band slides between results, the preview rises in with each new one.
+/// The rows that show before the results scroll, with their details and without.
+const ROWS: (f32, f32) = (6.5, 4.5);
+
+/// Under this width the pane stands below the results.
+const FOLD: f32 = space::S16.0 * 8.0;
+
+/// Typing narrows the results, the arrow keys and the pointer move the highlight, Return opens it; Escape clears the search, then asks to close.
 #[component]
 pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoElement {
     let list = move || props.variant.get() == SpotlightVariant::List;
-    let query = signal(String::new());
-    let only = signal(None::<usize>);
-    let hot = signal(0_usize);
-    let fold = signal(false);
-    let name = move |c: usize, i: usize| props.results.with(|r| r.get(c).and_then(|row| row.get(i)).cloned().unwrap_or_default());
-    let detail = move |c: usize, i: usize| props.details.with(|r| r.get(c).and_then(|row| row.get(i)).cloned().unwrap_or_default());
-    let found = move || {
-        let q = query.get().to_lowercase();
+    let (query, only, highlighted, wide) = (signal(SharedString::default()), signal(None::<usize>), signal(None::<(usize, usize)>), signal(f32::MAX));
+    let pick = move |from: Prop<Vec<Vec<SharedString>>>, (c, i): (usize, usize)| from.with(|r| r.get(c).and_then(|row| row.get(i)).cloned().unwrap_or_default());
+    let items = computed(move || {
+        let kind = move |c: usize| props.categories.with(|t| t.get(c).cloned().unwrap_or_default());
         props.results.with(|r| {
-            r.iter()
-                .enumerate()
-                .filter(|(c, _)| only.get().is_none_or(|o| o == *c))
-                .flat_map(|(c, row)| row.iter().enumerate().filter(|(_, n)| n.to_lowercase().contains(&q)).map(move |(i, _)| (c, i)))
-                .collect::<Vec<_>>()
+            let shown = r.iter().enumerate().filter(|(c, _)| only.get().is_none_or(|o| o == *c));
+            shown.flat_map(|(c, row)| row.iter().enumerate().map(move |(i, name)| nsh_base::CommandItem::new(id_of(c, i), name.clone()).group(kind(c)))).collect::<Vec<_>>()
+        })
+    });
+    let none = computed(move || {
+        let wanted = query.get().trim().to_lowercase();
+        items.with(|items| !items.iter().any(|item| item.label.to_lowercase().contains(&wanted)))
+    });
+    let roomy = computed(move || fits(FOLD, wide));
+    let split = computed(move || !list() && !none.get() && roomy.get());
+    let kinds = move || {
+        let kind = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+            let c = index.get_untracked();
+            toggle_button()
+                .label(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default()))
+                .pressed(move || only.get() == Some(c))
+                .variant(ToggleButtonVariant::Outline)
+                .size(Size::Small)
+                .on_change(move |on: &bool| only.set(on.then_some(c)))
+        };
+        scroll().horizontal().max_w(relative(1.0)).child(view().flex_row().gap(space::S1).py(space::S1_5).child(each(move || (0..props.categories.with(Vec::len)).collect::<Vec<_>>(), |c: &usize| *c, kind)))
+    };
+    let pane = move || {
+        let shown = move || highlighted.get().filter(|_| !list() && !none.get());
+        dynamic(move || {
+            shown().map(|at| {
+                view()
+                    .gap(space::S1)
+                    .p(space::S4)
+                    .border_color(color::border)
+                    .style_with(move |s| if split.get() { s.border_l(stroke::BORDER) } else { s.border_t(stroke::BORDER) })
+                    .child(typeset(text(move || props.categories.with(|t| t.get(at.0).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
+                    .child(typeset(text(move || pick(props.results, at)), text::TITLE))
+                    .child(typeset(text(move || pick(props.details, at)), text::BODY).text_color(color::muted_foreground))
+            })
         })
     };
-    let open = move |(c, i): (usize, usize)| cx.emit(SpotlightEvent::Open(c as u32, i as u32));
-    let typing = signal(false);
-    effect(move || {
-        if !typing.get() {
-            return;
-        }
-        let keys = KeyOptions { when: When::Always, repeat: true, for_focus: true, ..KeyOptions::default() };
-        on_key_with("down", keys.clone(), move |_| hot.update(|h| *h = (*h + 1).min(found().len().saturating_sub(1))));
-        on_key_with("up", keys, move |_| hot.update(|h| *h = h.saturating_sub(1)));
-        if query.with(String::is_empty) {
-            on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| cx.emit(SpotlightEvent::Close));
-        }
+    let search = nsh_base::command()
+        .items(items)
+        .placeholder(move || Some(props.placeholder.get()))
+        .accessibility_label(move || Some(props.label.get()))
+        .on_query_change(move |q: &SharedString| query.set(q.clone()))
+        .on_highlight_change(move |id: &Option<SharedString>| highlighted.set(id.as_deref().and_then(place_of)))
+        .on_select(move |id: &SharedString| {
+            if let Some((c, i)) = place_of(id) {
+                cx.emit(SpotlightEvent::Open(c as u32, i as u32));
+            }
+        })
+        .on_cancel(move || cx.emit(SpotlightEvent::Close))
+        .search_prefix(search_mark())
+        .search_suffix(view().max_w(relative(1.0)).child(dynamic(move || (!props.categories.with(Vec::is_empty)).then(kinds))))
+        .search_bar_style(move |s| search_bar(s).col_span_full().style_when(move || !roomy.get(), |s| s.flex_wrap().gap_y(space::S0)))
+        .search_style(move |s| search_entry(s).style_when(move || !roomy.get(), |s| s.basis(relative(0.8))))
+        .list_style(move |s| s.p(space::S1).max_h(move || list_height(if list() { ROWS.0 } else { ROWS.1 })).style_when(move || split.get(), |s| s.h(list_height(ROWS.1))).style_when(move || none.get(), |s| s.hidden()))
+        .item_class(Some(row_states()))
+        .item_style(move |s| row(s, Size::Default).style_when(list, |s| s.h(auto()).py(space::S1_5)))
+        .group_style(heading)
+        .separator_style(rule)
+        .render_item(move |e: &nsh_base::CommandEntry| {
+            let at = place_of(&e.id).unwrap_or_default();
+            view()
+                .gap(space::S0_5)
+                .child(text(e.label.clone()).number_of_lines(1))
+                .child(dynamic(move || list().then(|| typeset(text(move || pick(props.details, at)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
+        })
+        .empty(
+            typeset(text(move || props.empty.with(|e| SharedString::from(e.replace("{query}", query.get().trim())))), text::BODY)
+                .col_span_full()
+                .px(space::S4)
+                .py(space::S8)
+                .text_center()
+                .text_color(color::muted_foreground),
+        )
+        .footer(pane())
+        .grid()
+        .grid_template_columns(move || SharedString::from(if split.get() { "minmax(0, 1fr) minmax(0, 1fr)" } else { "minmax(0, 1fr)" }));
+    let hint = dynamic(move || {
+        (is_desktop() && !props.hint.with(|h| h.is_empty())).then(|| {
+            view()
+                .min_h(size::CONTROL)
+                .justify_center()
+                .px(space::S3)
+                .border_t(stroke::BORDER)
+                .border_color(color::border)
+                .child(typeset(text(props.hint).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))
+        })
     });
-    let band = animated_value(0.0);
-    effect(move || animate(&band, hot.get() as f32 * touch_height(size::CONTROL_LARGE).0, motion::FAST, motion::OUT));
-    let chip = move |c: usize| {
-        toggle_button()
-            .label(Prop::bind(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default())))
-            .pressed(move || only.get() == Some(c))
-            .variant(ToggleButtonVariant::Outline)
-            .size(Size::Small)
-            .on_change(move |on: &bool| {
-                only.set(on.then_some(c));
-                hot.set(0);
-            })
-    };
-    let row = move |at: usize, (c, i): (usize, usize)| {
-        let here = move || hot.get() == at;
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(name(c, i)))
-            .on_press(move || open((c, i)))
-            .on_mouse_enter(move |_: &MouseEvent| hot.set(at))
-            .flex_row()
-            .items_center()
-            .gap(space::S3)
-            .h(touch_height(size::CONTROL_LARGE))
-            .px(space::S3)
-            .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default())), text::CAPTION).w(space::S16 * 1.5).text_color(color::muted_foreground))
-            .child(
-                view()
-                    .flex_1()
-                    .child(typeset(text(move || name(c, i)), text::LABEL).number_of_lines(1).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
-                    .child(typeset(text(move || detail(c, i)), text::CAPTION).number_of_lines(1).text_color(color::muted_foreground).style_when(move || !list(), |s| s.hidden())),
-            )
-    };
-    let preview = move || {
-        let pick = found().get(hot.get()).copied();
-        let rise = animated_value(0.0);
-        if !reduce_motion() {
-            rise.keyframes([Keyframe::new(space::S3.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
-        view()
-            .flex_1()
-            .min_w(space::S16 * 4.0)
-            .gap(space::S2)
-            .p(space::S4)
-            .bg(color::muted)
-            .border_l(move || if fold.get() { space::S0 } else { stroke::BORDER })
-            .border_t(move || if fold.get() { stroke::BORDER } else { space::S0 })
-            .border_color(color::border)
-            .style_when(move || list() || pick.is_none(), |s| s.hidden())
-            .bind_transform(TransformKind::TranslateY, &rise)
-            .children(pick.map(|(c, i)| {
-                view()
-                    .gap(space::S2)
-                    .child(view().w(space::S4).h(stroke::BORDER).bg(color::primary))
-                    .child(typeset(text(name(c, i)), text::TITLE).text_color(color::foreground))
-                    .child(typeset(text(detail(c, i)), text::BODY).text_color(color::muted_foreground))
-            }))
-    };
     view()
-        .accessible(true)
         .role(AccessibilityRole::Search)
         .label(props.label)
         .w_full()
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
-        .on_layout(move |b: &Bounds<Points>| fold.set(b.size.width.0 < space::S16.0 * 10.0))
-        .child(
-            view()
-                .gap(space::S2)
-                .p(space::S3)
-                .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .child(search_field().label(props.label).placeholder(props.placeholder).value(move || SharedString::from(query.get())).size(Size::Large).on_change(move |t: &String| {
-                    query.set(t.clone());
-                    hot.set(0);
-                })
-                .on_focus(move |on: &bool| typing.set(*on))
-                .on_submit(move |_: &String| {
-                    if let Some(pick) = found().get(hot.get()).copied() {
-                        open(pick);
-                    }
-                }))
-                .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S2).children((0..props.categories.with(Vec::len)).map(chip)))),
-        )
-        .child(dynamic(move || {
-            let hits = found();
-            if hits.is_empty() {
-                return typeset(text(props.empty.with(|e| e.replace("{query}", &query.get()))), text::BODY).p(space::S4).text_color(color::muted_foreground).into_element();
-            }
-            view()
-                .flex_row()
-                .style_when(move || fold.get(), |s| s.flex_col())
-                .child(
-                    view()
-                        .relative()
-                        .flex_1()
-                        .py(space::S1)
-                        .child(view().absolute().top(space::S1).left(space::S0).right(space::S0).h(touch_height(size::CONTROL_LARGE)).bg(color::muted).border_l(stroke::BORDER).border_color(color::primary).bind_transform(TransformKind::TranslateY, &band))
-                        .children(hits.into_iter().enumerate().map(move |(at, pick)| row(at, pick))),
-                )
-                .child(dynamic(preview))
-                .into_element()
-        }))
-        .child(typeset(text(props.hint), text::CAPTION).px(space::S3).py(space::S2).border_t(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
+        .flex_shrink(1.0)
+        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+        .child(strut(|| FOLD))
+        .child(look::card(view()).rounded(radius::LG).bg(color::popover).overflow_hidden().child(search).child(hint))
 }

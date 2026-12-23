@@ -1,6 +1,6 @@
-//! 0173 NavigationRail: a destination reports its index; the action plate reports itself.
+//! 0173 NavigationRail: a destination reports its index; the main action reports itself; the top button widens the rail.
 
-use ely_nsh_shadcn::{navigation_rail};
+use ely_nsh_shadcn::navigation_rail;
 use nsh_core::prelude::*;
 
 use crate::start;
@@ -20,4 +20,27 @@ fn it_reports_the_choice() {
     app.press("label:rec").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("got:9"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn widened_it_names_the_action_and_keeps_the_choice() {
+    let (mut app, _) = start::<Probe>();
+    app.press("label:patch").unwrap();
+    assert!(app.settle());
+    assert!(!app.shows("rec"), "narrow, the action is an icon: {:?}", app.screen().texts());
+    app.press("label:wide").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().accessibility_state("label:wide").unwrap().expanded, Some(true));
+    assert!(app.shows("rec") && app.screen().accessibility_state("label:patch").unwrap().current.is_some(), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Plain() -> impl IntoElement {
+    navigation_rail().label("rail").items(vec!["mix".into()]).menu("wide")
+}
+
+#[test]
+fn without_an_action_it_has_no_button_for_one() {
+    let (app, _) = start::<Plain>();
+    assert_eq!(app.screen().count("role:button"), Ok(1));
 }
