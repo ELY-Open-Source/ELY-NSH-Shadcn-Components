@@ -152,7 +152,7 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
                 .max_w(px(WIDTH))
                 .gap(space::S6)
                 .p(space::S6)
-                .rounded(radius::XL)
+                .rounded(radius::LG)
                 .border(stroke::BORDER)
                 .border_color(color::border)
                 .bg(color::popover)

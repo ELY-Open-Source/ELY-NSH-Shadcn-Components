@@ -51,7 +51,7 @@ pub(crate) fn check_box<E: Styled>(element: E, size: Prop<Size>, on: impl Fn() -
         .flex_shrink(0.0)
         .items_center()
         .justify_center()
-        .rounded(radius::SM)
+        .rounded(radius::CHECK)
         .border(stroke::BORDER)
         .shadow(shadow::XS)
         .border_color(move || if on() { color::primary() } else { color::input() })

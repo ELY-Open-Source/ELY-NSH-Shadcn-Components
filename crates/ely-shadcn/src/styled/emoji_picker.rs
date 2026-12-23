@@ -244,7 +244,7 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         .header(when(panel, tabs))
         .footer(when(panel, readout))
         .w(move || px(across.get() * cell() + rim))
-        .rounded(radius::LG)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::popover)

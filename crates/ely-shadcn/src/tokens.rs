@@ -113,14 +113,16 @@ pub mod radius {
     use super::*;
     /// Square.
     pub const NONE: Points = px(0.0);
-    /// Marks, keys, menu rows.
-    pub const SM: Points = px(4.0);
-    /// Buttons and fields.
-    pub const MD: Points = px(6.0);
-    /// Popovers, menus, tiles.
-    pub const LG: Points = px(8.0);
-    /// Cards and dialogs.
-    pub const XL: Points = px(12.0);
+    /// Check boxes.
+    pub const CHECK: Points = px(4.0);
+    /// Tailwind `rounded-sm` at shadcn's radius of 0.625rem: menu rows, keys.
+    pub const SM: Points = px(6.0);
+    /// `rounded-md`: buttons, fields, popovers, menus.
+    pub const MD: Points = px(8.0);
+    /// `rounded-lg`: dialogs, alerts, tiles, the track of tabs.
+    pub const LG: Points = px(10.0);
+    /// `rounded-xl`: cards.
+    pub const XL: Points = px(14.0);
     /// Circles and pills.
     pub const FULL: Points = px(9999.0);
 }
@@ -211,6 +213,12 @@ pub mod opacity {
     pub const CHOSEN: f32 = 0.04;
     /// The low point of a mark that pulses.
     pub const LOW: f32 = 0.3;
+    /// A quiet fill under a pointer; in dark also the track of an unset switch.
+    pub const QUIET: f32 = 0.8;
+    /// In dark, the fill of an outlined or ghost control under a pointer.
+    pub const VEIL: f32 = 0.5;
+    /// The primary color of a track still to fill.
+    pub const REST: f32 = 0.2;
 }
 
 /// Durations in milliseconds, easings and springs.

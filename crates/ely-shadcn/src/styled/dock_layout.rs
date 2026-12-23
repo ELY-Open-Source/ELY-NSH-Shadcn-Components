@@ -174,7 +174,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
         .handle_thumb_class(Some(grip_states()))
         .render_handle(grip_target)
         .handle_accessibility_label(move || Some(props.label.get()))
-        .sheet_style(|s| s.bg(color::popover).border_t(stroke::BORDER).border_color(color::border).rounded_t(radius::XL).shadow(shadow::LG))
+        .sheet_style(|s| s.bg(color::popover).border_t(stroke::BORDER).border_color(color::border).rounded_t(radius::LG).shadow(shadow::LG))
         .backdrop_style(scrim_style)
         .on_panel_active_change(move |e: &DockAreaEvent| {
             if let DockAreaEvent::PanelActiveChange(p, true) = e {

@@ -127,7 +127,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
             .child(
                 password_field()
                     .label(label(PASSWORD))
-                    .reveal(label(REVEAL))
+                    .words(Prop::bind(move || vec![label(REVEAL).get()]))
                     .variant(PasswordFieldVariant::New)
                     .on_change(move |t: &String| password.set(t.clone()))
                     .on_submit(move |_: &String| submit()),

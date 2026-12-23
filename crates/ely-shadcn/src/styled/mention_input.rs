@@ -196,7 +196,7 @@ impl Suggesting {
                 appear(view())
                     .style_with(move |s| if above { s.origin_bottom() } else { s.origin_top() })
                     .w(move || px(if width.get() > 0.0 { width.get().min(WIDEST) } else { WIDEST }))
-                    .rounded(radius::LG)
+                    .rounded(radius::MD)
                     .border(stroke::BORDER)
                     .border_color(color::border)
                     .bg(color::popover)

@@ -78,7 +78,7 @@ fn docked() -> bool {
 
 /// The surface of a menu, without a padding: a popup at its button, or a sheet flush with the bottom of the screen.
 pub(crate) fn surface(style: StyleRefinement) -> StyleRefinement {
-    popup(style).p(space::S0).style_when(docked, |s| s.border_x(space::S0).border_b(space::S0).rounded_b(radius::NONE).rounded_t(radius::XL))
+    popup(style).p(space::S0).style_when(docked, |s| s.border_x(space::S0).border_b(space::S0).rounded_b(radius::NONE).rounded_t(radius::LG))
 }
 
 /// How far the rows of a menu stand from its edges.

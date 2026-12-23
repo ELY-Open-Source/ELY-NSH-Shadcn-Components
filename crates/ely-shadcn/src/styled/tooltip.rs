@@ -74,7 +74,7 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
                 .py(space::S1_5)
                 .rounded(radius::MD)
                 .border(stroke::BORDER)
-                .shadow(shadow::MD)
+                .style_when(outline, |s| s.shadow(shadow::MD))
                 .border_color(move || if outline() { color::border() } else { AdaptiveColor::TRANSPARENT })
                 .bg(move || if outline() { color::popover() } else { color::foreground() })
                 .text_color(move || if outline() { color::popover_foreground() } else { color::background() }),

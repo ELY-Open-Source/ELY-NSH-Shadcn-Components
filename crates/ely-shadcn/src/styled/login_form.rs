@@ -119,7 +119,7 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
     let secret = move || {
         password_field()
             .label(label(PASSWORD))
-            .reveal(label(REVEAL))
+            .words(Prop::bind(move || vec![label(REVEAL).get()]))
             .disabled(loading)
             .invalid(Prop::bind(failed))
             .on_change(move |t: &String| password.set(t.clone()))

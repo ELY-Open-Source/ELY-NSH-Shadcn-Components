@@ -66,7 +66,7 @@ pub(crate) fn popup(style: StyleRefinement) -> StyleRefinement {
     entering(style)
         .origin_top()
         .p(space::S1)
-        .rounded(radius::LG)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::popover)

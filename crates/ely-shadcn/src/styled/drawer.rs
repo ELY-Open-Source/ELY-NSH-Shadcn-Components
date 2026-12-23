@@ -111,7 +111,7 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
             match props.variant.get() {
                 DrawerVariant::Right => beside(s).border_l(stroke::BORDER),
                 DrawerVariant::Left => beside(s).border_r(stroke::BORDER),
-                DrawerVariant::Bottom => s.w_full().border_t(stroke::BORDER).rounded_t(radius::XL).pb_safe_area(),
+                DrawerVariant::Bottom => s.w_full().border_t(stroke::BORDER).rounded_t(radius::LG).pb_safe_area(),
             }
         })
         .child(bar)

@@ -35,14 +35,14 @@ export function Demo() {
           ))}
         </HStack>
       </Section>
-      <Dialog open={open() === "rename"} title={copy.rename.title} size={size()} onClose={close}>
+      <Dialog open={open() === "rename"} title={copy.rename.title} size={size()} close={copy.popover.close_a11y} onClose={close}>
         <TextField label={copy.rename.label} value={PROJECT} hint={copy.rename.hint} />
         <View class="flex-row justify-end gap-2">
           <Button label={copy.dialog.cancel} variant="outline" onPress={close} />
           <Button label={copy.rename.save} onPress={close} />
         </View>
       </Dialog>
-      <Dialog open={open() === "delete"} title={copy.dialog.title} variant="destructive" onClose={close}>
+      <Dialog open={open() === "delete"} title={copy.dialog.title} variant="destructive" close={copy.popover.close_a11y} onClose={close}>
         <Text class="text-sm text-muted-foreground">{fill(copy.dialog.body, { id: PROJECT })}</Text>
         <View class="flex-row justify-end gap-2">
           <Button label={copy.dialog.cancel} variant="outline" onPress={close} />
