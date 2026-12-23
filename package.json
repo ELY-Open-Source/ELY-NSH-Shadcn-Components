@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --config site/vite.config.ts --port 8791",
     "build": "node tools/site.mjs",
-    "deploy": "node tools/site.mjs && wrangler deploy",
+    "deploy": "node tools/site.mjs && pnpm dlx wrangler@4.177.0 deploy",
     "types": "tsc -p site"
   },
   "devDependencies": {
