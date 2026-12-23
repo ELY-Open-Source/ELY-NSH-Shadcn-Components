@@ -1,4 +1,4 @@
-//! 0035 ListBox: an always-open list of options under group headings, the chosen row in ink with a check (reference image 3 DROPDOWN open list).
+//! 0035 ListBox: a list of options that stays open, under group headings, the chosen row checked.
 
 use nsh_base::{SelectItem, SelectValue, TreeEntry, TreeItem};
 use nsh_core::prelude::*;
@@ -6,29 +6,30 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::row,
-        text_field::{caption, field_height},
+        look::{dimmed, raised},
+        text::typeset,
+        text_field::caption,
+        tree_select::{row_height, tree_row},
     },
-    tokens::{color, radius, space, stroke},
+    tokens::{TypeStyle, color, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`ListBox`]; `outline` is the zero value.
+/// The look of a [`ListBox`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ListBoxVariant {
-    /// A card in a 2 pt ink frame.
+    /// Rows inside a border.
     #[default]
-    Outline,
-    /// Rows on the page, hairlines above and below.
-    Quiet,
+    Default,
+    /// Rows straight on the page, for a panel that has its own border.
+    Ghost,
 }
 
 /// The props of [`ListBox`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ListBoxProps {
-    /// The heading above the list, shown upper case; screen readers name the list by it.
+    /// The heading above the list; screen readers name the list by it.
     pub label: Prop<SharedString>,
     /// The options, in order, each with its group heading if any.
     #[prop(default)]
@@ -39,10 +40,10 @@ pub struct ListBoxProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<ListBoxVariant>,
-    /// The row height: 32, 24 or 40 pt.
+    /// The row height: 28, 32 or 36 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No choosing; drawn gray.
+    /// No choosing.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -56,29 +57,33 @@ pub enum ListBoxEvent {
     Action(String),
 }
 
-/// Rows shown before the list scrolls.
-const ROWS: f32 = 6.0;
-/// Theme colors of a row by state, with its check shown only while chosen.
-const LIST_ROW: &str = "group text-card-foreground focus:bg-muted aria-selected:bg-primary aria-selected:text-primary-foreground disabled:text-muted-foreground";
-/// The check's visibility by its row's state.
-const CHECK: &str = "opacity-0 group-selected:opacity-100";
+/// Rows shown before the list scrolls; the last one is cut, so that the list is seen to go on.
+const ROWS: f32 = 6.5;
 /// The id prefix of a group heading row, which no option value starts with.
 const GROUP: &str = "\u{1}";
+/// The check's visibility by its row's state.
+const CHECK: &str = "opacity-0 group-selected:opacity-100";
+
+/// The classes of a row by state: shaded under a pointer, chosen, and with the keyboard on it, in a ring then.
+fn states() -> SharedString {
+    format!(
+        "group text-foreground hover:bg-accent focus:bg-accent selected:bg-accent selected:text-accent-foreground selected:font-[{}] focus-visible:ring-[{}px] focus-visible:ring-ring/{}",
+        text::LABEL.weight,
+        stroke::RING.0,
+        opacity::RING * 100.0
+    )
+    .into()
+}
 
 /// The options as rows, each group under a heading row that takes no choice.
 fn grouped(items: &[SelectItem]) -> Vec<TreeItem> {
     let mut rows: Vec<TreeItem> = Vec::new();
     for item in items {
-        let leaf = TreeItem::new(item.value.clone(), item.title.clone());
+        let leaf = TreeItem::new(item.value.clone(), item.title.clone()).disabled(item.disabled);
         match &item.group {
             Some(group) => match rows.last_mut().filter(|r| r.label == *group && r.id.starts_with(GROUP)) {
                 Some(heading) => heading.children.push(leaf),
-                None => {
-                    let mut heading = TreeItem::new(format!("{GROUP}{group}"), group.clone());
-                    heading.disabled = true;
-                    heading.children.push(leaf);
-                    rows.push(heading);
-                }
+                None => rows.push(TreeItem::new(format!("{GROUP}{}{group}", rows.len()), group.clone()).disabled(true).child(leaf)),
             },
             None => rows.push(leaf),
         }
@@ -86,45 +91,37 @@ fn grouped(items: &[SelectItem]) -> Vec<TreeItem> {
     rows
 }
 
-/// A scrolling, virtualized list: arrows, Home, End and typeahead move the choice; only the rows in view exist.
+/// A list that scrolls; arrows, Home, End and typeahead move the choice; only the rows in view are made.
 #[component]
 pub fn ListBox(props: ListBoxProps, cx: Scope<ListBoxEvent>) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
-    let quiet = move || variant.get() == ListBoxVariant::Quiet;
+    let boxed = move || props.variant.get() == ListBoxVariant::Default;
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
     let rows = computed(move || props.items.with(|items| grouped(items)));
     let open = computed(move || rows.with(|r| r.iter().filter(|i| i.id.starts_with(GROUP)).map(|i| i.id.clone()).collect::<Vec<_>>()));
     let list = dynamic(move || {
-        let at = size.get();
-        let line = touch_height(field_height(at));
+        let at = props.size.get();
         nsh_base::tree()
             .items(move || rows.get())
             .expanded(move || Some(open.get()))
             .selected(move || SelectValue::Controlled(chosen.get()))
             .disabled(props.disabled)
             .accessibility_label(move || Some(props.label.get()))
-            .h(line * ROWS)
-            .item_class(LIST_ROW)
-            .item_style(move |s| row(s, at))
+            .max_h(touch_height(row_height(at)) * ROWS)
+            .list_style(move |s| s.p(move || if boxed() { space::S1 } else { space::S0 }))
+            .item_class(Some(states()))
+            .item_style(move |s| tree_row(s, at))
             .render_item(|e: &TreeEntry| {
                 if e.folder {
-                    view()
-                        .w_full()
-                        .self_stretch()
-                        .justify_end()
-                        .pb(space::S1)
-                        .border_b(stroke::BORDER)
-                        .border_color(color::border)
-                        .child(text(e.label.clone()).number_of_lines(1).text_color(color::muted_foreground))
-                        .into_element()
+                    let heading = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+                    typeset(text(e.label.clone()).number_of_lines(1), heading).text_color(color::muted_foreground).into_element()
                 } else {
                     view()
                         .flex_row()
                         .items_center()
                         .gap(space::S2)
-                        .w_full()
-                        .child(text(e.label.clone()).number_of_lines(1).flex_grow(1.0))
+                        .style_when(e.disabled, dimmed)
+                        .child(text(e.label.clone()).number_of_lines(1).flex_1())
                         .child(view().app_class(Some(SharedString::from(CHECK))).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
                         .into_element()
                 }
@@ -135,15 +132,10 @@ pub fn ListBox(props: ListBoxProps, cx: Scope<ListBoxEvent>) -> impl IntoElement
             })
             .on_action(move |id: &SharedString| cx.emit(ListBoxEvent::Action(id.to_string())))
     });
-    view().gap(space::S1).child(caption(text(props.label).number_of_lines(1))).child(state_transition(
+    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
         view()
-            .rounded(move || if quiet() { radius::NONE } else { radius::MD })
-            .border(move || if quiet() { space::S0 } else { stroke::BORDER })
-            .border_y(move || if quiet() { stroke::BORDER } else { stroke::BORDER })
-            .border_color(move || if props.disabled.get() { color::muted_foreground() } else if quiet() { color::border() } else { color::foreground() })
-            .bg(move || if quiet() { color::background() } else { color::card() })
-            .overflow_hidden()
-            .focus_within(|s| s.border_color(color::ring))
+            .style_when(boxed, |s| s.rounded(radius::LG).border(stroke::BORDER).border_color(color::input).bg(raised).shadow(shadow::XS).overflow_hidden())
+            .style_when(move || props.disabled.get(), dimmed)
             .child(list),
-    ))
+    )
 }

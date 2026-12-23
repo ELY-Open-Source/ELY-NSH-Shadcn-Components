@@ -1,37 +1,46 @@
-import { signal, View } from "nsh";
+import { View } from "nsh";
 import { PasswordField } from "ely/shadcn";
 import { copy } from "../copy/inputs";
 import { Section } from "../section";
 
-const MIN = 8;
+const WORDS = copy.password.words.split(" | ");
 
-/** 0015 PasswordField: the eye shows the characters; a new password fills its strength bar and turns vermilion while too short. */
+/** 0015 PasswordField: the eye shows the characters; a new password has a strength meter. */
 export function Demo() {
-  const fresh = signal("");
-  const short = () => fresh() !== "" && fresh().length < MIN;
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <PasswordField label={copy.password.login.label} reveal={copy.password.reveal} />
-          <PasswordField
-            label={copy.password.create.label}
-            reveal={copy.password.reveal}
-            variant="new"
-            invalid={short()}
-            hint={short() ? copy.password.error : copy.password.create.hint}
-            onChange={({ value }) => fresh.set(value)}
-          />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <PasswordField label={copy.password.login.label} words={WORDS} />
+          </View>
+          <View class="w-full max-w-xs">
+            <PasswordField label={copy.password.create.label} value="acme-web7" hint={copy.password.create.hint} words={WORDS} variant="new" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <PasswordField label={copy.password.login.label} reveal={copy.password.reveal} size="small" />
-          <PasswordField label={copy.password.login.label} reveal={copy.password.reveal} size="large" />
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-48">
+            <PasswordField label={copy.size.small} value="acme-web7" words={WORDS} size="small" />
+          </View>
+          <View class="w-48">
+            <PasswordField label={copy.size.default} value="acme-web7" words={WORDS} />
+          </View>
+          <View class="w-48">
+            <PasswordField label={copy.size.large} value="acme-web7" words={WORDS} size="large" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <PasswordField label={copy.password.login.label} reveal={copy.password.reveal} value={copy.field.locked.value} disabled />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <PasswordField label={copy.password.login.label} value="acme" hint={copy.password.login.error} words={WORDS} invalid />
+          </View>
+          <View class="w-full max-w-xs">
+            <PasswordField label={copy.password.login.label} value="acme-web7" words={WORDS} disabled />
+          </View>
+        </View>
       </Section>
     </View>
   );

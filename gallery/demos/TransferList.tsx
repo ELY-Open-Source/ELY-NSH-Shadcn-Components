@@ -3,7 +3,7 @@ import { TransferList } from "ely/shadcn";
 import { copy } from "../copy/selection";
 import { Section } from "../section";
 
-const ITEMS = copy.transfer.items.split(" | ");
+const PEOPLE = ["Ada Lovelace", "Alan Turing", "Grace Hopper", "Edsger Dijkstra", "Barbara Liskov", "Donald Knuth", "Margaret Hamilton"];
 const WORDS = {
   source: copy.transfer.source,
   target: copy.transfer.target,
@@ -16,21 +16,25 @@ const WORDS = {
   empty: copy.transfer.empty,
 };
 
-/** 0038 TransferList: check inputs on either side, then move them across. */
+/** 0038 TransferList: check people on either side, then move them across. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <TransferList items={ITEMS} value={[ITEMS[0], ITEMS[2]]} words={WORDS} />
+        <View class="w-full max-w-2xl">
+          <TransferList items={PEOPLE} value={[PEOPLE[0], PEOPLE[2]]} words={WORDS} />
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-6">
-          <TransferList items={ITEMS} words={WORDS} size="small" />
-          <TransferList items={ITEMS} words={WORDS} size="large" />
+        <View class="w-full max-w-2xl gap-6">
+          <TransferList items={PEOPLE} value={[PEOPLE[0]]} words={WORDS} size="small" />
+          <TransferList items={PEOPLE} value={[PEOPLE[0]]} words={WORDS} size="large" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <TransferList items={ITEMS} value={[ITEMS[1]]} words={WORDS} disabled />
+        <View class="w-full max-w-2xl">
+          <TransferList items={PEOPLE} value={[PEOPLE[1]]} words={WORDS} disabled />
+        </View>
       </Section>
     </View>
   );

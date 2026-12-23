@@ -1,32 +1,50 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { MaskedInput } from "ely/shadcn";
-import { copy, fill } from "../copy/inputs";
+import { copy } from "../copy/inputs";
 import { Section } from "../section";
 
-/** 0022 MaskedInput: digits fall into the pattern; the slots still empty show in place. */
+const CARD = "#### #### #### ####";
+const EXPIRY = "##/##";
+const PHONE = "+1 (###) ###-####";
+
+/** 0022 MaskedInput: the digits typed fall into the pattern, whose own characters stay muted. */
 export function Demo() {
-  const done = signal("");
-  const complete = ({ value }: { value: string }) => done.set(value);
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <MaskedInput label={copy.masked.date.label} mask={copy.masked.date.mask} hint={copy.masked.date.hint} onComplete={complete} />
-          <MaskedInput label={copy.masked.card.label} mask={copy.masked.card.mask} onComplete={complete} />
-          <MaskedInput label={copy.masked.phone.label} mask={copy.masked.phone.mask} onComplete={complete} />
-          <Text class="text-sm text-foreground">{fill(copy.masked.done, { value: done() })}</Text>
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <MaskedInput label={copy.masked.card.label} mask={CARD} value="424242" />
+          </View>
+          <View class="w-full max-w-xs">
+            <MaskedInput label={copy.masked.expiry.label} mask={EXPIRY} hint={copy.masked.expiry.hint} />
+          </View>
+          <View class="w-full max-w-xs">
+            <MaskedInput label={copy.masked.phone.label} mask={PHONE} value="555014" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <MaskedInput label={copy.masked.date.label} mask={copy.masked.date.mask} size="small" />
-          <MaskedInput label={copy.masked.date.label} mask={copy.masked.date.mask} size="large" />
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-48">
+            <MaskedInput label={copy.size.small} mask={CARD} value="4242" size="small" />
+          </View>
+          <View class="w-48">
+            <MaskedInput label={copy.size.default} mask={CARD} value="4242" />
+          </View>
+          <View class="w-48">
+            <MaskedInput label={copy.size.large} mask={CARD} value="4242" size="large" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <View class="gap-4">
-          <MaskedInput label={copy.masked.date.label} mask={copy.masked.date.mask} value="2026" invalid hint={copy.masked.date.hint} />
-          <MaskedInput label={copy.masked.card.label} mask={copy.masked.card.mask} disabled />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <MaskedInput label={copy.masked.card.label} mask={CARD} value="42424242" hint={copy.masked.card.error} invalid />
+          </View>
+          <View class="w-full max-w-xs">
+            <MaskedInput label={copy.masked.card.label} mask={CARD} value="4242424242424242" disabled />
+          </View>
         </View>
       </Section>
     </View>

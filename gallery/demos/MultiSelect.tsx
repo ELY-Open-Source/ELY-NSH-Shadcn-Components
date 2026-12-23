@@ -1,38 +1,32 @@
-import { signal, Text, View } from "nsh";
-import { MultiSelect } from "ely/shadcn";
-import { copy, fill } from "../copy/selection";
+import { View } from "nsh";
+import { MultiSelect, type MultiSelectProps } from "ely/shadcn";
+import { copy } from "../copy/selection";
 import { Section } from "../section";
 
-const ITEMS = copy.multi.items.split(" | ").map((title) => ({ value: title, title }));
-const START = [ITEMS[0].value, ITEMS[4].value];
+const PEOPLE = ["Ada Lovelace", "Alan Turing", "Grace Hopper", "Edsger Dijkstra", "Barbara Liskov", "Donald Knuth", "Margaret Hamilton"].map((title) => ({ value: title, title }));
+const CHOSEN = [PEOPLE[0].value, PEOPLE[2].value];
+const WORDS = [copy.multi.remove, copy.multi.clear, copy.multi.search, copy.multi.empty];
 
-/** 0030 MultiSelect: rows toggle into key chips; a chip's × or the clear key takes them out. */
+/** 0030 MultiSelect: rows turn into chips; a chip's button takes one out, the clear button all. */
 export function Demo() {
-  const routed = signal(START.length);
+  const reviewers = (props?: Partial<MultiSelectProps>) => <MultiSelect label={copy.multi.label} items={PEOPLE} value={CHOSEN} placeholder={copy.multi.placeholder} words={WORDS} {...props} />;
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <MultiSelect
-            label={copy.multi.label}
-            items={ITEMS}
-            value={START}
-            placeholder={copy.multi.placeholder}
-            remove={copy.multi.remove}
-            clear={copy.multi.clear}
-            onChange={({ value }) => routed.set(value.length)}
-          />
-          <Text class="text-sm text-foreground">{fill(copy.multi.count, { n: routed() })}</Text>
+        <View class="flex-row flex-wrap items-start gap-6">
+          <View class="w-full max-w-xs">{reviewers({ value: [...CHOSEN, PEOPLE[4].value] })}</View>
+          <View class="w-full max-w-xs">{reviewers({ value: [] })}</View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <MultiSelect label={copy.multi.label} items={ITEMS} value={START} remove={copy.multi.remove} clear={copy.multi.clear} size="small" />
-          <MultiSelect label={copy.multi.label} items={ITEMS} value={START} remove={copy.multi.remove} clear={copy.multi.clear} size="large" />
+        <View class="w-full max-w-sm gap-6">
+          {reviewers({ label: copy.size.small, size: "small" })}
+          {reviewers({ label: copy.size.default })}
+          {reviewers({ label: copy.size.large, size: "large" })}
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <MultiSelect label={copy.multi.label} items={ITEMS} value={START} remove={copy.multi.remove} clear={copy.multi.clear} disabled />
+        <View class="w-full max-w-sm">{reviewers({ disabled: true })}</View>
       </Section>
     </View>
   );

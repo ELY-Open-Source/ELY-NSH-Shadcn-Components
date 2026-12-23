@@ -1,4 +1,4 @@
-//! 0206 WeekView: seven day columns on an hour grid, bookings as blocks at their times, a vermilion line at now (reference image 9 db grid, image 7 time cursor).
+//! 0206 WeekView: seven days side by side on a grid of hours, each event a block at its time, a line at the present time.
 
 use std::time::Duration;
 
@@ -10,10 +10,11 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         calendar::{day, local_now},
-        text::typeset,
+        look::ringed,
+        text::{measure, typeset},
         time_picker::time,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`WeekView`]; `week` is the zero value.
@@ -22,7 +23,7 @@ pub enum WeekViewVariant {
     /// Seven days from `start`.
     #[default]
     Week,
-    /// Alias 0207 DayView: the one day of `start`, its blocks full width.
+    /// Alias 0207 DayView: the one day of `start`.
     Day,
 }
 
@@ -34,16 +35,16 @@ pub struct WeekViewProps {
     /// The first day shown, `2026-12-07`; empty, today.
     #[prop(default)]
     pub start: Prop<SharedString>,
-    /// Each booking: its day from `start` (`0` to `6`), from and to (`09:00`), title and detail.
+    /// Each event: its day from `start` (`0` to `6`), from and to (`09:00`), title, detail, and the chart color it is drawn in (`1` to `5`; left out, `1`).
     #[prop(default)]
     pub events: Prop<Vec<Vec<SharedString>>>,
     /// The seven weekday names, Sunday first.
     #[prop(default)]
     pub weekdays: Prop<Vec<SharedString>>,
-    /// What screen readers call the line at the current time.
+    /// What screen readers call the line at the present time.
     #[prop(default)]
     pub now: Prop<SharedString>,
-    /// The look.
+    /// How many days it shows.
     #[prop(default)]
     pub variant: Prop<WeekViewVariant>,
 }
@@ -51,40 +52,69 @@ pub struct WeekViewProps {
 /// What a [`WeekView`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum WeekViewEvent {
-    /// A booking was pressed: its index in `events`.
+    /// An event was pressed: its index in `events`.
     #[args(index)]
     Select(u32),
 }
 
-/// The height of an hour.
-const HOUR: Points = space::S12;
-/// The hours shown without bookings.
+/// The hours shown at least, and how many show before the grid scrolls; the last one is cut, so that the day is seen to go on.
 const HOURS: (u32, u32) = (8, 18);
-/// The narrowest a day column gets; a week wider than its frame scrolls sideways.
-const DAY_LEAST: f32 = space::S16.0 * 1.5;
+const SHOWN: f32 = 8.5;
+/// The room beside a block's words: its bar, its padding and the rim that parts it from its neighbors.
+const CHROME: f32 = stroke::LINE.0 + space::S1_5.0 * 2.0 + stroke::BORDER.0 * 2.0;
+/// The type of a block's title and of its other lines.
+const TITLE: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
 
-/// A booking read from its fields.
+/// The height of an hour.
+fn hour() -> Points {
+    if is_desktop() { space::S12 } else { space::S16 }
+}
+
+/// The chart color named by `series`, `1` to `5`; the first for anything else.
+pub(crate) fn series(series: &str) -> fn() -> AdaptiveColor {
+    match series.trim() {
+        "2" => color::chart_2,
+        "3" => color::chart_3,
+        "4" => color::chart_4,
+        "5" => color::chart_5,
+        _ => color::chart_1,
+    }
+}
+
+/// An event read from its fields.
 #[derive(Clone, PartialEq)]
-struct Booking {
+struct Entry {
+    at: usize,
     day: usize,
     from: NaiveTime,
     to: NaiveTime,
     title: SharedString,
     detail: SharedString,
+    series: SharedString,
 }
 
-/// The bookings with readable fields; a malformed one is logged and left out.
-fn bookings(events: &[Vec<SharedString>]) -> Vec<(usize, Booking)> {
+/// An event with its place: its top and height, and its lane among those beside it.
+#[derive(Clone, PartialEq)]
+struct Block {
+    entry: Entry,
+    top: f32,
+    tall: f32,
+    lane: usize,
+    lanes: usize,
+}
+
+/// The events with readable fields; a malformed one is logged and left out.
+fn entries(events: &[Vec<SharedString>]) -> Vec<Entry> {
     events
         .iter()
         .enumerate()
-        .filter_map(|(i, e)| {
-            let field = |at: usize| e.get(at).cloned().unwrap_or_default();
-            let booking = (|| Some(Booking { day: field(0).trim().parse().ok()?, from: time(&field(1))?, to: time(&field(2))?, title: field(3), detail: field(4) }))();
-            if booking.is_none() {
-                log::error!("week view: booking {i} needs a day, HH:MM from and to: {e:?}");
+        .filter_map(|(at, e)| {
+            let field = |i: usize| e.get(i).cloned().unwrap_or_default();
+            let entry = (|| Some(Entry { at, day: field(0).trim().parse().ok()?, from: time(&field(1))?, to: time(&field(2))?, title: field(3), detail: field(4), series: field(5) }))();
+            if entry.is_none() {
+                log::error!("week view: event {at} needs a day, HH:MM from and to: {e:?}");
             }
-            booking.map(|b| (i, b))
+            entry
         })
         .collect()
 }
@@ -94,138 +124,222 @@ fn hours(t: NaiveTime) -> f32 {
     t.hour() as f32 + t.minute() as f32 / 60.0
 }
 
-/// A week view: blocks grow down from their start one after another; the now line steps with the clock.
+/// `day`'s events from the hour `first` on, `hour` tall each and `least` at least, those that meet side by side in lanes.
+fn blocks(entries: &[Entry], day: usize, first: u32, hour: f32, least: f32) -> Vec<Block> {
+    let mut all: Vec<Block> = entries
+        .iter()
+        .filter(|e| e.day == day)
+        .map(|e| Block { top: (hours(e.from) - first as f32) * hour, tall: ((hours(e.to) - hours(e.from)) * hour).max(least), entry: e.clone(), lane: 0, lanes: 1 })
+        .collect();
+    all.sort_by(|a, b| a.top.total_cmp(&b.top).then(b.tall.total_cmp(&a.tall)));
+    let (mut start, mut end, mut ends) = (0, 0.0_f32, Vec::<f32>::new());
+    for i in 0..=all.len() {
+        // A block below every one of the group before it ends that group.
+        if i == all.len() || all[i].top >= end {
+            for block in &mut all[start..i] {
+                block.lanes = ends.len();
+            }
+            (start, ends) = (i, Vec::new());
+        }
+        let Some(block) = all.get_mut(i) else { break };
+        let bottom = block.top + block.tall;
+        block.lane = ends.iter().position(|e| *e <= block.top).unwrap_or(ends.len());
+        match ends.get_mut(block.lane) {
+            Some(lane) => *lane = bottom,
+            None => ends.push(bottom),
+        }
+        end = end.max(bottom);
+    }
+    all
+}
+
+/// A schedule: the line at the present time moves with the clock.
 #[component]
 pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElement {
     let span = move || if props.variant.get() == WeekViewVariant::Day { 1 } else { 7 };
     let first = move || props.start.with(|s| day(s)).unwrap_or_else(|| local_now().date());
-    let all = computed(move || props.events.with(|e| bookings(e)));
-    let range = move || {
-        all.with(|b| {
-            let shown: Vec<_> = b.iter().filter(|(_, b)| b.day < span()).collect();
-            if shown.is_empty() {
-                return HOURS;
-            }
-            let lo = shown.iter().map(|(_, b)| b.from.hour()).min().unwrap_or(HOURS.0);
-            let hi = shown.iter().map(|(_, b)| b.to.hour() + u32::from(b.to.minute() > 0)).max().unwrap_or(HOURS.1);
-            (lo.min(HOURS.0), hi.max(lo + 1).min(24))
+    let all = computed(move || props.events.with(|e| entries(e)));
+    let range = computed(move || {
+        all.with(|all| {
+            let shown = || all.iter().filter(|e| e.day < span());
+            let last = shown().map(|e| e.to.hour() + u32::from(e.to.minute() > 0)).max().unwrap_or(HOURS.1);
+            let first = shown().map(|e| e.from.hour()).min().unwrap_or(HOURS.0);
+            (first.min(HOURS.0), last.max(HOURS.1).min(24))
         })
+    });
+    let places = computed(move || {
+        let least = touch_height(space::S6).0;
+        all.with(|all| (0..span()).map(|i| blocks(all, i, range.get().0, hour().0, least)).collect::<Vec<_>>())
+    });
+    // Days wider than their frame scroll sideways; on touch screens each of the events that meet in one is wide enough for a finger and a word.
+    let day_least = move || {
+        let lanes = places.with(|p| p.iter().flatten().map(|b| b.lanes).max().unwrap_or(1));
+        if is_desktop() { space::S16 + space::S6 } else { (space::S16 * lanes as f32).max(space::S16 + space::S8) + stroke::BORDER }
     };
+    let wide = signal(0.0_f32);
     let now = signal(local_now());
-    set_interval(Duration::from_millis(motion::TICK as u64), move || now.set(local_now()));
+    set_interval(Duration::from_millis(motion::TICK as u64), move || {
+        let next = local_now();
+        if next.minute() != now.get_untracked().minute() || next.date() != now.get_untracked().date() {
+            now.set(next);
+        }
+    });
     let today = computed(move || now.get().date());
     let chosen = signal(None::<usize>);
-    let weekday = move |date: NaiveDate| props.weekdays.with(|w| w.get(date.weekday().num_days_from_sunday() as usize).cloned().unwrap_or_default());
     let gutter = space::S12;
     let head = move |i: usize| {
         let date = first() + Days::new(i as u64);
-        let today = date == today.get();
+        let weekday = move |date: NaiveDate| props.weekdays.with(|w| w.get(date.weekday().num_days_from_sunday() as usize).cloned().unwrap_or_default());
+        let here = date == today.get();
         view()
             .flex_1()
+            .flex_row()
             .items_center()
-            .py(space::S1)
-            .border_l(stroke::BORDER)
-            .border_color(color::border)
+            .justify_center()
+            .gap(space::S1)
+            .h(size::CONTROL_LARGE)
             .child(typeset(text(weekday(date)), text::CAPTION).text_color(color::muted_foreground))
-            .child(typeset(text(date.day().to_string()), text::LABEL).px(space::S1).rounded(radius::SM).bg(if today { color::primary() } else { color::card() }).text_color(if today { color::primary_foreground() } else { color::foreground() }))
+            .child(
+                view()
+                    .min_w(space::S6)
+                    .h(space::S6)
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::FULL)
+                    .when(here, |v| v.bg(color::primary))
+                    .child(typeset(text(date.day().to_string()), text::LABEL).tabular_nums().text_color(if here { color::primary_foreground } else { color::foreground })),
+            )
     };
-    let block = move |i: usize, b: Booking, order: usize| {
-        let (lo, _) = range();
-        let top = (hours(b.from) - lo as f32) * HOUR.0;
-        let tall = ((hours(b.to) - hours(b.from)) * HOUR.0).max(touch_height(size::CONTROL).0);
-        let grow = animated_value(1.0);
-        if !reduce_motion() {
-            grow.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::SLOW).delay(motion::FAST * order as f32).easing(motion::OUT));
-        }
-        let on = move || chosen.get() == Some(i);
-        let span_text = format!("{}–{}", b.from.format("%H:%M"), b.to.format("%H:%M"));
-        state_transition(nsh_base::button())
-            .accessibility_label(Some(SharedString::from(format!("{} {}", b.title, span_text))))
+    let block = move |b: Block| {
+        let (at, tint) = (b.entry.at, series(&b.entry.series));
+        let on = move || chosen.get() == Some(at);
+        let times = format!("{}–{}", b.entry.from.format("%H:%M"), b.entry.to.format("%H:%M"));
+        let line = text::CAPTION.line_height.0;
+        // A title, then its time and its detail as far as whole lines fit.
+        let room = ((b.tall - space::S1.0 * 2.0) / line).floor() as usize;
+        let row = |words: SharedString, tone: fn() -> AdaptiveColor, style: TypeStyle| typeset(text(words).number_of_lines(1), style).text_color(tone);
+        let need = (measure(&times, text::CAPTION) + CHROME) * b.lanes as f32;
+        let roomy = computed(move || wide.get() <= 0.0 || (wide.get() - gutter.0) / span() as f32 - stroke::BORDER.0 >= need);
+        let button = nsh_base::button()
+            .accessibility_label(Some(SharedString::from(format!("{} {}", b.entry.title, times))))
+            .accessibility_hint(Some(b.entry.detail.clone()))
+            .selected(move || on())
             .on_press(move || {
-                chosen.set(Some(i));
-                cx.emit(WeekViewEvent::Select(i as u32));
+                chosen.set(Some(at));
+                cx.emit(WeekViewEvent::Select(at as u32));
             })
             .absolute()
-            .top(px(top))
-            .left(space::S0)
-            .right(space::S0)
-            .h(px(tall))
-            .mx(stroke::BORDER)
-            .pl(space::S2)
-            .pr(space::S1)
-            .py(space::S1)
-            .gap(space::S0)
-            .overflow_hidden()
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if on() { color::primary() } else { color::card() })
-            .origin_top()
-            .bind_transform(TransformKind::ScaleY, &grow)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::primary))
-            .child(typeset(text(span_text), text::CAPTION).text_color(move || if on() { color::primary_foreground() } else { color::muted_foreground() }))
-            .child(typeset(text(b.title), text::LABEL).number_of_lines(1).text_color(move || if on() { color::primary_foreground() } else { color::foreground() }))
-            .child(typeset(text(b.detail), text::BODY).number_of_lines(1).text_color(move || if on() { color::primary_foreground() } else { color::muted_foreground() }))
+            .top(px(b.top))
+            .left(relative(b.lane as f32 / b.lanes as f32))
+            .w(relative(1.0 / b.lanes as f32))
+            .h(px(b.tall))
+            .p(stroke::BORDER)
+            .group()
+            .child(
+                state_transition(view())
+                    .flex_1()
+                    .flex_row()
+                    .rounded(radius::SM)
+                    .overflow_hidden()
+                    .bg(color::card)
+                    .group_focus_visible(ringed)
+                    .style_when(on, move |s| s.inset_ring(stroke::BORDER).inset_ring_color(tint))
+                    .child(view().w(stroke::LINE).bg(tint))
+                    .child(
+                        state_transition(view())
+                            .flex_1()
+                            .px(space::S1_5)
+                            .py(space::S1 - stroke::BORDER)
+                            .when(room < 2, |v| v.justify_center().py(space::S0))
+                            .bg(move || tint().opacity(if on() { opacity::ERROR_RING } else { opacity::TINT }))
+                            .group_hover(move |s| s.bg(move || tint().opacity(opacity::ERROR_RING)))
+                            .child(row(b.entry.title.clone(), color::foreground, TITLE))
+                            .child(dynamic(move || (room >= 2 && roomy.get()).then(|| row(SharedString::from(times.clone()), color::muted_foreground, text::CAPTION).tabular_nums())))
+                            .child((room >= 3 && !b.entry.detail.is_empty()).then(|| row(b.entry.detail.clone(), color::muted_foreground, text::CAPTION))),
+                    ),
+            );
+        button.style_when(on, |s| s.z_index(1))
     };
     let line = animated_value(0.0);
-    effect(move || {
-        let (lo, _) = range();
-        animate(&line, (hours(now.get().time()) - lo as f32) * HOUR.0, motion::BASE, motion::OUT);
-    });
+    effect(move || animate(&line, (hours(now.get().time()) - range.get().0 as f32) * hour().0, motion::BASE, motion::OUT));
     let column = move |i: usize| {
-        let (lo, hi) = range();
-        let date = first() + Days::new(i as u64);
-        let mut order = 0;
-        let blocks: Vec<_> = all.with(|b| b.iter().filter(|(_, b)| b.day == i).cloned().collect());
-        let today = date == today.get();
+        let (lo, hi) = range.get();
+        let here = first() + Days::new(i as u64) == today.get();
+        let here_blocks = places.with(|p| p.get(i).cloned().unwrap_or_default());
+        let present = view()
+            .accessible(true)
+            .role(AccessibilityRole::Image)
+            .label(props.now)
+            .absolute()
+            .top(space::S0)
+            .left(space::S0)
+            .right(space::S0)
+            .h(stroke::BORDER)
+            .z_index(2)
+            .pointer_events(PointerEvents::None)
+            .bg(color::primary)
+            .bind_transform(TransformKind::TranslateY, &line)
+            .style_when(move || !here || !(lo..hi).contains(&now.get().hour()), |s| s.hidden())
+            .child(view().absolute().left(-space::S1).top((stroke::BORDER - space::S2) / 2.0).size(space::S2).rounded(radius::FULL).bg(color::primary));
         view()
             .relative()
             .flex_1()
             .border_l(stroke::BORDER)
             .border_color(color::border)
-            .children((lo..hi).map(|_| view().h(HOUR).border_b(stroke::BORDER).border_color(color::border)))
-            .children(blocks.into_iter().map(|(at, b)| {
-                order += 1;
-                block(at, b, order - 1)
-            }))
-            .child(
-                view()
-                    .accessible(true)
-                    .role(AccessibilityRole::Image)
-                    .label(props.now)
-                    .absolute()
-                    .top(space::S0)
-                    .left(space::S0)
-                    .right(space::S0)
-                    .h(stroke::BORDER)
-                    .bg(color::primary)
-                    .bind_transform(TransformKind::TranslateY, &line)
-                    .style_when(move || !today || now.get().hour() < lo || now.get().hour() >= hi, |s| s.hidden())
-                    .child(view().absolute().left(-space::S1).top(-space::S1).size(space::S2 + stroke::BORDER).rounded(radius::FULL).bg(color::primary)),
-            )
+            .children((lo..hi).map(|h| view().h(hour()).when(h > lo, |v| v.border_t(stroke::BORDER).border_color(color::border))))
+            .children(here_blocks.into_iter().map(block))
+            .child(present)
+    };
+    let scale = move |h: u32| {
+        let first = h == range.get().0;
+        view().h(hour()).items_end().pr(space::S2).child((!first).then(|| typeset(text(format!("{h:02}:00")), text::CAPTION).mt(-(text::CAPTION.line_height / 2.0)).tabular_nums().text_color(color::muted_foreground)))
     };
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .rounded(radius::MD)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
+        .border_color(color::border)
         .bg(color::card)
+        .shadow(shadow::SM)
         .overflow_hidden()
         .child(
             scroll().horizontal().w_full().child(
                 view()
                     .w_full()
-                    .min_w(move || px(gutter.0 + DAY_LEAST * span() as f32))
-                    .child(dynamic(move || view().flex_row().border_b(stroke::BORDER).border_color(color::foreground).child(view().w(gutter)).children((0..span()).map(head))))
-                    .child(scroll().max_h(HOUR * 8.0).child(dynamic(move || {
-                        let (lo, hi) = range();
-                        view()
-                            .flex_row()
-                            .child(view().w(gutter).children((lo..hi).map(|h| typeset(text(format!("{h:02}:00")), text::CAPTION).h(HOUR).px(space::S1).text_color(color::muted_foreground))))
-                            .children((0..span()).map(column))
+                    .min_w(move || gutter + day_least() * span() as f32)
+                    .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+                    .child(dynamic(move || view().flex_row().border_b(stroke::BORDER).border_color(color::border).child(view().w(gutter)).children((0..span()).map(head))))
+                    .child(scroll().max_h(hour() * SHOWN).child(dynamic(move || {
+                        let (lo, hi) = range.get();
+                        view().flex_row().child(view().w(gutter).children((lo..hi).map(scale))).children((0..span()).map(column))
                     }))),
             ),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lanes(events: &[(&str, &str)]) -> Vec<(usize, usize, usize)> {
+        let rows: Vec<Vec<SharedString>> = events.iter().map(|(from, to)| ["0", from, to, "x", ""].iter().map(|f| SharedString::from(f.to_string())).collect()).collect();
+        blocks(&entries(&rows), 0, 8, 48.0, 24.0).into_iter().map(|b| (b.entry.at, b.lane, b.lanes)).collect()
+    }
+
+    #[test]
+    fn events_that_meet_stand_side_by_side() {
+        assert_eq!(lanes(&[("09:00", "11:00"), ("10:00", "12:00"), ("11:00", "12:00"), ("13:00", "14:00")]), [(0, 0, 2), (1, 1, 2), (2, 0, 2), (3, 0, 1)]);
+    }
+
+    #[test]
+    fn events_one_after_another_take_the_whole_day() {
+        assert_eq!(lanes(&[("10:00", "11:00"), ("09:00", "10:00")]), [(1, 0, 1), (0, 0, 1)]);
+    }
+
+    #[test]
+    fn an_event_shorter_than_a_line_does_not_cover_the_next() {
+        assert_eq!(lanes(&[("09:00", "09:05"), ("09:05", "10:00")]), [(0, 0, 2), (1, 1, 2)]);
+    }
 }

@@ -1,41 +1,41 @@
 import { View } from "nsh";
-import { Cascader } from "ely/shadcn";
+import { Cascader, type CascaderProps } from "ely/shadcn";
 import { copy } from "../copy/selection";
 import { Section } from "../section";
 
-const SITES = copy.cascader.sites.split(" | ");
-const RACKS = copy.cascader.racks.split(" | ");
-const UNITS = copy.cascader.units.split(" | ");
-const TREE = SITES.map((site, s) => ({
-  id: site,
-  label: site,
-  children: RACKS.slice(s * 3, s * 3 + 3).map((rack) => ({
-    id: `${site}/${rack}`,
-    label: rack,
-    children: UNITS.map((unit) => ({ id: `${site}/${rack}/${unit}`, label: unit })),
+const COUNTRIES = copy.cascader.countries.split(" | ");
+const CITIES = copy.cascader.cities.split(" | ");
+const REGIONS = copy.cascader.continents.split(" | ").map((continent, i) => ({
+  id: continent,
+  label: continent,
+  children: COUNTRIES.slice(i * 3, i * 3 + 3).map((country, j) => ({
+    id: country,
+    label: country,
+    children: CITIES.slice((i * 3 + j) * 2, (i * 3 + j) * 2 + 2).map((city) => ({ id: city, label: city })),
   })),
 }));
-const PATH = [TREE[0].id, TREE[0].children[1].id, TREE[0].children[1].children[2].id];
+const PATH = [REGIONS[1].id, COUNTRIES[3], CITIES[6]];
 
-/** 0036 Cascader: site, rack, unit — each column slides in beside the last; touch screens step one column at a time. */
+/** 0036 Cascader: continent, country, city, a column each; phones show one column at a time. */
 export function Demo() {
-  const props = { label: copy.cascader.label, items: TREE, placeholder: copy.cascader.placeholder, back: copy.cascader.back, separator: copy.cascader.separator };
+  const region = (props?: Partial<CascaderProps>) => <Cascader label={copy.cascader.label} items={REGIONS} placeholder={copy.cascader.placeholder} back={copy.cascader.back} separator=" / " {...props} />;
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Cascader {...props} />
-          <Cascader {...props} value={PATH} />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">{region({ value: PATH })}</View>
+          <View class="w-full max-w-xs">{region()}</View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <Cascader {...props} size="small" />
-          <Cascader {...props} size="large" />
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-48">{region({ label: copy.size.small, size: "small" })}</View>
+          <View class="w-48">{region({ label: copy.size.default })}</View>
+          <View class="w-48">{region({ label: copy.size.large, size: "large" })}</View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <Cascader {...props} value={PATH} disabled />
+        <View class="w-full max-w-xs">{region({ value: PATH, disabled: true })}</View>
       </Section>
     </View>
   );

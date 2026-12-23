@@ -3,20 +3,17 @@ import { MonthPicker } from "ely/shadcn";
 import { copy } from "../copy/datetime";
 import { Section } from "../section";
 
-const MONTHS = copy.calendar.months.split(" | ");
+const MONTHS = copy.calendar.months_short.split(" | ");
+const YEAR = new Date().getFullYear();
 
-/** 0204 MonthPicker: the ink carriage slides to each pick; YearPicker (0205) pages twelve years at a time. */
+/** 0204 MonthPicker, with 0205 YearPicker as its year variant. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-6">
-          <View class="w-80">
-            <MonthPicker label={copy.monthpicker.label} months={MONTHS} controls={[copy.monthpicker.prev_a11y, copy.monthpicker.next_a11y]} />
-          </View>
-          <View class="w-80">
-            <MonthPicker label={copy.monthpicker.year_label} controls={[copy.monthpicker.prev_page_a11y, copy.monthpicker.next_page_a11y]} variant="year" />
-          </View>
+        <View class="flex-row flex-wrap items-start gap-8">
+          <MonthPicker label={copy.monthpicker.label} value={`${YEAR}-08`} months={MONTHS} controls={[copy.monthpicker.prev_a11y, copy.monthpicker.next_a11y]} />
+          <MonthPicker label={copy.monthpicker.year_label} value={String(YEAR - 2)} controls={[copy.monthpicker.prev_page_a11y, copy.monthpicker.next_page_a11y]} variant="year" />
         </View>
       </Section>
     </View>

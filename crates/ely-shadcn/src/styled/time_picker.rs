@@ -1,31 +1,34 @@
-//! 0202 TimePicker: a time of day in keycap segments, stepped by the arrows or typed (reference image 2 KEYCAP, image 7 14:32:00).
+//! 0202 TimePicker: a time of day in one field box, typed or stepped a segment at a time.
 
 use chrono::NaiveTime;
-use nsh_base::{HourCycle, TimeFieldSegmentEntry, TimeOfDay, TimePrecision};
-use nsh_core::{TransformKind, element::StyleRefinement, prelude::*};
+use nsh_base::{HourCycle, TimeOfDay, TimePrecision};
+use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
-    styled::text_field::{caption, entry_type, field_height},
-    tokens::{color, motion, radius, space, stroke},
+    styled::{
+        icon::{IconGlyph, IconVariant, icon},
+        text_field::{caption, entry_type, field_box, field_height},
+    },
+    tokens::{color, opacity, radius, space, stroke},
 };
 
-/// The look of a [`TimePicker`]; `box` is the zero value.
+/// The look of a [`TimePicker`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TimePickerVariant {
-    /// 24-hour keycaps.
+    /// The 24-hour clock.
     #[default]
-    Box,
-    /// 12-hour keycaps and an AM / PM key.
+    Default,
+    /// The 12-hour clock, with AM or PM.
     Period,
 }
 
 /// The props of [`TimePicker`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TimePickerProps {
-    /// The label above the keys, shown upper case; screen readers name the field by it.
+    /// The label above the box; screen readers name the field by it.
     pub label: Prop<SharedString>,
     /// The time, `09:30`; `09:30:15` shows the seconds too.
     #[prop(default)]
@@ -36,13 +39,13 @@ pub struct TimePickerProps {
     /// The latest time; empty, none.
     #[prop(default)]
     pub max: Prop<SharedString>,
-    /// The look.
+    /// The clock.
     #[prop(default)]
     pub variant: Prop<TimePickerVariant>,
-    /// The key height: 32, 24 or 40 pt.
+    /// The box height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No editing; drawn gray.
+    /// No editing.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -54,8 +57,10 @@ pub enum TimePickerEvent {
     Change(String),
 }
 
-/// Theme colors of a segment: the one being edited in ink, gray while disabled.
-pub(crate) const SEGMENT: &str = "text-foreground focus:bg-primary focus:text-primary-foreground focus:border-foreground disabled:text-muted-foreground";
+/// The classes of a segment: shaded while the keys edit it.
+pub(crate) fn segment_states() -> SharedString {
+    format!("text-foreground focus:bg-primary/{}", opacity::TINT * 100.0).into()
+}
 
 /// A time of day, or none when empty; a malformed one is logged.
 pub(crate) fn time(text: &str) -> Option<NaiveTime> {
@@ -69,38 +74,33 @@ pub(crate) fn time(text: &str) -> Option<NaiveTime> {
         .ok()
 }
 
-/// A segment key at `size`: a hairline keycap, its colors fading over `FAST` (R4).
+/// A segment in a box of `size`: as tall as the text needs, or the whole box and as wide as a finger on touch screens.
 pub(crate) fn segment(style: StyleRefinement, size: Size) -> StyleRefinement {
     let entry = entry_type(size);
     state_transition(style)
         .items_center()
         .justify_center()
-        .min_w(field_height(size))
-        .h(touch_height(field_height(size)))
-        .px(space::S1)
+        .min_w(touch_min())
+        .h(touch_height(entry.line_height + space::S1))
+        .px(space::S0_5)
         .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::border)
-        .bg(color::card)
         .font_family(entry.font)
         .text_size(entry.size)
+        .line_height(entry.line_height)
+        .tabular_nums()
 }
 
-/// A segment's digits, rolling down into place each time they change (R4).
-pub(crate) fn digits(e: &TimeFieldSegmentEntry) -> impl IntoElement + use<> {
-    let roll = animated_value(0.0);
-    if !reduce_motion() {
-        roll.keyframes([Keyframe::new(-space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::FAST).easing(motion::OUT));
-    }
-    text(e.label.clone()).bind_transform(TransformKind::TranslateY, &roll).bind_opacity(&roll.interpolate(&[-space::S2.0, 0.0], &[0.0, 1.0]))
-}
-
-/// The `:` between the keys, muted.
+/// The `:` between the segments.
 pub(crate) fn separator(style: StyleRefinement) -> StyleRefinement {
-    style.px(space::S1).text_color(color::muted_foreground)
+    style.text_color(color::muted_foreground)
 }
 
-/// A time picker: each changed digit rolls down into its key; the key being edited fills in ink.
+/// The height of a box around segments: on touch screens they fill it, inside its border.
+pub(crate) fn segments_height(size: Size) -> Points {
+    if is_desktop() { field_height(size) } else { touch_height(field_height(size)) + stroke::BORDER * 2.0 }
+}
+
+/// Digits type into the segment being edited and go on to the next; Up and Down step it.
 #[component]
 pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl IntoElement {
     let precision = move || if props.value.with(|v| v.matches(':').count() == 2) { TimePrecision::Second } else { TimePrecision::Minute };
@@ -113,16 +113,22 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
         .hour_cycle(move || if props.variant.get() == TimePickerVariant::Period { HourCycle::H12 } else { HourCycle::H23 })
         .disabled(props.disabled)
         .accessibility_label(move || Some(props.label.get()))
-        .segment_class(Some(SharedString::from(SEGMENT)))
+        .segment_class(Some(segment_states()))
         .segment_style(move |s| segment(s, size.get()))
         .separator_style(separator)
-        .render_segment(digits)
         .on_change(move |t: &TimeOfDay| {
             let format = if precision() == TimePrecision::Second { "%H:%M:%S" } else { "%H:%M" };
             cx.emit(TimePickerEvent::Change(t.0.format(format).to_string()));
         })
+        .flex_1()
+        .h_full()
         .flex_row()
-        .items_center()
-        .self_start();
-    view().gap(space::S1).child(caption(text(props.label).number_of_lines(1))).child(field)
+        .items_center();
+    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
+        field_box(view(), size, Prop::from(false), props.disabled)
+            .h(move || segments_height(size.get()))
+            .gap(space::S1_5)
+            .child(icon().glyph(IconGlyph::Clock).variant(IconVariant::Muted).size(Size::Small))
+            .child(field),
+    )
 }

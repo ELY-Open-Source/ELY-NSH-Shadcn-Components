@@ -1,21 +1,26 @@
-//! 0038 TransferList: two framed lists with move keys between them, checked rows travelling across (reference image 6 patch bay, image 3 CHECKBOX).
+//! 0038 TransferList: two lists with buttons between them that move the checked rows, or all, across.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 use nsh_core::{AutoCapitalize, TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::{touch_height, touch_slop},
-    motion::{animate, state_transition},
+    motion::{spring, state_transition},
     styled::{
-        icon::{IconGlyph, IconVariant, icon, side},
-        text_field::{entry, field_height},
+        button::{ButtonVariant, face},
+        icon::{IconGlyph, IconVariant, icon},
+        look::{dimmed, raised, ringed, row},
+        search_field::{inset, search_row},
+        text::typeset,
+        text_field::entry,
+        tree_select::row_height,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
-/// The words of a [`TransferList`]: titles, key labels for screen readers, the filter, the count and the empty line.
+/// The words of a [`TransferList`].
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 #[non_exhaustive]
 pub struct TransferListWords {
@@ -23,17 +28,17 @@ pub struct TransferListWords {
     pub source: SharedString,
     /// The right list's title.
     pub target: SharedString,
-    /// The key moving the checked rows right.
+    /// What screen readers call the button moving the checked rows right.
     pub add: SharedString,
-    /// The key moving the checked rows left.
+    /// What screen readers call the button moving the checked rows left.
     pub remove: SharedString,
-    /// The key moving every row right.
+    /// What screen readers call the button moving every row right.
     pub add_all: SharedString,
-    /// The key moving every row left.
+    /// What screen readers call the button moving every row left.
     pub remove_all: SharedString,
-    /// The filter's placeholder.
+    /// The placeholder of the filter over the left list.
     pub search: SharedString,
-    /// The count in a list's header: `{n}` checked of `{total}`.
+    /// The count beside a list's title: `{n}` checked of `{total}`.
     pub count: SharedString,
     /// A list's line while it shows no row.
     pub empty: SharedString,
@@ -51,10 +56,10 @@ pub struct TransferListProps {
     /// The words.
     #[prop(default)]
     pub words: Prop<TransferListWords>,
-    /// The row height: 32, 24 or 40 pt.
+    /// The row height: 28, 32 or 36 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No moving; drawn gray.
+    /// No moving.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -66,13 +71,14 @@ pub enum TransferListEvent {
     Change(Vec<String>),
 }
 
-/// Rows shown before a list scrolls.
-const ROWS: f32 = 5.0;
+/// Rows shown before a list scrolls; the last one is cut, so that the list is seen to go on.
+const ROWS: f32 = 5.5;
 
-/// The narrowest a transfer list sets its two panels side by side, the keys between them.
-const FOLD: f32 = size::HEADER.0 * 8.0 + size::CONTROL.0 + space::S3.0 * 2.0;
+/// The least width of a list, and the least room for two side by side.
+const LIST: Points = Points(space::S16.0 * 3.0);
+const BESIDE: Points = Points(LIST.0 * 2.0 + size::CONTROL.0 + space::S4.0 * 2.0);
 
-/// Two checkable lists, the left one filterable: the keys move the checked rows or all rows across; on narrow screens the lists stack.
+/// Two lists of rows to check, the left one filtered as it is typed over; one above the other where there is no room beside.
 #[component]
 pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> impl IntoElement {
     let (size, disabled) = (props.size, props.disabled);
@@ -85,93 +91,91 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
             items
                 .iter()
                 .filter(|i| right.with(|r| r.contains(i)) == target)
-                .filter(|i| target || query.with(|q| i.to_lowercase().contains(&q.to_lowercase())))
+                .filter(|i| target || query.with(|q| i.to_lowercase().contains(&q.trim().to_lowercase())))
                 .cloned()
                 .collect::<Vec<_>>()
         })
     };
-    let shift = move |target: bool, all: bool| {
-        let moving: Vec<SharedString> = side_rows(!target).into_iter().filter(|i| all || checked.with_untracked(|c| c.contains(i))).collect();
-        if moving.is_empty() {
+    let (source, target) = (computed(move || side_rows(false)), computed(move || side_rows(true)));
+    let rows_of = move |on_right: bool| if on_right { target } else { source };
+    let moving = move |to_right: bool, all: bool| rows_of(!to_right).get().into_iter().filter(|i| all || checked.with(|c| c.contains(i))).collect::<Vec<_>>();
+    let shift = move |to_right: bool, all: bool| {
+        let moved = untracked(|| moving(to_right, all));
+        if moved.is_empty() {
             return;
         }
         let next: Vec<SharedString> = props.items.with_untracked(|items| {
-            items.iter().filter(|i| if moving.contains(i) { target } else { right.with_untracked(|r| r.contains(i)) }).cloned().collect()
+            items.iter().filter(|i| if moved.contains(i) { to_right } else { right.with_untracked(|r| r.contains(i)) }).cloned().collect()
         });
-        checked.update(|c| c.retain(|i| !moving.contains(i)));
+        checked.update(|c| c.retain(|i| !moved.contains(i)));
         right.set(next.clone());
         cx.emit(TransferListEvent::Change(next.iter().map(ToString::to_string).collect()));
     };
-    let label = text::LABEL;
-    let line = move || touch_height(field_height(size.get()));
-    let row = move |name: ReadSignal<SharedString>, _index: ReadSignal<usize>| {
+    let option = move |name: ReadSignal<SharedString>, _: ReadSignal<usize>| {
         let on = move || checked.with(|c| c.contains(&name.get()));
-        let (tick, pop) = (animated_value(0.0), animated_value(0.0));
-        effect(move || animate(&tick, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-        animate(&pop, 1.0, motion::BASE, motion::OUT);
-        state_transition(
-            nsh_base::checkbox()
-                .checked(move || on())
-                .disabled(disabled)
-                .accessibility_label(move || Some(name.get()))
-                .on_change(move |next: &bool| {
-                    let item = name.get_untracked();
-                    checked.update(|c| {
-                        c.retain(|i| *i != item);
-                        if *next {
-                            c.push(item);
-                        }
-                    });
-                })
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .h(line)
-                .px(space::S3)
-                .bg(move || if on() { color::muted() } else { color::card() })
-                .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.bg(color::muted))
-                .bind_transform(TransformKind::ScaleY, &pop),
-        )
-        .child(
-            view()
-                .size(size::ICON_SMALL)
-                .items_center()
-                .justify_center()
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
-                .bg(move || if on() { color::foreground() } else { color::card() })
-                .text_color(color::background)
-                .child(view().bind_transform(TransformKind::Scale, &tick).child(icon().glyph(IconGlyph::Check).size(Size::Small))),
-        )
-        .child(
-            text(name)
-                .number_of_lines(1)
-                .font_family(label.font)
-                .font_weight(FontWeight(label.weight))
-                .text_size(label.size)
-                .text_color(move || if disabled.get() { color::muted_foreground() } else { color::card_foreground() }),
-        )
+        let pop = animated_value(if untracked(on) { 1.0 } else { 0.0 });
+        effect(move || spring(&pop, if on() { 1.0 } else { 0.0 }, motion::SNAP));
+        let square = state_transition(view())
+            .size(size::ICON_SMALL)
+            .items_center()
+            .justify_center()
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(move || if on() { color::primary() } else { color::input() })
+            .bg(move || if on() { color::primary() } else { raised() })
+            .shadow(shadow::XS)
+            .text_color(color::primary_foreground)
+            .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Check).size(Size::Small)));
+        let line = nsh_base::checkbox()
+            .checked(move || on())
+            .disabled(disabled)
+            .accessibility_label(move || Some(name.get()))
+            .on_change(move |next: &bool| {
+                let item = name.get_untracked();
+                checked.update(|c| {
+                    c.retain(|i| *i != item);
+                    if *next {
+                        c.push(item);
+                    }
+                });
+            })
+            .style_with(move |s| row(s, size.get()))
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .indicator(square)
+            .child(typeset(text(name).number_of_lines(1), text::BODY).flex_1().text_color(color::foreground));
+        state_transition(line)
     };
     let wide = signal(0.0_f32);
-    let beside = move || wide.get() >= FOLD;
-    let panel = move |target: bool| {
-        let rows = computed(move || side_rows(target));
+    let beside = move || wide.get() >= BESIDE.0;
+    let panel = move |on_right: bool| {
+        let rows = rows_of(on_right);
         let count = move || {
-            let total = rows.with(Vec::len);
-            let n = rows.with(|r| r.iter().filter(|i| checked.with(|c| c.contains(i))).count());
+            let (n, total) = rows.with(|r| (r.iter().filter(|i| checked.with(|c| c.contains(i))).count(), r.len()));
             SharedString::from(props.words.with(|w| w.count.replace("{n}", &n.to_string()).replace("{total}", &total.to_string())))
         };
-        let title = move || props.words.with(|w| if target { w.target.clone() } else { w.source.clone() });
+        let title = move || props.words.with(|w| if on_right { w.target.clone() } else { w.source.clone() });
+        let filter = move || {
+            let field = nsh_base::input()
+                .value(query)
+                .placeholder(move || props.words.with(|w| w.search.to_string()))
+                .label(move || props.words.with(|w| w.search.clone()))
+                .disabled(disabled)
+                .auto_capitalize(AutoCapitalize::None)
+                .auto_correct(false)
+                .on_change(move |q: &str| query.set(q.to_string()));
+            search_row(view(), size).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(field, size, Prop::from(false)))
+        };
+        let empty = move || rows.with(Vec::is_empty).then(|| typeset(text(move || props.words.with(|w| w.empty.clone())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground));
         view()
-            .flex_grow(1.0)
-            .style_when(beside, |s| s.flex_1())
-            .min_w(size::HEADER * 4.0)
-            .rounded(radius::MD)
+            .style_when(beside, |s| s.flex_1().min_w(LIST))
+            .rounded(radius::LG)
             .border(stroke::BORDER)
-            .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
-            .bg(color::card)
+            .border_color(color::input)
+            .bg(raised)
+            .shadow(shadow::XS)
             .overflow_hidden()
             .role(AccessibilityRole::List)
             .label(title)
@@ -179,80 +183,55 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 view()
                     .flex_row()
                     .items_center()
-                    .h(size::HEADER)
-                    .px(space::S3)
+                    .justify_between()
                     .gap(space::S2)
-                    .bg(color::primary)
-                    .text_color(color::primary_foreground)
-                    .font_family(label.font)
-                    .font_weight(FontWeight(label.weight))
-                    .text_size(label.size)
-                    .child(text(title).number_of_lines(1).flex_grow(1.0))
-                    .child(text(count)),
+                    .h(size::CONTROL_LARGE)
+                    .px(move || inset(size.get()))
+                    .border_b(stroke::BORDER)
+                    .border_color(color::border)
+                    .child(typeset(text(title).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
+                    .child(typeset(text(count).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
             )
-            .child((!target).then(|| {
-                view().flex_row().items_center().gap(space::S2).h(line).px(space::S3).border_b(stroke::BORDER).border_color(color::border).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(
-                    nsh_base::input()
-                        .value(query)
-                        .placeholder(move || props.words.with(|w| w.search.to_string()))
-                        .label(move || props.words.with(|w| w.search.clone()))
-                        .disabled(disabled)
-                        .auto_capitalize(AutoCapitalize::None)
-                        .auto_correct(false)
-                        .on_change(move |q: &str| query.set(q.to_string())),
-                    size,
-                    Prop::from(false),
-                ))
-            }))
+            .child((!on_right).then(filter))
             .child(
-                scroll().h(move || line() * ROWS).child(each(move || rows.get(), SharedString::clone, row)).child(dynamic(move || {
-                    rows.with(Vec::is_empty).then(|| {
-                        text(move || props.words.with(|w| w.empty.clone()))
-                            .p(space::S3)
-                            .font_family(label.font)
-                            .text_size(label.size)
-                            .text_color(color::muted_foreground)
-                    })
-                })),
+                scroll()
+                    .h(move || touch_height(row_height(size.get())) * ROWS + if on_right && beside() { space::S0 } else { space::S1 * 2.0 })
+                    .style_when(move || on_right && beside(), |s| s.flex_1())
+                    .child(view().p(space::S1).child(each(move || rows.get(), SharedString::clone, option)).child(dynamic(empty))),
             )
     };
-    let glyph = side(Size::Default);
-    let turn = move || if beside() { 0.0 } else { FRAC_PI_2 };
-    let key = move |word: fn(&TransferListWords) -> SharedString, target: bool, all: bool| {
-        state_transition(
-            nsh_base::button()
-                .accessibility_label(move || Some(props.words.with(word)))
-                .disabled(disabled)
-                .on_press(move || shift(target, all))
-                .hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .size(size::CONTROL)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(if all { color::primary } else { color::card })
-                .text_color(if all { color::primary_foreground } else { color::card_foreground })
-                .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
-                .focus(|s| s.border_color(color::ring)),
-        )
-        .child(view().rotate(move || Radians(if target { turn() } else { turn() + PI })).child(icon().glyph(IconGlyph::ArrowRight).size(Size::Small)))
+    let turned = move || Radians(if beside() { 0.0 } else { FRAC_PI_2 });
+    let button = move |word: fn(&TransferListWords) -> SharedString, to_right: bool, all: bool| {
+        let glyph = if to_right { IconGlyph::ChevronRight } else { IconGlyph::ChevronLeft };
+        let arrow = move || icon().glyph(glyph).size(Size::Small);
+        // Two chevrons, one over the other's edge, move everything.
+        let arrows = view().flex_row().rotate(turned).child(arrow()).child(all.then(|| view().ml(-space::S2_5).child(arrow())));
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(props.words.with(word)))
+            .disabled(move || disabled.get() || moving(to_right, all).is_empty())
+            .on_press(move || shift(to_right, all))
+            .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
+            .size(size::CONTROL)
+            .items_center()
+            .justify_center();
+        face(button, || ButtonVariant::Outline).child(arrows)
     };
-    let keys = view()
+    let buttons = view()
         .gap(space::S2)
+        .items_center()
         .justify_center()
         .style_when(move || !beside(), |s| s.flex_row())
-        .child(key(|w| w.add.clone(), true, false))
-        .child(key(|w| w.add_all.clone(), true, true))
-        .child(key(|w| w.remove.clone(), false, false))
-        .child(key(|w| w.remove_all.clone(), false, true));
+        .child(button(|w| w.add.clone(), true, false))
+        .child(button(|w| w.add_all.clone(), true, true))
+        .child(button(|w| w.remove.clone(), false, false))
+        .child(button(|w| w.remove_all.clone(), false, true));
     view()
-        .gap(space::S3)
-        .items_stretch()
+        .w_full()
+        .gap(space::S4)
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .style_when(beside, |s| s.flex_row().items_stretch())
+        .style_when(move || disabled.get(), dimmed)
         .child(panel(false))
-        .child(keys)
+        .child(buttons)
         .child(panel(true))
 }

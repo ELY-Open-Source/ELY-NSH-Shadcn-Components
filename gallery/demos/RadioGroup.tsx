@@ -3,30 +3,37 @@ import { RadioGroup } from "ely/shadcn";
 import { copy } from "../copy/selection";
 import { Section } from "../section";
 
-const SLOPES = copy.radio.items.split(" | ");
+const LEVELS = copy.radio.items.split(" | ");
 const HINTS = copy.radio.hints.split(" | ");
-const TITLES = copy.card.titles.split(" | ");
+const PLANS = copy.card.titles.split(" | ");
 const BODIES = copy.card.bodies.split(" | ");
-const META = copy.card.meta.split(" | ");
+const PRICES = copy.card.meta.split(" | ");
 
-/** 0031 RadioGroup: one slope of three; RadioCard (0032) frames each mode as a card. */
+/** 0031 RadioGroup, with 0032 RadioCard as its card variant. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <RadioGroup label={copy.radio.label} items={SLOPES} hints={HINTS} value={1} />
-          <RadioGroup label={copy.card.label} items={TITLES} hints={BODIES} meta={META} variant="card" />
+        <View class="gap-8">
+          <RadioGroup label={copy.radio.label} items={LEVELS} hints={HINTS} />
+          <RadioGroup label={copy.card.label} items={PLANS} hints={BODIES} meta={PRICES} value={1} variant="card" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-6">
-          <RadioGroup label={copy.radio.label} items={SLOPES} size="small" />
-          <RadioGroup label={copy.radio.label} items={SLOPES} size="large" />
+        <View class="flex-row flex-wrap gap-x-16 gap-y-8">
+          <View class="w-40">
+            <RadioGroup label={copy.size.small} items={LEVELS} size="small" />
+          </View>
+          <View class="w-40">
+            <RadioGroup label={copy.size.default} items={LEVELS} />
+          </View>
+          <View class="w-40">
+            <RadioGroup label={copy.size.large} items={LEVELS} size="large" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <RadioGroup label={copy.radio.label} items={SLOPES} hints={HINTS} value={2} disabled />
+        <RadioGroup label={copy.radio.label} items={LEVELS} value={1} disabled />
       </Section>
     </View>
   );
