@@ -1,5 +1,7 @@
 //! 0025 TagInput: tags as chips in a field box that grows by rows, with a field after them that adds more.
 
+use std::rc::Rc;
+
 use nsh_core::{AutoCapitalize, keymap::When, prelude::*};
 
 use crate::{
@@ -8,7 +10,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::{appear, ringed},
+        look::{appear, named, ringed},
         text_field::{caption, entry, field_box, field_height},
     },
     tokens::{TypeStyle, color, radius, size, space, stroke, text},
@@ -72,27 +74,32 @@ pub(crate) fn chip_inset(size: Size) -> Points {
     if is_desktop() { space::S1_5 } else { (size::TOUCH_MIN - chip_height(size)) / 2.0 - stroke::BORDER }
 }
 
-/// A chip in a box of `size`: `name`, and a button called `remove`, held by `me` if given, that takes it out.
+/// A chip in a box of `size`: `name`, and, unless `remove` is empty, a button called that, held by `me` if given, that takes it out.
 pub(crate) fn chip(name: impl Fn() -> SharedString + 'static, outline: impl Fn() -> bool + 'static, remove: impl Fn() -> SharedString + 'static, size: Prop<Size>, disabled: Prop<bool>, me: Option<&ElementRef>, out: impl Fn() + 'static) -> View {
     let height = move || chip_height(size.get());
     let words = move || if size.get() == Size::Large || !is_desktop() { text::LABEL } else { TypeStyle { weight: text::LABEL.weight, ..text::CAPTION } };
-    let button = match me {
-        Some(me) => nsh_base::button().element_ref(me),
-        None => nsh_base::button(),
+    let (remove, me, out) = (computed(remove), me.copied(), Rc::new(out));
+    let button = move || {
+        let button = match me {
+            Some(me) => nsh_base::button().element_ref(&me),
+            None => nsh_base::button(),
+        };
+        let out = out.clone();
+        let button = button
+            .accessibility_label(move || Some(remove.get()))
+            .disabled(disabled)
+            .on_press(move || out())
+            .hit_slop(move || touch_slop(nsh_core::Size::new(height(), height())))
+            .size(height)
+            .items_center()
+            .justify_center()
+            .rounded(radius::SM)
+            .text_color(color::muted_foreground)
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+        state_transition(button)
     };
-    let button = button
-        .accessibility_label(move || Some(remove()))
-        .disabled(disabled)
-        .on_press(out)
-        .hit_slop(move || touch_slop(nsh_core::Size::new(height(), height())))
-        .size(height)
-        .items_center()
-        .justify_center()
-        .rounded(radius::SM)
-        .text_color(color::muted_foreground)
-        .hover(|s| s.text_color(color::foreground))
-        .focus_visible(ringed)
-        .child(icon().glyph(IconGlyph::Close).size(Size::Small));
     let outline = computed(outline);
     appear(view())
         .max_w(relative(1.0))
@@ -100,6 +107,7 @@ pub(crate) fn chip(name: impl Fn() -> SharedString + 'static, outline: impl Fn()
         .items_center()
         .h(height)
         .pl(space::S2)
+        .style_when(move || remove.with(|r| r.trim().is_empty()), |s| s.pr(space::S2))
         .rounded(radius::SM)
         .bg(move || if outline.get() { AdaptiveColor::TRANSPARENT } else { color::secondary() })
         .style_when(move || outline.get(), |s| s.inset_ring(stroke::BORDER).inset_ring_color(color::border))
@@ -113,7 +121,7 @@ pub(crate) fn chip(name: impl Fn() -> SharedString + 'static, outline: impl Fn()
                 .line_height(move || words().line_height)
                 .text_color(color::secondary_foreground),
         )
-        .child(state_transition(button))
+        .child(named(move || remove.get(), button))
 }
 
 /// Return adds what is typed, as leaving the field does; Escape drops it, Backspace in the empty field removes the last chip.

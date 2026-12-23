@@ -32,7 +32,7 @@ export function Demo() {
             <TagInput label={copy.tag.label} placeholder={copy.tag.placeholder} remove={copy.tag.remove} />
           </View>
           <View class="w-full max-w-xs">
-            <TagInput label={copy.tag.label} tags={TAGS.slice(0, 2)} remove={copy.tag.remove} disabled />
+            <TagInput label={copy.tag.label} tags={TAGS.slice(0, 2)} placeholder={copy.tag.placeholder} remove={copy.tag.remove} disabled />
           </View>
         </View>
       </Section>

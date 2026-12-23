@@ -6,10 +6,10 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
-        calendar::{band, cell, day, item, month_width, rows},
+        calendar::{band, beside, beyond, cell, day, item, month_width, ordered, rows},
         icon::{IconGlyph, IconVariant, icon},
         look::{popup, popup_away, raised, scrim_style},
         text::typeset,
@@ -66,9 +66,6 @@ pub enum DatePickerEvent {
     Change(String),
 }
 
-/// What the box shows while it is empty and has no placeholder.
-const BLANK: &str = "YYYY-MM-DD";
-
 /// A date with an optional `THH:MM` time.
 fn moment(text: &str) -> Option<NaiveDateTime> {
     match text.split_once('T') {
@@ -80,7 +77,10 @@ fn moment(text: &str) -> Option<NaiveDateTime> {
 /// `value` as a picker value: `start/end` is a range.
 fn parse(value: &str) -> DateTime {
     match value.split_once('/') {
-        Some((a, b)) => DateTime::Range(moment(a), moment(b)),
+        Some((a, b)) => {
+            let (from, to) = ordered(moment(a), moment(b));
+            DateTime::Range(from, to)
+        }
         None => DateTime::Single(moment(value)),
     }
 }
@@ -125,7 +125,13 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
         whole.replace(chosen.get_untracked());
     });
     let open = signal(false);
-    let word = move |at: usize| props.words.with(|w| w.get(at).filter(|w| !w.is_empty()).cloned());
+    effect(move || {
+        if disabled.get() {
+            open.set(false);
+            chosen.set(whole.get());
+        }
+    });
+    let word = move |at: usize| props.words.with(|w| w.get(at).filter(|w| !w.trim().is_empty()).cloned());
     let timed = move || variant.get() == DatePickerVariant::Time;
     let words = computed(move || props.months.with(|m| shown(&chosen.get(), timed(), m)).map(SharedString::from));
     let clearable = move || word(2).is_some() && !disabled.get();
@@ -139,7 +145,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .style_when(open, |s| s.border_color(color::ring))
             .child(icon().glyph(IconGlyph::Calendar).variant(IconVariant::Muted).size(Size::Small))
             .child(
-                typeset(text(move || words.get().or_else(|| word(4)).unwrap_or_else(|| BLANK.into())).number_of_lines(1), entry)
+                typeset(text(move || words.get().or_else(|| word(4)).unwrap_or_default()).number_of_lines(1), entry)
                     .flex_1()
                     .tabular_nums()
                     .text_color(move || if words.with(Option::is_some) { color::foreground() } else { color::muted_foreground() }),
@@ -147,6 +153,8 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .child(dynamic(move || (clearable() && words.with(Option::is_some)).then(|| view().w(room - space::S1))));
         nsh_base::date_picker()
             .relative()
+            // Room for a finger beside the clear button.
+            .min_w(move || if clearable() && words.with(Option::is_some) { space::S2 + room + touch_min() } else { space::S0 })
             .value(move || DatePickerValue::Controlled(chosen.get()))
             .range(move || variant.get() == DatePickerVariant::Range)
             .time_precision(move || timed().then_some(TimePrecision::Minute))
@@ -165,7 +173,8 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .backdrop_style(scrim_style)
-            .content_style(|s| s.p(space::S3))
+            .content_style(|s| s.px(beside()).py(space::S3))
+            .disabled_matcher(beyond())
             .calendar_style(|s| s.w(month_width()).self_center())
             .header_style(|s| s.pb(space::S1))
             .body_style(rows)
@@ -174,8 +183,8 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .item_style(cell)
             .render_item(move |e: &CalendarEntry| item(e, props.weekdays, props.months, lean))
             .time_label(typeset(text(move || word(3).unwrap_or_default()), text::LABEL).text_color(color::popover_foreground))
-            .time_accessibility_label(move || word(3))
-            .time_style(|s| s.gap(space::S4).mt(space::S3).pt(space::S3).border_t(stroke::BORDER).border_color(color::border))
+            .time_accessibility_label(move || word(3).or_else(|| Some(props.label.get())))
+            .time_style(|s| s.gap(space::S4).mt(space::S3).pt(space::S3).px(space::S3 - beside()).border_t(stroke::BORDER).border_color(color::border))
             .time_field_class(Some(SharedString::from(format!("border-input focus-within:border-ring focus-within:ring-[{}px] focus-within:ring-ring/{}", stroke::RING.0, opacity::RING * 100.0))))
             .time_field_style(|s| s.items_center().h(segments_height(Size::Small)).px(space::S2).rounded(radius::MD).border(stroke::BORDER).bg(raised).shadow(shadow::XS))
             .segment_class(Some(segment_states()))
@@ -227,5 +236,6 @@ mod tests {
         }
         assert_eq!(format(&parse("2026-12-09T09:30"), true), "2026-12-09T09:30");
         assert_eq!(format(&parse("/"), false), "");
+        assert_eq!(format(&parse("2026-12-03/2026-12-01"), false), "2026-12-01/2026-12-03");
     }
 }

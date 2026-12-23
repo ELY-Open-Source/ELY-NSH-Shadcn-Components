@@ -81,3 +81,35 @@ fn numbers_too_large_for_the_width_step_down() {
     assert_eq!(digit(&start::<Hugged>().0), DISPLAY.line_height, "a parent as wide as the numbers shrinks them");
     assert_eq!(digit(&start::<Narrow>().0), STAT.line_height);
 }
+
+#[component]
+fn Odd() -> impl IntoElement {
+    let odd = |label: &'static str, target: f64| countdown().label(label).target(target).units(units()).done("over");
+    view().child(odd("nan", f64::NAN)).child(odd("endless", f64::INFINITY)).child(odd("huge", 1e300)).child(odd("ancient", -1000.0)).child(odd("far", 8.64e15))
+}
+
+#[test]
+fn a_moment_no_date_holds_is_none_and_one_before_1970_is_over() {
+    let (app, _) = start::<Odd>();
+    for label in ["nan", "endless", "huge"] {
+        assert_eq!(heard(&app, label), "0 days 0 hrs 0 min 0 sec", "{label}");
+    }
+    assert_eq!(heard(&app, "ancient"), "over");
+}
+
+#[component]
+fn Widened() -> impl IntoElement {
+    let wide = signal(false);
+    view()
+        .child(text("widen").h(px(44.0)).on_press(move |_: &PressEvent| wide.set(true)).focusable(false))
+        .child(view().w(move || if wide.get() { px(380.0) } else { px(200.0) }).flex_row().child(countdown().label("window").units(units()).size(Size::Large)))
+}
+
+#[test]
+fn numbers_stepped_down_grow_again_with_the_room() {
+    let (mut app, _) = start::<Widened>();
+    assert_eq!(digit(&app), STAT.line_height);
+    app.press("text:widen").unwrap();
+    assert!(app.settle());
+    assert_eq!(digit(&app), DISPLAY.line_height);
+}

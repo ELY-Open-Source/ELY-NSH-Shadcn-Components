@@ -140,7 +140,17 @@ pub(crate) fn turn(element: View, open: Signal<bool>) -> View {
 /// Half a turn, in degrees.
 const HALF_TURN: f32 = 180.0;
 
+/// Whether `words` say something.
+pub(crate) fn says(words: &str) -> bool {
+    !words.trim().is_empty()
+}
+
+/// The `names` that say something, each with its place among all.
+pub(crate) fn choices(names: Prop<Vec<SharedString>>) -> impl Fn() -> Vec<(usize, SharedString)> + Copy + 'static {
+    move || names.with(|n| n.iter().cloned().enumerate().filter(|(_, name)| says(name)).collect())
+}
+
 /// `control` while `name` says something: a control without a name is not there.
 pub(crate) fn named<E: IntoElement>(name: impl Fn() -> SharedString + 'static, control: impl Fn() -> E + 'static) -> AnyElement {
-    when(move || !name().trim().is_empty(), control).into_element()
+    when(move || says(&name()), control).into_element()
 }

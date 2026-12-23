@@ -10,7 +10,7 @@ use crate::{
     styled::{
         combobox::chevron,
         icon::{IconGlyph, IconVariant, icon},
-        look::{dimmed, popup, popup_away, raised, ringed, row, row_states},
+        look::{dimmed, popup, popup_away, raised, ringed, row, row_states, says},
         search_field::inset,
         text::typeset,
         text_field::{caption, entry_type, field_height},
@@ -55,6 +55,16 @@ const FOLD: &str = "group-aria-expanded:rotate-90";
 /// The item of `id` in `items`, at any depth.
 pub(crate) fn find(items: &[TreeItem], id: &str) -> Option<TreeItem> {
     items.iter().find_map(|i| if i.id == id { Some(i.clone()) } else { find(&i.children, id) })
+}
+
+/// The `items` with a name, at any depth; a branch left without any is still one.
+pub(crate) fn worded(items: &[TreeItem]) -> Vec<TreeItem> {
+    let item = |i: &TreeItem| {
+        let mut kept = i.clone().expandable(branch(i));
+        kept.children = worded(&i.children);
+        kept
+    };
+    items.iter().filter(|i| says(&i.label)).map(item).collect()
 }
 
 /// Whether `item` holds others, or may.
@@ -129,6 +139,11 @@ impl Dropper {
     /// The box showing `words`, and `content` in a popup below it, given the box's width.
     pub(crate) fn present(self, words: impl Fn() -> Option<SharedString> + Copy + 'static, content: impl Fn(Signal<Points>) -> AnyElement + Clone + 'static) -> View {
         let Self { label, placeholder, size, open, disabled } = self;
+        effect(move || {
+            if disabled.get() {
+                open.set(false);
+            }
+        });
         let width = signal(px(0.0));
         let shown = move || words().unwrap_or_else(|| placeholder.get());
         let list = dynamic(move || {
@@ -142,7 +157,7 @@ impl Dropper {
                 .child(chevron(open));
             let content = content.clone();
             nsh_base::popover()
-                .open(move || Some(open.get() && !disabled.get()))
+                .open(move || Some(open.get()))
                 .on_open_change(move |e: &nsh_base::PopoverEvent| {
                     if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
                         open.set(*next);
@@ -167,8 +182,9 @@ pub fn TreeSelect(props: TreeSelectProps, cx: Scope<TreeSelectEvent>) -> impl In
     let (size, open) = (props.size, signal(false));
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
+    let items = computed(move || props.items.with(|items| worded(items)));
     let choose = move |id: &SharedString| {
-        if !props.items.with_untracked(|items| find(items, id)).is_some_and(|i| !branch(&i) && !i.disabled) {
+        if !items.with_untracked(|items| find(items, id)).is_some_and(|i| !branch(&i) && !i.disabled) {
             return;
         }
         open.set(false);
@@ -177,7 +193,7 @@ pub fn TreeSelect(props: TreeSelectProps, cx: Scope<TreeSelectEvent>) -> impl In
             cx.emit(TreeSelectEvent::Change(id.to_string()));
         }
     };
-    let title = move || chosen.get().and_then(|id| props.items.with(|items| find(items, &id))).map(|i| i.label);
+    let title = move || chosen.get().and_then(|id| items.with(|items| find(items, &id))).map(|i| i.label);
     let content = move |width: Signal<Points>| {
         let at = size.get_untracked();
         let start = chosen.get_untracked();
@@ -196,10 +212,10 @@ pub fn TreeSelect(props: TreeSelectProps, cx: Scope<TreeSelectEvent>) -> impl In
         });
         nsh_base::tree()
             .component_ref(&tree)
-            .items(props.items)
+            .items(Prop::bind(move || items.get()))
             .selected(move || SelectValue::Controlled(cursor.get()))
             .on_selected_change(move |id: &SharedString| cursor.set(Some(id.clone())))
-            .default_expanded(props.items.with_untracked(|items| cursor.get_untracked().map(|id| above(items, &id)).unwrap_or_default()))
+            .default_expanded(items.with_untracked(|items| cursor.get_untracked().map(|id| above(items, &id)).unwrap_or_default()))
             .reveal(true)
             .accessibility_label(move || Some(props.label.get()))
             .w(move || width.get() - stroke::BORDER * 2.0)

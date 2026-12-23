@@ -68,7 +68,7 @@ pub const SWATCHES: [fn() -> AdaptiveColor; 10] = [
     color::chart_5,
 ];
 
-/// Swatches in a row of the joined bar on touch screens, where each is as wide as a finger.
+/// The most swatches in a row of the joined bar on touch screens, where each is as wide as a finger.
 const COLUMNS: f32 = 5.0;
 
 /// The ring around a chosen swatch and the gap inside it.
@@ -90,6 +90,7 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
     let strip = move || props.variant.get() == ColorSwatchPickerVariant::Strip;
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
+    let room = signal(size::TOUCH_MIN * COLUMNS);
     let across = move || diameter(size.get());
     let cell = move || touch_height(across() + RIM * 2.0);
     let swatch = move |index: usize| {
@@ -97,15 +98,18 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
         let pop = animated_value(if untracked(on) { 1.0 } else { 0.0 });
         effect(move || spring(&pop, if on() { 1.0 } else { 0.0 }, motion::SNAP));
         let paint = SWATCHES[index];
-        let halo = view()
-            .absolute()
-            .size(move || across() + RIM * 2.0)
-            .rounded(radius::FULL)
-            .border(stroke::LINE)
-            .border_color(paint)
-            .bind_opacity(&pop)
-            .bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[across().0 / (across() + RIM * 2.0).0, 1.0]))
-            .style_when(strip, |s| s.hidden());
+        // Made again with the size, which sets how far it grows.
+        let halo = dynamic(move || {
+            view()
+                .absolute()
+                .size(move || across() + RIM * 2.0)
+                .rounded(radius::FULL)
+                .border(stroke::LINE)
+                .border_color(paint)
+                .bind_opacity(&pop)
+                .bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[across().0 / (across() + RIM * 2.0).0, 1.0]))
+                .style_when(strip, |s| s.hidden())
+        });
         let dot = view()
             .items_center()
             .justify_center()
@@ -127,24 +131,27 @@ pub fn ColorSwatchPicker(props: ColorSwatchPickerProps, cx: Scope<ColorSwatchPic
             .items_center()
             .justify_center()
             .h(cell)
-            .w(move || if strip() && !is_desktop() { Length::from(relative(1.0 / COLUMNS)) } else { Length::from(cell()) })
+            .w(move || if strip() && !is_desktop() { Length::from(size::TOUCH_MIN) } else { Length::from(cell()) })
             .rounded(move || if strip() { radius::NONE } else { radius::FULL })
             .focus_visible(ringed)
             .child(halo)
             .child(dot);
         state_transition(button)
     };
-    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
-        nsh_base::radio_group()
-            .accessibility_label(move || Some(props.label.get()))
-            .flex_row()
-            .flex_wrap()
-            .gap(move || if strip() || !is_desktop() { space::S0 } else { space::S1 })
-            // The first swatch, not its ring, lines up with the label.
-            .ml(move || if strip() { space::S0 } else { -((cell() - across()) / 2.0).min(space::S2) })
-            .style_when(strip, |s| s.self_start().max_w(relative(1.0)).rounded(radius::MD).overflow_hidden())
-            .style_when(move || strip() && !is_desktop(), |s| s.w(size::TOUCH_MIN * COLUMNS))
-            .style_when(move || disabled.get(), dimmed)
-            .children((0..SWATCHES.len()).map(swatch)),
-    )
+    // A swatch without a name is not there.
+    let named = move || props.names.with(|names| (0..SWATCHES.len()).filter(|at| names.get(*at).is_some_and(|n| !n.trim().is_empty())).collect::<Vec<_>>());
+    let bar = nsh_base::radio_group()
+        .accessibility_label(move || Some(props.label.get()))
+        .flex_row()
+        .flex_wrap()
+        .gap(move || if strip() || !is_desktop() { space::S0 } else { space::S1 })
+        // The first swatch, not its ring, lines up with the label; on touch screens it keeps its whole target instead.
+        .ml(move || if strip() || !is_desktop() { space::S0 } else { -((cell() - across()) / 2.0).min(space::S2) })
+        .style_when(strip, |s| s.self_start().max_w(relative(1.0)).rounded(radius::MD).overflow_hidden())
+        .style_when(move || strip() && !is_desktop(), |s| s.w(move || size::TOUCH_MIN * (room.get().0 / size::TOUCH_MIN.0).floor().max(1.0)))
+        .style_when(move || disabled.get(), dimmed)
+        .child(each(named, |at: &usize| *at, move |at: ReadSignal<usize>, _: ReadSignal<usize>| swatch(at.get_untracked())));
+    // As wide as the widest bar the place has room for.
+    let ruler = view().h(space::S0).w(size::TOUCH_MIN * COLUMNS).max_w(relative(1.0)).on_layout(move |b: &Bounds<Points>| room.set(b.size.width));
+    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(view().child(ruler).child(bar))
 }

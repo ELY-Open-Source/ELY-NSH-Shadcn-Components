@@ -7,7 +7,7 @@ use crate::{
     IconButtonVariant, icon_button,
     motion::{animate, state_transition},
     styled::{
-        calendar::{local_now, month_width, panel, side},
+        calendar::{LAST_YEAR, clock, figures, month_width, panel, side},
         icon::IconGlyph,
         look::{named, ringed},
         text::typeset,
@@ -62,8 +62,11 @@ fn parse(value: &str) -> Option<(i32, u32)> {
     if value.is_empty() {
         return None;
     }
-    let (y, m) = value.split_once('-').unwrap_or((value, "0"));
-    let read = y.parse::<i32>().ok().zip(m.parse::<u32>().ok().filter(|m| *m <= 12));
+    let (y, m) = match value.split_once('-') {
+        Some((y, m)) => (y, figures(m, 2).filter(|m| (1..=12).contains(m))),
+        None => (value, Some(0)),
+    };
+    let read = figures(y, 4).map(|y| y as i32).zip(m);
     if read.is_none() {
         log::error!("month picker: `{value}` is not YYYY-MM or YYYY");
     }
@@ -74,15 +77,17 @@ fn parse(value: &str) -> Option<(i32, u32)> {
 #[component]
 pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl IntoElement {
     let years = move || props.variant.get() == MonthPickerVariant::Year;
-    let now = local_now();
+    let now = clock();
+    let today = computed(move || now.get().date());
     let chosen = signal(parse(&props.value.get_untracked()));
     effect(move || chosen.set(parse(&props.value.get())));
-    let year = signal(now.year());
-    effect(move || year.set(chosen.get().map_or(now.year(), |(y, _)| y)));
+    let year = signal(today.get_untracked().year());
+    effect(move || year.set(chosen.get().map_or_else(|| today.get_untracked().year(), |(y, _)| y)));
     let first = move || if years() { year.get().div_euclid(CELLS) * CELLS } else { year.get() };
     let (enter, shift) = (animated_value(1.0), animated_value(0.0));
+    let target = move |step: i32| if years() { first() + step * CELLS } else { year.get() + step };
     let turn = move |step: i32| {
-        year.update(|y| *y += if years() { step * CELLS } else { step });
+        year.set(untracked(|| target(step)));
         enter.set(0.0);
         shift.set(step as f32 * space::S2.0);
         animate(&enter, 1.0, motion::BASE, motion::OUT);
@@ -95,41 +100,45 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
                 .glyph(if step < 0 { IconGlyph::ChevronLeft } else { IconGlyph::ChevronRight })
                 .label(Prop::bind(name))
                 .variant(IconButtonVariant::Ghost)
+                .disabled(Prop::bind(move || !(0..=LAST_YEAR).contains(&target(step))))
                 .on_press(move || turn(step))
         })
     };
     let cell = move |at: usize| {
         let place = move || if years() { (first() + at as i32, 0) } else { (year.get(), at as u32 + 1) };
-        let name = move || if years() { place().0.to_string().into() } else { props.months.with(|m| m.get(at).cloned().unwrap_or_default()) };
+        let name = move || if years() { Some(place().0).filter(|y| *y <= LAST_YEAR).map(|y| SharedString::from(y.to_string())).unwrap_or_default() } else { props.months.with(|m| m.get(at).cloned().unwrap_or_default()) };
         let on = move || chosen.get() == Some(place());
-        let current = move || place().0 == now.year() && (years() || place().1 == now.month());
-        let button = nsh_base::button()
-            .accessibility_label(move || Some(name()))
-            .selected(move || on())
-            .on_press(move || {
-                let (y, m) = untracked(place);
-                chosen.set(Some((y, m)));
-                cx.emit(MonthPickerEvent::Change(if untracked(years) { y.to_string() } else { format!("{y:04}-{m:02}") }));
-            })
-            .flex_1()
-            .h(side())
-            .items_center()
-            .justify_center()
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .border_color(AdaptiveColor::TRANSPARENT)
-            .bg(move || if on() { color::primary() } else if current() { color::accent() } else { AdaptiveColor::TRANSPARENT })
-            .hover(|s| s.bg(move || if on() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
-            .focus_visible(ringed)
-            .child(
-                typeset(text(name).number_of_lines(1), text::BODY)
-                    .tabular_nums()
-                    .style_when(move || on() || current(), |s| s.font_weight(FontWeight(text::LABEL.weight)))
-                    .text_color(move || if on() { color::primary_foreground() } else { color::foreground() }),
-            );
-        state_transition(button)
+        let current = move || place().0 == today.get().year() && (years() || place().1 == today.get().month());
+        let press = move || {
+            let button = nsh_base::button()
+                .accessibility_label(move || Some(name()))
+                .selected(move || on())
+                .on_press(move || {
+                    let (y, m) = untracked(place);
+                    chosen.set(Some((y, m)));
+                    cx.emit(MonthPickerEvent::Change(if untracked(years) { format!("{y:04}") } else { format!("{y:04}-{m:02}") }));
+                })
+                .h(side())
+                .items_center()
+                .justify_center()
+                .rounded(radius::MD)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .bg(move || if on() { color::primary() } else if current() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+                .hover(|s| s.bg(move || if on() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+                .focus_visible(ringed)
+                .child(
+                    typeset(text(name).number_of_lines(1), text::BODY)
+                        .tabular_nums()
+                        .style_when(move || on() || current(), |s| s.font_weight(FontWeight(text::LABEL.weight)))
+                        .text_color(move || if on() { color::primary_foreground() } else { color::foreground() }),
+                );
+            state_transition(button)
+        };
+        // A cell without a name leaves its place empty.
+        view().flex_1().h(side()).child(named(name, press))
     };
-    let title = move || if years() { format!("{} – {}", first(), first() + CELLS - 1) } else { year.get().to_string() };
+    let title = move || if years() { format!("{} – {}", first(), (first() + CELLS - 1).min(LAST_YEAR)) } else { year.get().to_string() };
     let page = view()
         .gap(space::S1)
         .bind_opacity(&enter)
@@ -160,6 +169,12 @@ mod tests {
         assert_eq!(parse(" 2026 "), Some((2026, 0)));
         assert_eq!(parse(""), None);
         assert_eq!(parse("2026-13"), None);
+        for odd in ["2026-00", "2026-+1", "2026-1", "2026-001", "026-01", "+2026-01"] {
+            assert_eq!(parse(odd), None, "{odd}");
+        }
         assert_eq!(parse("soon"), None);
+        assert_eq!(parse("2147483647"), None);
+        assert_eq!(parse("10000-01"), None);
+        assert_eq!(parse("9999-12"), Some((9999, 12)));
     }
 }

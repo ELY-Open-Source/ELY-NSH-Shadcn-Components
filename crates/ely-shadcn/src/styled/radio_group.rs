@@ -4,10 +4,10 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::touch_slop,
     motion::{spring, state_transition},
     styled::{
-        look::{dimmed, raised, ringed},
+        look::{choices, dimmed, raised, ringed},
         text::typeset,
         text_field::caption,
     },
@@ -81,7 +81,10 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
     let card = move || variant.get() == RadioGroupVariant::Card;
-    let option = move |label: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+    // On touch screens an option takes half the gap on either side too.
+    let tall = move || if is_desktop() { ring(size.get()).1.line_height } else { size::TOUCH_MIN - space::S3 };
+    let option = move |choice: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
+        let (index, label) = (computed(move || choice.with(|c| c.0)), computed(move || choice.with(|c| c.1.clone())));
         let on = move || chosen.get() as usize == index.get();
         let lit = animated_value(0.0);
         effect(move || spring(&lit, if on() { 1.0 } else { 0.0 }, motion::SNAP));
@@ -129,7 +132,8 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
             .flex_row()
             .items_start()
             .gap(space::S2)
-            .min_h(move || touch_height(ring(size.get()).1.line_height))
+            .min_h(tall)
+            .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, tall())))
             .flex_shrink(1.0)
             .w(move || if card() { Length::Auto } else { Length::from(relative(1.0)) })
             .disabled_style(dimmed)
@@ -144,7 +148,7 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
                     .bg(move || if on() { color::primary().opacity(opacity::CHOSEN) } else { raised() })
                     .shadow(shadow::XS)
             })
-            .focus_visible(move |s| if variant.get_untracked() == RadioGroupVariant::Card { ringed(s) } else { s })
+            .focus_visible(move |s| s.style_when(card, ringed))
             .child(view().h(move || ring(size.get()).1.line_height).justify_center().child(mark))
             .child(words)
             .child(meta);
@@ -156,6 +160,6 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
             .flex_row()
             .flex_wrap()
             .gap(space::S3)
-            .child(each(props.items, SharedString::clone, option)),
+            .child(each(choices(props.items), |c: &(usize, SharedString)| c.1.clone(), option)),
     )
 }

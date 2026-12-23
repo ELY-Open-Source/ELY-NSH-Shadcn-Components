@@ -1,7 +1,9 @@
 //! 0199 Calendar: a month of days to pick one or a range from, by a press or the arrows.
 
-use chrono::{NaiveDate, NaiveDateTime};
-use nsh_base::{CalendarEntry, CalendarItemKind, CalendarValue, Date};
+use std::time::Duration;
+
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+use nsh_base::{CalendarEntry, CalendarItemKind, CalendarValue, Date, Matcher};
 use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
@@ -10,10 +12,10 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::{faded, ringed},
+        look::{faded, ringed, says},
         text::{measure, typeset},
     },
-    tokens::{TypeStyle, color, radius, shadow, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`Calendar`]; `default` is the zero value.
@@ -55,19 +57,44 @@ pub enum CalendarEvent {
     Change(String),
 }
 
+/// The last year an ISO date has room for.
+pub(crate) const LAST_YEAR: i32 = 9999;
+
+/// The days an ISO date has no room for, which take no press.
+pub(crate) fn beyond() -> Option<Matcher> {
+    Some(Matcher::interval(NaiveDate::from_ymd_opt(0, 1, 1), NaiveDate::from_ymd_opt(LAST_YEAR, 12, 31)))
+}
+
+/// A range's ends in order, however they are given.
+pub(crate) fn ordered<T: PartialOrd>(a: Option<T>, b: Option<T>) -> (Option<T>, Option<T>) {
+    if a.is_some() && b.is_some() && a > b { (b, a) } else { (a, b) }
+}
+
+/// The number `text` writes in exactly `width` digits.
+pub(crate) fn figures(text: &str, width: usize) -> Option<u32> {
+    text.parse().ok().filter(|_| text.len() == width && text.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// An ISO date, or none when empty; a malformed one is logged.
 pub(crate) fn day(text: &str) -> Option<NaiveDate> {
     let text = text.trim();
     if text.is_empty() {
         return None;
     }
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").inspect_err(|e| log::error!("calendar: `{text}` is not an ISO date: {e}")).ok()
+    let read = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|d| (0..=LAST_YEAR).contains(&d.year()) && d.format("%Y-%m-%d").to_string() == text);
+    if read.is_none() {
+        log::error!("calendar: `{text}` is not an ISO date");
+    }
+    read
 }
 
 /// `value` as a calendar value: `start/end` is a range.
 fn parse(value: &str) -> Date {
     match value.split_once('/') {
-        Some((a, b)) => Date::Range(day(a), day(b)),
+        Some((a, b)) => {
+            let (from, to) = ordered(day(a), day(b));
+            Date::Range(from, to)
+        }
         None => Date::Single(day(value)),
     }
 }
@@ -102,9 +129,21 @@ pub(crate) fn local_now() -> NaiveDateTime {
     }
 }
 
-/// The side of a day's cell: 36 pt, 44 pt on touch screens.
+/// [`local_now`] to the minute, following the clock.
+pub(crate) fn clock() -> Signal<NaiveDateTime> {
+    let now = signal(local_now());
+    set_interval(Duration::from_millis(motion::TICK as u64), move || {
+        let (next, before) = (local_now(), now.get_untracked());
+        if (next.date(), next.hour(), next.minute()) != (before.date(), before.hour(), before.minute()) {
+            now.set(next);
+        }
+    });
+    now
+}
+
+/// The side of a day's cell: 32 pt, 44 pt on touch screens.
 pub(crate) fn side() -> Points {
-    touch_height(size::CONTROL)
+    touch_height(size::CONTROL_SMALL)
 }
 
 /// The width of a month of days.
@@ -112,14 +151,20 @@ pub(crate) fn month_width() -> Points {
     side() * 7.0
 }
 
+/// The room beside a month: less on touch screens, so that a narrow phone has whole days.
+pub(crate) fn beside() -> Points {
+    if is_desktop() { space::S3 } else { space::S1 }
+}
+
 /// A panel of cells that stands on the page: a card, or no surface when `ghost`, as wide as `inside`.
 pub(crate) fn panel(inside: Points, ghost: impl Fn() -> bool + Copy + 'static) -> View {
-    let rim = move || if ghost() { space::S0 } else { space::S3 + stroke::BORDER };
+    let rim = move || if ghost() { space::S0 } else { beside() + stroke::BORDER };
     view()
         .self_start()
         .max_w(relative(1.0))
         .w(move || inside + rim() * 2.0)
-        .p(move || if ghost() { space::S0 } else { space::S3 })
+        .px(move || if ghost() { space::S0 } else { beside() })
+        .py(move || if ghost() { space::S0 } else { space::S3 })
         .style_when(move || !ghost(), |s| s.rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card).shadow(shadow::SM))
 }
 
@@ -155,9 +200,9 @@ pub(crate) fn cell(style: StyleRefinement) -> StyleRefinement {
     style.flex_1()
 }
 
-/// The rows of a calendar stand 4 pt apart.
+/// The rows of a calendar stand 8 pt apart.
 pub(crate) fn rows(style: StyleRefinement) -> StyleRefinement {
-    style.gap(space::S1)
+    style.gap(space::S2)
 }
 
 /// The box of what an item shows, as tall as a cell, shaded under a pointer.
@@ -212,8 +257,9 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
     let grid = nsh_base::calendar()
         .value(move || CalendarValue::Controlled(chosen.get()))
         .range(move || props.value.with(|v| v.contains('/')))
-        .previous_accessibility_label(move || props.controls.with(|c| c.first().cloned()))
-        .next_accessibility_label(move || props.controls.with(|c| c.get(1).cloned()))
+        .previous_accessibility_label(move || props.controls.with(|c| c.first().filter(|w| says(w)).cloned()))
+        .next_accessibility_label(move || props.controls.with(|c| c.get(1).filter(|w| says(w)).cloned()))
+        .disabled_matcher(beyond())
         .header_style(|s| s.pb(space::S1))
         .body_style(rows)
         .month_style(rows)
@@ -226,4 +272,20 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
         })
         .on_change_start(move |value: &Date| chosen.set(*value));
     panel(month_width(), move || props.variant.get() == CalendarVariant::Ghost).role(AccessibilityRole::Group).label(props.label).child(grid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_runs_forward_however_it_is_given() {
+        assert_eq!(format(&parse("2026-12-18/2026-12-08")), "2026-12-08/2026-12-18");
+        for value in ["2026-12-08/2026-12-18", "2026-12-08/", "/2026-12-08", "/", "2026-12-08", ""] {
+            assert_eq!(format(&parse(value)), value);
+        }
+        for odd in ["+12026-01-01", "2026-+1-+2", "2026-1-2", "+2026-01-02"] {
+            assert_eq!(day(odd), None, "{odd}");
+        }
+    }
 }

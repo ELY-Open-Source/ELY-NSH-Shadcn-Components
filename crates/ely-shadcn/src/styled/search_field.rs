@@ -96,6 +96,8 @@ pub(crate) fn end_button<E: ComponentBuilder + Styled>(element: E, size: Prop<Si
         .mr(move || if is_desktop() { space::S1 } else { space::S0 } - inset(size.get()))
         .rounded(radius::SM)
         .text_color(color::muted_foreground)
+        // The box fades as one.
+        .disabled_style(|s| s.opacity(1.0))
 }
 
 /// A search box: the clear button and Escape empty it and keep the focus in it.
@@ -155,6 +157,6 @@ pub fn SearchField(props: SearchFieldProps, cx: Scope<SearchFieldEvent>) -> impl
             .role(AccessibilityRole::Search)
             .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
             .child(entry(field(), size, Prop::from(false)))
-            .child(dynamic(move || (!empty.get()).then(button)))
+            .child(dynamic(move || (!empty.get() && !props.clear.with(|c| c.trim().is_empty())).then(button)))
     }))
 }

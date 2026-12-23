@@ -7,11 +7,12 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
         combobox::Finder,
         icon::{IconGlyph, icon},
+        look::says,
         text::typeset,
         text_field::caption,
     },
@@ -63,25 +64,29 @@ pub enum TimezonePickerEvent {
     Change(String),
 }
 
-/// Minutes east of UTC in `+09:00` or `-03:30`; a malformed offset is logged as zero.
-fn minutes(offset: &str) -> i64 {
+/// Minutes east of UTC in `+09:00` or `-03:30`, none when empty; a malformed offset is logged.
+fn minutes(offset: &str) -> Option<i64> {
     let offset = offset.trim();
+    if offset.is_empty() {
+        return None;
+    }
     let (sign, rest) = match offset.chars().next() {
         Some('-') => (-1, &offset[1..]),
         Some('+') => (1, &offset[1..]),
         _ => (1, offset),
     };
-    let parsed = rest.split_once(':').and_then(|(h, m)| Some(h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?));
-    parsed.map(|m| sign * m).unwrap_or_else(|| {
+    let part = |digits: &str, below: i64| digits.parse::<i64>().ok().filter(|n| *n < below && digits.bytes().all(|b| b.is_ascii_digit()));
+    let parsed = rest.split_once(':').and_then(|(h, m)| Some(part(h, 24)? * 60 + part(m, 60)?));
+    if parsed.is_none() {
         log::error!("timezone picker: `{offset}` is not an offset like +09:00");
-        0
-    })
+    }
+    parsed.map(|m| sign * m)
 }
 
-/// The wall clock `HH:MM` at `offset`, `minute` minutes after the Unix epoch.
-fn clock(minute: i64, offset: &str) -> String {
-    let day = (minute + minutes(offset)).rem_euclid(24 * 60);
-    format!("{:02}:{:02}", day / 60, day % 60)
+/// The wall clock `HH:MM` at `offset`, `minute` minutes after the Unix epoch; none without a readable offset.
+fn clock(minute: i64, offset: &str) -> Option<String> {
+    let day = (minute + minutes(offset)?).rem_euclid(24 * 60);
+    Some(format!("{:02}:{:02}", day / 60, day % 60))
 }
 
 /// The minute now, since the Unix epoch.
@@ -103,17 +108,19 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
     });
     let word = move |at: usize| props.words.with(|w| w.get(at).cloned().unwrap_or_default());
     let offset = move |name: &str| props.zones.with(|z| z.iter().find(|z| z.first().is_some_and(|n| n == name)).and_then(|z| z.get(1).cloned()));
-    let named = move || chosen.get().filter(|name| offset(name).is_some());
+    let named = move || chosen.get().filter(|name| says(name) && props.zones.with(|z| z.iter().any(|z| z.first() == Some(name))));
     let time = move |name: SharedString| {
-        let at = move || offset(&name).unwrap_or_default();
-        let figures = |words: AnyElement, tone: fn() -> AdaptiveColor| view().text_color(tone).child(words);
-        let (of, shown) = (at.clone(), at);
+        let at = computed(move || offset(&name).unwrap_or_default());
+        let there = computed(move || clock(now.get(), &at.get()).map(SharedString::from).unwrap_or_default());
+        let figures = |words: Memo<SharedString>, tone: fn() -> AdaptiveColor| {
+            when(move || !words.with(|w| w.is_empty()), move || view().text_color(tone).child(typeset(text(words), text::BODY).tabular_nums()))
+        };
         view()
             .flex_row()
             .items_center()
             .gap(space::S3)
-            .child(figures(typeset(text(of), text::BODY).tabular_nums().into_element(), color::muted_foreground))
-            .child(figures(typeset(text(move || clock(now.get(), &shown())), text::BODY).tabular_nums().into_element(), color::foreground))
+            .child(figures(at, color::muted_foreground))
+            .child(figures(there, color::foreground))
     };
     let choose = move |next: Option<SharedString>| {
         if chosen.get_untracked() != next {
@@ -121,7 +128,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
             cx.emit(TimezonePickerEvent::Change(next.as_deref().unwrap_or_default().to_string()));
         }
     };
-    let clearable = move || !word(0).is_empty() && named().is_some() && !disabled.get();
+    let clearable = move || !word(0).trim().is_empty() && named().is_some() && !disabled.get();
     let open = signal(false);
     let finder = Finder {
         open,
@@ -129,7 +136,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
         search: Prop::bind(move || word(1)),
         empty: Prop::bind(move || word(2)),
         items: Prop::bind(move || {
-            props.zones.with(|z| z.iter().filter_map(|z| z.first().map(|name| CommandItem::new(name.clone(), name.clone()).keywords(z.get(1).cloned()))).collect::<Vec<_>>())
+            props.zones.with(|z| z.iter().filter_map(|z| z.first().filter(|name| says(name)).map(|name| CommandItem::new(name.clone(), name.clone()).keywords(z.get(1).cloned()))).collect::<Vec<_>>())
         }),
         chosen: Prop::bind(move || named().into_iter().collect()),
         many: false,
@@ -174,7 +181,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
     view()
         .gap(space::S2)
         .child(dynamic(move || (!ghost()).then(|| caption(text(props.label).number_of_lines(1)))))
-        .child(view().relative().child(finder.present(trigger, reading, None)).child(dynamic(move || clearable().then(clear))))
+        .child(view().relative().min_w(move || if clearable() { space::S8 + room() + touch_min() } else { space::S0 }).child(finder.present(trigger, reading, None)).child(dynamic(move || clearable().then(clear))))
 }
 
 #[cfg(test)]
@@ -183,9 +190,16 @@ mod tests {
 
     #[test]
     fn a_clock_is_the_offset_from_utc() {
-        assert_eq!(clock(0, "+00:00"), "00:00");
-        assert_eq!(clock(0, "+05:30"), "05:30");
-        assert_eq!(clock(0, "-03:30"), "20:30");
-        assert_eq!(clock(24 * 60 - 1, "+09:00"), "08:59");
+        assert_eq!(clock(0, "+00:00").as_deref(), Some("00:00"));
+        assert_eq!(clock(0, "+05:30").as_deref(), Some("05:30"));
+        assert_eq!(clock(0, "-03:30").as_deref(), Some("20:30"));
+        assert_eq!(clock(24 * 60 - 1, "+09:00").as_deref(), Some("08:59"));
+    }
+
+    #[test]
+    fn without_a_readable_offset_there_is_no_clock() {
+        for offset in ["", "soon", "+9", "+-9:00", "++09:00", "+09:+30", "+24:00", "+09:60", "+9223372036854775807:00", "\u{ff0b}09:00"] {
+            assert_eq!(clock(0, offset), None, "{offset:?}");
+        }
     }
 }

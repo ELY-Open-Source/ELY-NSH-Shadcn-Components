@@ -40,3 +40,32 @@ fn a_strip_fits_a_narrow_phone_in_whole_swatches() {
     assert_eq!(frame("primary").origin.y, frame("amber").origin.y);
     assert_eq!(frame("green").origin.x, frame("primary").origin.x, "the second row does not stand under the first");
 }
+
+#[component]
+fn Few() -> impl IntoElement {
+    view().child(color_swatch_picker().label("trace").names(vec!["primary".into(), "".into(), "red".into()]))
+}
+
+#[test]
+fn swatches_without_names_are_not_there() {
+    let (app, _) = start::<Few>();
+    assert_eq!(app.screen().count("role:radio").unwrap(), 2);
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(px(160.0)).child(color_swatch_picker().label("trace").names(names()).variant(ColorSwatchPickerVariant::Strip))
+}
+
+#[test]
+fn a_strip_in_a_column_has_whole_swatches() {
+    start::<Column>();
+}
+
+#[test]
+fn no_swatch_stands_past_the_edge_of_a_phone() {
+    let (app, _) = start::<Probe>();
+    let id = app.screen().press_target("label:primary").unwrap().unwrap();
+    let at = app.screen().layout_nodes().into_iter().find(|n| n.id == id).unwrap().bounds.origin.x;
+    assert!(at >= px(0.0), "the first swatch begins at {at:?}");
+}

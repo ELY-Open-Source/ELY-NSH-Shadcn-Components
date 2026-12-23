@@ -15,7 +15,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        look::{heading, popup, popup_away, row, row_states, scrim_style, turn},
+        look::{heading, popup, popup_away, row, row_states, says, scrim_style, turn},
         search_field::search_row,
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
@@ -38,7 +38,7 @@ pub struct ComboboxProps {
     /// Shown while nothing is chosen.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// Shown in the search row over the list while nothing is typed; screen readers name the row by it.
+    /// Shown in the search row over the list while nothing is typed; screen readers name the row by it, by `label` without it.
     #[prop(default)]
     pub search: Prop<SharedString>,
     /// The list's line while no item matches what is typed.
@@ -124,6 +124,11 @@ impl Finder {
             }
             open.set(next);
         };
+        effect(move || {
+            if disabled.get() {
+                open.set(false);
+            }
+        });
         let (typed, erase) = (self.typed.clone(), self.erase.clone());
         effect(move || {
             if !focused.get() || open.get() || disabled.get() {
@@ -170,7 +175,7 @@ impl Finder {
         let trigger = if around.is_some() { trigger } else { trigger.on_layout(move |b: &Bounds<Points>| width.set(b.size.width)) };
         view().child(
             nsh_base::popover()
-                .open(move || Some(open.get() && !disabled.get()))
+                .open(move || Some(open.get()))
                 .on_open_change(move |e: &nsh_base::PopoverEvent| {
                     if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
                         flip(*next);
@@ -211,7 +216,7 @@ impl Finder {
             .query(move || Some(SharedString::from(query.get())))
             .placeholder(move || Some(search.get()))
             .accessibility_label(move || Some(label.get()))
-            .search_accessibility_label(move || Some(search.get()))
+            .search_accessibility_label(move || Some(if search.with(|s| s.trim().is_empty()) { label.get() } else { search.get() }))
             .auto_focus(is_desktop())
             .search_prefix(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
             .search_bar_style(move |s| search_row(s, size))
@@ -254,7 +259,7 @@ pub(crate) fn chevron(open: Signal<bool>) -> View {
     turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))
 }
 
-/// `items` for a searched list, with their groups.
+/// The `items` with a title for a searched list, with their groups.
 pub(crate) fn commands(items: Prop<Vec<SelectItem>>) -> Prop<Vec<CommandItem>> {
     let command = |i: &SelectItem| {
         let item = CommandItem::new(i.value.clone(), i.title.clone()).disabled(i.disabled);
@@ -263,7 +268,7 @@ pub(crate) fn commands(items: Prop<Vec<SelectItem>>) -> Prop<Vec<CommandItem>> {
             None => item,
         }
     };
-    Prop::bind(move || items.with(|items| items.iter().map(command).collect::<Vec<_>>()))
+    Prop::bind(move || items.with(|items| items.iter().filter(|i| says(&i.title)).map(command).collect::<Vec<_>>()))
 }
 
 /// The row of an item that shows its title only.
@@ -278,7 +283,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
     effect(move || chosen.set(props.value.get()));
     let title = move || {
         let value = chosen.get()?;
-        props.items.with(|items| items.iter().find(|i| i.value == value).map(|i| i.title.clone()))
+        props.items.with(|items| items.iter().find(|i| i.value == value && says(&i.title)).map(|i| i.title.clone()))
     };
     let finder = Finder {
         open: signal(false),

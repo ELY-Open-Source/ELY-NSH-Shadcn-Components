@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         badge::{BadgeVariant, badge},
-        calendar::{day, local_now},
+        calendar::{clock, day},
         look::ringed,
         text::typeset,
         time_picker::time,
@@ -98,6 +98,12 @@ fn days(events: &[Vec<SharedString>]) -> Vec<(NaiveDate, Vec<Entry>)> {
     days
 }
 
+/// A day's heading in its names, `Wed, Dec 9`; without a month name the ISO date.
+fn title(date: NaiveDate, weekday: &str, month: &str) -> String {
+    let day = if month.is_empty() { date.to_string() } else { format!("{month} {}", date.day()) };
+    if weekday.is_empty() { day } else { format!("{weekday}, {day}") }
+}
+
 /// The room for a row's times, `09:00–10:30`.
 const TIMES: Points = Points(space::S16.0 + space::S5.0);
 
@@ -107,7 +113,8 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
     let compact = move || props.variant.get() == AgendaViewVariant::Compact;
     let days = computed(move || props.events.with(|e| days(e)));
     let chosen = signal(None::<usize>);
-    let today = local_now().date();
+    let now = clock();
+    let today = computed(move || now.get().date());
     let row = move |e: Entry| {
         let at = e.at;
         let on = move || chosen.get() == Some(at);
@@ -115,7 +122,7 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
         let detail = (!compact() && !e.detail.is_empty()).then(|| typeset(text(e.detail.clone()).number_of_lines(1), text::BODY).text_color(color::muted_foreground));
         let button = nsh_base::button()
             .accessibility_label(Some(SharedString::from(format!("{} {}", e.title, times))))
-            .accessibility_hint(Some(e.detail.clone()))
+            .accessibility_hint(Some(e.detail.clone()).filter(|d| !d.is_empty()))
             .selected(move || on())
             .on_press(move || {
                 chosen.set(Some(at));
@@ -147,8 +154,8 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
             .gap(space::S2)
             .h(size::CONTROL)
             .px(space::S3)
-            .child(typeset(text(format!("{weekday}, {month} {}", date.day())), text::LABEL).role(AccessibilityRole::Header).text_color(color::foreground))
-            .child((date == today && !props.today.with(|t| t.is_empty())).then(|| view().child(badge().label(props.today).variant(BadgeVariant::Secondary).size(Size::Small))))
+            .child(typeset(text(title(date, &weekday, &month)), text::LABEL).role(AccessibilityRole::Header).text_color(color::foreground))
+            .child((date == today.get() && !props.today.with(|t| t.is_empty())).then(|| view().child(badge().label(props.today).variant(BadgeVariant::Secondary).size(Size::Small))))
     };
     let content = move || {
         let days = days.get();
@@ -171,4 +178,18 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
         .shadow(shadow::SM)
         .overflow_hidden()
         .child(dynamic(content))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_heading_leaves_out_the_names_not_given() {
+        let date = day("2026-12-09").unwrap();
+        assert_eq!(title(date, "Wed", "Dec"), "Wed, Dec 9");
+        assert_eq!(title(date, "", "Dec"), "Dec 9");
+        assert_eq!(title(date, "Wed", ""), "Wed, 2026-12-09");
+        assert_eq!(title(date, "", ""), "2026-12-09");
+    }
 }

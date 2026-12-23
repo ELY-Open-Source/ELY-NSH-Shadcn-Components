@@ -11,7 +11,7 @@ use crate::{
         icon::{IconGlyph, IconVariant, icon},
         look::{dimmed, ringed, row},
         text::typeset,
-        tree_select::{Dropper, ROWS, branch, find, row_height},
+        tree_select::{Dropper, ROWS, branch, row_height, worded},
     },
     tokens::{color, motion, space, stroke, text},
 };
@@ -30,7 +30,7 @@ pub struct CascaderProps {
     /// Shown while nothing is chosen.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// What screen readers call the button back to the level above, on touch screens, which show one level at a time.
+    /// What screen readers call the button back to the level above, on touch screens, which show one level at a time; empty, by the level above.
     #[prop(default)]
     pub back: Prop<SharedString>,
     /// Shown between the levels' labels in the box.
@@ -66,13 +66,33 @@ fn level(items: &[TreeItem], trail: &[SharedString]) -> Vec<TreeItem> {
     row
 }
 
+/// The labels along `path`, none when an id of it is not there.
+fn labels(items: &[TreeItem], path: &[SharedString]) -> Option<Vec<SharedString>> {
+    let mut row = items;
+    path.iter()
+        .map(|id| {
+            let item = row.iter().find(|i| i.id == *id)?;
+            row = &item.children;
+            Some(item.label.clone())
+        })
+        .collect()
+}
+
 /// A press on a branch opens the next column, a press on a leaf chooses the path and closes the popup; touch screens show the last column under a way back.
 #[component]
 pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElement {
     let (size, open) = (props.size, signal(false));
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
+    let items = computed(move || props.items.with(|items| worded(items)));
     let trail = signal(Vec::<SharedString>::new());
+    // A level whose way there is gone closes.
+    effect(move || {
+        let there = trail.with(|t| items.with(|items| (0..=t.len()).rev().find(|n| labels(items, &t[..*n]).is_some()))).unwrap_or_default();
+        if there < trail.with_untracked(Vec::len) {
+            trail.update(|t| t.truncate(there));
+        }
+    });
     // The side the next column comes from: the right going down, the left going back.
     let from = signal(1.0_f32);
     effect(move || {
@@ -81,7 +101,7 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
         }
     });
     let path = move || {
-        let names: Vec<String> = chosen.with(|path| props.items.with(|items| path.iter().filter_map(|id| find(items, id)).map(|i| i.label.to_string()).collect()));
+        let names = chosen.with(|path| items.with(|items| labels(items, path)))?;
         (!names.is_empty()).then(|| SharedString::from(names.join(&props.separator.get())))
     };
     let pick = move |depth: usize, item: &TreeItem| {
@@ -99,7 +119,8 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
             cx.emit(CascaderEvent::Change(next.iter().map(ToString::to_string).collect()));
         }
     };
-    let option = move |depth: usize, item: TreeItem| {
+    let option = move |above: &[SharedString], item: TreeItem| {
+        let depth = above.len();
         let at = size.get_untracked();
         let name = item.label.clone();
         let (id, deeper) = (item.id.clone(), branch(&item));
@@ -107,7 +128,8 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
             let id = id.clone();
             computed(move || trail.with(|t| t.get(depth) == Some(&id)))
         };
-        let on = computed(move || !deeper && chosen.with(|c| c.get(depth) == Some(&id) && c.len() == depth + 1));
+        let whole = [above, &[id]].concat();
+        let on = computed(move || !deeper && chosen.with(|c| *c == whole));
         let end = dynamic(move || if deeper { Some(icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)) } else { on.get().then(|| icon().glyph(IconGlyph::Check).size(Size::Small)) });
         let button = nsh_base::button()
             .accessibility_label(Some(name.clone()))
@@ -128,9 +150,10 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
     };
     let back = move |above: &[SharedString]| {
         let at = size.get_untracked();
-        let name = above.last().and_then(|id| props.items.with_untracked(|items| find(items, id))).map(|i| i.label).unwrap_or_default();
+        let above = above.to_vec();
+        let name = move || items.with(|items| labels(items, &above)).and_then(|names| names.last().cloned()).unwrap_or_default();
         let button = nsh_base::button()
-            .accessibility_label(move || Some(props.back.get()))
+            .accessibility_label(move || Some(props.back.get()).filter(|b| !b.trim().is_empty()))
             .on_press(move || {
                 from.set(-1.0);
                 trail.update(|t| {
@@ -148,7 +171,7 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
         let single = !is_desktop();
         let columns = computed(move || {
             let path = trail.get();
-            let deeper = props.items.with(|items| !level(items, &path).is_empty());
+            let deeper = items.with(|items| !level(items, &path).is_empty());
             let last = if deeper { path.len() } else { path.len().saturating_sub(1) };
             ((if single { last } else { 0 })..=last).map(|depth| path[..depth].to_vec()).collect::<Vec<_>>()
         });
@@ -157,7 +180,8 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
             let depth = above.len();
             let enter = animated_value(if depth == 0 && from.get_untracked() > 0.0 { 1.0 } else { 0.0 });
             animate(&enter, 1.0, motion::BASE, motion::OUT);
-            let rows = props.items.with_untracked(|items| level(items, &above));
+            let back = (single && depth > 0).then(|| back(&above));
+            let rows = dynamic(move || items.with(|items| level(items, &above)).into_iter().map(|item| option(&above, item)).collect::<Vec<_>>());
             view()
                 .w(move || if single { width.get() - stroke::BORDER * 2.0 } else { COLUMN })
                 .p(space::S1)
@@ -165,8 +189,8 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
                 .role(AccessibilityRole::List)
                 .bind_opacity(&enter)
                 .bind_transform(TransformKind::TranslateX, &enter.interpolate(&[0.0, 1.0], &[from.get_untracked() * space::S2.0, 0.0]))
-                .child((single && depth > 0).then(|| back(&above)))
-                .child(scroll().max_h(touch_height(row_height(size.get_untracked())) * ROWS).children(rows.into_iter().map(|item| option(depth, item)).collect::<Vec<_>>()))
+                .child(back)
+                .child(scroll().max_h(touch_height(row_height(size.get_untracked())) * ROWS).child(rows))
         };
         view().flex_row().items_stretch().child(each(columns, |above: &Vec<SharedString>| above.clone(), column)).into_element()
     };
