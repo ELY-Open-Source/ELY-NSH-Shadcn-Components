@@ -1,21 +1,24 @@
 import { View } from "nsh";
 import { RelativeTime } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/typography";
 import { Section } from "../section";
 
 const UNITS = copy.time.units.split(" | ");
 const NOW = Date.now();
+const HOUR_MS = 3_600_000;
 
-/** 0071 RelativeTime: the age ticks each second; the LED blinks when the words change. */
+/** 0071 RelativeTime: on one line, or under its label in a list of details. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          <RelativeTime time={NOW - 42_000} label={copy.time.label} units={UNITS} />
-          <RelativeTime time={NOW - 3 * 3_600_000} label={copy.time.label} units={UNITS} variant="stamp" />
-        </HStack>
+        <View class="gap-6">
+          <RelativeTime time={NOW - 42_000} label={copy.time.deployed} units={UNITS} />
+          <View class="flex-row flex-wrap gap-10">
+            <RelativeTime time={NOW - 3 * HOUR_MS} label={copy.time.deployed} units={UNITS} variant="stamp" />
+            <RelativeTime time={NOW - 12 * 24 * HOUR_MS} label={copy.time.created} units={UNITS} variant="stamp" />
+          </View>
+        </View>
       </Section>
     </View>
   );

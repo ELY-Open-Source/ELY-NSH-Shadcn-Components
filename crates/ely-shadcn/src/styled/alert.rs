@@ -1,48 +1,47 @@
-//! 0081 Alert: a banner whose severity rail grows down as it mounts, its glyph, title and line, an action key and a dismiss key; danger is an ink banner with a vermilion frame (reference image 7 0455 KILLSWITCHPANEL, image 2 status rows).
+//! 0081 Alert: a notice in the page, its severity told by an icon, with an action and a dismiss button.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    motion::animate,
     styled::{
         button::{ButtonVariant, button},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The severity of an [`Alert`]; `info` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AlertVariant {
-    /// Ink rail, an arrow: something changed.
+    /// Something to know.
     #[default]
     Info,
-    /// Signal-green rail, a check: something finished.
+    /// Something that worked.
     Success,
-    /// Vermilion rail, an alert mark: look soon.
+    /// Something to look at soon.
     Warning,
-    /// Ink banner, vermilion frame and rail: act now (image 7 KILLSWITCHPANEL).
-    Danger,
+    /// Something that failed.
+    Destructive,
 }
 
 /// The props of [`Alert`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct AlertProps {
-    /// The title, shown upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// The line under it.
+    /// The description under it; empty shows none.
     #[prop(default)]
     pub body: Prop<SharedString>,
-    /// The action key's legend; empty shows no key.
+    /// The action button's label; empty shows no button.
     #[prop(default)]
     pub action: Prop<SharedString>,
-    /// What screen readers call the dismiss key; empty shows no key.
+    /// What screen readers call the dismiss button; empty shows no button.
     #[prop(default)]
     pub dismiss: Prop<SharedString>,
-    /// The severity.
+    /// The severity: the icon and its color.
     #[prop(default)]
     pub variant: Prop<AlertVariant>,
 }
@@ -50,68 +49,86 @@ pub struct AlertProps {
 /// What an [`Alert`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum AlertEvent {
-    /// The action key was pressed.
+    /// The action button was pressed.
     Action,
-    /// The dismiss key was pressed.
+    /// The dismiss button was pressed; the app takes the alert away.
     Dismiss,
 }
 
-/// A banner screen readers hear as an alert; the rail grows over `EMPHASIS` when it mounts.
+/// The height of a notice's first line: that of the buttons across from its title.
+const LINE: Points = size::CONTROL_SMALL;
+
+/// Under this width the action stands below the words.
+const NARROW: f32 = space::S16.0 * 6.0;
+
+/// The icon of `severity` in its color, on the line of the title.
+pub(crate) fn severity_mark(severity: impl Fn() -> AlertVariant + Copy + 'static) -> View {
+    let glyph = move || match severity() {
+        AlertVariant::Info => IconGlyph::Info,
+        AlertVariant::Success => IconGlyph::Success,
+        AlertVariant::Warning => IconGlyph::Warning,
+        AlertVariant::Destructive => IconGlyph::Alert,
+    };
+    let tone = move || match severity() {
+        AlertVariant::Info => color::info(),
+        AlertVariant::Success => color::success(),
+        AlertVariant::Warning => color::warning(),
+        AlertVariant::Destructive => color::destructive(),
+    };
+    view().h(LINE).justify_center().text_color(tone).child(icon().glyph(glyph).size(Size::Small))
+}
+
+/// The title of a notice and its description, the title in the middle of the first line.
+pub(crate) fn words(title: Prop<SharedString>, body: Prop<SharedString>) -> View {
+    view()
+        .py((LINE - text::LABEL.line_height) / 2.0)
+        .gap(space::S0_5)
+        .child(typeset(text(title), text::LABEL))
+        .child(dynamic(move || (!body.with(|b| b.is_empty())).then(|| typeset(text(body), text::BODY).text_color(color::muted_foreground))))
+}
+
+/// The dismiss button of a notice, named `label`; its glyph ends where the notice's padding starts.
+pub(crate) fn dismisser(label: Prop<SharedString>, press: impl Fn() + Copy + 'static) -> AnyElement {
+    dynamic(move || {
+        let button = || icon_button().glyph(IconGlyph::Close).label(label).variant(IconButtonVariant::Ghost).size(Size::Small);
+        (!label.with(|l| l.is_empty())).then(|| button().mr(-space::S2).on_press(press))
+    })
+}
+
+/// A notice screen readers hear as an alert; where there is little room its action moves under the words.
 #[component]
 pub fn Alert(props: AlertProps, cx: Scope<AlertEvent>) -> impl IntoElement {
-    let variant = props.variant;
-    let grow = animated_value(0.0);
-    animate(&grow, 1.0, motion::EMPHASIS, motion::OUT);
-    let danger = move || variant.get() == AlertVariant::Danger;
-    let tone = move || match variant.get() {
-        AlertVariant::Info => color::foreground(),
-        AlertVariant::Success => color::success(),
-        AlertVariant::Warning | AlertVariant::Danger => color::primary(),
-    };
-    let ink = move || if danger() { color::card_foreground() } else { color::foreground() };
-    let glyph = move || match variant.get() {
-        AlertVariant::Info => IconGlyph::ArrowRight,
-        AlertVariant::Success => IconGlyph::Check,
-        AlertVariant::Warning | AlertVariant::Danger => IconGlyph::Alert,
-    };
+    let narrow = signal(false);
+    let action = dynamic(move || {
+        (!props.action.with(|a| a.is_empty())).then(|| {
+            view()
+                .flex_row()
+                .style_when(move || narrow.get(), |s| s.pt(space::S1).pb(space::S1_5))
+                .child(button().label(props.action).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(AlertEvent::Action)))
+        })
+    });
     view()
         .role(AccessibilityRole::Alert)
+        .w_full()
+        .on_layout(move |frame: &Bounds<Points>| narrow.set(frame.size.width.0 < NARROW))
         .flex_row()
-        .rounded(radius::MD)
-        .border(move || if danger() { stroke::BORDER } else { stroke::BORDER })
-        .border_color(move || if danger() { color::primary() } else { color::border() })
-        .bg(move || if danger() { color::card() } else { color::card() })
-        .overflow_hidden()
-        .child(view().w(stroke::BORDER * 2.0).bg(tone).origin_top().bind_transform(TransformKind::ScaleY, &grow))
+        .items_start()
+        .gap(space::S3)
+        .px(space::S4)
+        .py(space::S1_5)
+        .rounded(radius::LG)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(color::card)
+        .text_color(color::card_foreground)
+        .child(severity_mark(move || props.variant.get()))
         .child(
             view()
                 .flex_1()
                 .min_w(space::S0)
-                .flex_row()
-                .flex_wrap()
-                .items_start()
-                .gap(space::S3)
-                .p(space::S3)
-                .child(dynamic(move || icon().glyph(glyph()).size(Size::Default).text_color(tone)))
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w(space::S16 * 3.0)
-                        .gap(space::S1)
-                        .child(typeset(text(props.title), text::LABEL).text_color(ink))
-                        .child(typeset(text(props.body), text::BODY).text_color(move || if danger() { color::card_foreground() } else { color::muted_foreground() })),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S2)
-                        .child(dynamic(move || {
-                            (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).variant(if danger() { ButtonVariant::Default } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || cx.emit(AlertEvent::Action)))
-                        }))
-                        .child(dynamic(move || {
-                            (!props.dismiss.with(|d| d.is_empty())).then(|| icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(AlertEvent::Dismiss)))
-                        })),
-                ),
+                .style_when(move || !narrow.get(), |s| s.flex_row().gap(space::S4))
+                .child(words(props.title, props.body).style_when(move || !narrow.get(), |s| s.flex_1()))
+                .child(action),
         )
+        .child(dismisser(props.dismiss, move || cx.emit(AlertEvent::Dismiss)))
 }

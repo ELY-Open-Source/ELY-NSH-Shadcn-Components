@@ -1,24 +1,30 @@
-import { View } from "nsh";
+import { cleanup, signal, View } from "nsh";
 import { MonoReadout } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/typography";
 import { Section } from "../section";
 
-/** 0072 MonoReadout: lit digits over unlit 8 segments, in an ink window or a hairline frame. */
+const EVERY_MS = 2000;
+
+/** 0072 MonoReadout: live readings whose windows keep their width while the digits roll. */
 export function Demo() {
+  const load = signal(0.4);
+  const timer = setInterval(() => load.set(Math.random()), EVERY_MS);
+  cleanup(() => clearInterval(timer));
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          <MonoReadout label={copy.readout.label} value="440.00" unit={copy.readout.unit} places={7} />
-          <MonoReadout label={copy.readout.label2} value="12.06" unit={copy.readout.unit2} places={4} variant="frame" />
-        </HStack>
+        <View class="flex-row flex-wrap gap-4">
+          <MonoReadout label={copy.readout.requests} value={(80 + load() * 1200).toFixed(0)} unit={copy.readout.rate} places={4} />
+          <MonoReadout label={copy.readout.latency} value={(12 + load() * 140).toFixed(1)} unit={copy.readout.ms} places={4} />
+          <MonoReadout label={copy.readout.memory} value={(256 + load() * 700).toFixed(1)} unit={copy.readout.mb} places={5} variant="outline" />
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <MonoReadout label={copy.readout.label2} value="5.00" unit={copy.readout.unit2} places={4} size="small" />
-          <MonoReadout label={copy.readout.label2} value="5.00" unit={copy.readout.unit2} places={4} size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-end gap-4">
+          <MonoReadout label={copy.readout.latency} value="38.4" unit={copy.readout.ms} places={3} size="small" />
+          <MonoReadout label={copy.readout.latency} value="38.4" unit={copy.readout.ms} places={3} />
+          <MonoReadout label={copy.readout.latency} value="38.4" unit={copy.readout.ms} places={3} size="large" />
+        </View>
       </Section>
     </View>
   );

@@ -1,25 +1,26 @@
-//! 0066 Link: underlined ink text whose vermilion rule draws across on hover, the underline in the ring color with keyboard focus; the external look adds an arrow that lifts (reference image 6 SOURCE links, image 1 underlines).
+//! 0066 Link: underlined words that lead somewhere, in a sentence or, with an arrow, out of the app.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_min,
-    motion::{animate, state_transition},
+    adaptive::touch_slop,
+    motion::control_transition,
     styled::{
-        icon::{IconGlyph, icon},
-        text::typeset,
+        icon::{IconGlyph, icon, side},
+        look::{dimmed, ringed},
+        text::{measure, typeset},
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, radius, space, text},
 };
 
 /// The look of a [`Link`]; `inline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LinkVariant {
-    /// Body type with a hairline under it, for a link inside a sentence.
+    /// The words alone, for a link in a sentence.
     #[default]
     Inline,
-    /// Upper-case label type and an up-right arrow, for a link out of the app.
+    /// An arrow after the words, for a link out of the app.
     External,
 }
 
@@ -28,13 +29,13 @@ pub enum LinkVariant {
 pub struct LinkProps {
     /// The words; screen readers hear a link.
     pub text: Prop<SharedString>,
-    /// Where a press goes, opened outside the app; empty only reports the press.
+    /// The address a press opens outside the app; empty only reports the press.
     #[prop(default)]
     pub href: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<LinkVariant>,
-    /// No pressing; drawn gray.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -46,44 +47,40 @@ pub enum LinkEvent {
     Press,
 }
 
-/// A press, Return or Space opens `href` outside the app; hover draws the vermilion rule over `BASE`.
+/// A press, Return or Space opens `href`; touches reach it 44 pt around without the line it sits in growing.
 #[component]
 pub fn Link(props: LinkProps, cx: Scope<LinkEvent>) -> impl IntoElement {
-    let disabled = props.disabled;
     let external = move || props.variant.get() == LinkVariant::External;
-    let hot = signal(false);
-    let rule = animated_value(0.0);
-    effect(move || animate(&rule, if hot.get() && !disabled.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let face = move || if external() { text::LABEL } else { text::BODY };
-    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
-    state_transition(nsh_base::link())
-        .group()
+    let width = move || {
+        let arrow = if external() { space::S0_5 + side(Size::Small) } else { space::S0 };
+        px(props.text.with(|words| measure(words, text::LABEL))) + arrow
+    };
+    nsh_base::link()
         .href(move || props.href.with(|h| (!h.is_empty()).then(|| h.clone())))
         .accessibility_label(move || Some(props.text.get()))
-        .disabled(disabled)
-        .on_open(move |href: &SharedString| log::info!("link opens {href}"))
+        .disabled(props.disabled)
         .on_press(move || cx.emit(LinkEvent::Press))
-        .on_mouse_enter(move |_: &MouseEvent| hot.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hot.set(false))
-        .min_w(touch_min())
-        .min_h(touch_min())
+        .hit_slop(move || touch_slop(nsh_core::Size::new(width(), text::LABEL.line_height)))
+        .group()
         .flex_row()
         .items_center()
-        .gap(space::S1)
+        .gap(space::S0_5)
+        .flex_shrink(1.0)
+        .min_h(auto())
+        .rounded(radius::SM)
+        .text_color(color::foreground)
+        .focus_visible(ringed)
+        .disabled_style(dimmed)
         .child(
-            view()
-                .relative()
-                .child(dynamic(move || typeset(text(props.text), face()).text_color(ink)))
-                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(ink).group_focus_visible(|s| s.bg(color::ring)))
-                .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
+            typeset(text(props.text), text::LABEL)
+                .flex_shrink(1.0)
+                .underline()
+                .underline_offset(space::S1)
+                .text_decoration_color(color::border)
+                .group_hover(|s| s.text_decoration_color(color::foreground))
+                .group_active(|s| s.text_decoration_color(color::foreground)),
         )
         .child(dynamic(move || {
-            external().then(|| {
-                icon()
-                    .glyph(IconGlyph::ArrowUpRight)
-                    .size(Size::Small)
-                    .bind_transform(TransformKind::TranslateX, &rule.interpolate(&[0.0, 1.0], &[0.0, stroke::BORDER.0]))
-                    .bind_transform(TransformKind::TranslateY, &rule.interpolate(&[0.0, 1.0], &[0.0, -stroke::BORDER.0]))
-            })
+            external().then(|| control_transition(view()).group_hover(|s| s.translate_x(space::S0_5).translate_y(-space::S0_5)).child(icon().glyph(IconGlyph::ArrowUpRight).size(Size::Small)))
         }))
 }

@@ -1,19 +1,19 @@
-//! 0069 Highlight: text with every match of a query marked by a vermilion block or a heavy underline (reference image 6 search hits, image 3 vermilion fills).
+//! 0069 Highlight: a text with every match of a query on a tint, in heavier type.
 
 use nsh_core::prelude::*;
 
 use crate::{
     styled::text::typeset,
-    tokens::{color, text},
+    tokens::{color, opacity, radius, space, stroke, text},
 };
 
 /// The look of a [`Highlight`]; `fill` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum HighlightVariant {
-    /// Vermilion block behind each match, bone type on it.
+    /// Each match on a tint of the text color, which shows in every theme.
     #[default]
     Fill,
-    /// Ink type, a vermilion underline under each match.
+    /// Each match underlined in the primary color.
     Underline,
 }
 
@@ -22,7 +22,7 @@ pub enum HighlightVariant {
 pub struct HighlightProps {
     /// The text.
     pub text: Prop<SharedString>,
-    /// What to mark, matched without regard to case; empty marks nothing.
+    /// What to mark, in upper or lower case; empty marks nothing.
     #[prop(default)]
     pub query: Prop<SharedString>,
     /// The look.
@@ -30,46 +30,60 @@ pub struct HighlightProps {
     pub variant: Prop<HighlightVariant>,
 }
 
+/// How many bytes of `text` match `needle`, already in lower case, from its start on.
+fn matching(text: &str, needle: &str) -> Option<usize> {
+    let mut wanted = needle.chars().peekable();
+    for (at, c) in text.char_indices() {
+        if wanted.peek().is_none() {
+            return Some(at);
+        }
+        if !c.to_lowercase().all(|c| wanted.next() == Some(c)) {
+            return None;
+        }
+    }
+    wanted.peek().is_none().then_some(text.len())
+}
+
 /// `text` cut into runs, each with whether it matches `query`.
 fn runs(text: &str, query: &str) -> Vec<(String, bool)> {
-    let (lower, needle) = (text.to_lowercase(), query.to_lowercase());
-    if needle.is_empty() || lower.len() != text.len() {
+    let needle = query.to_lowercase();
+    if needle.is_empty() {
         return vec![(text.to_string(), false)];
     }
-    let (mut out, mut at) = (Vec::new(), 0);
-    for (start, _) in lower.match_indices(&needle) {
-        if start > at {
-            out.push((text[at..start].to_string(), false));
+    let (mut out, mut from, mut at) = (Vec::new(), 0, 0);
+    while let Some(c) = text[at..].chars().next() {
+        let Some(length) = matching(&text[at..], &needle) else {
+            at += c.len_utf8();
+            continue;
+        };
+        if at > from {
+            out.push((text[from..at].to_string(), false));
         }
-        out.push((text[start..start + needle.len()].to_string(), true));
-        at = start + needle.len();
+        out.push((text[at..at + length].to_string(), true));
+        at += length;
+        from = at;
     }
-    if at < text.len() {
-        out.push((text[at..].to_string(), false));
+    if from < text.len() {
+        out.push((text[from..].to_string(), false));
     }
     out
 }
 
-/// Body text with the matches marked as spans, so it wraps as one paragraph.
+/// Body text with the matches marked as spans, so that it wraps as one paragraph.
 #[component]
 pub fn Highlight(props: HighlightProps) -> impl IntoElement {
     let underline = move || props.variant.get() == HighlightVariant::Underline;
+    let mark = move |run: String| {
+        let mark = text(run).font_weight(FontWeight(text::LABEL.weight));
+        if underline() {
+            mark.underline().underline_offset(space::S1).text_decoration_thickness(stroke::LINE).text_decoration_color(color::primary)
+        } else {
+            mark.rounded(radius::SM).bg(|| color::foreground().opacity(opacity::TINT))
+        }
+    };
     dynamic(move || {
-        let parts = runs(&props.text.get(), &props.query.get());
-        typeset(text(""), text::BODY).flex_shrink(1.0).min_h(auto()).text_color(color::foreground).children(
-            parts
-                .into_iter()
-                .map(|(run, hit)| {
-                    let span = text(run);
-                    if !hit {
-                        span
-                    } else if underline() {
-                        span.underline().text_decoration_color(color::primary).text_decoration_thickness(crate::tokens::stroke::BORDER)
-                    } else {
-                        span.bg(color::primary).text_color(color::primary_foreground)
-                    }
-                })
-                .collect::<Vec<_>>(),
-        )
+        let runs = runs(&props.text.get(), &props.query.get());
+        let spans = runs.into_iter().map(|(run, hit)| if hit { mark(run) } else { text(run) }).collect::<Vec<_>>();
+        typeset(text(""), text::BODY).flex_shrink(1.0).min_h(auto()).text_color(color::foreground).children(spans)
     })
 }

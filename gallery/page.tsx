@@ -166,13 +166,13 @@ export function ComponentPage() {
           {alias()}
         </View>
         <View class="gap-6">
-          <View class="flex-row items-end justify-between border-b border-border">
+          <View class="flex-row items-center justify-between border-b border-border">
             <View role="tablist" class="flex-row gap-2">
               {TABS.map((name, i) => (
                 <Tab label={name} variant="line" selected={tab() === i} onPress={() => choose(i)} />
               ))}
             </View>
-            <Link class="pb-2" text={shell.source} href={`${REPOSITORY}/${page().source}`} variant="external" />
+            <Link text={shell.source} href={`${REPOSITORY}/${page().source}`} variant="external" />
           </View>
           {panel()}
         </View>

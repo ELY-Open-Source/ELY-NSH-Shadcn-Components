@@ -1,31 +1,38 @@
 import { signal, View } from "nsh";
-import { Tag } from "ely/shadcn";
+import { Button, Tag } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/feedback";
 import { Section } from "../section";
 
-const ITEMS = copy.tagchip.items.split(" | ");
+const TAGS = copy.tagchip.items.split(" | ");
 
-/** 0074 Tag: the remove key punches a chip out of the row. */
+/** 0074 Tag: its looks, and the tags of a project, each with a button that removes it. */
 export function Demo() {
-  const items = signal(ITEMS);
+  const tags = signal(TAGS);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          {items().map((item, i) => (
-            <Tag label={item} remove={copy.tagchip.remove} variant={(["outline", "primary", "secondary"] as const)[i % 3]} onRemove={() => items.set(items().filter((x) => x !== item))} />
-          ))}
-        </HStack>
+        <View class="items-start gap-6">
+          <HStack>
+            <Tag label={TAGS[0]} />
+            <Tag label={TAGS[1]} variant="secondary" />
+            <Tag label={TAGS[2]} variant="primary" />
+          </HStack>
+          <View class="min-h-6 flex-row flex-wrap items-center gap-2">
+            <Each of={tags()}>{(tag) => <Tag label={tag()} remove={copy.tagchip.remove} variant="secondary" onRemove={() => tags.set(tags().filter((other) => other !== tag()))} />}</Each>
+          </View>
+          <Button label={copy.tagchip.restore} variant="outline" size="small" disabled={tags().length === TAGS.length} onPress={() => tags.set(TAGS)} />
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
         <HStack>
-          <Tag label={ITEMS[0]} size="small" />
-          <Tag label={ITEMS[1]} size="large" variant="primary" />
+          <Tag label={TAGS[0]} remove={copy.tagchip.remove} size="small" />
+          <Tag label={TAGS[0]} remove={copy.tagchip.remove} />
+          <Tag label={TAGS[0]} remove={copy.tagchip.remove} size="large" />
         </HStack>
       </Section>
       <Section title={copy.sections.states}>
-        <Tag label={ITEMS[2]} remove={copy.tagchip.remove} disabled />
+        <Tag label={TAGS[0]} remove={copy.tagchip.remove} disabled />
       </Section>
     </View>
   );

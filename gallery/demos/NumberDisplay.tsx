@@ -1,27 +1,45 @@
-import { cleanup, signal, View } from "nsh";
-import { NumberDisplay } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
+import { signal, View } from "nsh";
+import { Button, NumberDisplay } from "ely/shadcn";
 import { copy } from "../copy/typography";
 import { Section } from "../section";
 
-/** 0070 NumberDisplay: digits roll like an odometer on each change; the delta look signs and colors it. */
+const WEEKS = [
+  { visitors: 12480, latency: 142, errors: 0.12, traffic: 12.4 },
+  { visitors: 9867, latency: 168, errors: 0.31, traffic: -20.9 },
+  { visitors: 10203, latency: 97, errors: 0.08, traffic: 3.4 },
+];
+
+/** 0070 NumberDisplay: the figures of a dashboard; each digit rolls to its new value when they are refreshed. */
 export function Demo() {
-  const level = signal(-12.4);
-  const timer = setInterval(() => level.set(Math.round((Math.random() * -24 - 1) * 10) / 10), 1400);
-  cleanup(() => clearInterval(timer));
+  const at = signal(0);
+  const week = () => WEEKS[at()];
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          <NumberDisplay value={level()} decimals={1} label={copy.numdisplay.label} unit={copy.numdisplay.unit} />
-          <NumberDisplay value={level() + 12} decimals={1} label={copy.numdisplay.delta_label} unit={copy.numdisplay.unit} variant="delta" />
-        </HStack>
+        <View class="items-start gap-6">
+          <View class="flex-row flex-wrap gap-y-6">
+            <View class="w-32">
+              <NumberDisplay label={copy.numdisplay.visitors} value={week().visitors} />
+            </View>
+            <View class="w-32">
+              <NumberDisplay label={copy.numdisplay.latency} value={week().latency} unit={copy.numdisplay.ms} />
+            </View>
+            <View class="w-32">
+              <NumberDisplay label={copy.numdisplay.errors} value={week().errors} decimals={2} unit="%" />
+            </View>
+            <View class="w-32">
+              <NumberDisplay label={copy.numdisplay.traffic} value={week().traffic} decimals={1} unit="%" variant="delta" />
+            </View>
+          </View>
+          <Button label={copy.numdisplay.refresh} icon="turn" variant="outline" size="small" onPress={() => at.set((at() + 1) % WEEKS.length)} />
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <NumberDisplay value={level()} decimals={1} unit={copy.numdisplay.unit} size="small" />
-          <NumberDisplay value={level()} decimals={1} unit={copy.numdisplay.unit} size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-end gap-10">
+          <NumberDisplay value={week().latency} unit={copy.numdisplay.ms} size="small" />
+          <NumberDisplay value={week().latency} unit={copy.numdisplay.ms} />
+          <NumberDisplay value={week().latency} unit={copy.numdisplay.ms} size="large" />
+        </View>
       </Section>
     </View>
   );

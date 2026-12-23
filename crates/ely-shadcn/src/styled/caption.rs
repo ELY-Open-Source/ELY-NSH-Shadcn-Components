@@ -1,19 +1,23 @@
-//! 0062 Caption: a figure number and a muted line under a hairline, or a callout leader before a note (reference image 5 FIG. labels, image 1 callouts).
+//! 0062 Caption: the line under a figure after its number, or a note beside an information mark.
 
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::text::typeset,
-    tokens::{color, space, stroke, text},
+    Size,
+    styled::{
+        icon::{IconGlyph, IconVariant, icon},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, space, text},
 };
 
 /// The look of a [`Caption`]; `figure` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CaptionVariant {
-    /// A hairline across, then the number in ink and the line in muted ink (image 5 FIG.).
+    /// The line alone, for under a figure, a chart or a table.
     #[default]
     Figure,
-    /// An L-shaped leader, then the number and the line (image 1 callouts).
+    /// An information mark before the line, for a note about what stands above.
     Note,
 }
 
@@ -22,7 +26,7 @@ pub enum CaptionVariant {
 pub struct CaptionProps {
     /// The line.
     pub text: Prop<SharedString>,
-    /// The figure number before it; empty shows none.
+    /// The figure's number before it, in medium type; empty shows none.
     #[prop(default)]
     pub index: Prop<SharedString>,
     /// The look.
@@ -30,31 +34,30 @@ pub struct CaptionProps {
     pub variant: Prop<CaptionVariant>,
 }
 
-/// A caption under a figure or chart.
+/// A muted line; it moves under its number where the longest word would not fit beside it.
 #[component]
 pub fn Caption(props: CaptionProps) -> impl IntoElement {
     let note = move || props.variant.get() == CaptionVariant::Note;
     let line = view()
         .flex_row()
         .flex_wrap()
-        .flex_shrink(1.0)
+        .flex_1()
+        .min_w(space::S0)
         .items_start()
-        .gap(space::S2)
-        .child(dynamic(move || (!props.index.with(|i| i.is_empty())).then(|| typeset(text(props.index), text::LABEL).text_color(color::foreground))))
+        .gap_x(space::S2)
+        .child(dynamic(move || {
+            let number = TypeStyle { weight: text::LABEL.weight, ..text::BODY };
+            (!props.index.with(|i| i.is_empty())).then(|| typeset(text(props.index), number).text_color(color::foreground))
+        }))
         .child(typeset(text(props.text), text::BODY).flex_1().min_w(auto()).max_w(relative(1.0)).text_color(color::muted_foreground));
     view()
-        .gap(space::S2)
         .flex_row()
         .items_start()
-        .flex_wrap()
+        .gap(space::S2)
         .flex_shrink(1.0)
         .min_h(auto())
         .child(dynamic(move || {
-            if note() {
-                view().w(space::S4).h(space::S2).border_l(stroke::BORDER).border_b(stroke::BORDER).border_color(color::foreground).into_element()
-            } else {
-                view().w_full().h(stroke::BORDER).bg(color::border).into_element()
-            }
+            note().then(|| view().h(text::BODY.line_height).justify_center().child(icon().glyph(IconGlyph::Info).variant(IconVariant::Muted).size(Size::Small)))
         }))
         .child(line)
 }

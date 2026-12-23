@@ -1,58 +1,57 @@
-//! 0061 Label: an upper-case field label with a muted unit and a vermilion required mark (reference image 3 field labels, CUTOFF (HZ)).
+//! 0061 Label: the name of a field, its unit after it and a tag while the field is required.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     motion::animate,
-    styled::text::typeset,
+    styled::{look::dimmed, text::typeset},
     tokens::{color, motion, space, text},
 };
 
 /// The props of [`Label`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LabelProps {
-    /// The words, shown upper case.
+    /// The field's name.
     pub text: Prop<SharedString>,
-    /// A unit after it in muted ink; empty shows none.
+    /// Its unit, after the name in muted type; empty shows none.
     #[prop(default)]
     pub note: Prop<SharedString>,
-    /// The required tag, read with the label; empty marks the field optional.
+    /// The tag of a required field, read with the name; empty means the field may be left out.
     #[prop(default)]
     pub required: Prop<SharedString>,
-    /// Drawn gray.
+    /// The field takes no input: the label fades to half.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
 
-/// A label; the required mark scales in over `BASE` when the tag is set.
+/// A label that wraps to its width; the tag fades in when the field becomes required.
 #[component]
 pub fn Label(props: LabelProps) -> impl IntoElement {
-    let disabled = props.disabled;
     let needed = move || !props.required.with(|r| r.is_empty());
-    let mark = animated_value(if needed() { 1.0 } else { 0.0 });
-    effect(move || animate(&mark, if needed() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
-    let flag = move || if disabled.get() { color::muted_foreground() } else { color::primary() };
-    let label = text::LABEL;
+    let tag = animated_value(if untracked(needed) { 1.0 } else { 0.0 });
+    effect(move || animate(&tag, if needed() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
+    let said = move || {
+        let parts = [props.text.get(), props.note.get(), props.required.get()];
+        SharedString::from(parts.iter().filter(|s| !s.is_empty()).map(|s| s.as_ref()).collect::<Vec<&str>>().join(" "))
+    };
     view()
         .flex_row()
-        .items_center()
+        .items_baseline()
         .gap(space::S2)
         .flex_shrink(1.0)
         .min_h(auto())
+        .style_when(move || props.disabled.get(), dimmed)
         .accessible(true)
-        .label(move || {
-            SharedString::from([props.text.get(), props.note.get(), props.required.get()].iter().filter(|s| !s.is_empty()).map(|s| s.as_ref()).collect::<Vec<&str>>().join(" "))
-        })
-        .child(typeset(text(props.text).number_of_lines(1), label).flex_shrink(0.0).max_w(relative(1.0)).text_color(ink))
-        .child(dynamic(move || (!props.note.with(|n| n.is_empty())).then(|| typeset(text(props.note), label).flex_shrink(1.0).text_color(color::muted_foreground))))
+        .label(said)
         .child(
             view()
                 .flex_row()
-                .items_center()
+                .flex_wrap()
+                .items_baseline()
                 .gap(space::S1)
-                .bind_opacity(&mark)
-                .child(view().size(space::S1).bg(flag).bind_transform(TransformKind::Scale, &mark))
-                .child(typeset(text(props.required), text::CAPTION).text_color(flag)),
+                .flex_shrink(1.0)
+                .child(typeset(text(props.text), text::LABEL).flex_shrink(1.0).min_w(auto()).text_color(color::foreground))
+                .child(dynamic(move || (!props.note.with(|n| n.is_empty())).then(|| typeset(text(props.note), text::BODY).text_color(color::muted_foreground)))),
         )
+        .child(dynamic(move || needed().then(|| typeset(text(props.required).number_of_lines(1), text::CAPTION).flex_shrink(0.0).text_color(color::muted_foreground).bind_opacity(&tag))))
 }

@@ -1,20 +1,20 @@
-//! 0063 Code: a command or identifier set in mono on a muted chip or an ink chip (reference image 6 inline commands).
+//! 0063 Code: a command, a name or an id in the mono face, inside a sentence or on its own.
 
 use nsh_core::prelude::*;
 
 use crate::{
     styled::text::typeset,
-    tokens::{color, radius, space, stroke, text},
+    tokens::{color, radius, space, text},
 };
 
 /// The look of a [`Code`]; `muted` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CodeVariant {
-    /// Muted chip with a hairline border.
+    /// On a quiet fill, for a command in a sentence.
     #[default]
     Muted,
-    /// Ink chip with bone type (image 6 terminal cells).
-    Ink,
+    /// The mono face alone, for ids and hashes in lists and tables.
+    Plain,
 }
 
 /// The props of [`Code`].
@@ -30,14 +30,12 @@ pub struct CodeProps {
 /// Inline code that keeps its spaces and never wraps; in a row it narrows to the space left, its end cut.
 #[component]
 pub fn Code(props: CodeProps) -> impl IntoElement {
-    let ink = move || props.variant.get() == CodeVariant::Ink;
-    typeset(text(props.text).number_of_lines(1), text::BODY)
+    let filled = move || props.variant.get() == CodeVariant::Muted;
+    typeset(text(props.text).number_of_lines(1), text::CODE)
         .flex_shrink(1.0)
         .min_h(auto())
-        .px(space::S1)
+        .px(move || if filled() { space::S1 } else { space::S0 })
         .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(move || if ink() { color::foreground() } else { color::border() })
-        .bg(move || if ink() { color::foreground() } else { color::muted() })
-        .text_color(move || if ink() { color::background() } else { color::foreground() })
+        .bg(move || if filled() { color::muted() } else { AdaptiveColor::TRANSPARENT })
+        .text_color(color::foreground)
 }

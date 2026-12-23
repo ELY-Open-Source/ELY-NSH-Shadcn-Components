@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 /// A component's size; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum Size {
-    /// The size of the reference images.
+    /// The everyday size.
     #[default]
     Default,
     /// One step smaller.

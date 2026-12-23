@@ -1,23 +1,27 @@
-//! 0078 ProgressRing: a ring of ticks with a vermilion arc sweeping to the value and the readout in the middle (reference image 4 0301 KNOB tick ring, image 6 CONTEXTWINDOWMETER).
+//! 0078 ProgressRing: how far a task is, on a ring around its value.
 
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
-use nsh_core::prelude::*;
+use nsh_core::{canvas::LineCap, prelude::*};
 
 use crate::{
     Size,
-    motion::animate,
-    styled::{text::typeset, text_field::caption},
-    tokens::{TypeStyle, color, motion, space, stroke, text},
+    motion::spring,
+    styled::{
+        number_display::around,
+        progress_bar::{held, percent},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, motion, space, text},
 };
 
-/// The look of a [`ProgressRing`]; `ticks` is the zero value.
+/// The look of a [`ProgressRing`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ProgressRingVariant {
-    /// Sixty hairline ticks, every fifth long, the arc inside them (image 4 0301 KNOB).
+    /// A ring filled up to the value, clockwise from the top.
     #[default]
-    Ticks,
-    /// Twelve heavy segments lit up to the value, a clock face.
+    Default,
+    /// The ring cut into twelve steps, for a share of an allowance.
     Segments,
 }
 
@@ -26,98 +30,85 @@ pub enum ProgressRingVariant {
 pub struct ProgressRingProps {
     /// What fills, under the ring; screen readers name it by this.
     pub label: Prop<SharedString>,
-    /// How far, 0 to 100.
+    /// How far it is, 0 to 100.
     #[prop(default)]
     pub value: Prop<f64>,
-    /// The readout in the middle: `{value}` is the rounded percentage.
+    /// The readout inside the ring: `{value}` is the whole percent; empty shows none.
     #[prop(default)]
     pub format: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ProgressRingVariant>,
-    /// The ring: 64, 48 or 96 pt.
+    /// The ring: 48, 64 or 96 pt across.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The ring side and readout type at `size`.
-fn metrics(size: Size) -> (f32, TypeStyle) {
+/// The ring's side and weight and the type of its readout at `size`.
+fn metrics(size: Size) -> (Points, Points, TypeStyle) {
     match size {
-        Size::Small => (space::S12.0, text::LABEL),
-        Size::Default => (space::S16.0, text::TITLE),
-        Size::Large => (space::S16.0 + space::S8.0, text::STAT),
+        Size::Small => (space::S12, space::S1, TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }),
+        Size::Default => (space::S16, space::S1_5, text::LABEL),
+        Size::Large => (space::S16 + space::S8, space::S2, text::H2),
     }
 }
 
-/// A ring; the arc sweeps to a new value over `SLOW` from twelve o'clock.
+/// The steps of the segments look.
+const STEPS: usize = 12;
+
+/// The angle between two steps.
+const GAP: f32 = 0.12;
+
+/// The angle the ring starts at: the top.
+const TOP: f32 = -FRAC_PI_2;
+
+/// The share under which the ring is empty: a round end alone would read as a value.
+const EMPTY: f32 = 0.002;
+
+/// A ring; the fill springs to each new value.
 #[component]
 pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
-    let share = move || (props.value.get().clamp(0.0, 100.0) / 100.0) as f32;
-    let sweep = animated_value(share());
-    effect(move || animate(&sweep, share(), motion::SLOW, motion::OUT));
-    let top = -PI / 2.0;
-    let end = sweep.interpolate(&[0.0, 1.0], &[top, top + 2.0 * PI]);
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
+    let share = move || (held(props.value.get()) / 100.0) as f32;
+    let fill = animated_value(untracked(share));
+    effect(move || spring(&fill, share(), motion::GENTLE));
+    let end = fill.interpolate(&[0.0, 1.0], &[TOP, TOP + TAU]);
+    let begun = fill.interpolate(&[0.0, EMPTY], &[0.0, 1.0]);
+    let steps: Vec<_> = (0..STEPS)
+        .map(|i| {
+            let (from, to) = (TOP + i as f32 * TAU / STEPS as f32 + GAP / 2.0, TOP + (i + 1) as f32 * TAU / STEPS as f32 - GAP / 2.0);
+            (from, to, fill.interpolate(&[i as f32 / STEPS as f32, (i + 1) as f32 / STEPS as f32], &[from, to]))
+        })
+        .collect();
     let ring = canvas(move || {
-        let side = metrics(size.get()).0;
-        let (mid, r) = (side / 2.0, side / 2.0 - stroke::BORDER.0);
-        let mut p = Painter::new();
+        let (side, weight, _) = metrics(size.get());
+        let (middle, radius) = (side.0 / 2.0, (side.0 - weight.0) / 2.0);
+        let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
+        let arc = |p: Painter, c: AdaptiveColor| p.stroke_color(paint(c)).begin_path();
+        let p = Painter::new().line_width(weight.0);
         match variant.get() {
-            ProgressRingVariant::Ticks => {
-                p = p.line_width(stroke::BORDER.0);
-                for i in 0..60 {
-                    let a = top + i as f32 * PI / 30.0;
-                    let long = i % 5 == 0;
-                    let inner = r - if long { space::S2.0 } else { space::S1.0 };
-                    p = p
-                        .stroke_color(paint(if long { color::foreground() } else { color::muted_foreground() }))
-                        .begin_path()
-                        .move_to(mid + inner * a.cos(), mid + inner * a.sin())
-                        .line_to(mid + r * a.cos(), mid + r * a.sin())
-                        .stroke();
-                }
-                let band = r - space::S3.0;
-                p.line_width(space::S1.0)
-                    .stroke_color(paint(color::muted()))
-                    .begin_path()
-                    .arc(mid, mid, band, 0.0, 2.0 * PI)
-                    .stroke()
-                    .stroke_color(paint(color::primary()))
-                    .begin_path()
-                    .arc(mid, mid, band, top, &end)
-                    .stroke()
-            }
-            ProgressRingVariant::Segments => {
-                let lit = (share() * 12.0).round() as usize;
-                p = p.line_width(space::S2.0);
-                for i in 0..12 {
-                    let a = top + i as f32 * PI / 6.0;
-                    p = p
-                        .stroke_color(paint(if i < lit { color::primary() } else { color::muted() }))
-                        .begin_path()
-                        .arc(mid, mid, r - space::S1.0, a + 0.06, a + PI / 6.0 - 0.06)
-                        .stroke();
-                }
-                p
-            }
+            ProgressRingVariant::Default => arc(arc(p, color::muted()).arc(middle, middle, radius, 0.0, TAU).stroke().line_cap(LineCap::Round).global_alpha(&begun), color::primary())
+                .arc(middle, middle, radius, TOP, &end)
+                .stroke(),
+            ProgressRingVariant::Segments => steps.iter().fold(p, |p, (from, to, filled)| {
+                arc(arc(p, color::muted()).arc(middle, middle, radius, *from, *to).stroke(), color::primary()).arc(middle, middle, radius, *from, filled).stroke()
+            }),
         }
     })
-    .size(move || px(metrics(size.get()).0));
-    let readout = move || SharedString::from(props.format.with(|f| f.replace("{value}", &format!("{:.0}", props.value.get().clamp(0.0, 100.0)))));
+    .size(move || metrics(size.get()).0);
+    let readout = move || SharedString::from(props.format.with(|f| f.replace("{value}", &percent(props.value.get()).to_string())));
     nsh_base::progress()
-        .value(move || props.value.get().clamp(0.0, 100.0) as f32)
+        .value(move || percent(props.value.get()) as f32)
         .accessibility_label(move || Some(props.label.get()))
-        .track_style(|s| s.h(space::S0).overflow_hidden())
+        .track_style(|s| s.hidden())
         .items_center()
         .gap(space::S2)
         .child(
             view()
-                .relative()
                 .items_center()
                 .justify_center()
                 .child(ring)
-                .child(view().absolute().child(dynamic(move || typeset(text(readout), metrics(size.get()).1).text_color(color::foreground)))),
+                .child(view().absolute().child(dynamic(move || typeset(text(readout).number_of_lines(1), metrics(size.get()).2).tabular_nums().text_color(color::foreground)))),
         )
-        .child(caption(text(props.label).number_of_lines(1)))
+        .child(around(text(props.label).number_of_lines(1)))
 }

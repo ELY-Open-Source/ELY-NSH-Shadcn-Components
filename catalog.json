@@ -410,7 +410,7 @@
   "name": "Text",
   "zh": "文本",
   "group": "typography",
-  "description": "Body text primitive with standard, muted, and card copy variants."
+  "description": "Body text primitive offering standard, lead, and muted copy variants."
  },
  {
   "number": "0060",
@@ -529,7 +529,7 @@
   "name": "Spinner",
   "zh": "加载指示",
   "group": "feedback",
-  "description": "Animated indeterminate activity indicator in block, bar, or dot variants."
+  "description": "Animated indeterminate activity indicator in arc, bar, or dot variants."
  },
  {
   "number": "0077",

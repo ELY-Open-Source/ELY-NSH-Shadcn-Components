@@ -4,24 +4,27 @@ import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/feedback";
 import { Section } from "../section";
 
-/** 0080 Tooltip: rest the pointer or focus the key to show the hint; a press pins it. */
+/** 0080 Tooltip: what a button does, shown under a resting pointer, with the keyboard focus or pinned by a press. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <HStack>
-          <Tooltip label={copy.tooltip.trigger} text={copy.tooltip.text} />
-          <Tooltip label={copy.tooltip.trigger} text={copy.tooltip.text} variant="outline" />
+          <Tooltip label={copy.tooltip.promote} text={copy.tooltip.promote_text} />
+          <Tooltip label={copy.tooltip.rollback} text={copy.tooltip.rollback_text} variant="outline" />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>
         <HStack>
-          <Tooltip label={copy.tooltip.trigger} text={copy.tooltip.text} size="small" />
-          <Tooltip label={copy.tooltip.trigger} text={copy.tooltip.text} size="large" />
+          <Tooltip label={copy.tooltip.promote} text={copy.tooltip.promote_text} size="small" />
+          <Tooltip label={copy.tooltip.promote} text={copy.tooltip.promote_text} />
+          <Tooltip label={copy.tooltip.promote} text={copy.tooltip.promote_text} size="large" />
         </HStack>
       </Section>
       <Section title={copy.sections.states}>
-        <Tooltip label={copy.tooltip.trigger} text={copy.tooltip.text} disabled />
+        <HStack>
+          <Tooltip label={copy.tooltip.promote} text={copy.tooltip.promote_text} disabled />
+        </HStack>
       </Section>
     </View>
   );

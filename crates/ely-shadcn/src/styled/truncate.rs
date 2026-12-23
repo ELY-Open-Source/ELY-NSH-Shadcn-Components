@@ -1,16 +1,14 @@
-//! 0068 Truncate: text clipped to a few lines under a dotted fold, with a key that opens and closes it (reference image 1 dot grid, image 3 MORE keys).
+//! 0068 Truncate: a text clamped to a few lines, fading out, with a button that shows the rest.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_slop,
-    motion::{animate, state_transition},
     styled::{
-        icon::{IconGlyph, icon},
+        button::{ButtonVariant, button},
         text::typeset,
     },
-    tokens::{color, dot, motion, radius, space, text},
+    tokens::{color, space, text},
 };
 
 /// The props of [`Truncate`].
@@ -18,13 +16,13 @@ use crate::{
 pub struct TruncateProps {
     /// The text.
     pub text: Prop<SharedString>,
-    /// How many lines show while closed.
+    /// How many lines show while it is closed, at least 1; a text no longer than that shows whole, without a button.
     #[prop(default = 2)]
     pub lines: Prop<u32>,
-    /// The key that opens it.
+    /// The label of the button that opens it.
     #[prop(default)]
     pub more: Prop<SharedString>,
-    /// The key that closes it.
+    /// The label of the button that closes it.
     #[prop(default)]
     pub less: Prop<SharedString>,
 }
@@ -32,53 +30,71 @@ pub struct TruncateProps {
 /// What a [`Truncate`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TruncateEvent {
-    /// It opened (true) or closed.
+    /// It opened (`true`) or closed.
     Toggle(bool),
 }
 
-/// The dots of the fold row.
-const DOTS: usize = 24;
+/// How much taller than the clamp a text may be before it counts as cut: layout rounds to device pixels.
+const ROUNDING: f32 = 0.5;
 
-/// Text that narrows to the width given; a press, Enter or Space on the key opens or closes it; the chevron turns and the fold dots fade over `BASE`.
+/// Where a single line starts to fade towards its end.
+const FADE: f32 = 0.6;
+
+/// Text that narrows to the width given; the last line shown fades out while there is more of it.
 #[component]
 pub fn Truncate(props: TruncateProps, cx: Scope<TruncateEvent>) -> impl IntoElement {
     let open = signal(false);
-    let turn = animated_value(0.0);
-    effect(move || animate(&turn, if open.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
+    let lines = move || props.lines.get().max(1);
+    let whole = signal(f32::INFINITY);
+    let cut = computed(move || whole.get() > text::BODY.line_height.0 * lines() as f32 + ROUNDING);
+    let folded = move || cut.get() && !open.get();
+    let fade = move || {
+        if !folded() {
+            return Vec::<ColorStop>::new();
+        }
+        let start = if lines() == 1 { FADE } else { 1.0 - 1.0 / lines() as f32 };
+        let shown = nsh_core::prelude::color(color::foreground());
+        vec![ColorStop::from((shown, percentage(start))), ColorStop::from((shown.opacity(0.0), percentage(1.0)))]
+    };
+    let words = move || typeset(text(props.text), text::BODY).text_color(color::foreground);
     view()
-        .gap(space::S2)
         .items_start()
+        .gap(space::S1)
         .flex_shrink(1.0)
         .min_h(auto())
-        .child(typeset(text(props.text), text::BODY).number_of_lines(move || if open.get() { 0 } else { props.lines.get() }).text_color(color::foreground))
         .child(
             view()
-                .w_full()
-                .flex_row()
-                .justify_between()
-                .bind_opacity(&turn.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
-                .children((0..DOTS).map(|_| view().size(dot::DIAMETER).rounded(radius::FULL).bg(color::muted_foreground)).collect::<Vec<_>>()),
+                .self_stretch()
+                .relative()
+                .overflow_hidden()
+                .mask_linear(move || deg(if lines() == 1 { 90.0 } else { 180.0 }), fade)
+                .child(words().number_of_lines(move || if open.get() { 0 } else { lines() }).text_overflow(nsh_core::EllipsizeMode::Clip))
+                // The whole text, unseen, tells how much of it the clamp cuts.
+                .child(
+                    words()
+                        .absolute()
+                        .top(space::S0)
+                        .left(space::S0)
+                        .right(space::S0)
+                        .invisible()
+                        .accessibility_elements_hidden(true)
+                        .on_layout(move |frame: &Bounds<Points>| whole.set(frame.size.height.0)),
+                ),
         )
-        .child(
-            state_transition(nsh_base::button())
-                .accessibility_label(move || Some(if open.get() { props.less.get() } else { props.more.get() }))
-                .on_press(move || {
-                    let next = !open.get_untracked();
-                    open.set(next);
-                    cx.emit(TruncateEvent::Toggle(next));
-                })
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S16, space::S6)))
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .h(space::S6)
-                .px(space::S2)
-                .rounded(radius::SM)
-                .text_color(color::foreground)
-                .hover(|s| s.bg(color::muted))
-                .active(|s| s.bg(color::primary).text_color(color::primary_foreground))
-                .focus_visible(|s| s.text_color(color::ring))
-                .child(typeset(text(move || if open.get() { props.less.get() } else { props.more.get() }), text::LABEL))
-                .child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small).bind_transform(TransformKind::Rotate, &turn.interpolate(&[0.0, 1.0], &[0.0, std::f32::consts::PI]))),
-        )
+        .child(dynamic(move || {
+            cut.get().then(|| {
+                button()
+                    .label(Prop::bind(move || if open.get() { props.less.get() } else { props.more.get() }))
+                    .variant(ButtonVariant::Link)
+                    .size(Size::Small)
+                    // The label lines up with the text, as the link look has no edge of its own.
+                    .px(|| space::S0)
+                    .border(space::S0)
+                    .on_press(move || {
+                        let next = !open.get_untracked();
+                        open.set(next);
+                        cx.emit(TruncateEvent::Toggle(next));
+                    })
+            })
+        }))
 }
