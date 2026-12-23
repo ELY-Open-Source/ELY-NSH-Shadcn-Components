@@ -1,21 +1,25 @@
-//! 0152 Feed: a stream of posts under author plates, a new-posts key that drops in, more on request (reference image 6 activity log, image 2 channel badges).
+//! 0152 Feed: posts under their authors on a thin rail, a button over them while newer ones wait, another for older ones.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     ButtonVariant, Size, button,
-    motion::animate,
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::spring,
+    styled::{
+        data_table::TITLE,
+        look::{appear, card},
+        text::typeset,
+    },
+    tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`Feed`]; `stream` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FeedVariant {
-    /// Posts between hairlines on the page.
+    /// The posts one under another, their authors joined by a rail.
     #[default]
     Stream,
-    /// Each post on a framed card.
+    /// Each post on a card.
     Cards,
 }
 
@@ -24,7 +28,7 @@ pub enum FeedVariant {
 pub struct FeedProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// Each post's author.
+    /// Each post's author; the initials stand in a circle beside it.
     #[prop(default)]
     pub authors: Prop<Vec<SharedString>>,
     /// The posts, newest first.
@@ -33,13 +37,13 @@ pub struct FeedProps {
     /// Each post's time.
     #[prop(default)]
     pub times: Prop<Vec<SharedString>>,
-    /// The key under the posts that asks for older ones; empty shows none.
+    /// The button under the posts that asks for older ones; empty shows none.
     #[prop(default)]
     pub more: Prop<SharedString>,
-    /// The key over the posts while some wait; `{n}` is `unread`.
+    /// The button over the posts while newer ones wait; `{n}` is `unread`.
     #[prop(default)]
     pub fresh: Prop<SharedString>,
-    /// Posts waiting to be shown; 0 hides the key.
+    /// How many newer posts wait to be shown; 0 hides the button.
     #[prop(default)]
     pub unread: Prop<u32>,
     /// The look.
@@ -50,91 +54,83 @@ pub struct FeedProps {
 /// What a [`Feed`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FeedEvent {
-    /// The new-posts key was pressed.
+    /// The button over the posts was pressed: show the newer ones.
     Reveal,
-    /// The more key was pressed.
+    /// The button under the posts was pressed: bring older ones.
     More,
 }
 
-/// The initials of `name`: the first letter of each word.
+/// The initials of `name`: the first letter of its first two words.
 fn initials(name: &str) -> String {
     name.split_whitespace().filter_map(|w| w.chars().find(|c| c.is_alphanumeric())).take(2).collect()
 }
 
-/// A feed: posts slide in one after another as they arrive, the new-posts key drops from the top.
+/// A post that comes after the first ones fades in where it lands; the button for newer posts springs down over them.
 #[component]
 pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
     let cards = move || props.variant.get() == FeedVariant::Cards;
     let waiting = move || props.unread.get() > 0;
-    let drop = animated_value(if waiting() { 1.0 } else { 0.0 });
-    effect(move || animate(&drop, if waiting() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
+    let drop = animated_value(if untracked(waiting) { 1.0 } else { 0.0 });
+    effect(move || spring(&drop, if waiting() { 1.0 } else { 0.0 }, motion::SNAP));
+    let settled = signal(false);
+    effect(move || settled.set(true));
     let post = move |body: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        let author = move || props.authors.with(|a| a.get(index.get()).cloned().unwrap_or_default());
-        let time = move || props.times.with(|t| t.get(index.get()).cloned().unwrap_or_default());
-        let shown = animated_value(0.0);
-        if reduce_motion() {
-            shown.set(1.0);
-        } else {
-            shown.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST * index.get_untracked() as f32).easing(motion::OUT));
-        }
-        view()
-            .accessible(true)
-            .label(move || format!("{}, {}: {}", author(), time(), body.get()))
+        let of = move |list: Prop<Vec<SharedString>>| list.with(|l| l.get(index.get()).cloned().unwrap_or_default());
+        let (author, time) = (move || of(props.authors), move || of(props.times));
+        let last = move || index.get() + 1 == props.posts.with(Vec::len);
+        let face = view()
+            .size(size::CONTROL_SMALL)
+            .items_center()
+            .justify_center()
+            .rounded(radius::FULL)
+            .bg(color::muted)
+            .child(typeset(text(move || initials(&author())), TITLE).text_color(color::muted_foreground));
+        let rail = view().flex_1().w(stroke::BORDER).my(space::S1_5).bg(color::border);
+        let words = view()
+            .flex_1()
+            .pb(move || if cards() || last() { space::S0 } else { space::S6 })
+            .gap(space::S0_5)
+            .child(
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_baseline()
+                    .gap_x(space::S2)
+                    .child(typeset(text(author), text::LABEL).text_color(color::foreground))
+                    .child(typeset(text(time), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
+            )
+            .child(typeset(text(body), text::BODY).text_color(color::muted_foreground));
+        let row = if settled.get_untracked() { appear(view()) } else { view() };
+        row.accessible(true)
+            .label(move || {
+                let by = [author(), time()].iter().filter(|w| !w.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", ");
+                if by.is_empty() { body.get().to_string() } else { format!("{by}: {}", body.get()) }
+            })
             .flex_row()
             .gap(space::S3)
-            .p(space::S3)
-            .rounded(move || if cards() { radius::MD } else { radius::NONE })
-            .border(move || if cards() { stroke::BORDER } else { space::S0 })
-            .border_b(move || if cards() { stroke::BORDER } else { stroke::BORDER })
-            .border_color(move || if cards() { color::foreground() } else { color::border() })
-            .bg(color::card)
-            .bind_opacity(&shown)
-            .bind_transform(TransformKind::TranslateY, &shown.interpolate(&[0.0, 1.0], &[space::S3.0, 0.0]))
-            .child(
-                view()
-                    .size(size::CONTROL)
-                    .items_center()
-                    .justify_center()
-                    .rounded(radius::SM)
-                    .bg(color::foreground)
-                    .child(typeset(text(move || initials(&author())), text::LABEL).text_color(color::background)),
-            )
-            .child(
-                view()
-                    .flex_1()
-                    .min_w(space::S0)
-                    .gap(space::S1)
-                    .child(
-                        view()
-                            .flex_row()
-                            .justify_between()
-                            .gap(space::S2)
-                            .child(typeset(text(author), text::LABEL).number_of_lines(1).text_color(color::foreground))
-                            .child(typeset(text(time), text::CAPTION).text_color(color::muted_foreground)),
-                    )
-                    .child(typeset(text(body), text::BODY).text_color(color::foreground)),
-            )
+            .style_when(cards, |s| card(s).rounded(radius::LG).shadow(shadow::XS).p(space::S4))
+            .child(view().items_center().child(face).child(dynamic(move || (!cards() && !last()).then(|| rail.clone()))))
+            .child(words)
     };
+    let fresh = button()
+        .label(Prop::bind(move || SharedString::from(props.fresh.with(|f| f.replace("{n}", &props.unread.get().to_string())))))
+        .variant(ButtonVariant::Secondary)
+        .size(Size::Small)
+        .on_press(move || cx.emit(FeedEvent::Reveal));
     view()
         .w_full()
-        .gap(move || if cards() { space::S2 } else { space::S0 })
         .child(
             view()
                 .items_center()
-                .pb(space::S2)
+                .pb(space::S4)
                 .bind_opacity(&drop)
-                .bind_transform(TransformKind::TranslateY, &drop.interpolate(&[0.0, 1.0], &[-space::S3.0, 0.0]))
+                .bind_transform(TransformKind::TranslateY, &drop.interpolate(&[0.0, 1.0], &[-space::S2.0, 0.0]))
                 .style_when(move || !waiting(), |s| s.hidden())
-                .child(
-                    button()
-                        .label(Prop::bind(move || SharedString::from(props.fresh.with(|f| f.replace("{n}", &props.unread.get().to_string())))))
-                        .variant(ButtonVariant::Default)
-                        .size(Size::Small)
-                        .on_press(move || cx.emit(FeedEvent::Reveal)),
-                ),
+                .child(fresh),
         )
-        .child(view().accessible(true).role(AccessibilityRole::List).label(props.label).gap(move || if cards() { space::S2 } else { space::S0 }).child(each(props.posts, SharedString::clone, post)))
+        .child(view().role(AccessibilityRole::List).label(props.label).gap(move || if cards() { space::S3 } else { space::S0 }).child(each(props.posts, SharedString::clone, post)))
         .child(dynamic(move || {
-            (!props.more.with(|m| m.is_empty())).then(|| view().items_center().pt(space::S3).child(button().label(props.more).variant(ButtonVariant::Outline).on_press(move || cx.emit(FeedEvent::More))))
+            (!props.more.with(|m| m.is_empty()))
+                .then(|| view().items_center().pt(space::S6).child(button().label(props.more).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(FeedEvent::More))))
         }))
 }

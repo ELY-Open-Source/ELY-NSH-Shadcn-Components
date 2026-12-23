@@ -3,16 +3,17 @@ import { SplitPane } from "ely/shadcn";
 import { copy } from "../copy/desktop";
 import { Section } from "../section";
 
-const s = copy.splitpane;
+const PANES = copy.splitpane.panes.split(" | ");
+const BODIES = copy.splitpane.bodies.split(" | ");
 
-/** 0286 SplitPane: the grip turns red while held and both share readouts count with the drag. */
+/** 0286 SplitPane: drag the grip, or move it with the arrow keys; a double click evens the panes out. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-6">
-          <SplitPane label={s.handle_a11y} panes={s.panes.split(" | ")} bodies={s.bodies.split(" | ")} />
-          <SplitPane label={s.handle_a11y} panes={s.panes.split(" | ")} bodies={s.bodies.split(" | ")} variant="rows" />
+          <SplitPane label={copy.splitpane.handle_a11y} panes={PANES} bodies={BODIES} />
+          <SplitPane label={copy.splitpane.handle_a11y} panes={PANES} bodies={BODIES} variant="rows" />
         </View>
       </Section>
     </View>

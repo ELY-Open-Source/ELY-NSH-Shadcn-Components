@@ -1,4 +1,4 @@
-//! 0285 StatusBar: the message and readouts show; a pressed readout reports its index; readouts wider than the bar scroll into view; the ink strip names its readouts in its text color.
+//! 0285 StatusBar: the message and readouts show; a pressed readout reports its index; readouts wider than the bar scroll into view; the filled look names its readouts in its text color.
 
 use ely_nsh_shadcn::{StatusBarVariant, status_bar};
 use nsh_core::prelude::*;
@@ -32,13 +32,13 @@ fn readouts_report_their_index() {
 }
 
 #[component]
-fn Ink() -> impl IntoElement {
-    status_bar().label("ink").items(vec!["mode".into()]).values(vec!["precision".into()]).variant(StatusBarVariant::Ink)
+fn Primary() -> impl IntoElement {
+    status_bar().label("filled").items(vec!["mode".into()]).values(vec!["precision".into()]).variant(StatusBarVariant::Primary)
 }
 
 #[test]
-fn the_ink_strip_names_readouts_in_its_text_color() {
-    let app = start_desktop::<Ink>();
+fn the_filled_bar_names_readouts_in_its_text_color() {
+    let app = start_desktop::<Primary>();
     let screen = app.screen();
     let name = screen.span_style("text:/^mode$/i").unwrap_or_else(|e| panic!("{e}: {:?}", screen.texts()));
     let value = screen.span_style("text:/^precision$/i").unwrap_or_else(|e| panic!("{e}: {:?}", screen.texts()));
@@ -59,4 +59,21 @@ fn readouts_wider_than_the_bar_scroll_into_view() {
     app.scroll("text:hotel", px(400.0)).unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(!clipped(&app), "the last readout stays cut off");
+}
+
+#[component]
+fn Live() -> impl IntoElement {
+    let step = signal(0_u32);
+    view()
+        .child(ely_nsh_shadcn::button().label("next").on_press(move || step.update(|s| *s += 1)))
+        .child(status_bar().label("live").values(move || vec![format!("{} errors", step.get()).into()]).message(move || format!("step {}", step.get())))
+}
+
+#[test]
+fn messages_and_values_that_change_take_the_place_of_the_old_and_names_are_optional() {
+    let (mut app, _) = start::<Live>();
+    assert!(app.shows("step 0") && app.screen().matches("label:0 errors").unwrap(), "{:?}", app.screen().texts());
+    app.press("next").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("step 1") && app.shows("1 errors") && !app.shows("step 0"), "{:?}", app.screen().texts());
 }

@@ -1,7 +1,8 @@
-//! 0159 DiffViewer: the tallies count added and removed lines; the switch moves to one column.
+//! 0159 DiffViewer: the tallies count added and removed lines; a changed line stands beside the one in its place; the switch moves to one column.
 
-use ely_nsh_shadcn::diff_viewer;
+use ely_nsh_shadcn::{DiffViewerVariant, diff_viewer};
 use nsh_core::prelude::*;
+use nsh_testing::Headless;
 
 use crate::start;
 
@@ -16,13 +17,23 @@ fn Probe() -> impl IntoElement {
         .modes(vec!["split".into(), "unified".into()])
 }
 
+/// Where the side `label` stands.
+fn place(app: &Headless, label: &str) -> (f32, f32) {
+    let origin = app.screen().layout(&format!("label:{label}")).unwrap().unwrap().bounds.origin;
+    (origin.x.0, origin.y.0)
+}
+
 #[test]
 fn tallies_count_and_the_switch_unifies() {
     let (mut app, _) = start::<Probe>();
     assert!(app.shows("2 added") && app.shows("1 removed") && app.shows("new"), "{:?}", app.screen().texts());
+    let (old, new) = (place(&app, "− gain 6"), place(&app, "+ gain 9"));
+    assert!(old.1 == new.1 && old.0 < new.0, "the changed line stands apart from the one in its place: {old:?} {new:?}");
     app.press("label:unified").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("old → new") && app.shows("solo on"), "{:?}", app.screen().texts());
+    let (old, new) = (place(&app, "− gain 6"), place(&app, "+ gain 9"));
+    assert!(old.0 == new.0 && old.1 < new.1, "the removed line comes over the added one: {old:?} {new:?}");
 }
 
 #[component]
@@ -40,4 +51,21 @@ fn LongSplit() -> impl IntoElement {
 fn long_split_lines_scroll_without_breaking_words() {
     let (app, _) = start::<LongSplit>();
     assert!(app.shows("Err(AuthError::UnknownKey)"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Edited() -> impl IntoElement {
+    let after = signal(vec![SharedString::from("a"), "b".into()]);
+    view()
+        .child(ely_nsh_shadcn::button().label("edit").on_press(move || after.set(vec!["a".into(), "c".into()])))
+        .child(diff_viewer().label("live").before(vec!["a".into()]).after(after).counts(vec!["{n} added".into(), "{n} removed".into()]).variant(DiffViewerVariant::Unified))
+}
+
+#[test]
+fn a_line_that_changes_in_place_shows_its_new_text() {
+    let (mut app, _) = start::<Edited>();
+    assert!(app.shows("b") && app.shows("1 added") && app.shows("0 removed"), "{:?}", app.screen().texts());
+    app.press("edit").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("c") && !app.shows("b"), "{:?}", app.screen().texts());
 }

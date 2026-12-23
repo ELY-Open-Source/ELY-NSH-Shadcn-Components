@@ -1,22 +1,28 @@
-//! 0289 Inspector: the selected module's settings in numbered folding sections, each field a cell edited in place (reference image 3 inspector panel, image 4 LCD readouts).
+//! 0289 Inspector: the settings of what is selected, in sections that fold, each a named field edited in place.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    IconGlyph, Size, icon,
+    IconGlyph, IconVariant, Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{text::typeset},
-    tokens::{color, motion, size, space, stroke, text},
+    icon,
+    motion::state_transition,
+    styled::{
+        data_table::{TITLE, frame, ringed_inside},
+        editable_table::cell_field,
+        look::{appear, raised, turn},
+        text::typeset,
+    },
+    tokens::{color, radius, size, space, stroke, text},
 };
 
 /// The look of an [`Inspector`]; `panel` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum InspectorVariant {
-    /// An ink-framed panel; section headers on ink rules.
+    /// A bordered panel.
     #[default]
     Panel,
-    /// No frame; sections on hairlines, for a sidebar.
+    /// The sections alone, for a sidebar.
     Flush,
 }
 
@@ -31,13 +37,13 @@ pub struct InspectorProps {
     /// How many fields each section holds, in order.
     #[prop(default)]
     pub counts: Prop<Vec<u32>>,
-    /// The field names.
+    /// The field names, those of the first section first.
     #[prop(default)]
     pub fields: Prop<Vec<SharedString>>,
-    /// The field values.
+    /// The field values; the inspector keeps edits until the app sets others.
     #[prop(default)]
     pub values: Prop<Vec<SharedString>>,
-    /// The words shown while nothing is selected (no fields).
+    /// Shown while nothing is selected: while there are no fields.
     #[prop(default)]
     pub empty: Prop<SharedString>,
     /// The look.
@@ -48,121 +54,88 @@ pub struct InspectorProps {
 /// What an [`Inspector`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum InspectorEvent {
-    /// A field was edited and committed: its index and its new value.
+    /// A field was edited: its index and its new value.
     #[args(index, value)]
     Change(u32, SharedString),
 }
 
-/// An inspector: a section's chevron turns as its cells drop in, a committed cell flashes its red rule, and an empty selection shows a hatched plate.
+/// The narrowest a field gets; as many stand side by side as fit.
+const FIELD: f32 = space::S16.0 * 2.0;
+
+/// The least height with nothing selected.
+const EMPTY: Points = px(space::S16.0 * 2.5);
+
+/// Sections under buttons that fold them, their chevrons turning; Return or leaving a field keeps it, Escape puts it back.
 #[component]
 pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoElement {
-    let flush = move || props.variant.get() == InspectorVariant::Flush;
+    let panel = move || props.variant.get() == InspectorVariant::Panel;
     let values = signal(props.values.get_untracked());
     effect(move || values.set(props.values.get()));
-    let cell = move |i: usize| {
-        let draft = signal(String::new());
-        effect(move || draft.set(values.with(|v| v.get(i).map(|s| s.to_string()).unwrap_or_default())));
-        let flash = animated_value(0.0);
+    let field = move |i: usize| {
         let name = move || props.fields.with(|f| f.get(i).cloned().unwrap_or_default());
-        let commit = move || {
-            let next = SharedString::from(draft.get_untracked().trim().to_string());
-            if values.with_untracked(|v| v.get(i) == Some(&next)) {
-                return;
-            }
+        let value = move || values.with(|v| v.get(i).cloned().unwrap_or_default());
+        let keep = move |next: String| {
+            let next = SharedString::from(next);
             values.update(|v| {
-                if let Some(slot) = v.get_mut(i) {
-                    *slot = next.clone();
+                if v.len() <= i {
+                    v.resize(i + 1, SharedString::default());
                 }
+                v[i] = next.clone();
             });
-            flash.set(1.0);
-            animate(&flash, 0.0, motion::SLOW, motion::OUT);
             cx.emit(InspectorEvent::Change(i as u32, next));
+            true
         };
         view()
-            .flex_1()
-            .min_w(space::S16 * 2.0)
-            .gap(space::S1)
-            .p(space::S2)
-            .border_r(stroke::BORDER)
-            .border_b(stroke::BORDER)
-            .border_color(color::border)
-            .focus_within(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::CAPTION).text_color(color::muted_foreground))
-            .child(
-                nsh_base::input()
-                    .value(draft)
-                    .label(move || name().to_string())
-                    .on_change(move |t: &str| draft.set(t.to_string()))
-                    .on_submit(move |_: &str| commit())
-                    .on_blur(move || commit())
-                    .h(touch_height(size::CONTROL_SMALL))
-                    .font_family(text::STAT.font)
-                    .font_weight(FontWeight(text::STAT.weight))
-                    .text_size(text::STAT.size)
-                    .text_color(color::card_foreground)
-                    .caret_color(move || nsh_core::prelude::color(color::ring())),
-            )
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).bind_opacity(&flash))
+            .gap(space::S1_5)
+            .child(typeset(text(name).number_of_lines(1), TITLE).text_color(color::muted_foreground))
+            .child(cell_field(value, name, keep, |i| i).border_color(color::input).bg(raised))
     };
     let section = move |g: usize| {
         let open = signal(true);
-        let turn = animated_value(0.0);
-        effect(move || animate(&turn, if open.get() { 0.0 } else { -std::f32::consts::FRAC_PI_2 }, motion::BASE, motion::OUT));
-        let start = props.counts.with(|c| c.iter().take(g).sum::<u32>()) as usize;
-        let count = props.counts.with(|c| c.get(g).copied().unwrap_or(0)) as usize;
         let heading = move || props.sections.with(|s| s.get(g).cloned().unwrap_or_default());
-        let cells = move || {
-            let (fade, drop) = (animated_value(1.0), animated_value(0.0));
-            if !reduce_motion() {
-                fade.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-                drop.keyframes([Keyframe::new(-space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-            }
-            view().flex_row().flex_wrap().bind_opacity(&fade).bind_transform(TransformKind::TranslateY, &drop).children((start..start + count).map(cell))
+        let range = computed(move || {
+            let start: u32 = props.counts.with(|c| c.iter().take(g).sum());
+            let count = props.counts.with(|c| c.get(g).copied().unwrap_or(0));
+            let end = (start + count).min(props.fields.with(Vec::len) as u32);
+            (start.min(end) as usize, end as usize)
+        });
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(heading()))
+            .expanded(move || Some(open.get()))
+            .on_press(move || open.update(|o| *o = !*o))
+            .flex_row()
+            .items_center()
+            .gap(space::S2)
+            .h(touch_height(size::CONTROL_LARGE))
+            .px(space::S4)
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed_inside)
+            .child(typeset(text(heading).number_of_lines(1), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
+            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
+        let fields = move || {
+            let tracks = SharedString::from(format!("repeat(auto-fill, minmax({FIELD}px, 1fr))"));
+            appear(view()).origin_top().px(space::S4).pt(space::S1).pb(space::S4).child(view().grid().grid_template_columns(tracks).gap(space::S3).child(dynamic(move || {
+                let (start, end) = range.get();
+                (start..end).map(field).collect::<Vec<_>>()
+            })))
         };
         view()
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(move || Some(heading()))
-                    .expanded(move || Some(open.get()))
-                    .on_press(move || open.update(|o| *o = !*o))
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S2)
-                    .h(touch_height(size::CONTROL))
-                    .px(space::S3)
-                    .border_b(move || if flush() { stroke::BORDER } else { stroke::BORDER })
-                    .border_color(move || if flush() { color::border() } else { color::foreground() })
-                    .bg(color::background)
-                    .hover(|s| s.bg(color::muted))
-                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                    .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)))
-                    .child(typeset(text(SharedString::from(format!("{:02}", g + 1))), text::STAT).text_color(color::primary))
-                    .child(typeset(text(heading), text::LABEL).flex_1().text_color(color::foreground).role(AccessibilityRole::Header))
-                    .child(typeset(text(SharedString::from(count.to_string())), text::CAPTION).text_color(color::muted_foreground)),
-            )
-            .child(when(move || open.get(), cells))
+            .border_t(if g == 0 { space::S0 } else { stroke::BORDER })
+            .border_color(color::border)
+            .child(state_transition(button))
+            .child(when(open, fields))
     };
-    view()
-        .accessible(true)
+    let count = computed(move || props.sections.with(Vec::len));
+    let nothing = computed(move || props.fields.with(Vec::is_empty));
+    frame(view())
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .border(move || if flush() { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
+        .style_when(move || !panel(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
         .child(dynamic(move || {
-            if props.fields.with(Vec::is_empty) {
-                view()
-                    .min_h(size::CONTROL_LARGE * 3.0)
-                    .items_center()
-                    .justify_center()
-                    .p(space::S4)
-                    .child(view().absolute().inset(space::S0).bg(color::muted))
-                    .child(typeset(text(props.empty), text::BODY).text_center().px(space::S2).bg(color::card).text_color(color::muted_foreground))
-                    .into_element()
-            } else {
-                view().children((0..props.sections.with(Vec::len)).map(section)).into_element()
+            if nothing.get() {
+                return vec![view().min_h(EMPTY).items_center().justify_center().p(space::S6).child(typeset(text(props.empty), text::BODY).text_center().text_color(color::muted_foreground))];
             }
+            (0..count.get()).map(section).collect()
         }))
 }

@@ -1,47 +1,56 @@
-//! 0292 PreferencesWindow: the app's settings by category, a rail of categories beside switch and choice rows, with a reset (reference image 3 settings panel, image 2 PILL TOGGLE SWITCHES).
+//! 0292 PreferencesWindow: an app's settings by category, a sidebar of categories beside rows of switches and choices, and a way back to the defaults.
 
-use nsh_core::{TransformKind, prelude::*};
+use std::time::Duration;
+
+use nsh_core::prelude::*;
 
 use crate::{
-    ButtonVariant, IconGlyph, Size, button, icon, segmented_control, switch,
-    adaptive::touch_height,
+    ButtonVariant, IconButtonVariant, Size, SwitchVariant,
+    adaptive::{touch_height, touch_min},
+    button, icon_button,
     motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, size, space, stroke, text},
+    segmented_control,
+    styled::{
+        data_table::{frame, ringed_inside},
+        diff_viewer::uncaptioned,
+        text::typeset,
+    },
+    switch,
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`PreferencesWindow`]; `window` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PreferencesWindowVariant {
-    /// An ink-framed window with a title strip and a close key.
+    /// A bordered window with its title and a close button.
     #[default]
     Window,
-    /// No frame or strip, to fill a window of its own.
+    /// The settings alone, to fill a window of the app's.
     Plain,
 }
 
 /// The props of [`PreferencesWindow`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PreferencesWindowProps {
-    /// The words: title, reset, close.
+    /// The words: the title, the button that restores the defaults, and what screen readers call the close button.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The category names.
     #[prop(default)]
     pub categories: Prop<Vec<SharedString>>,
-    /// The category of each row.
+    /// The category of each setting, an index in `categories`.
     #[prop(default)]
     pub members: Prop<Vec<u32>>,
-    /// The row names.
+    /// The names of the settings.
     #[prop(default)]
     pub rows: Prop<Vec<SharedString>>,
-    /// The line under each row's name.
+    /// The line under each name.
     #[prop(default)]
     pub hints: Prop<Vec<SharedString>>,
-    /// Each row's choices; a row with none is a switch.
+    /// Each setting's choices; one with none is a switch.
     #[prop(default)]
     pub choices: Prop<Vec<Vec<SharedString>>>,
-    /// Each row's starting value: the choice's index, or 1 for a switch that is on.
+    /// Each setting's default: the choice's index, or 1 for a switch that is on.
     #[prop(default)]
     pub values: Prop<Vec<u32>>,
     /// The look.
@@ -52,156 +61,134 @@ pub struct PreferencesWindowProps {
 /// What a [`PreferencesWindow`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PreferencesWindowEvent {
-    /// A row changed: its index and its value.
+    /// A setting changed: its index and its value.
     #[args(row, value)]
     Change(u32, u32),
-    /// Reset put every row back to its starting value.
+    /// Every setting went back to its default.
     Reset,
-    /// The close key was pressed.
+    /// The close button was pressed.
     Close,
 }
 
-/// Preferences: the category rail's red marker slides to the chosen one as its rows rise in, and reset flashes the rows it puts back.
+/// The width of the sidebar.
+const SIDEBAR: Points = px(space::S16.0 * 3.0);
+
+/// The least room a setting's words keep beside its choices, which go under them where there is less.
+const WORDS: Points = px(space::S16.0 * 3.0);
+
+/// The categories are tabs the arrow keys move between, a sidebar on the desktops and a row that scrolls on phones; a restored setting glows once.
 #[component]
 pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWindowEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let plain = move || props.variant.get() == PreferencesWindowVariant::Plain;
+    let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
+    let framed = move || props.variant.get() == PreferencesWindowVariant::Window;
     let values = signal(props.values.get_untracked());
     effect(move || values.set(props.values.get()));
-    let category = signal(0usize);
-    let reverted = signal(Vec::<usize>::new());
-    let rise = animated_value(0.0);
-    let marker = animated_value(0.0);
-    let rail_step = size::CONTROL_LARGE.0;
-    effect(move || {
-        let at = category.get();
-        animate(&marker, at as f32 * rail_step, motion::BASE, motion::OUT);
-        if !reduce_motion() {
-            rise.keyframes([Keyframe::new(space::S3.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
-    });
+    let category = signal(0_usize);
+    let restored = signal(Vec::<usize>::new());
     let value = move |r: usize| values.with(|v| v.get(r).copied().unwrap_or(0));
     let set = move |r: usize, next: u32| {
         values.update(|v| {
-            if let Some(slot) = v.get_mut(r) {
-                *slot = next;
+            if v.len() <= r {
+                v.resize(r + 1, 0);
             }
+            v[r] = next;
         });
         cx.emit(PreferencesWindowEvent::Change(r as u32, next));
     };
-    let row = move |r: usize| {
-        let name = move || props.rows.with(|n| n.get(r).cloned().unwrap_or_default());
-        let hint = move || props.hints.with(|n| n.get(r).cloned().unwrap_or_default());
-        let options = props.choices.with(|c| c.get(r).cloned().unwrap_or_default());
-        let flash = animated_value(0.0);
+    let row = move |(at, r): (usize, usize)| {
+        let (name, hint) = (move || of(props.rows, r), move || of(props.hints, r));
+        let glow = animated_value(0.0);
         effect(move || {
-            if reverted.with(|v| v.contains(&r)) {
-                flash.set(1.0);
-                animate(&flash, 0.0, motion::SLOW, motion::OUT);
+            if restored.with(|v| v.contains(&r)) {
+                glow.set(1.0);
+                animate(&glow, 0.0, motion::EMPHASIS, motion::OUT);
             }
         });
-        let control = if options.is_empty() {
-            switch().label(name).hint(hint).checked(Prop::bind(move || value(r) == 1)).on_change(move |on: &bool| set(r, u32::from(*on))).into_element()
-        } else {
-            view()
-                .gap(space::S2)
+        let options = computed(move || props.choices.with(|c| c.get(r).cloned().unwrap_or_default()));
+        let control = dynamic(move || {
+            if options.with(Vec::is_empty) {
+                return switch().label(name).hint(hint).checked(move || value(r) == 1).variant(SwitchVariant::Row).on_change(move |on: &bool| set(r, u32::from(*on))).into_element();
+            }
+            let words = view()
+                .flex_1()
+                .basis(WORDS)
+                .gap(space::S0_5)
                 .child(typeset(text(name), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(hint), text::BODY).text_color(color::muted_foreground))
-                .child(segmented_control().label(name).items(options).value(Prop::bind(move || value(r))).size(Size::Small).on_change(move |at: &u32| set(r, *at)))
-                .into_element()
-        };
+                .child(typeset(text(hint), text::BODY).text_color(color::muted_foreground).style_when(move || hint().is_empty(), |s| s.hidden()));
+            let choice = segmented_control().label(name).items(options).value(move || value(r)).size(Size::Small).on_change(move |at: &u32| set(r, *at));
+            view().flex_row().flex_wrap().items_center().gap_x(space::S6).gap_y(space::S3).child(words).child(uncaptioned(choice)).into_element()
+        });
         view()
-            .py(space::S3)
-            .pl(space::S3)
-            .border_b(stroke::BORDER)
-            .border_l(stroke::BORDER)
+            .relative()
+            .py(space::S4)
+            .border_t(if at == 0 { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
-            .child(view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::BORDER).bg(color::primary).bind_opacity(&flash))
+            .child(view().absolute().top(space::S1).bottom(space::S1).left(-space::S3).right(-space::S3).rounded(radius::MD).bg(color::accent).bind_opacity(&glow))
             .child(control)
     };
-    let reset = move || {
+    let restore = move || {
         let start = props.values.get_untracked();
-        reverted.set((0..start.len()).filter(|r| values.with_untracked(|v| v.get(*r) != start.get(*r))).collect());
+        let changed = (0..start.len()).filter(|r| values.with_untracked(|v| v.get(*r) != start.get(*r))).collect();
         values.set(start);
+        restored.set(changed);
+        set_timeout(Duration::from_millis(motion::EMPHASIS as u64), move || restored.set(Vec::new()));
         cx.emit(PreferencesWindowEvent::Reset);
     };
-    let rail = move || {
-        let count = props.categories.with(Vec::len);
-        let tab = move |c: usize| {
-            let here = move || category.get() == c;
-            state_transition(nsh_base::button())
-                .accessibility_label(move || Some(props.categories.with(|n| n.get(c).cloned().unwrap_or_default())))
-                .selected(here)
-                .on_press(move || category.set(c))
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(space::S2)
-                .h(touch_height(size::CONTROL_LARGE))
-                .px(space::S3)
-                .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                .child(typeset(text(move || props.categories.with(|n| n.get(c).cloned().unwrap_or_default())), text::LABEL).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
-                .child(typeset(text(SharedString::from(props.members.with(|m| m.iter().filter(|g| **g == c as u32).count()).to_string())), text::CAPTION).text_color(color::muted_foreground))
-        };
-        if is_desktop() {
-            view()
-                .accessible(true)
-                .role(AccessibilityRole::Tablist)
-                .label(move || word(0))
-                .w(space::S16 * 3.0)
-                .border_r(stroke::BORDER)
-                .border_color(color::border)
-                .child(view().absolute().left(space::S0).top(space::S0).w(stroke::BORDER).h(size::CONTROL_LARGE).bg(color::primary).bind_transform(TransformKind::TranslateY, &marker))
-                .children((0..count).map(tab))
-                .into_element()
-        } else {
-            scroll().horizontal().border_b(stroke::BORDER).border_color(color::border).child(view().accessible(true).role(AccessibilityRole::Tablist).label(move || word(0)).flex_row().children((0..count).map(tab))).into_element()
+    let shown = animated_value(1.0);
+    let go = move |c: usize| {
+        if category.get_untracked() != c {
+            shown.set(0.0);
+            animate(&shown, 1.0, motion::BASE, motion::OUT);
         }
+        category.set(c);
     };
-    let page = move || {
-        view()
-            .accessible(true)
-            .role(AccessibilityRole::TabPanel)
-            .flex_1()
-            .min_w(space::S0)
-            .px(space::S4)
-            .bind_transform(TransformKind::TranslateY, &rise)
-            .child(dynamic(move || {
-                let c = category.get() as u32;
-                view().children((0..props.rows.with(Vec::len)).filter(move |r| props.members.with(|m| m.get(*r).copied() == Some(c))).map(row)).into_element()
-            }))
-            .child(view().flex_row().justify_end().py(space::S3).child(button().label(move || word(1)).variant(ButtonVariant::Ghost).on_press(reset)))
+    let tab = move |c: usize| {
+        let here = move || category.get() == c;
+        let button = nsh_base::tab()
+            .selected(here)
+            .accessibility_label(move || Some(of(props.categories, c)))
+            .on_press(move || go(c))
+            .justify_center()
+            .h(touch_height(size::CONTROL_SMALL))
+            .min_w(touch_min())
+            .px(space::S2_5)
+            .rounded(radius::MD)
+            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+            .bg(move || if here() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .hover(|s| s.bg(color::accent).text_color(color::foreground))
+            .focus_visible(ringed_inside)
+            .child(typeset(text(move || of(props.categories, c)).number_of_lines(1), text::BODY).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))));
+        state_transition(button)
     };
+    let wide = is_desktop();
+    let tabs = nsh_base::tabs().accessibility_label(move || Some(word(0))).gap(space::S1).p(space::S2).style_when(!wide, |s| s.flex_row()).child(dynamic(move || (0..props.categories.with(Vec::len)).map(tab).collect::<Vec<_>>()));
+    let sidebar = if wide {
+        view().w(SIDEBAR).flex_shrink(0.0).border_r(stroke::BORDER).border_color(color::border).child(tabs).into_element()
+    } else {
+        view().border_b(stroke::BORDER).border_color(color::border).child(scroll().horizontal().child(tabs)).into_element()
+    };
+    let settings = dynamic(move || {
+        let here = category.get() as u32;
+        let rows: Vec<usize> = (0..props.rows.with(Vec::len)).filter(|r| props.members.with(|m| m.get(*r).copied()) == Some(here)).collect();
+        view().children(rows.into_iter().enumerate().map(row))
+    });
+    let page = view()
+        .role(AccessibilityRole::TabPanel)
+        .label(move || of(props.categories, category.get()))
+        .flex_1()
+        .px(space::S6)
+        .pb(space::S4)
+        .child(view().bind_opacity(&shown).child(settings))
+        .child(view().flex_row().justify_end().pt(space::S2).child(button().label(move || word(1)).variant(ButtonVariant::Outline).size(Size::Small).on_press(restore)));
     let strip = move || {
-        view()
-            .flex_row()
-            .items_center()
-            .gap(space::S2)
-            .h(size::HEADER)
-            .px(space::S3)
-            .border_b(stroke::BORDER)
-            .border_color(color::foreground)
-            .child(icon().glyph(IconGlyph::Settings).size(Size::Default))
-            .child(typeset(text(move || word(0)), text::TITLE).flex_1().text_color(color::card_foreground).role(AccessibilityRole::Header))
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(move || Some(word(2)))
-                    .on_press(move || cx.emit(PreferencesWindowEvent::Close))
-                    .size(touch_height(size::CONTROL_SMALL))
-                    .items_center()
-                    .justify_center()
-                    .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
-                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                    .child(icon().glyph(IconGlyph::Close).size(Size::Small)),
-            )
+        let title = typeset(text(move || word(0)), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground);
+        let close = icon_button().label(move || word(2)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(PreferencesWindowEvent::Close));
+        view().flex_row().items_center().gap(space::S2).h(touch_height(size::HEADER)).pl(space::S4).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(title).child(close)
     };
-    view()
+    frame(view())
         .w_full()
-        .border(move || if plain() { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
-        .child(when(move || !plain(), strip))
-        .child(view().style_when(is_desktop, |s| s.flex_row()).child(rail()).child(page()))
+        .style_when(move || !framed(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
+        .child(when(framed, strip))
+        .child(view().style_when(wide, |s| s.flex_row()).child(sidebar).child(page))
 }

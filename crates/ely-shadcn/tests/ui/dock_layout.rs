@@ -31,3 +31,13 @@ fn tabs_show_and_close_reports() {
     assert!(app.shows("said:close 1"), "{:?}", app.screen().texts());
     assert!(!app.shows("patchbay"), "{:?}", app.screen().texts());
 }
+
+#[test]
+fn a_narrow_area_brings_the_dock_up_by_its_button() {
+    let (mut app, _) = start::<Probe>();
+    let docked = |app: &nsh_testing::Headless| app.screen().layout("text:peaks").unwrap().is_some_and(|l| !l.clipped);
+    assert!(!docked(&app), "the dock shows before it is asked for: {:?}", app.screen().texts());
+    app.press("label:meters, logs").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("peaks"), "{:?}", app.screen().texts());
+}

@@ -1,22 +1,28 @@
-//! 0145 PivotTable: values crossed by two fields with totals, sorted by a column, shaded by size (reference image 7 ORDERBOOKLADDER depth bars).
+//! 0145 PivotTable: values crossed by two fields with their totals, sorted by any column, each cell tinted by its size if wanted.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
+    NumberRange, Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::{measure, typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::state_transition,
+    styled::{
+        data_table::{PAD, TITLE, frame, rail, ringed_inside, sort_mark},
+        icon::side,
+        stat_card::spoken,
+        text::{measure, typeset},
+    },
+    tokens::{color, opacity, size, space, stroke, text},
 };
 
-/// The look of a [`PivotTable`]; `heat` is the zero value.
+/// The look of a [`PivotTable`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PivotTableVariant {
-    /// Each cell tinted vermilion by its share of the largest value.
+    /// The numbers alone.
     #[default]
+    Default,
+    /// Each cell tinted by its share of the largest value.
     Heat,
-    /// Plain cells; totals only in ink.
-    Plain,
 }
 
 /// The props of [`PivotTable`].
@@ -30,16 +36,16 @@ pub struct PivotTableProps {
     /// The field across the top, named in the corner.
     #[prop(default)]
     pub column_field: Prop<SharedString>,
-    /// The row headers.
+    /// The names of the rows.
     #[prop(default)]
     pub rows: Prop<Vec<SharedString>>,
-    /// The column headers.
+    /// The names of the columns.
     #[prop(default)]
     pub columns: Prop<Vec<SharedString>>,
-    /// The values, one row of `columns.len()` per row.
+    /// The values: a list per row, a number per column; one left out counts as 0.
     #[prop(default)]
     pub values: Prop<Vec<Vec<f64>>>,
-    /// The title of the totals row and column.
+    /// The title of the totals' row and column.
     #[prop(default)]
     pub total: Prop<SharedString>,
     /// The look.
@@ -50,185 +56,143 @@ pub struct PivotTableProps {
 /// What a [`PivotTable`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PivotTableEvent {
-    /// A row header was pressed: its index in `rows`.
+    /// A row was pressed: its index in `rows`.
     Select(u32),
 }
 
-/// `v` with no trailing zeros.
-fn figure(v: f64) -> String {
-    let s = format!("{v:.1}");
-    s.strip_suffix(".0").map(str::to_string).unwrap_or(s)
-}
+/// The tint of the largest value.
+const PEAK: f32 = opacity::DISABLED;
 
-/// A cross table: a column title sorts the rows by it (again reverses, a third time restores), the totals follow.
+/// The base numbers are written in.
+const TEN: f64 = 10.0;
+
+/// A column's title sorts the rows by it, the greatest first; again turns the order, a third time gives the app's back.
 #[component]
 pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl IntoElement {
     let sort = signal(None::<(usize, bool)>);
     let picked = signal(None::<usize>);
-    let heat = move || props.variant.get() == PivotTableVariant::Heat;
+    let across = computed(move || props.columns.with(Vec::len));
+    let down = computed(move || props.rows.with(Vec::len));
     let value = move |r: usize, c: usize| props.values.with(|v| v.get(r).and_then(|row| row.get(c)).copied().unwrap_or(0.0));
-    let width = move || props.columns.with(Vec::len);
-    let row_sum = move |r: usize| (0..width()).map(|c| value(r, c)).sum::<f64>();
-    let column_sum = move |c: usize| (0..props.rows.with(Vec::len)).map(|r| value(r, c)).sum::<f64>();
+    let row_sum = move |r: usize| (0..across.get()).map(|c| value(r, c)).sum::<f64>();
+    let column_sum = move |c: usize| (0..down.get()).map(|r| value(r, c)).sum::<f64>();
+    // The numbers of a row, its total after them.
+    let of_row = move |r: usize, c: usize| if c == across.get() { row_sum(r) } else { value(r, c) };
+    let of_foot = move |c: usize| if c == across.get() { (0..across.get()).map(column_sum).sum() } else { column_sum(c) };
     let peak = computed(move || props.values.with(|v| v.iter().flatten().copied().fold(0.0_f64, f64::max)));
+    // Every number is written with the decimals the longest value needs, so that their points line up.
+    let scale = computed(move || {
+        let places = |v: &f64| NumberRange::default().show(*v).split_once('.').map_or(0, |(_, places)| places.len() as i32);
+        let most = props.values.with(|v| v.iter().flatten().map(places).max().unwrap_or(0));
+        NumberRange::new(0.0, 0.0, TEN.powi(-most))
+    });
+    let shown = move |v: f64| scale.with(|s| s.show(v));
     let order = computed(move || {
-        let mut order: Vec<usize> = (0..props.rows.with(Vec::len)).collect();
-        if let Some((c, descending)) = sort.get() {
-            let key = |r: usize| if c == width() { row_sum(r) } else { value(r, c) };
-            order.sort_by(|&a, &b| if descending { key(b).total_cmp(&key(a)) } else { key(a).total_cmp(&key(b)) });
+        let mut order: Vec<usize> = (0..down.get()).collect();
+        if let Some((c, ascending)) = sort.get() {
+            order.sort_by(|&a, &b| if ascending { of_row(a, c).total_cmp(&of_row(b, c)) } else { of_row(b, c).total_cmp(&of_row(a, c)) });
         }
         order
     });
     let press = move |c: usize| {
         sort.update(|s| {
             *s = match *s {
-                Some((at, true)) if at == c => Some((c, false)),
-                Some((at, false)) if at == c => None,
-                _ => Some((c, true)),
+                Some((at, false)) if at == c => Some((c, true)),
+                Some((at, true)) if at == c => None,
+                _ => Some((c, false)),
             }
         })
     };
-    let least = size::CONTROL.0 * 2.5;
-    let cell_w = computed(move || {
-        let n_rows = props.rows.with(Vec::len);
-        let n_cols = props.columns.with(Vec::len);
-        let mut widest = props.columns.with(|t| {
-            t.iter()
-                .map(|t| measure(&format!("{t} ▼"), text::LABEL))
-                .fold(measure(&format!("{} ▼", props.total.get()), text::LABEL), f32::max)
-        });
-        let mut col_sums = vec![0.0_f64; n_cols];
-        let mut grand = 0.0_f64;
-        props.values.with(|vals| {
-            for r in 0..n_rows {
-                let mut r_sum = 0.0_f64;
-                for c in 0..n_cols {
-                    let v = vals.get(r).and_then(|row| row.get(c)).copied().unwrap_or(0.0);
-                    r_sum += v;
-                    col_sums[c] += v;
-                    widest = widest.max(measure(&figure(v), text::BODY));
-                }
-                grand += r_sum;
-                widest = widest.max(measure(&figure(r_sum), text::LABEL));
-            }
-        });
-        for sum in col_sums {
-            widest = widest.max(measure(&figure(sum), text::LABEL));
-        }
-        widest = widest.max(measure(&figure(grand), text::LABEL));
-        px(least.max(widest + space::S2.0 * 2.0 + stroke::BORDER.0).ceil())
-    });
+    let corner = move || SharedString::from(format!("{} / {}", props.row_field.get(), props.column_field.get()));
+    let title = move |c: usize| if c == across.get() { props.total.get() } else { props.columns.with(|t| t.get(c).cloned().unwrap_or_default()) };
+    let name = move |r: usize| props.rows.with(|rows| rows.get(r).cloned().unwrap_or_default());
     let name_w = computed(move || {
-        let rows = props.rows.with(|r| r.iter().map(|n| measure(n, text::LABEL)).fold(0.0_f32, f32::max));
-        let corner = measure(&format!("{} / {}", props.row_field.get(), props.column_field.get()), text::CAPTION);
-        let total = measure(&props.total.get(), text::LABEL);
-        px(least.max(rows.max(corner).max(total) + space::S2.0 * 2.0).ceil())
+        let names = props.rows.with(|r| r.iter().map(|n| measure(n, text::LABEL)).fold(0.0_f32, f32::max));
+        (names.max(measure(&corner(), TITLE)).max(measure(&props.total.get(), text::LABEL)) + PAD.0 * 2.0).ceil()
     });
-    let head = dynamic(move || {
-        let titles: Vec<SharedString> = props.columns.get().into_iter().chain([props.total.get()]).collect();
-        view()
+    let cell_w = computed(move || {
+        let numbers = (0..=across.get()).flat_map(|c| (0..down.get()).map(move |r| of_row(r, c)).chain([of_foot(c)]));
+        let widest = numbers.map(|v| measure(&shown(v), text::LABEL)).fold(0.0_f32, f32::max);
+        let titles = (0..=across.get()).map(|c| measure(&title(c), TITLE) + space::S1.0 + side(Size::Small).0).fold(widest, f32::max);
+        (titles + PAD.0 * 2.0).ceil()
+    });
+    let height = touch_height(size::CONTROL_LARGE);
+    let place = |width: Memo<f32>| view().relative().flex_grow(1.0).basis(move || px(width.get())).justify_center();
+    let named = move |words: Text| place(name_w).child(words.number_of_lines(1).px(PAD));
+    let numbered = move |number: Text, tint: Option<View>| place(cell_w).children(tint).child(number.number_of_lines(1).px(PAD).text_right().tabular_nums());
+    let titles = dynamic(move || {
+        let titles = (0..=across.get()).map(|c| {
+            let by = move || sort.get().filter(|(at, _)| *at == c).map(|(_, up)| up);
+            let button = nsh_base::button()
+                .accessibility_label(move || Some(title(c)))
+                .selected(move || by().is_some())
+                .on_press(move || press(c))
+                .group()
+                .flex_grow(1.0)
+                .basis(move || px(cell_w.get()))
+                .flex_row_reverse()
+                .items_center()
+                .gap(space::S1)
+                .px(PAD)
+                .text_color(move || if by().is_some() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed_inside)
+                .child(typeset(text(move || title(c)).number_of_lines(1), TITLE))
+                .child(sort_mark(by));
+            state_transition(button)
+        });
+        titles.collect::<Vec<_>>()
+    });
+    let line = || view().flex_row().px(space::S1);
+    let head = line()
+        .h(height + stroke::BORDER)
+        .border_b(stroke::BORDER)
+        .border_color(color::border)
+        .child(named(typeset(text(corner), TITLE).text_color(color::muted_foreground)))
+        .child(titles);
+    let row = move |r: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let r = r.get_untracked();
+        let on = move || picked.get() == Some(r);
+        let cells = dynamic(move || {
+            let cells = (0..=across.get()).map(|c| {
+                let total = c == across.get();
+                let share = move || if props.variant.get() == PivotTableVariant::Heat && !total && peak.get() > 0.0 { (value(r, c) / peak.get()).clamp(0.0, 1.0) as f32 } else { 0.0 };
+                let tint = view().absolute().inset(space::S0).bg(move || color::chart_1().opacity(share() * PEAK));
+                numbered(typeset(text(move || shown(of_row(r, c))), if total { text::LABEL } else { text::BODY }), Some(tint))
+            });
+            cells.collect::<Vec<_>>()
+        });
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(name(r)))
+            .accessibility_description(move || (0..=across.get()).map(|c| spoken([title(c), shown(of_row(r, c)).into()])).collect::<Vec<_>>().join(", "))
+            .selected(on)
+            .on_press(move || {
+                picked.set(Some(r));
+                cx.emit(PivotTableEvent::Select(r as u32));
+            })
+            .relative()
             .flex_row()
+            .h(height)
+            .px(space::S1)
             .border_b(stroke::BORDER)
-            .border_color(color::foreground)
-            .child(
-                typeset(text(move || format!("{} / {}", props.row_field.get(), props.column_field.get())), text::CAPTION)
-                    .flex_1()
-                    .min_w(move || name_w.get())
-                    .p(space::S2)
-                    .text_color(color::muted_foreground),
-            )
-            .children(titles.into_iter().enumerate().map(move |(c, title)| {
-                let on = move || sort.get().is_some_and(|(at, _)| at == c);
-                let bar = animated_value(if on() { 1.0 } else { 0.0 });
-                effect(move || animate(&bar, if on() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-                let mark = move || match sort.get() {
-                    Some((at, true)) if at == c => " ▼",
-                    Some((at, false)) if at == c => " ▲",
-                    _ => "",
-                };
-                state_transition(nsh_base::button())
-                    .accessibility_label(Some(title.clone()))
-                    .on_press(move || press(c))
-                    .relative()
-                    .w(move || cell_w.get())
-                    .min_h(touch_height(size::CONTROL))
-                    .justify_center()
-                    .items_end()
-                    .px(space::S2)
-                    .border_l(stroke::BORDER)
-                    .border_color(color::border)
-                    .hover(|s| s.bg(color::muted))
-                    .focus_visible(|s| s.bg(color::muted))
-                    .child(typeset(text(move || format!("{title}{}", mark())), text::LABEL).number_of_lines(1).text_color(color::foreground))
-                    .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &bar))
-            }))
-    });
-    let body = dynamic(move || {
-        view().children(order.get().into_iter().map(move |r| {
-            let on = move || picked.get() == Some(r);
-            view()
-                .flex_row()
-                .border_b(stroke::BORDER)
-                .border_color(color::border)
-                .child(
-                    state_transition(nsh_base::button())
-                        .accessibility_label(move || props.rows.with(|rows| rows.get(r).cloned()))
-                        .on_press(move || {
-                            picked.set(Some(r));
-                            cx.emit(PivotTableEvent::Select(r as u32));
-                        })
-                        .flex_1()
-                        .min_w(move || name_w.get())
-                        .min_h(touch_height(size::CONTROL))
-                        .justify_center()
-                        .px(space::S2)
-                        .bg(move || if on() { color::foreground() } else { color::card() })
-                        .hover(|s| s.bg(color::muted))
-                        .child(typeset(text(move || props.rows.with(|rows| rows.get(r).cloned().unwrap_or_default())), text::LABEL).number_of_lines(1).text_color(move || if on() { color::background() } else { color::foreground() })),
-                )
-                .children((0..=width()).map(move |c| {
-                    let total = c == width();
-                    let v = move || if total { row_sum(r) } else { value(r, c) };
-                    let share = move || if heat() && !total && peak.get() > 0.0 { (v() / peak.get()) as f32 * 0.4 } else { 0.0 };
-                    view()
-                        .relative()
-                        .w(move || cell_w.get())
-                        .justify_center()
-                        .items_end()
-                        .px(space::S2)
-                        .border_l(stroke::BORDER)
-                        .border_color(color::border)
-                        .bg(move || if total { color::muted() } else { color::card() })
-                        .child(view().absolute().inset(space::S0).bg(color::primary).opacity(share))
-                        .child(typeset(text(move || figure(v())), if total { text::LABEL } else { text::BODY }).number_of_lines(1).text_color(color::foreground))
-                }))
-        }))
-    });
-    let foot = dynamic(move || {
-        view()
-            .flex_row()
-            .bg(color::foreground)
-            .child(typeset(text(props.total), text::LABEL).flex_1().min_w(move || name_w.get()).p(space::S2).text_color(color::background))
-            .children((0..=width()).map(move |c| {
-                let v = move || if c == width() { (0..width()).map(column_sum).sum() } else { column_sum(c) };
-                typeset(text(move || figure(v())), text::LABEL).w(move || cell_w.get()).p(space::S2).text_right().number_of_lines(1).text_color(color::background)
-            }))
-    });
-    scroll()
-        .horizontal()
+            .border_color(color::border)
+            .bg(move || if on() { color::muted() } else { AdaptiveColor::TRANSPARENT })
+            .hover(|s| s.bg(color::muted))
+            .focus_visible(ringed_inside)
+            .child(rail(on))
+            .child(named(typeset(text(move || name(r)), text::LABEL)))
+            .child(cells);
+        state_transition(button)
+    };
+    let foot = line().h(height).bg(color::muted).child(named(typeset(text(props.total), text::LABEL))).child(dynamic(move || {
+        let sums = (0..=across.get()).map(|c| numbered(typeset(text(move || shown(of_foot(c))), text::LABEL), None));
+        sums.collect::<Vec<_>>()
+    }));
+    let viewport = signal(0.0_f32);
+    let whole = move || px(viewport.get().max(name_w.get() + cell_w.get() * (across.get() + 1) as f32 + space::S1.0 * 2.0));
+    frame(view())
         .w_full()
-        .child(
-            view()
-                .accessible(true)
-                .role(AccessibilityRole::Table)
-                .label(props.label)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::card)
-                .overflow_hidden()
-                .child(head)
-                .child(body)
-                .child(foot),
-        )
+        .role(AccessibilityRole::Table)
+        .label(props.label)
+        .child(scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(view().w(whole).child(head).child(each(order, |r: &usize| *r, row)).child(foot)))
 }

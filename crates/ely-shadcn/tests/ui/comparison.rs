@@ -1,7 +1,8 @@
-//! 0158 Comparison: cells line up under products, the recommended one is tagged, a product press reports.
+//! 0158 Comparison: cells line up under products, the recommended one is tagged, a press or the arrow keys choose, marks are heard as their words.
 
-use ely_nsh_shadcn::comparison;
-use nsh_core::prelude::*;
+use ely_nsh_shadcn::{ComparisonVariant, comparison};
+use nsh_core::{Checked, platform::Os, prelude::*};
+use nsh_testing::Headless;
 
 use crate::start;
 
@@ -22,6 +23,11 @@ fn Probe() -> impl IntoElement {
         .child(text(move || format!("picked:{:?}", picked.get())))
 }
 
+/// Whether the product `label` is chosen.
+fn chosen(app: &Headless, label: &str) -> bool {
+    app.screen().accessibility_state(&format!("label:{label}")).unwrap().checked == Some(Checked::True)
+}
+
 #[test]
 fn a_product_press_reports() {
     let (mut app, _) = start::<Probe>();
@@ -29,4 +35,45 @@ fn a_product_press_reports() {
     app.press("label:rack best").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(1)"), "{:?}", app.screen().texts());
+    assert!(chosen(&app, "rack best") && !chosen(&app, "solo"));
+}
+
+#[test]
+fn the_arrow_keys_choose() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    for key in ["tab", "right"] {
+        app.press_key(key).unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("picked:Some(1)"), "{:?}", app.screen().texts());
+    app.press_key("left").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("picked:Some(0)") && chosen(&app, "solo"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Marked() -> impl IntoElement {
+    let plans = |variant| {
+        comparison()
+            .label("plans")
+            .products(vec!["solo".into(), "rack".into(), "hall".into()])
+            .features(vec!["sync".into(), "racks".into()])
+            .values(vec![vec!["no".into(), "yes".into()], vec!["1".into(), "4".into(), "9".into()]])
+            .marks(vec!["yes".into(), "no".into()])
+            .pick(9)
+            .variant(variant)
+    };
+    view().child(plans(ComparisonVariant::Table)).child(plans(ComparisonVariant::Columns))
+}
+
+#[test]
+fn marks_are_drawn_and_heard_and_a_missing_cell_is_left_out() {
+    let (app, _) = start::<Marked>();
+    assert!(!app.shows("yes") && !app.shows("no"), "{:?}", app.screen().texts());
+    assert_eq!((app.screen().count("label:yes").unwrap(), app.screen().count("label:no").unwrap()), (2, 2));
+    assert!(app.shows("9") && app.shows("hall"), "{:?}", app.screen().texts());
+    // A card is one radio button, which hides what it holds from screen readers.
+    let heard = |name: &str| app.screen().accessibility_description(&format!("label:{name} >> nth=1")).unwrap().unwrap_or_default();
+    assert_eq!((heard("rack"), heard("hall")), ("sync yes, racks 4".to_string(), "sync, racks 9".to_string()));
 }

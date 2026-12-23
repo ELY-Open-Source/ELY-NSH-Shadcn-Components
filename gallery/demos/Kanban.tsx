@@ -4,22 +4,23 @@ import { copy } from "../copy/data";
 import { Section } from "../section";
 
 const COLUMNS = copy.kanban.columns.split(" | ");
-const CARDS = copy.kanban.cards.split(" | ").map((card) => card.split(" / "));
+const TASKS = copy.kanban.cards.split(" | ");
+const LANES = [0, 0, 0, 1, 1, 2, 2];
 
-/** 0153 Kanban: the move keys step a card between columns; it pops in with a vermilion edge. */
+/** 0153 Kanban: drag a card to another place, with a finger after a long press; its buttons send it one column on or back. */
 export function Demo() {
-  const board = (cards: string[][], variant?: "lanes") => (
-    <Kanban label={copy.kanban.label} columns={COLUMNS} cards={cards.map((card) => card[1])} lanes={cards.map((card) => Number(card[0]))} add={copy.kanban.add_card} shift={copy.kanban.move_a11y} empty={copy.kanban.empty_column} variant={variant} />
-  );
+  const board = { label: copy.kanban.label, columns: COLUMNS, shift: copy.kanban.move_a11y, empty: copy.kanban.empty_column };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {board(CARDS)}
-          {board(CARDS, "lanes")}
+        <View class="gap-10">
+          <Kanban {...board} cards={TASKS} lanes={LANES} add={copy.kanban.add_card} />
+          <Kanban {...board} cards={TASKS} lanes={LANES} variant="lanes" />
         </View>
       </Section>
-      <Section title={copy.sections.states}>{board(CARDS.filter((card) => card[0] !== "2"))}</Section>
+      <Section title={copy.sections.states}>
+        <Kanban {...board} cards={TASKS.slice(0, 3)} lanes={[0, 0, 1]} />
+      </Section>
     </View>
   );
 }

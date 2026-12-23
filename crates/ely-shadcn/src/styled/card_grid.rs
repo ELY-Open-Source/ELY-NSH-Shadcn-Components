@@ -1,21 +1,27 @@
-//! 0154 CardGrid: selectable cards in as many equal columns as fit (reference image 2 module faceplates, image 1 frame corners).
+//! 0154 CardGrid: cards to choose from in as many equal columns as fit, in rows or packed by height.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::{spring, state_transition},
+    styled::{
+        icon::{IconGlyph, icon},
+        look::{raised, ringed},
+        stat_card::spoken,
+        text::{measure, typeset},
+    },
+    tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`CardGrid`]; `grid` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CardGridVariant {
-    /// Equal cards in rows, titles on one line.
+    /// Rows of cards of one height.
     #[default]
     Grid,
-    /// Alias 0155 Masonry: cards as tall as their text, packed into the shortest column.
+    /// Alias 0155 Masonry: cards as tall as their text, each in the shortest column.
     Masonry,
 }
 
@@ -27,7 +33,7 @@ pub struct CardGridProps {
     /// The card titles.
     #[prop(default)]
     pub titles: Prop<Vec<SharedString>>,
-    /// A line under each title; fewer than `titles` leaves the rest without one.
+    /// The text under each title; the cards past its end have none.
     #[prop(default)]
     pub meta: Prop<Vec<SharedString>>,
     /// The look.
@@ -42,80 +48,86 @@ pub enum CardGridEvent {
     Select(u32),
 }
 
-/// The narrowest a column gets.
-const COLUMN: f32 = space::S16.0 * 2.5;
-/// Characters of body type per line of a card, for packing.
-const PER_LINE: f32 = 24.0;
+/// The narrowest a card gets.
+const COLUMN: f32 = space::S16.0 * 3.25;
 
-/// The cards of each column: in order for a grid, shortest column first for masonry.
-fn pack(texts: &[SharedString], columns: usize, masonry: bool) -> Vec<Vec<usize>> {
-    let mut out = vec![Vec::new(); columns.max(1)];
-    let mut heights = vec![0.0_f32; columns.max(1)];
-    for (i, t) in texts.iter().enumerate() {
-        let at = if masonry { heights.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |(c, _)| c) } else { i % out.len() };
-        heights[at] += 2.0 + (t.chars().count() as f32 / PER_LINE).ceil();
-        out[at].push(i);
+/// The gap between cards.
+const GAP: Points = space::S3;
+
+/// The room inside a card's edges.
+const PAD: Points = space::S4;
+
+/// The cards of each column, every one put in the shortest so far, from their heights.
+fn pack(heights: &[f32], columns: usize) -> Vec<Vec<usize>> {
+    let mut packed = vec![(0.0_f32, Vec::new()); columns.max(1)];
+    for (i, height) in heights.iter().enumerate() {
+        let mut shortest = 0;
+        for (c, (filled, _)) in packed.iter().enumerate() {
+            if *filled < packed[shortest].0 {
+                shortest = c;
+            }
+        }
+        packed[shortest].0 += height + GAP.0;
+        packed[shortest].1.push(i);
     }
-    out
+    packed.into_iter().map(|(_, cards)| cards).collect()
 }
 
-/// Cards in columns: a pressed card fills ink, its corner bracket draws in vermilion.
+/// Cards that take presses; the chosen one gets a border in the primary color and a check that springs in.
 #[component]
 pub fn CardGrid(props: CardGridProps, cx: Scope<CardGridEvent>) -> impl IntoElement {
-    let wide = signal(0.0_f32);
     let selected = signal(None::<usize>);
-    let masonry = move || props.variant.get() == CardGridVariant::Masonry;
-    let columns = move || ((wide.get() + space::S2.0) / (COLUMN + space::S2.0)).floor().max(1.0) as usize;
+    let wide = signal(0.0_f32);
+    let count = computed(move || props.titles.with(Vec::len));
+    let columns = computed(move || ((wide.get() + GAP.0) / (COLUMN + GAP.0)).floor().max(1.0) as usize);
+    let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
     let card = move |i: usize| {
         let on = move || selected.get() == Some(i);
-        let corner = animated_value(0.0);
-        effect(move || animate(&corner, if on() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-        let title = move || props.titles.with(|t| t.get(i).cloned().unwrap_or_default());
-        let meta = move || props.meta.with(|m| m.get(i).cloned().unwrap_or_default());
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(format!("{} {}", title(), meta()).trim_end().to_string().into()))
+        let pop = animated_value(if untracked(on) { 1.0 } else { 0.0 });
+        effect(move || spring(&pop, if on() { 1.0 } else { 0.0 }, motion::SNAP));
+        let (title, meta) = (move || of(props.titles, i), move || of(props.meta, i));
+        let check = view().h(text::LABEL.line_height).justify_center().bind_opacity(&pop).bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Check).size(Size::Small));
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(spoken([title(), meta()]).into()))
+            .selected(on)
             .on_press(move || {
                 selected.set(Some(i));
                 cx.emit(CardGridEvent::Select(i as u32));
             })
-            .relative()
-            .gap(space::S2)
-            .p(space::S3)
-            .min_h(touch_height(size::CONTROL))
-            .rounded(radius::MD)
+            .min_h(touch_height(size::CONTROL_LARGE))
+            .gap(space::S1)
+            .p(PAD)
+            .rounded(radius::LG)
             .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if on() { color::foreground() } else { color::card() })
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border_color(color::ring))
-            .child(
-                view()
-                    .absolute()
-                    .top(space::S0)
-                    .right(space::S0)
-                    .size(space::S4)
-                    .border_t(stroke::BORDER)
-                    .border_r(stroke::BORDER)
-                    .border_color(color::primary)
-                    .origin_top_right()
-                    .bind_transform(TransformKind::Scale, &corner),
-            )
-            .child(typeset(text(move || format!("{:02}", i + 1)), text::CAPTION).text_color(move || if on() { color::background() } else { color::muted_foreground() }))
-            .child(
-                typeset(text(title), text::LABEL)
-                    .text_color(move || if on() { color::background() } else { color::foreground() })
-                    .style_when(move || !masonry(), |s| s.number_of_lines(1)),
-            )
-            .child(typeset(text(meta), text::BODY).text_color(move || if on() { color::background() } else { color::muted_foreground() }).style_when(move || meta().is_empty(), |s| s.hidden()))
+            .border_color(move || if on() { color::primary() } else { color::border() })
+            .bg(move || if on() { color::primary().opacity(opacity::CHOSEN) } else { raised() })
+            .shadow(shadow::XS)
+            .hover(move |s| s.bg(move || if on() { color::primary().opacity(opacity::CHOSEN) } else { color::accent() }))
+            .focus_visible(ringed)
+            .child(view().flex_row().gap(space::S2).text_color(color::foreground).child(typeset(text(title), text::BODY).style_when(move || !meta().is_empty(), |s| s.font_weight(FontWeight(text::LABEL.weight))).flex_1()).child(check))
+            .child(dynamic(move || (!meta().is_empty()).then(|| typeset(text(meta), text::BODY).text_color(color::muted_foreground))));
+        state_transition(button)
     };
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::List)
-        .label(props.label)
-        .w_full()
-        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .child(dynamic(move || {
-            let lanes = props.titles.with(|t| pack(t, columns(), masonry()));
-            view().flex_row().items_start().gap(space::S2).children(lanes.into_iter().map(move |lane| view().flex_1().basis(space::S0).min_w(space::S0).gap(space::S2).children(lane.into_iter().map(card))))
-        }))
+    // The height a card's text needs in a column, by the words it wraps.
+    let height = move |i: usize| {
+        let type_of = if of(props.meta, i).is_empty() { text::BODY } else { text::LABEL };
+        let room = (wide.get() - GAP.0 * (columns.get() - 1) as f32) / columns.get() as f32 - (PAD + stroke::BORDER).0 * 2.0;
+        let lines = |words: SharedString, style, room: f32| (measure(&words, style) / room.max(1.0)).ceil();
+        let title = lines(of(props.titles, i), type_of, room - (space::S2 + size::ICON_SMALL).0);
+        (title + lines(of(props.meta, i), text::BODY, room)) * text::BODY.line_height.0 + PAD.0 * 2.0
+    };
+    let cards = dynamic(move || {
+        if props.variant.get() == CardGridVariant::Grid {
+            let tracks = SharedString::from(format!("repeat(auto-fill, minmax({COLUMN}px, 1fr))"));
+            return view().grid().grid_template_columns(tracks).gap(GAP).children((0..count.get()).map(card)).into_element();
+        }
+        let packed = computed(move || pack(&(0..count.get()).map(height).collect::<Vec<_>>(), columns.get()));
+        view()
+            .flex_row()
+            .items_start()
+            .gap(GAP)
+            .child(dynamic(move || packed.get().into_iter().map(|column| view().flex_1().basis(space::S0).gap(GAP).children(column.into_iter().map(card))).collect::<Vec<_>>()))
+            .into_element()
+    });
+    view().role(AccessibilityRole::List).label(props.label).w_full().on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).child(cards)
 }

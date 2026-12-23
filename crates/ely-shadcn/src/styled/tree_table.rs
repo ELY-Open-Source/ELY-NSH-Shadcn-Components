@@ -1,15 +1,16 @@
-//! 0144 TreeTable: an outline of rows with columns that fold under their parents (reference image 7 ORDERBOOKLADDER, image 2 channel strips).
+//! 0144 TreeTable: rows that hold rows, folding under a chevron, with columns beside them or alone as an outline.
 
 use nsh_base::{TreeEntry, TreeItem};
-use nsh_core::prelude::*;
+use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
     motion::duration,
     styled::{
-        icon::{IconGlyph, IconVariant, icon},
-        look::{row, row_states},
+        data_table::{PAD, TITLE, cell_type, figures, frame, row_height},
+        icon::{IconGlyph, IconVariant, icon, side},
+        look::faded,
         text::{measure, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -18,10 +19,10 @@ use crate::{
 /// The look of a [`TreeTable`]; `table` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TreeTableVariant {
-    /// A header of column titles over ruled rows in a frame.
+    /// Rows on hairlines under the column titles, in a frame.
     #[default]
     Table,
-    /// Alias 0150 Tree: the first column alone, indented on guide rules, no header.
+    /// Alias 0150 Tree: the first column alone, each level indented under a guide.
     Outline,
 }
 
@@ -30,13 +31,13 @@ pub enum TreeTableVariant {
 pub struct TreeTableProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The column titles; the first is the outline's.
+    /// The column titles; the first is over the names.
     #[prop(default)]
     pub columns: Prop<Vec<SharedString>>,
-    /// The rows in outline order, one text per column.
+    /// The rows from top to bottom, one text per column; the first names the row.
     #[prop(default)]
     pub rows: Prop<Vec<Vec<SharedString>>>,
-    /// Each row's depth: 0 at the top, one more under the row above it.
+    /// Each row's depth: 0 at the top, one more than the row that holds it.
     #[prop(default)]
     pub depths: Prop<Vec<u32>>,
     /// The look.
@@ -47,16 +48,25 @@ pub struct TreeTableProps {
 /// What a [`TreeTable`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TreeTableEvent {
-    /// A row was selected: its index in `rows`.
+    /// A row was chosen, by a press or the arrow keys: its index in `rows`.
     Select(u32),
 }
 
-/// Rows shown before the table scrolls.
-const ROWS: f32 = 8.0;
-/// A folder chevron's turn by its row's state.
+/// The most rows shown at once.
+const VISIBLE: usize = 10;
+
+/// How far each level stands from the one above it.
+const INDENT: Points = size::ICON_SMALL;
+
+/// A folder's chevron, turned down while its rows show.
 const FOLD: &str = "group-aria-expanded:rotate-90";
 
-/// The items of `names` nested by `depths`, each with its row index as id.
+/// The colors of a row by state: shaded under a pointer and while chosen, ringed inside its edges by the keyboard.
+fn states() -> SharedString {
+    format!("group hover:bg-muted selected:bg-muted focus-visible:inset-ring-[{}px] focus-visible:inset-ring-ring {}", stroke::LINE.0, faded()).into()
+}
+
+/// The items of `names` nested by `depths`, each with its row's index as id.
 fn outline(names: &[SharedString], depths: &[u32]) -> Vec<TreeItem> {
     fn take(names: &[SharedString], depths: &[u32], at: &mut usize, depth: u32) -> Vec<TreeItem> {
         let mut items = Vec::new();
@@ -68,135 +78,125 @@ fn outline(names: &[SharedString], depths: &[u32]) -> Vec<TreeItem> {
         }
         items
     }
-    let mut at = 0;
-    take(names, depths, &mut at, 0)
+    take(names, depths, &mut 0, 0)
 }
 
-/// The ids of every row with rows under it.
-fn folders(depths: &[u32]) -> Vec<SharedString> {
-    depths.windows(2).enumerate().filter(|(_, d)| d[1] > d[0]).map(|(i, _)| SharedString::from(i.to_string())).collect()
+/// The rows with rows under them, those of `shut` left out.
+fn unfolded(depths: &[u32], shut: &[SharedString]) -> Vec<SharedString> {
+    depths.windows(2).enumerate().filter(|(_, d)| d[1] > d[0]).map(|(i, _)| SharedString::from(i.to_string())).filter(|id| !shut.contains(id)).collect()
 }
 
-/// A tree of rows with column cells; the chevron turns as a row folds and the rows under it move with a spring.
+/// How many of the rows show, those under a row of `shut` left out.
+fn shown(depths: &[u32], rows: usize, shut: &[SharedString]) -> usize {
+    let mut under = None;
+    (0..rows)
+        .filter(|&i| {
+            let depth = depths.get(i).copied().unwrap_or(0);
+            if under.is_some_and(|of| depth > of) {
+                return false;
+            }
+            under = shut.iter().any(|id| **id == *i.to_string()).then_some(depth);
+            true
+        })
+        .count()
+}
+
+/// The arrow keys move between the rows and fold them; the rows after a folded one spring to their places.
 #[component]
 pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoElement {
-    let outline_only = move || props.variant.get() == TreeTableVariant::Outline;
-    let items = computed(move || props.rows.with(|rows| {
-        let names: Vec<SharedString> = rows.iter().map(|r| r.first().cloned().unwrap_or_default()).collect();
-        props.depths.with(|d| outline(&names, d))
-    }));
+    let table = move || props.variant.get() == TreeTableVariant::Table;
+    let line = move || if table() { row_height(Size::Default) } else { touch_height(size::CONTROL_SMALL) };
     let cell = move |r: usize, c: usize| props.rows.with(|rows| rows.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default());
-    let extra = move || if outline_only() { 0 } else { props.columns.with(Vec::len).saturating_sub(1) };
-    let line = touch_height(size::CONTROL);
-    let need = computed(move || {
-        props.rows.with(|rows| {
-            props.depths.with(|depths| {
-                (0..=extra())
-                    .map(|c| {
-                        let head = props.columns.with(|t| t.get(c).map_or(0.0, |t| measure(t, text::LABEL)));
-                        let body = rows.iter().enumerate().map(|(r, row)| match (c, row.get(c)) {
-                            (_, None) => 0.0,
-                            (0, Some(v)) => measure(v, text::LABEL) + space::S4.0 * (depths.get(r).copied().unwrap_or(0) as f32 + 1.0) + space::S1.0,
-                            (_, Some(v)) => measure(v, text::BODY),
-                        });
-                        body.fold(head, f32::max).ceil()
-                    })
-                    .collect::<Vec<f32>>()
+    let shut = signal(Vec::<SharedString>::new());
+    let height = move || {
+        let rows = props.depths.with(|d| shut.with(|shut| shown(d, props.rows.with(Vec::len), shut)));
+        line() * rows.min(VISIBLE) as f32
+    };
+    let none = move || props.rows.with(Vec::is_empty);
+    let extra = move || if table() { props.columns.with(Vec::len).saturating_sub(1) } else { 0 };
+    // Each column's least width, and whether it is of numbers.
+    let needs = computed(move || {
+        let of = |c: usize| {
+            props.rows.with(|rows| {
+                let indent = |r: usize| if c == 0 { props.depths.with(|d| d.get(r).copied().unwrap_or(0) + 1) as f32 * INDENT.0 + space::S1.0 } else { 0.0 };
+                let head = props.columns.with(|t| t.get(c).map_or(0.0, |t| measure(t, TITLE)));
+                let widest = rows.iter().enumerate().filter_map(|(r, row)| row.get(c).map(|t| measure(t, cell_type(c)) + indent(r))).fold(head, f32::max);
+                ((widest + PAD.0 * 2.0).ceil(), figures(rows.iter().filter_map(|row| row.get(c)).map(|s| s.as_ref())))
             })
-        })
+        };
+        (0..=extra()).map(of).collect::<Vec<_>>()
     });
-    let least = move |c: usize| px(need.with(|n| n.get(c).copied().unwrap_or(0.0)));
-    let viewport = signal(0.0_f32);
-    let width = move || px(viewport.get().max(need.with(|n| n.iter().sum::<f32>()) + space::S2.0 * extra() as f32 + space::S3.0 * 2.0));
+    let width = move |c: usize| px(needs.with(|n| n.get(c).map_or(0.0, |n| n.0)));
+    let right = move |c: usize| needs.with(|n| n.get(c).is_some_and(|n| n.1));
     let head = dynamic(move || {
-        (!outline_only()).then(|| {
-            view()
-                .flex_row()
-                .h(line)
-                .items_center()
-                .gap(space::S2)
-                .px(space::S3)
-                .bg(color::muted)
-                .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .children(props.columns.with(|columns| {
-                    columns
-                        .iter()
-                        .enumerate()
-                        .map(|(c, title)| {
-                            typeset(text(title.clone()), text::LABEL)
-                                .flex_grow(if c == 0 { 2.0 } else { 1.0 })
-                                .basis(space::S0)
-                                .min_w(move || least(c))
-                                .number_of_lines(1)
-                                .map(|t| if c == 0 { t.text_left() } else { t.text_right() })
-                                .text_color(color::muted_foreground)
-                        })
-                        .collect::<Vec<_>>()
-                }))
+        table().then(|| {
+            let titles = props.columns.with(|t| t.iter().enumerate().map(|(c, title)| typeset(text(title.clone()).number_of_lines(1), TITLE).flex_grow(1.0).basis(move || width(c)).px(PAD).style_when(move || right(c), |s| s.text_right())).collect::<Vec<_>>());
+            view().flex_row().items_center().h(line).px(space::S1).border_b(move || if none() { space::S0 } else { stroke::BORDER }).border_color(color::border).text_color(color::muted_foreground).children(titles)
         })
     });
+    let items = computed(move || {
+        let names: Vec<SharedString> = props.rows.with(|rows| rows.iter().map(|r| r.first().cloned().unwrap_or_default()).collect());
+        props.depths.with(|d| outline(&names, d))
+    });
+    // A column: the row drawn inside the item's wrappers stretches to its width, so that its cells share it.
+    let item = move |s: StyleRefinement| {
+        s.relative()
+            .flex_col()
+            .items_stretch()
+            .justify_center()
+            .h(line)
+            .px(move || if table() { space::S1 } else { space::S0 })
+            .rounded(move || if table() { radius::NONE } else { radius::MD })
+            .border_b(move || if table() { stroke::BORDER } else { space::S0 })
+            .border_color(color::border)
+    };
+    let draw = move |e: &TreeEntry| {
+        let at: usize = e.id.parse().unwrap_or_default();
+        let guide = move |level: u32| view().absolute().top(space::S0).bottom(space::S0).left(PAD + INDENT * (level as f32 + 0.5)).w(stroke::BORDER).bg(color::border);
+        let chevron = view().app_class(Some(SharedString::from(FOLD))).transition_transform().duration(duration(motion::FAST)).child(icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small));
+        let mark = view().absolute().left(space::S0).top(space::S0).bottom(space::S0).w(stroke::LINE).bg(color::primary).app_class(Some(SharedString::from("opacity-0 group-selected:opacity-100")));
+        let depth = e.depth;
+        let name = view()
+            .relative()
+            .flex_row()
+            .items_center()
+            .gap(space::S1)
+            .h(line)
+            .flex_grow(1.0)
+            .basis(move || width(0))
+            .pl(PAD + INDENT * depth as f32)
+            .pr(PAD)
+            .child(dynamic(move || if table() { Vec::new() } else { (0..depth).map(guide).collect() }))
+            .child(if e.folder { chevron } else { view().w(side(Size::Small)) })
+            .child(typeset(text(e.label.clone()).number_of_lines(1), text::BODY).flex_shrink(1.0).app_class(Some(SharedString::from("group-selected:font-medium"))).style_when(move || table(), |s| s.font_weight(FontWeight(cell_type(0).weight))));
+        let cells = dynamic(move || {
+            let cells = (1..=extra()).map(|c| typeset(text(move || cell(at, c)).number_of_lines(1), cell_type(c)).flex_grow(1.0).basis(move || width(c)).px(PAD).tabular_nums().style_when(move || right(c), |s| s.text_right()));
+            cells.collect::<Vec<_>>()
+        });
+        view().flex_row().items_center().w_full().child(dynamic(move || table().then(|| mark.clone()))).child(name).child(cells)
+    };
     let tree = nsh_base::tree()
         .items(items)
-        .default_expanded(move || props.depths.with(|d| folders(d)))
+        .expanded(move || Some(props.depths.with(|d| shut.with(|shut| unfolded(d, shut)))))
+        .on_collapse(move |id: &SharedString| shut.update(|s| s.push(id.clone())))
+        .on_expand(move |id: &SharedString| shut.update(|s| s.retain(|of| of != id)))
         .reveal(true)
         .accessibility_label(move || Some(props.label.get()))
-        .h(line * ROWS)
-        .item_class(Some(SharedString::from(format!("group {}", row_states()))))
-        // A column: the rendered row inside the item's wrappers stretches to its width, so the cells share it.
-        .item_style(move |s| row(s, Size::Default).flex_col().items_stretch().justify_center())
-        .render_item(move |e: &TreeEntry| {
-            let at: usize = e.id.parse().unwrap_or(0);
-            let depth = e.depth as f32;
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .w_full()
-                .child(
-                    view()
-                        .relative()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S1)
-                        .flex_grow(2.0)
-                        .basis(space::S0)
-                        .min_w(move || least(0))
-                        .pl(space::S4 * depth)
-                        .child(
-                            view()
-                                .w(space::S4 * depth)
-                                .h(line)
-                                .absolute()
-                                .left(space::S0)
-                                .border_r(move || if depth > 0.0 { stroke::BORDER } else { space::S0 })
-                                .border_color(color::border),
-                        )
-                        .child(if e.folder {
-                            view()
-                                .app_class(Some(SharedString::from(FOLD)))
-                                .transition_transform()
-                                .duration(duration(motion::FAST))
-                                .child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Muted).size(Size::Small))
-                                .into_element()
-                        } else {
-                            view().w(space::S4).h(stroke::BORDER).bg(color::border).into_element()
-                        })
-                        .child(typeset(text(e.label.clone()), text::LABEL).number_of_lines(1).min_w(space::S0)),
-                )
-                .children((0..extra()).map(move |c| typeset(text(cell(at, c + 1)), text::BODY).flex_1().basis(space::S0).min_w(move || least(c + 1)).text_right().number_of_lines(1)))
-        })
+        .h(height)
+        .item_class(Some(states()))
+        .item_style(item)
+        .render_item(draw)
         .on_selected_change(move |id: &SharedString| {
             if let Ok(at) = id.parse::<u32>() {
                 cx.emit(TreeTableEvent::Select(at));
             }
         });
-    view()
+    let viewport = signal(0.0_f32);
+    let whole = move || px(viewport.get().max(needs.with(|n| n.iter().map(|n| n.0).sum::<f32>()) + space::S1.0 * 2.0));
+    // The hairline of the last row falls outside, where the frame's own line stands.
+    let body = view().h(move || if table() && !none() { height() - stroke::BORDER } else { height() }).overflow_hidden().child(tree);
+    frame(view())
         .w_full()
-        .rounded(radius::MD)
-        .border(move || if outline_only() { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
-        .child(scroll().horizontal().on_layout(move |frame: &Bounds<Points>| viewport.set(frame.size.width.0)).child(view().w(width).child(head).child(tree)))
+        .style_when(move || !table(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
+        .child(scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(view().w(whole).child(head).child(body)))
 }

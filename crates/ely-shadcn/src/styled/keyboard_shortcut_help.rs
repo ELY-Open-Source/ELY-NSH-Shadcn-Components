@@ -1,24 +1,27 @@
-//! 0291 KeyboardShortcutHelp: the app's shortcuts grouped, filtered as you type, and lit when you press one (reference image 2 keycaps, image 6 shortcut hints).
+//! 0291 KeyboardShortcutHelp: an app's shortcuts in groups, found by typing, each lit when its keys are pressed.
 
 use std::time::Duration;
 
-use nsh_core::prelude::*;
+use nsh_core::{RevealOptions, ScrollAlignment, prelude::*};
 
 use crate::{
-    IconGlyph, KbdVariant, Size, dialog, icon, kbd,
-    adaptive::touch_height,
+    IconButtonVariant, Size, dialog, icon_button, kbd,
     motion::state_transition,
-    styled::{text::typeset, text_field::field_box},
-    tokens::{color, motion, size, space, stroke, text},
+    search_field,
+    styled::{
+        data_table::{TITLE, frame},
+        text::typeset,
+    },
+    tokens::{color, motion, radius, size, space, text},
 };
 
-/// The look of a [`KeyboardShortcutHelp`]; `sheet` is the zero value.
+/// The look of a [`KeyboardShortcutHelp`]; `dialog` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum KeyboardShortcutHelpVariant {
-    /// A modal panel over the hatched backdrop while `open`.
+    /// A dialog, shown while `open`.
     #[default]
-    Sheet,
-    /// An inline framed card, always shown.
+    Dialog,
+    /// A bordered panel in the page, always shown.
     Card,
 }
 
@@ -28,19 +31,19 @@ pub struct KeyboardShortcutHelpProps {
     /// The group headings.
     #[prop(default)]
     pub groups: Prop<Vec<SharedString>>,
-    /// The group of each action.
+    /// The group of each action, an index in `groups`.
     #[prop(default)]
     pub members: Prop<Vec<u32>>,
     /// What each shortcut does.
     #[prop(default)]
     pub actions: Prop<Vec<SharedString>>,
-    /// Each shortcut's keys joined by `+`, as `CTRL+S`.
+    /// Each shortcut's keys joined by `+`, as `Ctrl+Shift+K`.
     #[prop(default)]
     pub keys: Prop<Vec<SharedString>>,
-    /// The words: title, filter placeholder, no match for {query}, close.
+    /// The words: the title, the search field's placeholder, what shows when nothing matches (`{query}` what was typed), and what screen readers call the panel's close button and the button that empties the field.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Shown while true (the sheet).
+    /// Shown while true (the dialog).
     #[prop(default)]
     pub open: Prop<bool>,
     /// The look.
@@ -51,42 +54,42 @@ pub struct KeyboardShortcutHelpProps {
 /// What a [`KeyboardShortcutHelp`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum KeyboardShortcutHelpEvent {
-    /// Escape, the close key or the backdrop asked it to close.
+    /// Escape, the close button or a press outside the dialog asked it to close.
     Close,
 }
 
-/// Whether `combo` (`CTRL+SHIFT+C`) is the press `e`, holding a modifier.
-fn matches(combo: &str, e: &KeyEvent) -> bool {
-    let parts: Vec<String> = combo.split('+').map(|p| p.trim().to_uppercase()).collect();
-    let has = |m: &str| parts.iter().any(|p| p == m);
-    let ctrl = has("CTRL") || has("CMD");
-    let held = e.modifiers.ctrl || e.modifiers.cmd;
-    let Some(last) = parts.last() else { return false };
-    let key = match e.key.as_str() {
-        " " => "SPACE".to_string(),
-        k => k.to_uppercase(),
-    };
-    (ctrl || has("ALT")) && ctrl == held && has("SHIFT") == e.modifiers.shift && has("ALT") == e.modifiers.alt && *last == key
+/// The most of the list in view before it scrolls.
+const LIST: Points = px(space::S16.0 * 5.0);
+
+/// The keys of `combo` (`Ctrl+Shift+K`).
+fn parts(combo: &str) -> impl Iterator<Item = &str> {
+    combo.split('+').map(str::trim)
 }
 
-/// Shortcut help: the filter narrows the rows and names the query when none match, and pressing a listed shortcut turns its keys to ink for a moment.
+/// Whether `combo` is the press `e`, holding a modifier.
+fn matches(combo: &str, e: &KeyEvent) -> bool {
+    let has = |m: &str| parts(combo).any(|p| p.eq_ignore_ascii_case(m));
+    let ctrl = has("ctrl") || has("cmd");
+    let held = e.modifiers.ctrl || e.modifiers.cmd;
+    let Some(last) = parts(combo).last() else { return false };
+    let key = if e.key.as_str() == " " { "space" } else { e.key.as_str() };
+    (ctrl || has("alt")) && ctrl == held && has("shift") == e.modifiers.shift && has("alt") == e.modifiers.alt && last.to_lowercase() == key.to_lowercase()
+}
+
+/// The search looks through the actions and their keys; a listed shortcut pressed inside lights its row for a moment.
 #[component]
 pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<KeyboardShortcutHelpEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let card = move || props.variant.get() == KeyboardShortcutHelpVariant::Card;
     let query = signal(String::new());
     let lit = signal(None::<usize>);
+    let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
+    let count = move || props.actions.with(Vec::len);
     let hit = move |i: usize| {
-        let action = props.actions.with(|a| a.get(i).map(|s| s.to_lowercase()).unwrap_or_default());
-        let keys = props.keys.with(|k| k.get(i).map(|s| s.to_lowercase()).unwrap_or_default());
-        query.with(|q| {
-            let q = q.trim().to_lowercase();
-            q.is_empty() || action.contains(&q) || keys.contains(&q)
-        })
+        let sought = query.with(|q| q.trim().to_lowercase());
+        of(props.actions, i).to_lowercase().contains(&sought) || of(props.keys, i).to_lowercase().contains(&sought)
     };
     let press = move |e: &KeyEvent| {
-        let found = props.keys.with(|k| k.iter().position(|c| matches(c, e)));
-        if let Some(i) = found {
+        if let Some(i) = props.keys.with_untracked(|k| k.iter().position(|c| matches(c, e))) {
             lit.set(Some(i));
             set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
                 if lit.get_untracked() == Some(i) {
@@ -95,100 +98,56 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
             });
         }
     };
-    let row = move |i: usize| {
-        let on = move || lit.get() == Some(i);
-        view()
-            .px(space::S3)
+    let row = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let on = move || lit.get() == Some(i.get());
+        let me = element_ref();
+        effect(move || {
+            if on() {
+                me.reveal(RevealOptions::default().vertical(ScrollAlignment::Nearest));
+            }
+        });
+        let keys = move || parts(&of(props.keys, i.get())).map(|p| SharedString::from(p.to_string())).collect::<Vec<_>>();
+        state_transition(view())
+            .element_ref(&me)
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(space::S4)
+            .min_h(size::CONTROL)
+            .px(space::S2)
             .py(space::S1)
-            .border_l(stroke::BORDER)
-            .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
-            .child(
-                kbd()
-                    .keys(move || props.keys.with(|k| k.get(i).map(|c| c.split('+').map(|p| SharedString::from(p.trim().to_string())).collect::<Vec<_>>()).unwrap_or_default()))
-                    .action(move || props.actions.with(|a| a.get(i).cloned().unwrap_or_default()))
-                    .variant(move || if on() { KbdVariant::Default } else { KbdVariant::Outline }),
-            )
+            .rounded(radius::MD)
+            .bg(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .child(typeset(text(move || of(props.actions, i.get())), text::BODY).flex_shrink(1.0).text_color(color::foreground).style_when(on, |s| s.font_weight(FontWeight(text::LABEL.weight))))
+            .child(kbd().keys(keys).flex_shrink(0.0))
     };
     let group = move |g: usize| {
-        let rows = move || (0..props.actions.with(Vec::len)).filter(|i| props.members.with(|m| m.get(*i).copied() == Some(g as u32)) && hit(*i)).collect::<Vec<_>>();
-        when(
-            move || !rows().is_empty(),
-            move || {
-                view()
-                    .accessible(true)
-                    .role(AccessibilityRole::Group)
-                    .label(move || props.groups.with(|h| h.get(g).cloned().unwrap_or_default()))
-                    .gap(space::S1)
-                    .child(typeset(text(move || props.groups.with(|h| h.get(g).cloned().unwrap_or_default())), text::CAPTION).px(space::S3).pt(space::S2).text_color(color::muted_foreground))
-                    .child(dynamic(move || view().gap(space::S1).children(rows().into_iter().map(row)).into_element()))
-            },
-        )
+        let rows = computed(move || (0..count()).filter(|i| props.members.with(|m| m.get(*i).copied() == Some(g as u32)) && hit(*i)).collect::<Vec<_>>());
+        let heading = move || of(props.groups, g);
+        view()
+            .role(AccessibilityRole::Group)
+            .label(heading)
+            .style_when(move || rows.with(Vec::is_empty), |s| s.hidden())
+            .child(typeset(text(heading), TITLE).px(space::S2).py(space::S1_5).role(AccessibilityRole::Header).text_color(color::muted_foreground))
+            .child(each(rows, |i: &usize| *i, row))
     };
     let body = move || {
-        let none = move || (0..props.actions.with(Vec::len)).all(|i| !hit(i));
+        let none = move || (0..count()).all(|i| !hit(i));
+        let search = search_field().label(move || word(1)).placeholder(move || word(1)).clear(move || word(4)).on_change(move |t: &String| query.set(t.clone()));
+        let groups = view().gap(space::S3).child(dynamic(move || (0..props.groups.with(Vec::len)).map(group).collect::<Vec<_>>()));
         view()
-            .gap(space::S2)
+            .gap(space::S3)
             .on_key_down(press)
-            .child(
-                field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false))
-                    .h(touch_height(size::CONTROL))
-                    .child(icon().glyph(IconGlyph::Search).size(Size::Small))
-                    .child(
-                        nsh_base::input()
-                            .value(query)
-                            .label(move || word(1).to_string())
-                            .placeholder(move || word(1).to_string())
-                            .on_change(move |t: &str| query.set(t.to_string()))
-                            .flex_1()
-                            .min_w(space::S0)
-                            .font_family(text::BODY.font)
-                            .font_weight(FontWeight(text::BODY.weight))
-                            .text_size(text::BODY.size)
-                            .text_color(color::card_foreground)
-                            .placeholder_color(move || nsh_core::prelude::color(color::muted_foreground()))
-                            .caret_color(move || nsh_core::prelude::color(color::ring())),
-                    ),
-            )
-            .child(scroll().max_h(size::CONTROL_LARGE * 8.0).child(view().gap(space::S2).children((0..props.groups.with(Vec::len)).map(group))))
-            .child(when(none, move || {
-                typeset(text(move || SharedString::from(word(2).replace("{query}", &query.get()))), text::BODY).py(space::S4).text_center().text_color(color::muted_foreground)
-            }))
-    };
-    let close = move || {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(word(3)))
-            .on_press(move || cx.emit(KeyboardShortcutHelpEvent::Close))
-            .size(touch_height(size::CONTROL_SMALL))
-            .items_center()
-            .justify_center()
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(icon().glyph(IconGlyph::Close).size(Size::Small))
+            .child(search)
+            .child(scroll().max_h(LIST).mx(-space::S2).child(groups))
+            .child(when(none, move || typeset(text(move || word(2).replace("{query}", query.get().trim())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground)))
     };
     dynamic(move || {
-        if card() {
-            view()
-                .w_full()
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::card)
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S2)
-                        .h(size::HEADER)
-                        .px(space::S3)
-                        .border_b(stroke::BORDER)
-                        .border_color(color::foreground)
-                        .child(icon().glyph(IconGlyph::Keyboard).size(Size::Default))
-                        .child(typeset(text(move || word(0)), text::TITLE).flex_1().text_color(color::card_foreground).role(AccessibilityRole::Header))
-                        .child(close()),
-                )
-                .child(body().p(space::S3))
-                .into_element()
-        } else {
-            dialog().open(props.open).title(move || word(0)).size(Size::Large).on_close(move || cx.emit(KeyboardShortcutHelpEvent::Close)).child(body()).into_element()
+        if props.variant.get() == KeyboardShortcutHelpVariant::Dialog {
+            return dialog().open(props.open).title(move || word(0)).on_close(move || cx.emit(KeyboardShortcutHelpEvent::Close)).child(body()).into_element();
         }
+        let close = icon_button().label(move || word(3)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(KeyboardShortcutHelpEvent::Close));
+        let title = typeset(text(move || word(0)), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground);
+        frame(view()).w_full().gap(space::S4).p(space::S4).child(view().flex_row().items_center().gap(space::S2).child(title).child(close)).child(body()).into_element()
     })
 }

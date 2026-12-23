@@ -1,4 +1,4 @@
-//! 0161 LogViewer: a level filter keeps its lines, the text filter narrows them, the follow key pauses.
+//! 0161 LogViewer: a level filter keeps its lines, the text filter narrows them, the follow toggle pauses, a time stands apart from its line.
 
 use ely_nsh_shadcn::log_viewer;
 use nsh_core::prelude::*;
@@ -47,4 +47,40 @@ fn BracketedProbe() -> impl IntoElement {
 fn bracketed_level_with_colon_in_body_keeps_words_intact() {
     let (app, _) = start::<BracketedProbe>();
     assert!(app.shows("error") && app.shows("FAIL test_large_floats: expected 1e308, got inf"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Timed() -> impl IntoElement {
+    let lines = ["2026-12-23 14:02:05.120 WARN: slow", "14:02:06Z DEBUG: flushed 3 rows", "14 rows: written", "plain words"];
+    log_viewer().label("times").lines(lines.map(SharedString::from).to_vec()).levels(vec!["All".into(), "Warn".into()]).follow("follow").paused("paused")
+}
+
+#[test]
+fn a_time_a_level_and_a_message_stand_apart() {
+    let (app, _) = start::<Timed>();
+    for words in ["2026-12-23 14:02:05.120", "Warn", "slow", "14:02:06Z", "Debug", "flushed 3 rows", "14 rows: written", "plain words"] {
+        assert!(app.shows(words), "{words}: {:?}", app.screen().texts());
+    }
+}
+
+#[component]
+fn Long() -> impl IntoElement {
+    let count = signal(60);
+    let lines = move || (0..count.get()).map(|i| SharedString::from(format!("INFO: line {i}"))).collect::<Vec<_>>();
+    view().child(ely_nsh_shadcn::button().label("log one").on_press(move || count.update(|n| *n += 1))).child(log_viewer().label("log").lines(lines).follow("follow").paused("paused"))
+}
+
+#[test]
+fn it_opens_at_the_newest_line_and_scrolling_back_pauses_it() {
+    let (mut app, _) = start::<Long>();
+    assert!(app.shows("line 59") && !app.shows("line 0"), "{:?}", app.screen().texts());
+    app.press("log one").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("line 60") && app.shows("follow"), "{:?}", app.screen().texts());
+    app.scroll("text:line 55", px(-400.0)).unwrap();
+    assert!(app.settle());
+    assert!(app.shows("paused"), "{:?}", app.screen().texts());
+    app.press("log one").unwrap();
+    assert!(app.settle());
+    assert!(!app.shows("line 61"), "a new line pulls the view back: {:?}", app.screen().texts());
 }

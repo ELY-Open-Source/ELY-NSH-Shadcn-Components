@@ -3,21 +3,27 @@ import { Comparison } from "ely/shadcn";
 import { copy } from "../copy/data";
 import { Section } from "../section";
 
-const PRODUCTS = copy.compare.products.split(" | ");
+const PLANS = copy.compare.products.split(" | ");
 const FEATURES = copy.compare.features.split(" | ");
 const VALUES = copy.compare.values.split(" | ").map((row) => row.split(" / "));
 
-/** 0158 Comparison: the recommended product is ruled vermilion; a press fills the chosen column. */
+/** 0158 Comparison: press a plan or use the arrow keys to choose one; the words in `marks` show as a check and a minus. */
 export function Demo() {
-  const table = (variant?: "columns") => (
-    <Comparison label={copy.compare.label} products={PRODUCTS} features={FEATURES} values={VALUES} recommended={copy.compare.recommended} pick={1} variant={variant} />
-  );
+  const plans = {
+    label: copy.compare.label,
+    products: PLANS,
+    features: FEATURES,
+    values: VALUES,
+    marks: [copy.compare.included, copy.compare.excluded],
+    recommended: copy.compare.recommended,
+    pick: 1,
+  };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {table()}
-          {table("columns")}
+        <View class="gap-10">
+          <Comparison {...plans} />
+          <Comparison {...plans} variant="columns" />
         </View>
       </Section>
     </View>

@@ -1,22 +1,26 @@
-//! 0162 GanttChart: tasks as bars on a day scale with a today rule (reference image 5 sequencer lanes, image 8 time grid).
+//! 0162 GanttChart: tasks as rounded bars on a grid of days, a line at today.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    adaptive::{touch_height, touch_min},
+    motion::state_transition,
+    styled::{
+        data_table::{PAD, TITLE, frame, rail},
+        look::ringed,
+        text::{measure, typeset},
+    },
+    tokens::{color, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`GanttChart`]; `bars` is the zero value.
+/// The look of a [`GanttChart`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum GanttChartVariant {
-    /// Solid ink bars on a framed grid.
+    /// Bars filled in the primary color.
     #[default]
-    Bars,
-    /// Outlined bars on an open grid with a rule per day.
-    Ruled,
+    Default,
+    /// Quiet bars in a border.
+    Outline,
 }
 
 /// The props of [`GanttChart`].
@@ -30,16 +34,16 @@ pub struct GanttChartProps {
     /// Each task's first day, from 1.
     #[prop(default)]
     pub starts: Prop<Vec<u32>>,
-    /// Each task's length in days.
+    /// Each task's length in days, 1 at least.
     #[prop(default)]
     pub durations: Prop<Vec<u32>>,
-    /// The day the today rule stands on; 0 draws none.
+    /// The day the line stands on, in view at first; 0 draws none.
     #[prop(default)]
     pub today: Prop<u32>,
-    /// The today tag and the day scale's text; `{n}` is the day.
+    /// The word on the line, and a day of the scale, `{n}` its number.
     #[prop(default)]
     pub marks: Prop<Vec<SharedString>>,
-    /// What screen readers hear on a bar; `{task}`, `{start}` and `{end}` fill in.
+    /// What screen readers hear on a bar: `{task}`, and its first and last day as `{start}` and `{end}`.
     #[prop(default)]
     pub bar: Prop<SharedString>,
     /// The look.
@@ -55,107 +59,119 @@ pub enum GanttChartEvent {
 }
 
 /// The width of a day.
-const DAY: f32 = space::S8.0;
-/// Days between scale labels.
+const DAY: Points = space::S8;
+
+/// Days between the numbers of the scale.
 const EVERY: u32 = 5;
 
-/// A schedule: bars draw out from their start one after another, a pressed bar turns vermilion.
+/// The most of the width the names take.
+const NAMES: f32 = 0.5;
+
+/// The strength of the lines between the days that have no number.
+const FAINT: f32 = opacity::DISABLED;
+
+/// Rows of names beside a schedule that scrolls sideways; the pressed bar is ringed and its row shaded.
 #[component]
 pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl IntoElement {
     let selected = signal(None::<usize>);
-    let ruled = move || props.variant.get() == GanttChartVariant::Ruled;
-    let start = move |i: usize| props.starts.with(|s| s.get(i).copied().unwrap_or(1)).max(1);
-    let length = move |i: usize| props.durations.with(|d| d.get(i).copied().unwrap_or(1)).max(1);
-    let span = move || (0..props.tasks.with(Vec::len)).map(|i| start(i) + length(i) - 1).max().unwrap_or(0).max(props.today.get());
-    let mark = move |at: usize| props.marks.with(|m| m.get(at).cloned().unwrap_or_default());
-    let row_height = touch_height(size::CONTROL);
+    let count = computed(move || props.tasks.with(Vec::len));
     let name = move |i: usize| props.tasks.with(|t| t.get(i).cloned().unwrap_or_default());
-    let lane = move |i: usize| {
-        let on = move || selected.get() == Some(i);
-        let grow = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
-        if !reduce_motion() {
-            grow.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::SLOW).delay(motion::FAST * i as f32).easing(motion::OUT));
-        }
-        let glow = animated_value(0.0);
-        effect(move || animate(&glow, if on() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-        view()
-            .relative()
-            .h(row_height)
-            .border_b(stroke::BORDER)
-            .border_color(color::border)
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(move || {
-                        let end = start(i) + length(i) - 1;
-                        Some(props.bar.with(|b| b.replace("{task}", &name(i)).replace("{start}", &start(i).to_string()).replace("{end}", &end.to_string())).into())
-                    })
-                    .on_press(move || {
-                        selected.set(Some(i));
-                        cx.emit(GanttChartEvent::Select(i as u32));
-                    })
-                    .absolute()
-                    .top(space::S2)
-                    .bottom(space::S2)
-                    .left(move || Length::from(px(DAY * (start(i) - 1) as f32)))
-                    .w(move || Length::from(px(DAY * length(i) as f32)))
-                    .rounded(radius::SM)
-                    .border(stroke::BORDER)
-                    .border_color(move || if on() { color::primary() } else { color::foreground() })
-                    .bg(move || if ruled() { color::card() } else { color::foreground() })
-                    .origin_left()
-                    .bind_transform(TransformKind::ScaleX, &grow)
-                    .focus_visible(|s| s.border_color(color::ring))
-                    .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&glow)),
-            )
-    };
-    let scale = move || {
-        view().flex_row().h(size::CONTROL_SMALL).border_b(stroke::BORDER).border_color(color::foreground).children((1..=span()).map(move |d| {
-            view()
-                .w(Length::from(px(DAY)))
-                .h_full()
-                .border_l(stroke::BORDER)
-                .border_color(move || if d % EVERY == 1 || ruled() { color::border() } else { AdaptiveColor::TRANSPARENT })
-                .child(typeset(text(mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1).whitespace_nowrap().text_color(color::muted_foreground).style_when(move || d % EVERY != 1, |s| s.hidden()))
-        }))
-    };
-    let today = view()
-        .absolute()
-        .top(space::S0)
-        .bottom(space::S0)
-        .left(move || Length::from(px(DAY * (props.today.get().max(1) - 1) as f32 + DAY / 2.0)))
-        .w(stroke::BORDER)
-        .bg(color::primary)
-        .style_when(move || props.today.get() == 0, |s| s.hidden())
-        .child(typeset(text(move || mark(0)), text::CAPTION).absolute().whitespace_nowrap().top(space::S0).left(stroke::BORDER).px(space::S1).bg(color::primary).text_color(color::primary_foreground));
+    let start = move |i: usize| props.starts.with(|s| s.get(i).copied().unwrap_or(1)).max(1);
+    let end = move |i: usize| start(i) + props.durations.with(|d| d.get(i).copied().unwrap_or(1)).max(1) - 1;
+    let days = computed(move || (0..count.get()).map(end).max().unwrap_or(1).max(props.today.get()));
+    let mark = move |at: usize| props.marks.with(|m| m.get(at).cloned().unwrap_or_default());
+    let row = touch_height(size::CONTROL_LARGE) + stroke::BORDER;
+    let shade = move |i: usize| if selected.get() == Some(i) { color::muted() } else { AdaptiveColor::TRANSPARENT };
+    let line = move |i: usize| state_transition(view()).relative().h(row).border_t(stroke::BORDER).border_color(color::border).bg(move || shade(i));
     let names = view()
-        .w(size::CONTROL * 4.0)
+        .max_w(relative(NAMES))
         .flex_shrink(0.0)
         .border_r(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(view().h(size::CONTROL_SMALL).border_b(stroke::BORDER).border_color(color::foreground))
+        .border_color(color::border)
+        .child(view().h(size::HEADER))
         .child(dynamic(move || {
-            view().children((0..props.tasks.with(Vec::len)).map(move |i| {
-                typeset(text(move || name(i)), text::LABEL)
-                    .number_of_lines(1)
-                    .h(row_height)
-                    .px(space::S2)
-                    .py(space::S3)
-                    .border_b(stroke::BORDER)
-                    .border_color(color::border)
-                    .text_color(move || if selected.get() == Some(i) { color::primary() } else { color::foreground() })
-            }))
+            let rows = (0..count.get()).map(|i| {
+                let words = typeset(text(move || name(i)).number_of_lines(1), text::BODY).text_color(color::foreground).style_when(move || selected.get() == Some(i), |s| s.font_weight(FontWeight(text::LABEL.weight)));
+                line(i).justify_center().pl(PAD + space::S1).pr(space::S2).child(rail(move || selected.get() == Some(i))).child(words.min_w(move || px(measure(&name(i), text::LABEL)).min(size::TOUCH_MIN)))
+            });
+            rows.collect::<Vec<_>>()
         }));
-    view()
-        .accessible(true)
+    let bar = move |i: usize| {
+        let filled = move || props.variant.get() == GanttChartVariant::Default;
+        let look = state_transition(view())
+            .h(space::S6)
+            .w(move || DAY * (end(i) - start(i) + 1) as f32)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(move || if filled() { AdaptiveColor::TRANSPARENT } else { color::input() })
+            .bg(move || if filled() { color::primary() } else { color::secondary() })
+            .shadow(shadow::XS)
+            .group_hover(move |s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+            .style_when(move || selected.get() == Some(i), ringed)
+            .group_focus_visible(ringed);
+        nsh_base::button()
+            .accessibility_label(move || {
+                let words = props.bar.with(|b| b.replace("{task}", &name(i)).replace("{start}", &start(i).to_string()).replace("{end}", &end(i).to_string()));
+                Some(words.into())
+            })
+            .selected(move || selected.get() == Some(i))
+            .on_press(move || {
+                selected.set(Some(i));
+                cx.emit(GanttChartEvent::Select(i as u32));
+            })
+            .group()
+            .absolute()
+            .top(space::S0)
+            .bottom(space::S0)
+            .left(move || DAY * (start(i) - 1) as f32)
+            .min_w(touch_min())
+            .justify_center()
+            .child(look)
+    };
+    let scale = dynamic(move || {
+        let ticks = (1..=days.get()).map(|d| {
+            let numbered = d % EVERY == 1;
+            // Today's own column has its word in place of a number.
+            let words = (numbered && d != props.today.get()).then(|| typeset(text(move || mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1_5).top(size::HEADER - space::S1 - text::CAPTION.line_height).whitespace_nowrap().tabular_nums().text_color(color::muted_foreground));
+            view().w(DAY).flex_shrink(0.0).border_l(if d == 1 { space::S0 } else { stroke::BORDER }).border_color(move || if numbered { color::border() } else { color::border().opacity(FAINT) }).children(words)
+        });
+        view().absolute().inset(space::S0).flex_row().children(ticks.collect::<Vec<_>>())
+    });
+    let today = dynamic(move || {
+        (props.today.get() > 0).then(|| {
+            let middle = move || DAY * (props.today.get() as f32 - 0.5);
+            let word = typeset(text(move || mark(0)), TITLE).px(space::S1_5).py(space::S0_5).rounded(radius::FULL).bg(color::info).text_color(color::background);
+            view()
+                .absolute()
+                .top(space::S0)
+                .bottom(space::S0)
+                .left(move || middle() - DAY)
+                .w(DAY * 2.0)
+                .items_center()
+                .pointer_events(nsh_core::PointerEvents::None)
+                .pt(space::S1)
+                .child(word.whitespace_nowrap())
+                .child(view().flex_1().w(stroke::LINE).bg(color::info))
+        })
+    });
+    let schedule = view().relative().w(move || DAY * days.get() as f32).min_w(relative(1.0)).child(scale).child(view().h(size::HEADER)).child(dynamic(move || (0..count.get()).map(|i| line(i).child(bar(i))).collect::<Vec<_>>())).child(today);
+    // A today past the right edge is brought into view once, two days after it too.
+    let (me, placed) = (element_ref(), signal(false));
+    let place = move |b: &Bounds<Points>| {
+        let over = DAY * (props.today.get_untracked() + 2) as f32 - b.size.width;
+        if !placed.get_untracked() && over.0 > 0.0 {
+            let past = (over / DAY).ceil();
+            // A number reaches into the next day, so it goes with its own.
+            let past = if past as u32 % EVERY == 1 { past + 1.0 } else { past };
+            me.scroll_to(Point::new(DAY * past, space::S0), false);
+        }
+        placed.set(true);
+    };
+    frame(view())
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
         .flex_row()
-        .rounded(move || if ruled() { radius::NONE } else { radius::MD })
-        .border(move || if ruled() { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
         .child(names)
-        .child(scroll().horizontal().flex_1().child(dynamic(move || view().relative().child(scale()).children((0..props.tasks.with(Vec::len)).map(lane)).child(today.clone()))))
+        .child(scroll().horizontal().element_ref(&me).on_layout(place).flex_1().child(schedule))
 }
