@@ -1,28 +1,30 @@
-//! 0329 ClockDisplay: a studio wall clock in seven segments; it runs on its own each second, the colons blink, a press switches 24 and 12 hour, and AM, PM and NTP lamps sit beside it (reference image 4 readout windows, image 2 lamps).
+//! 0329 ClockDisplay: a clock in seven-segment digits that runs on by itself, in 24 or 12 hours, and says whether a time server keeps it.
 
 use std::time::Duration;
 
-use nsh_core::{keymap::When, prelude::*};
+use nsh_core::{element::linked_signal, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::touch_min,
     motion::state_transition,
     styled::{
-        segment_display::{SegmentDisplayVariant, segment_display},
+        icon::{IconGlyph, icon},
+        look::ringed,
+        segment_display::{digits, screen, tall, tones},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, space, text},
 };
 
-/// The look of a [`ClockDisplay`]; `led` is the zero value.
+/// The look of a [`ClockDisplay`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ClockDisplayVariant {
-    /// Accent segments in ink windows.
+    /// Digits in the primary color on a card.
     #[default]
-    Led,
-    /// Ink segments on bone faces.
-    Lcd,
+    Default,
+    /// Light digits on a face in the primary color.
+    Filled,
 }
 
 /// The props of [`ClockDisplay`].
@@ -30,25 +32,25 @@ pub enum ClockDisplayVariant {
 pub struct ClockDisplayProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The time as seconds after midnight; the clock runs on from it.
+    /// The time in seconds after midnight; the clock runs on from it.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The 24 and 12 hour mode names.
+    /// The names of the 24-hour and the 12-hour mode.
     #[prop(default)]
     pub modes: Prop<Vec<SharedString>>,
-    /// The mode: 0 for 24 hour, 1 for 12 hour.
+    /// The mode: 0 24 hours, 1 12 hours; the clock keeps what was pressed until the app sets another.
     #[prop(default)]
     pub mode: Prop<u32>,
-    /// The AM, PM and sync lamp captions.
+    /// The words for the morning, the afternoon and the time server.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Whether a time server keeps the clock.
+    /// A time server keeps the clock.
     #[prop(default)]
     pub connected: Prop<bool>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ClockDisplayVariant>,
-    /// The digit height.
+    /// The digits' height: 24, 40 or 64 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -56,27 +58,34 @@ pub struct ClockDisplayProps {
 /// What a [`ClockDisplay`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ClockDisplayEvent {
-    /// A press or the M key switched the hour mode.
+    /// A press or the M key switched the mode: its index.
     #[args(index)]
     Mode(u32),
 }
 
-/// Seconds in a day.
-const DAY: u32 = 86_400;
+/// The seconds of a day.
+const DAY: u64 = 86_400;
 
-/// A wall clock, its lamps dropping under the digits and the digits shrinking where the row is too narrow; screen readers hear the time and the mode.
+/// How faint a colon gets between two seconds.
+const FAINT: f32 = 0.2;
+
+/// A press switches between 24 and 12 hours, as M does while it has the focus; the words drop under the digits where there is no room beside them.
 #[component]
 pub fn ClockDisplay(props: ClockDisplayProps, cx: Scope<ClockDisplayEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let now = signal(props.value.get_untracked() % DAY);
-    effect(move || now.set(props.value.get() % DAY));
-    set_interval(Duration::from_millis(motion::TICK as u64), move || now.update(|t| *t = (*t + 1) % DAY));
-    let twelve = signal(props.mode.get_untracked() % 2 == 1);
-    effect(move || twelve.set(props.mode.get() % 2 == 1));
+    // Counted from when it was set, not tick by tick, so that a sleeping page does not lose time.
+    let set = computed(move || (u64::from(props.value.get()), nsh_core::time::now()));
+    let tick = signal(0_u32);
+    set_interval(Duration::from_millis(motion::TICK as u64), move || tick.update(|t| *t = t.wrapping_add(1)));
+    let now = computed(move || {
+        tick.get();
+        let (from, at) = set.get();
+        (from + nsh_core::time::now().duration_since(at).as_secs()) % DAY
+    });
+    let twelve = linked_signal(move || props.mode.get() % 2 == 1);
     let flip = move || {
-        let to = !twelve.get_untracked();
-        twelve.set(to);
-        cx.emit(ClockDisplayEvent::Mode(to as u32));
+        twelve.set(!twelve.get());
+        cx.emit(ClockDisplayEvent::Mode(twelve.get().into()));
     };
     let focused = signal(false);
     effect(move || {
@@ -84,73 +93,60 @@ pub fn ClockDisplay(props: ClockDisplayProps, cx: Scope<ClockDisplayEvent>) -> i
             on_key_with("m", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| flip());
         }
     });
-    let hour = move || {
-        let h = now.get() / 3600;
-        if twelve.get() { (h + 11) % 12 + 1 } else { h }
+    let shown = move || {
+        let (hour, rest) = (now.get() / 3600, now.get() % 3600);
+        format!("{:02}:{:02}:{:02}", if twelve.get() { (hour + 11) % 12 + 1 } else { hour }, rest / 60, rest % 60)
     };
-    let part = move |i: u32| SharedString::from(format!("{:02}", if i == 0 { hour() } else if i == 1 { now.get() / 60 % 60 } else { now.get() % 60 }));
-    let pm = move || now.get() >= DAY / 2;
+    let half = move || if twelve.get() { word(if now.get() >= DAY / 2 { 1 } else { 0 }) } else { SharedString::default() };
+    let mode = move || props.modes.with(|m| m.get(usize::from(twelve.get())).cloned().unwrap_or_default());
     let colon = animated_value(1.0);
     effect(move || {
         if reduce_motion() {
             colon.set(1.0);
-            return;
+        } else {
+            colon.keyframes([Keyframe::new(1.0), Keyframe::at(0.5, FAINT), Keyframe::new(1.0)], KeyframeTiming::new(motion::TICK).easing(motion::steps(2)).infinite());
         }
-        colon.keyframes([Keyframe::new(1.0), Keyframe::at(0.5, 0.2), Keyframe::new(1.0)], KeyframeTiming::new(motion::TICK).easing(motion::steps(2)).infinite());
     });
-    let lcd = move || props.variant.get() == ClockDisplayVariant::Lcd;
-    let digits = move |i: u32| {
-        segment_display()
-            .label(SharedString::default())
-            .value(move || part(i))
-            .places(2)
-            .variant(move || if lcd() { SegmentDisplayVariant::Lcd } else { SegmentDisplayVariant::Led })
-            .size(props.size)
-    };
-    let dots = move || view().gap(space::S2).bind_opacity(&colon).child(view().size(space::S1).bg(color::foreground)).child(view().size(space::S1).bg(color::foreground));
-    let on = move |i: usize| match i {
-        0 => twelve.get() && !pm(),
-        1 => twelve.get() && pm(),
-        _ => props.connected.get(),
-    };
-    let lamp = move |i: usize| {
-        view()
-            .flex_row()
-            .items_center()
-            .gap(space::S1)
-            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if on(i) { color::success() } else { color::muted() }))
-            .child(typeset(text(move || word(i)), text::CAPTION).text_color(color::muted_foreground))
-    };
-    state_transition(view())
+    let filled = move || props.variant.get() == ClockDisplayVariant::Filled;
+    let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
+    let caption = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+    let period = typeset(text(move || if twelve.get() { half() } else { mode() }).number_of_lines(1), caption).text_color(move || if twelve.get() { tones(filled()).0 } else { quiet() });
+    let server = dynamic(move || {
+        (!word(2).is_empty()).then(|| {
+            let kept = move || props.connected.get();
+            view()
+                .flex_row()
+                .items_center()
+                .gap(space::S1)
+                .text_color(quiet)
+                .child(icon().glyph(move || if kept() { IconGlyph::Check } else { IconGlyph::Close }).size(Size::Small))
+                .child(typeset(text(move || word(2)).number_of_lines(1), text::CAPTION).style_when(move || !kept(), |s| s.line_through()))
+        })
+    });
+    let clock = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
         .label(move || {
-            let mode = props.modes.with(|m| m.get(twelve.get() as usize).cloned().unwrap_or_default());
-            let half = if twelve.get() { word(if pm() { 1 } else { 0 }) } else { SharedString::default() };
-            let parts = [props.label.get(), SharedString::from(format!("{}:{}:{}", part(0), part(1), part(2))), half, mode];
+            let parts = [props.label.get(), shown().into(), half(), mode()];
             SharedString::from(parts.iter().filter(|p| !p.is_empty()).map(|p| p.as_ref()).collect::<Vec<&str>>().join(" "))
         })
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(flip)
+        .cursor(Cursor::Pointer)
         .flex_row()
         .flex_wrap()
         .items_center()
-        .self_start()
         .max_w(relative(1.0))
-        .gap(space::S2)
-        .min_h(touch_height(px(0.0)))
-        .p(space::S1)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(AdaptiveColor::TRANSPARENT)
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().flex_row().flex_shrink(1.0).min_w(space::S0).items_center().gap(space::S2).child(digits(0)).child(dots()).child(digits(1)).child(dots()).child(digits(2)))
-        .child(
-            view()
-                .gap(space::S1)
-                .child(lamp(0))
-                .child(lamp(1))
-                .child(lamp(2)),
-        )
+        .flex_shrink(1.0)
+        .gap(space::S4)
+        .min_h(touch_min())
+        .px(space::S4)
+        .py(space::S3)
+        .hover(move |s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+        .focus_visible(ringed)
+        .child(digits(shown, || 0, move || tall(props.size.get()), move || tones(filled()), colon))
+        .child(view().gap(space::S1).child(period).child(server));
+    // Hugs the clock in a column without leaving the middle of a row.
+    view().items_start().flex_shrink(1.0).min_h(auto()).child(clock)
 }

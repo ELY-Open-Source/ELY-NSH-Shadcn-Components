@@ -1,22 +1,29 @@
-//! 0319 LcdReadout: a 16x2 character LCD; a new page types in behind a sweeping block cursor, line two after line one, and a lamp key fades the backlight (reference image 4 LCD window, image 2 lamp keys).
+//! 0319 LcdReadout: two lines of sixteen characters, each in its cell, a page at a time, with a backlight to switch.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{element::linked_signal, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_min, touch_slop},
     motion::{animate, state_transition},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        button::{ButtonVariant, face, height},
+        icon::{IconGlyph, icon},
+        look::ringed,
+        segment_display::{screen, tones},
+        text::resized,
+    },
+    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of an [`LcdReadout`]; `backlit` is the zero value.
+/// The look of an [`LcdReadout`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LcdReadoutVariant {
-    /// Accent characters in an ink window, the backlight a signal glow.
+    /// Characters in the primary color on a card.
     #[default]
-    Backlit,
-    /// Ink characters on a bone window, the backlight an accent tint.
-    Reflective,
+    Default,
+    /// Light characters on a face in the primary color.
+    Filled,
 }
 
 /// The props of [`LcdReadout`].
@@ -27,16 +34,16 @@ pub struct LcdReadoutProps {
     /// The lines, two to a page, each cut at 16 characters.
     #[prop(default)]
     pub lines: Prop<Vec<SharedString>>,
-    /// What screen readers call the backlight key.
+    /// What screen readers call the backlight button; none shows no button.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The page shown.
+    /// The index of the page; the display keeps what was pressed until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<LcdReadoutVariant>,
-    /// The character cell: 8, 12 or 16 pt wide.
+    /// The characters' type: 12, 18 or 24 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -44,33 +51,44 @@ pub struct LcdReadoutProps {
 /// What an [`LcdReadout`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum LcdReadoutEvent {
-    /// Another page was chosen.
+    /// A press or an arrow key went on to another page: its index.
     #[args(index)]
     Page(u32),
-    /// The backlight turned on or off.
+    /// The backlight was switched: whether it is on.
     #[args(on)]
     Backlight(bool),
 }
 
-/// Characters to a line.
+/// The characters of a line, and the lines of a page.
 const COLUMNS: usize = 16;
+const LINES: usize = 2;
 
-/// An LCD: a press or the arrow keys step the pages; the lamp key switches the backlight.
+/// The type of a character at `size` and the width of its cell.
+fn cell(size: Size) -> (TypeStyle, Points) {
+    let mono = |scale: TypeStyle| TypeStyle { size: scale.size, line_height: scale.line_height, ..text::MONO };
+    match size {
+        Size::Small => (text::MONO, space::S2),
+        Size::Default => (mono(text::H3), space::S3),
+        Size::Large => (mono(text::STAT), space::S4),
+    }
+}
+
+/// A press or Down shows the next page, Up the one before; the button beside it switches the backlight.
 #[component]
 pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl IntoElement {
-    let cell = move || match props.size.get() {
-        Size::Small => space::S2.0,
-        Size::Default => space::S3.0,
-        Size::Large => space::S4.0,
-    };
-    let lit = move || props.variant.get() == LcdReadoutVariant::Backlit;
-    let page = signal(props.value.get_untracked());
-    effect(move || page.set(props.value.get()));
-    let pages = move || props.lines.with(Vec::len).div_ceil(2).max(1) as u32;
-    let line = move |row: usize| props.lines.with(|l| l.get(page.get() as usize * 2 + row).map(|s| format!("{:<COLUMNS$.COLUMNS$}", s.to_string())).unwrap_or_else(|| " ".repeat(COLUMNS)));
-    let turn = move |by: i32| {
-        let to = (page.get_untracked() as i32 + by).rem_euclid(pages() as i32) as u32;
-        page.set(to);
+    let size = props.size;
+    let filled = move || props.variant.get() == LcdReadoutVariant::Filled;
+    let pages = move || props.lines.with(Vec::len).div_ceil(LINES);
+    let chosen = linked_signal(move || props.value.get());
+    let page = computed(move || chosen.get().min(pages().saturating_sub(1) as u32));
+    let line = move |row: usize| props.lines.with(|l| l.get(page.get() as usize * LINES + row).cloned().unwrap_or_default());
+    let shown = computed(move || [0, 1].map(|row| line(row).chars().chain(std::iter::repeat(' ')).take(COLUMNS).collect::<Vec<char>>()));
+    let turn = move |by: i64| {
+        if pages() < 2 {
+            return;
+        }
+        let to = (i64::from(page.get()) + by).rem_euclid(pages() as i64) as u32;
+        chosen.set(to);
         cx.emit(LcdReadoutEvent::Page(to));
     };
     let focused = signal(false);
@@ -79,84 +97,69 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("down", keys.clone(), move |_| turn(1));
-        on_key_with("up", keys.clone(), move |_| turn(-1));
+        on_key_with("down", keys, move |_| turn(1));
+        on_key_with("up", keys, move |_| turn(-1));
     });
-    let (glow, backlight) = (animated_value(1.0), signal(true));
-    let switch = move || {
-        let on = !backlight.get_untracked();
-        backlight.set(on);
-        animate(&glow, if on { 1.0 } else { 0.0 }, motion::SLOW, motion::OUT);
-        cx.emit(LcdReadoutEvent::Backlight(on));
+    let light = animated_value(1.0);
+    let before = stored(page.get_untracked());
+    effect(move || {
+        let now = page.get();
+        if before.replace(now) != now {
+            light.set(0.0);
+            animate(&light, 1.0, motion::BASE, motion::OUT);
+        }
+    });
+    let lamp = signal(true);
+    let letters = move || if lamp.get() { tones(filled()).0 } else { tones(filled()).0.opacity(opacity::DISABLED) };
+    let character = move |row: usize, column: usize| {
+        let letter = resized(text(move || shown.with(|lines| lines[row][column].to_string())), move || cell(size.get()).0).text_color(letters).bind_opacity(&light);
+        state_transition(view())
+            .w(move || cell(size.get()).1)
+            .flex_shrink(1.0)
+            .min_w(space::S0)
+            .items_center()
+            .rounded(space::S0_5)
+            .bg(move || tones(filled()).1)
+            .child(letter)
     };
-    let ink = move || if lit() { color::primary() } else { color::foreground() };
-    let ghost = move || if lit() { color::border() } else { color::muted() };
-    let window = move || if lit() { color::card() } else { color::card() };
-    let row = move |r: usize| {
-        let sweep = animated_value(1.0);
-        effect(move || {
-            page.get();
-            if reduce_motion() {
-                return;
-            }
-            let ms = motion::FAST / 4.0 * COLUMNS as f32;
-            sweep.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(ms).easing(motion::LINEAR).delay(r as f32 * ms));
-        });
-        let wide = move || cell() * COLUMNS as f32;
-        view()
-            .relative()
-            .flex_row()
-            .overflow_hidden()
-            .child(dynamic(move || {
-                let (c, chars): (f32, Vec<char>) = (cell(), line(r).chars().collect());
-                view()
-                    .flex_row()
-                    .children(chars.into_iter().map(move |ch| {
-                        view()
-                            .w(px(c))
-                            .h(px(c * 1.6))
-                            .items_center()
-                            .justify_center()
-                            .border(stroke::BORDER)
-                            .border_color(AdaptiveColor::TRANSPARENT)
-                            .bg(ghost)
-                            .child(text(ch.to_string()).font_family(text::STAT.font).font_weight(FontWeight(text::STAT.weight)).text_size(px(c * 1.2)).line_height(px(c * 1.6)).text_color(ink))
-                    }))
-                    .into_element()
-            }))
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(move || px(wide())).bg(window).bind_transform(TransformKind::TranslateX, &sweep.interpolate(&[0.0, 1.0], &[0.0, wide()])))
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(move || px(cell())).bg(ink).bind_transform(TransformKind::TranslateX, &sweep.interpolate(&[0.0, 1.0], &[0.0, wide()])).bind_opacity(&sweep.interpolate(&[0.0, 0.95, 1.0], &[1.0, 1.0, 0.0])))
-    };
-    let screen = state_transition(view())
+    let row = move |row: usize| view().flex_row().gap(stroke::BORDER).children((0..COLUMNS).map(move |column| character(row, column)));
+    let display = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{}: {} {}", props.label.get(), line(0).trim(), line(1).trim())))
+        .label(move || SharedString::from(format!("{}: {} {}", props.label.get(), line(0).trim(), line(1).trim()).trim().to_string()))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || turn(1))
-        .relative()
+        .cursor(Cursor::Pointer)
+        .flex_shrink(1.0)
+        .min_h(touch_min())
+        .justify_center()
+        .gap(stroke::BORDER)
         .p(space::S2)
-        .gap(space::S1)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if lit() { color::card() } else { color::foreground() })
-        .bg(window)
-        .overflow_hidden()
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(view().absolute().inset(space::S0).bg(move || if lit() { color::success() } else { color::primary() }).bind_opacity(&glow.interpolate(&[0.0, 1.0], &[0.0, 0.12])))
+        .style_when(move || !lamp.get() && !filled(), |s| s.bg(color::muted))
+        .focus_visible(ringed)
         .child(row(0))
         .child(row(1));
-    let lamp = state_transition(nsh_base::button())
-        .accessibility_label(move || props.labels.with(|l| l.first().cloned()))
-        .selected(backlight)
-        .on_press(switch)
-        .items_center()
-        .justify_center()
-        .size(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if backlight.get() { color::success() } else { color::muted() }));
-    view().flex_row().items_center().self_start().gap(space::S2).child(screen).child(lamp)
+    let switch = dynamic(move || {
+        props.labels.with(|l| l.first().is_some_and(|name| !name.is_empty())).then(|| {
+            let side = height(Size::Small);
+            let toggle = nsh_base::toggle()
+                .pressed(lamp)
+                .accessibility_label(move || props.labels.with(|l| l.first().cloned()))
+                .hit_slop(touch_slop(nsh_core::Size::new(side, side)))
+                .on_change(move |on: &bool| {
+                    lamp.set(*on);
+                    cx.emit(LcdReadoutEvent::Backlight(*on));
+                })
+                .items_center()
+                .justify_center()
+                .size(side)
+                .flex_shrink_0();
+            face(toggle, || ButtonVariant::Outline)
+                .rounded(radius::MD)
+                .style_when(move || lamp.get(), |s| s.bg(color::accent).border_color(color::primary))
+                .child(icon().glyph(move || if lamp.get() { IconGlyph::Sun } else { IconGlyph::Moon }).size(Size::Small))
+        })
+    });
+    view().flex_row().items_center().flex_shrink(1.0).min_h(auto()).gap(space::S3).child(display).child(switch)
 }

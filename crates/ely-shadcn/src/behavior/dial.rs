@@ -1,6 +1,11 @@
-//! A value in `min..=max` moved by a drag on the UI thread and by WAI-ARIA's slider keys (Knob, Fader).
+//! A value in `min..=max` moved by a drag on the UI thread and by WAI-ARIA's slider keys (Knob, Fader); a drag can be read back while it lasts.
 
-use nsh_core::{AccessibilityActionDef, AccessibilityValue, keymap::When, prelude::*};
+use nsh_core::{
+    AccessibilityActionDef, AccessibilityValue,
+    element::{LinkedSignal, Spring, linked_signal},
+    keymap::When,
+    prelude::*,
+};
 
 use crate::{motion, tokens::motion as timing};
 
@@ -19,6 +24,9 @@ const KEYS: &[(&str, bool, Nudge)] = &[
 /// Steps between `min` and `max` when a dial takes no step of its own.
 const FINE: f32 = 100.0;
 
+/// The spring onto a detent after a drag: the finger's speed is not carried over, so that it lands where it was let go.
+const LANDING: Spring = Spring { velocity: Some(0.0), ..timing::SNAP };
+
 #[derive(Debug, Clone, Copy)]
 enum Nudge {
     Steps(f32),
@@ -32,13 +40,41 @@ pub struct Dial {
     /// Moved natively by the drag; views bind it (or nodes of it) to show the value.
     pub travel: AnimatedValue,
     /// The drag length of the whole range, in points.
-    pub span: Signal<f32>,
+    pub span: Prop<f32>,
     min: Prop<f32>,
     max: Prop<f32>,
     step: Prop<f32>,
     vertical: bool,
     /// The value as of the last drag end, key or prop change.
-    pub value: Signal<f32>,
+    held: LinkedSignal<f32>,
+    /// Where the travel is while a drag that is followed lasts.
+    live: Signal<Option<f32>>,
+}
+
+/// `number` as the decimal it was written as: 0.05, not 0.05000000074505806.
+fn decimal(number: f32) -> f64 {
+    number.to_string().parse().unwrap_or(f64::from(number))
+}
+
+/// Reads where `travel` is, `from` now, into `live` on every frame until `live` is emptied.
+pub fn follow(travel: AnimatedValue, live: Signal<Option<f32>>, from: f32) {
+    let idle = live.with_untracked(Option::is_none);
+    live.set(Some(from));
+    if idle {
+        read(travel, live);
+    }
+}
+
+fn read(travel: AnimatedValue, live: Signal<Option<f32>>) {
+    request_animation_frame(move |_| {
+        spawn(async move {
+            let at = travel.value().await;
+            if live.with_untracked(Option::is_some) {
+                live.set(Some(at));
+                read(travel, live);
+            }
+        });
+    });
 }
 
 impl Dial {
@@ -48,115 +84,108 @@ impl Dial {
         min: Prop<f32>,
         max: Prop<f32>,
         step: Prop<f32>,
-        span: f32,
+        span: impl Into<Prop<f32>>,
         vertical: bool,
     ) -> Dial {
         let dial = Dial {
             travel: animated_value(0.0),
-            span: signal(span),
+            span: span.into(),
             min,
             max,
             step,
             vertical,
-            value: signal(value.get_untracked()),
+            held: linked_signal(move || value.get()),
+            live: signal(None),
         };
-        effect(move || dial.show(value.get()));
+        let place = move || (dial.place(dial.value()), dial.span.get());
+        let last = stored(untracked(place));
+        dial.travel.set(last.get().0);
+        effect(move || {
+            let now = place();
+            let before = last.replace(now);
+            if now.1 != before.1 {
+                dial.travel.set(now.0);
+            } else if now.0 != before.0 {
+                motion::spring(&dial.travel, now.0, timing::SNAP);
+            }
+        });
         dial
     }
 
-    /// `value` clamped to the range and snapped to the step.
+    /// `value` held to the range and snapped to the step; one that is not a number is the lowest.
     fn snap(self, value: f32) -> f32 {
-        let (min, max, step) = (
-            self.min.get_untracked(),
-            self.max.get_untracked(),
-            self.step.get_untracked(),
-        );
-        let value = value.clamp(min, max);
+        let (min, max, step) = (self.min.get(), self.max.get(), self.step.get());
+        let held = value.max(min).min(max);
         if step > 0.0 {
-            (min + ((value - min) / step).round() * step).min(max)
+            let steps = f64::from(((held - min) / step).round());
+            ((decimal(min) + steps * decimal(step)) as f32).min(max)
         } else {
-            value
+            held
         }
     }
 
     /// The travel that shows `value`.
-    fn travel_of(self, value: f32) -> f32 {
-        let (min, max) = (self.min.get_untracked(), self.max.get_untracked());
-        let fraction = if max > min {
-            (value - min) / (max - min)
-        } else {
-            0.0
-        };
-        (if self.vertical {
-            1.0 - fraction
-        } else {
-            fraction
-        }) * self.span.get()
+    fn place(self, value: f32) -> f32 {
+        let (min, max) = (self.min.get(), self.max.get());
+        let share = if max > min { (value - min) / (max - min) } else { 0.0 };
+        (if self.vertical { 1.0 - share } else { share }) * self.span.get()
     }
 
-    /// Takes `value` and moves the travel there at once.
-    fn show(self, value: f32) {
-        let value = self.snap(value);
-        self.value.set(value);
-        self.travel.set(self.travel_of(value));
+    /// The value a drag at `travel` points to.
+    fn at(self, travel: f32) -> f32 {
+        let (min, max, span) = (self.min.get(), self.max.get(), self.span.get());
+        if span <= 0.0 {
+            return self.value();
+        }
+        let along = (travel / span).clamp(0.0, 1.0);
+        self.snap(min + (if self.vertical { 1.0 - along } else { along }) * (max - min))
     }
 
-    /// The value a drag that ended at `travel` picks.
-    fn at_travel(self, travel: f32) -> f32 {
-        let (min, max, span) = (
-            self.min.get_untracked(),
-            self.max.get_untracked(),
-            self.span.get_untracked(),
-        );
-        let along = if span > 0.0 {
-            (travel / span).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let fraction = if self.vertical { 1.0 - along } else { along };
-        self.snap(min + fraction * (max - min))
+    /// The value it rests on: as of the last drag end, key or prop change, held to the range as it is now.
+    pub fn value(self) -> f32 {
+        self.snap(self.held.get())
     }
 
-    /// Changes the drag length (a fader laid out anew), keeping the value.
-    pub fn resize(self, span: f32) {
-        self.span.set(span);
-        self.travel.set(self.travel_of(self.value.get_untracked()));
+    /// The value it shows: the one under the finger while a drag it follows lasts, else the one it rests on.
+    pub fn shown(self) -> f32 {
+        self.live.get().map_or_else(|| self.value(), |travel| self.at(travel))
+    }
+
+    /// Follows the drag that starts now with [`Dial::shown`]; for `on_pan_start`.
+    pub fn follow(self) {
+        follow(self.travel, self.live, self.place(self.value()));
     }
 
     /// Settles a drag that ended at `travel` on its value and reports it.
     fn release(self, travel: f32, changed: impl Fn(f32)) {
-        let value = self.at_travel(travel);
-        self.value.set(value);
-        self.travel.set(self.travel_of(value));
+        let value = self.at(travel);
+        let to = self.place(value);
+        self.live.set(None);
+        self.held.set(value);
+        if self.step.get() > 0.0 && (0.0..=self.span.get()).contains(&travel) {
+            motion::spring(&self.travel, to, LANDING);
+        } else {
+            self.travel.set(to);
+        }
         changed(value);
     }
 
-    /// Moves by `nudge`, animated (R4: OUT over FAST), and reports the value.
+    /// Moves by `nudge` and reports the value.
     fn nudge(self, nudge: Nudge, changed: impl Fn(f32)) {
-        let (min, max, step) = (
-            self.min.get_untracked(),
-            self.max.get_untracked(),
-            self.step.get_untracked(),
-        );
+        let (min, max, step) = (self.min.get(), self.max.get(), self.step.get());
         let step = if step > 0.0 { step } else { (max - min) / FINE };
         let value = self.snap(match nudge {
-            Nudge::Steps(n) => self.value.get_untracked() + n * step,
+            Nudge::Steps(n) => self.value() + n * step,
             Nudge::Min => min,
             Nudge::Max => max,
         });
-        self.value.set(value);
-        motion::animate(
-            &self.travel,
-            self.travel_of(value),
-            timing::FAST,
-            timing::OUT,
-        );
+        self.held.set(value);
         changed(value);
     }
 
     /// What screen readers say: the range, the value and `text` of it.
     fn spoken(self, text: impl Fn(f32) -> String) -> AccessibilityValue {
-        let now = self.value.get();
+        let now = self.value();
         AccessibilityValue {
             min: Some(self.min.get()),
             max: Some(self.max.get()),

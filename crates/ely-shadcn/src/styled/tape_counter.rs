@@ -1,23 +1,27 @@
-//! 0325 TapeCounter: a four-wheel mechanical tape counter; each wheel rolls the short way through its carry, the drum shading curves the figures, and reset spins every wheel home (reference image 4 counter windows, image 2 legend keys).
+//! 0325 TapeCounter: a count on four wheels whose digits roll the short way round, with a button that sets it to zero.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::spring,
+    styled::{
+        button::{ButtonVariant, button},
+        knob::paint,
+        segment_display::screen,
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, motion, opacity, space, stroke, text},
 };
 
-/// The look of a [`TapeCounter`]; `drum` is the zero value.
+/// The look of a [`TapeCounter`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TapeCounterVariant {
-    /// Ink figures on bone wheels.
+    /// Wheels in the card color.
     #[default]
-    Drum,
-    /// Bone figures on ink wheels.
-    Ink,
+    Default,
+    /// Wheels in the primary color.
+    Filled,
 }
 
 /// The props of [`TapeCounter`].
@@ -25,16 +29,16 @@ pub enum TapeCounterVariant {
 pub struct TapeCounterProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The count; it wraps at 10000 like the mechanism.
+    /// The count; after 9999 it starts at 0 again, under 0 it goes on from 9999. A reset holds until the app sets another.
     #[prop(default)]
     pub value: Prop<i32>,
-    /// The reset key's legend and the spoken readout with `{value}`.
+    /// The reset button's label (empty: no button), then what screen readers say after the label: `{value}` is the count.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<TapeCounterVariant>,
-    /// The figure height: 16, 24 or 32 pt.
+    /// The digits' type: 14, 24 or 36 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -42,102 +46,84 @@ pub struct TapeCounterProps {
 /// What a [`TapeCounter`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TapeCounterEvent {
-    /// The reset key zeroed the count.
+    /// The reset button set the count to zero.
     Reset,
 }
 
-/// Wheels in the window.
+/// The wheels, and the counts they can show.
 const WHEELS: u32 = 4;
+const COUNTS: i32 = 10_i32.pow(WHEELS);
 
-/// A tape counter; screen readers hear the spoken readout.
+/// The digits of a wheel; after the 9 comes the next 0.
+const REEL: &str = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
+
+/// The digits of a turn.
+const TURN: i32 = 10;
+
+/// The share of a wheel at its top and bottom that turns out of sight.
+const EDGE: f32 = 0.15;
+
+/// The type of a digit at `size`.
+fn figure(size: Size) -> TypeStyle {
+    match size {
+        Size::Small => TypeStyle { weight: text::STAT.weight, ..text::BODY },
+        Size::Default => text::STAT,
+        Size::Large => text::STAT_LARGE,
+    }
+}
+
+/// Four wheels in one window; screen readers hear the label and the count.
 #[component]
 pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl IntoElement {
-    let tall = move || match props.size.get() {
-        Size::Small => space::S4.0,
-        Size::Default => space::S6.0 + space::S1.0,
-        Size::Large => space::S8.0 + space::S2.0,
-    };
-    let ink = move || props.variant.get() == TapeCounterVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let count = signal(props.value.get_untracked().rem_euclid(10000));
-    effect(move || count.set(props.value.get().rem_euclid(10000)));
-    let shown = move || format!("{:04}", count.get());
-    let wheel = move |k: u32| {
-        let digit = move || (count.get() / 10i32.pow(WHEELS - 1 - k)) % 10;
-        let (roll, last) = (animated_value(untracked(digit) as f32), signal(untracked(digit)));
-        effect(move || {
-            let (to, from) = (digit(), last.get_untracked());
-            last.set(to);
-            if to == from {
-                return;
+    let count = linked_signal(move || props.value.get().rem_euclid(COUNTS));
+    let filled = move || props.variant.get() == TapeCounterVariant::Filled;
+    let digit = move |wheel: u32| (count.get() / 10_i32.pow(WHEELS - 1 - wheel)) % TURN;
+    // Each wheel's turns run on past 9 and under 0, so that it can go the short way round.
+    let turns: [(Stored<i32>, AnimatedValue); WHEELS as usize] = std::array::from_fn(|wheel| {
+        let first = untracked(|| digit(wheel as u32));
+        (stored(first), animated_value(first as f32))
+    });
+    effect(move || {
+        for (wheel, (at, turn)) in turns.into_iter().enumerate() {
+            let ahead = (digit(wheel as u32) - at.get()).rem_euclid(TURN);
+            if ahead != 0 {
+                let to = at.get() + if ahead <= TURN / 2 { ahead } else { ahead - TURN };
+                at.replace(to);
+                spring(&turn, to as f32, motion::GENTLE);
             }
-            let ahead = (to - from).rem_euclid(10) <= 5;
-            let (start, end) = match (ahead, to < from) {
-                (true, true) => (from, to + 10),
-                (false, false) => (from + 10, to),
-                _ => (from, to),
-            };
-            roll.set(start as f32);
-            animate(&roll, end as f32, if reduce_motion() { motion::INSTANT } else { motion::SLOW }, motion::OUT);
-        });
-        let h = tall();
-        let fig = move || if ink() { color::card_foreground() } else { color::foreground() };
-        let shade = canvas(move || {
-            let (w, h) = (tall() * 0.75, tall());
-            let shadow = if ink() { color::card() } else { color::foreground() };
-            let mut p = Painter::new().fill_color(nsh_core::prelude::color(shadow));
-            for band in 0..4 {
-                let edge = h * 0.06 * (4 - band) as f32;
-                p = p.global_alpha(0.12).fill_rect(0.0, 0.0, w, edge).fill_rect(0.0, h - edge, w, edge);
-            }
-            p.global_alpha(1.0)
-        })
-        .absolute()
-        .inset(space::S0);
-        view()
-            .relative()
-            .w(px(h * 0.75))
-            .h(px(h))
-            .overflow_hidden()
-            .bg(move || if ink() { color::card() } else { color::card() })
-            .border_r(stroke::BORDER)
-            .border_color(color::foreground)
-            .child(view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[0.0, 19.0], &[0.0, -19.0 * h])).children((0..20).map(move |d| {
-                view().h(px(h)).items_center().justify_center().child(text((d % 10).to_string()).font_family(text::STAT.font).font_weight(FontWeight(text::STAT.weight)).text_size(px(h * 0.72)).line_height(px(h)).text_color(fig))
-            })))
-            .child(shade)
+        }
+    });
+    let edges = || {
+        let stop = |alpha: f32, at: f32| ColorStop::from((paint(color::foreground().opacity(alpha)), percentage(at)));
+        vec![stop(0.0, 0.0), stop(1.0, EDGE), stop(1.0, 1.0 - EDGE), stop(0.0, 1.0)]
     };
-    let key = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(word(0)))
-        .on_press(move || {
-            count.set(0);
-            cx.emit(TapeCounterEvent::Reset);
-        })
-        .items_center()
-        .justify_center()
-        .px(space::S2)
-        .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(typeset(text(move || word(0)), text::CAPTION).text_color(color::foreground));
-    view()
-        .flex_row()
-        .items_center()
-        .self_start()
-        .gap(space::S2)
-        .child(
-            view()
-                .accessible(true)
-                .role(AccessibilityRole::Image)
-                .label(move || SharedString::from(format!("{} {}", props.label.get(), word(1).replace("{value}", &shown()))))
-                .flex_row()
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .overflow_hidden()
-                .child(dynamic(move || view().flex_row().children((0..WHEELS).map(wheel)).into_element())),
-        )
-        .child(key)
+    let wheels = dynamic(move || {
+        let style = figure(props.size.get());
+        let high = style.line_height + space::S2;
+        let wheel = move |wheel: usize| {
+            let reel = typeset(text(REEL), TypeStyle { line_height: high, tracking: 0.0, ..style }).tabular_nums().text_center().flex_shrink_0();
+            let rule = move || if filled() { color::primary_foreground().opacity(opacity::ERROR_RING) } else { color::border() };
+            view().px(style.size / 4.0).border_l(if wheel == 0 { space::S0 } else { stroke::BORDER }).border_color(rule).child(
+                view()
+                    .h(high)
+                    .overflow_hidden()
+                    .mask_linear(deg(180.0), edges)
+                    .child(reel.bind_transform(TransformKind::TranslateY, &turns[wheel].1.modulo(TURN as f32).mul(-high.0))),
+            )
+        };
+        view().flex_row().accessibility_elements_hidden(true).children((0..WHEELS as usize).map(wheel))
+    });
+    let window = screen(filled)
+        .accessible(true)
+        .role(AccessibilityRole::Image)
+        .label(move || SharedString::from(format!("{} {}", props.label.get(), word(1).replace("{value}", &format!("{:04}", count.get()))).trim().to_string()))
+        .overflow_hidden()
+        .child(wheels);
+    let reset = move || {
+        count.set(0);
+        cx.emit(TapeCounterEvent::Reset);
+    };
+    let button = dynamic(move || (!word(0).is_empty()).then(|| button().label(word(0)).variant(ButtonVariant::Outline).size(Size::Small).on_press(reset)));
+    view().flex_row().items_center().gap(space::S3).child(window).child(button)
 }

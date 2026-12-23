@@ -1,26 +1,25 @@
-//! 0326 BpmDisplay: a master tempo window; the segments read the tempo, a beat lamp flashes on every beat, the tap key sets the tempo from the last taps, and the sync lamp locks it to an external clock (reference image 4 readout window, image 2 lamp keys).
+//! 0326 BpmDisplay: a tempo in seven-segment digits with a dot that beats it, a button to tap it in and a badge while a clock sets it.
 
-use nsh_core::prelude::*;
+use nsh_core::{element::linked_signal, prelude::*, time::Instant};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::state_transition,
     styled::{
-        segment_display::{SegmentDisplayVariant, segment_display},
-        text::typeset,
+        badge::{BadgeVariant, badge},
+        button::{ButtonVariant, button},
+        segment_display::{beside, digits, screen, tall, tones},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, space},
 };
 
-/// The look of a [`BpmDisplay`]; `led` is the zero value.
+/// The look of a [`BpmDisplay`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum BpmDisplayVariant {
-    /// Accent segments in an ink window.
+    /// Digits in the primary color on a card.
     #[default]
-    Led,
-    /// Ink segments on a bone face.
-    Lcd,
+    Default,
+    /// Light digits on a face in the primary color.
+    Filled,
 }
 
 /// The props of [`BpmDisplay`].
@@ -28,19 +27,19 @@ pub enum BpmDisplayVariant {
 pub struct BpmDisplayProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The tempo in beats per minute, 20 to 300.
+    /// The tempo in beats per minute, 20 to 300; the display keeps what was tapped until the app sets another.
     #[prop(default = 120.0)]
     pub value: Prop<f32>,
-    /// The tap key's legend, the unit and the sync lamp's caption.
+    /// The tap button's label, the unit, then the badge's word.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Whether an external clock drives the tempo; the tap key rests while it does.
+    /// An outside clock sets the tempo: the badge shows and the tap button takes no presses.
     #[prop(default)]
     pub connected: Prop<bool>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<BpmDisplayVariant>,
-    /// The digit height.
+    /// The digits' height: 24, 40 or 64 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -48,88 +47,88 @@ pub struct BpmDisplayProps {
 /// What a [`BpmDisplay`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum BpmDisplayEvent {
-    /// Taps set a new tempo.
+    /// Taps set another tempo: beats per minute, to a tenth.
     #[args(bpm)]
     Change(f32),
 }
 
-/// Taps averaged into a tempo.
-const TAPS: usize = 4;
-/// A gap longer than this in seconds starts a new tap run.
-const GAP: f32 = 2.0;
+/// The slowest and the fastest tempo.
+const SLOWEST: f32 = 20.0;
+const FASTEST: f32 = 300.0;
 
-/// A tempo display; the tap key or Space while it is focused taps the beat.
+/// The beats averaged into a tempo.
+const BEATS: usize = 4;
+
+/// A pause longer than this, in seconds, starts the taps anew.
+const PAUSE: f32 = 2.0;
+
+/// The places of the digits: three and a tenth.
+const PLACES: usize = 4;
+
+/// The steps of a tempo in a beat per minute.
+const TENTHS: f32 = 10.0;
+
+/// The share of a beat its dot takes to fade.
+const FADE: f32 = 0.35;
+
+/// `bpm` held to the tempos there are and rounded to the tenth shown; one that is not a number is the slowest.
+fn tempo(bpm: f32) -> f32 {
+    (bpm.max(SLOWEST).min(FASTEST) * TENTHS).round() / TENTHS
+}
+
+/// Two taps or more set the tempo, the last five counting; Space taps while the button has the focus.
 #[component]
 pub fn BpmDisplay(props: BpmDisplayProps, cx: Scope<BpmDisplayEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let bpm = signal(props.value.get_untracked().clamp(20.0, 300.0));
-    effect(move || bpm.set(props.value.get().clamp(20.0, 300.0)));
-    let taps = signal(Vec::<nsh_core::time::Instant>::new());
+    let bpm = linked_signal(move || tempo(props.value.get()));
+    let taps = stored(Vec::<Instant>::new());
     let tap = move || {
-        let at = nsh_core::time::now();
-        taps.update(|t| {
-            if t.last().is_some_and(|&last| at.duration_since(last).as_secs_f32() > GAP) {
+        let now = nsh_core::time::now();
+        let run = taps.with(|t| {
+            if t.last().is_some_and(|&last| now.duration_since(last).as_secs_f32() > PAUSE) {
                 t.clear();
             }
-            t.push(at);
-            if t.len() > TAPS + 1 {
+            t.push(now);
+            if t.len() > BEATS + 1 {
                 t.remove(0);
             }
+            (now.duration_since(t[0]).as_secs_f32(), t.len() - 1)
         });
-        let span = taps.with(|t| (t.len() > 1).then(|| (t[t.len() - 1].duration_since(t[0]).as_secs_f32(), t.len() - 1)));
-        if let Some((secs, beats)) = span {
-            let to = (60.0 * beats as f32 / secs).clamp(20.0, 300.0);
-            log::info!(target: "ely::bpm", "tap tempo {to:.1} from {beats} beats");
+        if let (seconds, beats @ 1..) = run {
+            let to = tempo(60.0 * beats as f32 / seconds);
             bpm.set(to);
             cx.emit(BpmDisplayEvent::Change(to));
         }
     };
     let beat = animated_value(0.0);
     effect(move || {
-        let period = 60000.0 / bpm.get();
+        let period = 60.0 * motion::TICK / bpm.get();
         if reduce_motion() {
             beat.set(0.0);
-            return;
+        } else {
+            beat.keyframes([Keyframe::new(1.0), Keyframe::at(FADE, 0.0), Keyframe::new(0.0)], KeyframeTiming::new(period).easing(motion::LINEAR).infinite());
         }
-        beat.keyframes([Keyframe::new(1.0), Keyframe::at(0.25, 0.0), Keyframe::new(0.0)], KeyframeTiming::new(period).easing(motion::LINEAR).infinite());
     });
-    let key = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(word(0)))
-        .disabled(props.connected)
-        .on_press(tap)
-        .items_center()
-        .justify_center()
-        .px(space::S3)
-        .h(touch_height(size::CONTROL))
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(move || word(0)), text::LABEL).text_color(move || if props.connected.get() { color::muted_foreground() } else { color::foreground() }));
-    view()
+    let filled = move || props.variant.get() == BpmDisplayVariant::Filled;
+    let shown = move || format!("{:.1}", bpm.get());
+    let small = move || props.size.get() == Size::Small;
+    let dot = view()
+        .size(move || if small() { space::S1_5 } else { space::S2 })
+        .rounded(radius::FULL)
+        .bg(move || if filled() { tones(true).1 } else { color::input() })
+        .child(view().size_full().rounded(radius::FULL).bg(move || tones(filled()).0).bind_opacity(&beat));
+    let face = screen(filled)
+        .accessible(true)
+        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), shown(), word(1)).trim().to_string()))
         .flex_row()
-        .items_center()
-        .self_start()
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
         .gap(space::S3)
-        .child(
-            view()
-                .relative()
-                .child(
-                    segment_display()
-                        .label(props.label)
-                        .value(move || SharedString::from(format!("{:5.1}", bpm.get())))
-                        .unit(move || word(1))
-                        .places(4)
-                        .variant(move || if props.variant.get() == BpmDisplayVariant::Lcd { SegmentDisplayVariant::Lcd } else { SegmentDisplayVariant::Led })
-                        .size(props.size),
-                )
-                .child(view().absolute().top(space::S1).right(space::S1).size(space::S2).rounded(radius::FULL).bg(color::primary).bind_opacity(&beat)),
-        )
-        .child(
-            view()
-                .gap(space::S2)
-                .child(key)
-                .child(view().flex_row().items_center().gap(space::S1).child(view().size(space::S2).rounded(radius::FULL).bg(move || if props.connected.get() { color::success() } else { color::muted() })).child(typeset(text(move || word(2)), text::CAPTION).text_color(color::muted_foreground))),
-        )
+        .px(space::S4)
+        .py(space::S3)
+        .child(digits(shown, || PLACES, move || tall(props.size.get()), move || tones(filled()), animated_value(1.0)))
+        .child(view().justify_between().child(dot).child(beside(text(move || word(1)), props.size, filled)));
+    let tapper = button().label(move || word(0)).variant(ButtonVariant::Outline).size(props.size).disabled(props.connected).on_press(tap);
+    let synced = dynamic(move || (props.connected.get() && !word(2).is_empty()).then(|| badge().label(word(2)).variant(BadgeVariant::Live)));
+    view().flex_row().flex_wrap().items_center().gap(space::S3).text_color(color::foreground).child(face).child(tapper).child(synced)
 }
