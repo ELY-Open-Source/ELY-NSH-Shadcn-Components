@@ -1,81 +1,73 @@
-//! 0075 StatusDot: a lamp and a state word; online sends out a sonar ring, busy blinks a square, idle is half lit, offline is an empty ring (reference image 2 status LEDs, image 6 agent states).
+//! 0075 StatusDot: a small mark and a word for whether someone or something is there, each state in its own shape.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
     styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
 /// The state a [`StatusDot`] shows; `online` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum StatusDotVariant {
-    /// Signal-green lamp with a ring that spreads and fades.
+    /// A full green dot that pulses slowly.
     #[default]
     Online,
-    /// Lamp lit on its lower half.
+    /// A yellow dot, half filled.
     Idle,
-    /// Vermilion square that blinks.
+    /// A red dot with a bar across it.
     Busy,
-    /// Hairline ring, nothing lit.
+    /// An empty ring.
     Offline,
 }
 
 /// The props of [`StatusDot`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct StatusDotProps {
-    /// The state word, shown upper case; screen readers hear it.
+    /// The word for the state; screen readers hear it.
     pub label: Prop<SharedString>,
     /// The state.
     #[prop(default)]
     pub variant: Prop<StatusDotVariant>,
-    /// The lamp: 8, 6 or 12 pt.
+    /// The dot: 6, 8 or 12 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The lamp side at `size`.
-fn lamp(size: Size) -> Points {
+/// The side of the dot and the type of the word at `size`.
+fn metrics(size: Size) -> (Points, TypeStyle) {
     match size {
-        Size::Small => space::S1 + space::S1 / 2.0,
-        Size::Default => space::S2,
-        Size::Large => space::S3,
+        Size::Small => (space::S1_5, text::CAPTION),
+        Size::Default => (space::S2, text::BODY),
+        Size::Large => (space::S3, text::BODY),
     }
 }
 
-/// A status lamp; its loop runs over `PULSE` until motion is reduced.
+/// How faint the online dot gets, as a live badge's does.
+const FAINT: f32 = 0.3;
+
+/// A dot and its word; only the online dot pulses, over `PULSE`, and not while motion is reduced.
 #[component]
 pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
-    let beat = animated_value(0.0);
+    let pulse = animated_value(1.0);
     effect(move || {
-        let looping = matches!(variant.get(), StatusDotVariant::Online | StatusDotVariant::Busy);
-        if looping && !reduce_motion() {
-            beat.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+        if variant.get() == StatusDotVariant::Online && !reduce_motion() {
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(FAINT), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         } else {
-            beat.set(0.0);
+            pulse.set(1.0);
         }
     });
-    let side = move || lamp(size.get());
-    let body = dynamic(move || match variant.get() {
-        StatusDotVariant::Online => view()
-            .relative()
-            .size(side)
-            .child(view().absolute().size(side).rounded(radius::FULL).border(stroke::BORDER).border_color(color::success).bind_transform(TransformKind::Scale, &beat.interpolate(&[0.0, 1.0], &[1.0, 2.6])).bind_opacity(&beat.interpolate(&[0.0, 1.0], &[0.8, 0.0])))
-            .child(view().size(side).rounded(radius::FULL).bg(color::success))
-            .into_element(),
-        StatusDotVariant::Idle => view()
-            .size(side)
-            .rounded(radius::FULL)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .overflow_hidden()
-            .justify_end()
-            .child(view().w_full().h(move || side() / 2.0).bg(color::muted_foreground))
-            .into_element(),
-        StatusDotVariant::Busy => view().size(side).bg(color::primary).bind_opacity(&beat.interpolate(&[0.0, 0.5, 0.5, 1.0], &[1.0, 1.0, 0.2, 0.2])).into_element(),
-        StatusDotVariant::Offline => view().size(side).rounded(radius::FULL).border(stroke::BORDER).border_color(color::muted_foreground).into_element(),
+    let side = move || metrics(size.get()).0;
+    let mark = dynamic(move || {
+        let dot = view().size(side).flex_shrink(0.0).rounded(radius::FULL);
+        match variant.get() {
+            StatusDotVariant::Online => dot.bg(color::success).bind_opacity(&pulse),
+            StatusDotVariant::Idle => dot.border(stroke::BORDER).border_color(color::warning).overflow_hidden().justify_end().child(view().h(relative(0.5)).bg(color::warning)),
+            StatusDotVariant::Busy => dot.bg(color::destructive_fill).items_center().justify_center().child(view().w(relative(0.5)).h(stroke::LINE).bg(color::destructive_foreground)),
+            StatusDotVariant::Offline => dot.border(stroke::BORDER).border_color(color::muted_foreground),
+        }
     });
     view()
         .accessible(true)
@@ -83,6 +75,10 @@ pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(body)
-        .child(typeset(text(props.label).number_of_lines(1), text::LABEL).text_color(move || if variant.get() == StatusDotVariant::Offline { color::muted_foreground() } else { color::foreground() }))
+        .child(mark)
+        .child(dynamic(move || {
+            typeset(text(props.label).number_of_lines(1), metrics(size.get()).1)
+                .flex_shrink(1.0)
+                .text_color(move || if variant.get() == StatusDotVariant::Offline { color::muted_foreground() } else { color::foreground() })
+        }))
 }

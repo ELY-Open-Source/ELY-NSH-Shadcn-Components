@@ -1,27 +1,26 @@
 import { signal, View } from "nsh";
-import { Alert } from "ely/shadcn";
+import { Alert, Button } from "ely/shadcn";
 import { copy } from "../copy/feedback";
 import { Section } from "../section";
 
-const KINDS = ["info", "success", "warning", "danger"] as const;
+const ALERTS = [
+  { variant: "info", title: copy.alert.info_title, body: copy.alert.info_body },
+  { variant: "success", title: copy.alert.success_title, body: copy.alert.success_body },
+  { variant: "warning", title: copy.alert.warning_title, body: copy.alert.warning_body, action: copy.alert.upgrade },
+  { variant: "destructive", title: copy.alert.error_title, body: copy.alert.error_body, action: copy.alert.logs },
+] as const;
 
-/** 0081 Alert: each rail grows down as the banner mounts; dismiss removes it. */
+/** 0081 Alert: a notice of each severity; the app takes away the ones that are dismissed. */
 export function Demo() {
-  const shown = signal<readonly string[]>(KINDS);
+  const closed = signal<string[]>([]);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-3">
-          {KINDS.filter((k) => shown().includes(k)).map((k) => (
-            <Alert
-              title={copy.alert[`${k}_title`]}
-              body={copy.alert[`${k}_body`]}
-              action={k === "info" ? "" : copy.alert.action}
-              dismiss={copy.alert.dismiss}
-              variant={k}
-              onDismiss={() => shown.set(shown().filter((x) => x !== k))}
-            />
+        <View class="w-full max-w-xl items-start gap-4">
+          {ALERTS.filter((alert) => !closed().includes(alert.variant)).map((alert) => (
+            <Alert {...alert} dismiss={copy.alert.dismiss} onDismiss={() => closed.set([...closed(), alert.variant])} />
           ))}
+          {closed().length ? <Button label={copy.alert.restore} variant="outline" size="small" onPress={() => closed.set([])} /> : null}
         </View>
       </Section>
     </View>

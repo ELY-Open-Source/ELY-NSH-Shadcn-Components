@@ -1,49 +1,53 @@
-//! 0082 Toast: a notice that rises in at the screen's bottom right with a countdown rule draining under it, an action key and a dismiss key; a swipe sends it away (reference image 6 agent notices, image 2 HOLD TIMEOUT bar).
+//! 0082 Toast: a short notice that slides in at the bottom of the screen, stacks with the others and goes by itself.
 
 use std::time::Duration;
 
-use nsh_base::{Anchor, ToastTransitionStatus};
-use nsh_core::{TransformKind, prelude::*};
+use nsh_base::ToastTransitionStatus;
+use nsh_core::{TouchEvent, TouchPhase, TransformKind, prelude::*, time::now};
 
 use crate::{
     Size,
-    motion::{duration, animate},
+    motion::{animate, duration, spring},
     styled::{
-        button::{ButtonVariant, button},
-        icon_button::{IconButtonVariant, icon_button},
-        icon::IconGlyph,
-        text::typeset,
+        alert::{AlertVariant, dismisser, severity_mark, words},
+        button::button,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, shadow, space, stroke},
 };
 
-/// The look of a [`Toast`]; `ink` is the zero value.
+/// The look of a [`Toast`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ToastVariant {
-    /// Ink card, bone type, vermilion countdown.
+    /// The words alone.
     #[default]
-    Ink,
-    /// Card in a hairline frame, ink countdown.
-    Outline,
-    /// Alias 0193 Snackbar: one ink line at the bottom centre: the message in `title`, its action, no dismiss key.
+    Default,
+    /// Something to know: an information icon.
+    Info,
+    /// Something that worked: a check.
+    Success,
+    /// Something to look at soon: a warning triangle.
+    Warning,
+    /// Something that failed: an error icon.
+    Destructive,
+    /// Alias 0193 Snackbar: one line at the bottom center: the message in `title` and its action, without a dismiss button.
     Snack,
 }
 
 /// The props of [`Toast`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ToastProps {
-    /// Shown: the app sets it to raise the notice; the notice closes itself after its countdown.
+    /// Shown: the app sets it to raise the toast, which closes by itself after about five seconds.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The title, shown upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// The line under it.
+    /// The description under it; empty shows none.
     #[prop(default)]
     pub body: Prop<SharedString>,
-    /// The action key's legend; empty shows no key.
+    /// The action button's label; empty shows no button.
     #[prop(default)]
     pub action: Prop<SharedString>,
-    /// What screen readers call the dismiss key.
+    /// What screen readers call the dismiss button; empty shows no button.
     #[prop(default)]
     pub dismiss: Prop<SharedString>,
     /// The look.
@@ -54,93 +58,265 @@ pub struct ToastProps {
 /// What a [`Toast`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ToastEvent {
-    /// The action key was pressed.
+    /// The action button was pressed; the toast closes.
     Action,
-    /// It closed: the countdown ran out, or a press or a swipe dismissed it.
+    /// It closed: its time ran out, or a press, a swipe or Escape dismissed it. The app sets `open` to false.
     Close,
 }
 
-/// How long it stays: four hold timeouts (image 2 HOLD TIMEOUT 1200ms).
+/// How long a toast stays while no pointer is on it, in milliseconds.
 const LIFE: f32 = motion::HOLD * 4.0;
 
-/// A notice read out as it shows; it rises over `BASE`, its rule drains over its life, it fades out over `BASE`.
+/// The widest a toast and a snackbar get.
+const WIDTH: f32 = space::S16.0 * 5.5;
+const SNACK_WIDTH: f32 = space::S16.0 * 7.0;
+
+/// How far below its place a toast comes in and goes.
+const BELOW: f32 = space::S16.0;
+
+/// The gap between the toasts of a fanned out stack, and how much of one shows over the next in a folded one.
+const GAP: f32 = space::S3.0;
+
+/// How much narrower each toast of a folded stack is than the one in front of it.
+const NARROWER: f32 = 0.05;
+
+/// The toasts of a folded stack that show.
+const VISIBLE: usize = 3;
+
+/// A toast on screen, as the others of its edge see it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Layer {
+    id: u32,
+    center: bool,
+    height: f32,
+    held: bool,
+}
+
+/// The toasts on screen, oldest first, and the id of the next one.
+#[derive(Debug, Clone, Default)]
+struct Shelf {
+    layers: Vec<Layer>,
+    next: u32,
+}
+
+/// Where a toast stands: how many are in front of it, how high they are together, how high the first one is, and whether the stack is fanned out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Spot {
+    behind: usize,
+    over: f32,
+    front: f32,
+    fanned: bool,
+}
+
+impl Shelf {
+    /// Where toast `id` stands among those of its edge, or among all of them where the screen has room for one stack only.
+    fn spot(&self, id: u32, single: bool) -> Option<Spot> {
+        let own = self.layers.iter().find(|l| l.id == id)?;
+        let stack: Vec<&Layer> = self.layers.iter().filter(|l| single || l.center == own.center).collect();
+        let newer = stack.iter().filter(|l| l.id > id);
+        Some(Spot {
+            behind: newer.clone().count(),
+            over: newer.map(|l| l.height + GAP).sum(),
+            front: stack.last().map_or(0.0, |l| l.height),
+            fanned: stack.iter().any(|l| l.held),
+        })
+    }
+}
+
+/// Changes toast `id` on the shelf, if it stands there.
+fn on_shelf(id: u32, change: impl FnOnce(&mut Layer)) {
+    let shelf = global::<Shelf>();
+    if let Some(at) = shelf.with_untracked(|s| s.layers.iter().position(|l| l.id == id)) {
+        shelf.update(|s| change(&mut s.layers[at]));
+    }
+}
+
+/// A notice read out as it shows; a pointer or a finger on a stack fans it out and stops its clocks, a swipe to the right sends a toast away.
 #[component]
 pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
-    let ink = move || props.variant.get() != ToastVariant::Outline;
     let snack = move || props.variant.get() == ToastVariant::Snack;
-    let status = signal(None::<ToastTransitionStatus>);
-    let (life, round) = (animated_value(1.0), signal(0_u32));
-    let close = move || {
-        if status.get_untracked() != Some(ToastTransitionStatus::Present) {
+    let compact = || horizontal_size_class() == SizeClass::Compact;
+    let (shelf, own) = (global::<Shelf>(), Owner::current());
+    let (id, leaving, again) = (signal(None::<u32>), signal(false), stored(false));
+    let left = stored(LIFE);
+    let (sunk, seen) = (animated_value(1.0), animated_value(0.0));
+    let (lift, stretch, legible) = (animated_value(0.0), animated_value(1.0), animated_value(1.0));
+    let raise = move || {
+        let this = shelf.with_untracked(|s| s.next);
+        shelf.update(|s| s.next += 1);
+        left.replace(LIFE);
+        lift.set(0.0);
+        stretch.set(1.0);
+        legible.set(1.0);
+        leaving.set(false);
+        id.set(Some(this));
+        spring(&sunk, 0.0, motion::GENTLE);
+    };
+    let go = move |sinks: bool, report: bool| {
+        if id.get_untracked().is_none() || leaving.get_untracked() {
             return;
         }
-        status.set(Some(ToastTransitionStatus::Ending));
-        set_timeout(Duration::from_millis(motion::BASE as u64), move || {
-            cx.emit(ToastEvent::Close);
-            status.set(None);
-        });
+        let gone = move || {
+            let again = again.replace(false);
+            if report && !again {
+                cx.emit(ToastEvent::Close);
+            }
+            sunk.set(1.0);
+            id.set(None);
+            if again {
+                raise();
+            }
+        };
+        // Under the toast itself: the clock that sends it away ends as it leaves.
+        own.run(|| set_timeout(Duration::from_millis(duration(motion::BASE)() as u64), gone));
+        leaving.set(true);
+        if sinks {
+            animate(&sunk, 1.0, motion::BASE, motion::IN);
+        }
+        animate(&seen, 0.0, motion::BASE, motion::IN);
     };
     effect(move || {
-        if props.open.get() && status.get_untracked().is_none() {
-            status.set(Some(ToastTransitionStatus::Starting));
-            set_timeout(Duration::from_millis(motion::FAST as u64), move || status.set(Some(ToastTransitionStatus::Present)));
-            life.set(1.0);
-            animate(&life, 0.0, LIFE, motion::LINEAR);
-            let this = round.get_untracked() + 1;
-            round.set(this);
-            set_timeout(Duration::from_millis(LIFE as u64), move || {
-                if round.get_untracked() == this {
-                    close();
-                }
-            });
-        }
+        let open = props.open.get();
+        untracked(|| match (open, id.get().is_some()) {
+            (true, false) => raise(),
+            // Raised again before it was gone.
+            (true, true) => _ = again.replace(true),
+            (false, _) => {
+                again.replace(false);
+                go(true, false);
+            }
+        });
     });
-    let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
-        unreachable!("motion::OUT is a cubic Bézier")
+    let place = computed(move || id.get().filter(|_| !leaving.get()));
+    effect(move || {
+        let Some(this) = place.get() else { return };
+        shelf.update(|s| s.layers.push(Layer { id: this, center: untracked(snack), height: 0.0, held: false }));
+        cleanup(move || {
+            // Nothing is left to make room once the app itself goes.
+            if let Some(shelf) = try_global::<Shelf>() {
+                shelf.update(|s| s.layers.retain(|l| l.id != this));
+            }
+        });
+    });
+    let spot = computed(move || place.get().and_then(|this| shelf.with(|s| s.spot(this, compact()))));
+    effect(move || {
+        let Some(spot) = spot.get() else { return };
+        let depth = if spot.fanned { 0 } else { spot.behind };
+        spring(&lift, if spot.fanned { -spot.over } else { -GAP * depth as f32 }, motion::GENTLE);
+        spring(&stretch, 1.0 - NARROWER * depth.min(VISIBLE - 1) as f32, motion::GENTLE);
+        animate(&seen, if depth < VISIBLE { 1.0 } else { 0.0 }, motion::BASE, motion::OUT);
+        animate(&legible, if depth == 0 { 1.0 } else { 0.0 }, motion::BASE, motion::OUT);
+    });
+    let ticking = computed(move || spot.get().is_some_and(|s| !s.fanned));
+    effect(move || {
+        if !ticking.get() {
+            return;
+        }
+        let from = now();
+        let clock = set_timeout(Duration::from_millis(left.get() as u64), move || go(true, true));
+        cleanup(move || {
+            clock.cancel();
+            left.try_with(|left| *left = (*left - now().saturating_duration_since(from).as_secs_f32() * 1000.0).max(0.0));
+        });
+    });
+    let hold = move |held: bool| {
+        if let Some(this) = id.get_untracked() {
+            on_shelf(this, |layer| layer.held = held);
+        }
     };
-    let card = move || {
+    let tucked = move || spot.get().filter(|s| !s.fanned && s.behind > 0).map(|s| px(s.front));
+    let severity = move || match props.variant.get() {
+        ToastVariant::Default | ToastVariant::Snack => None,
+        ToastVariant::Info => Some(AlertVariant::Info),
+        ToastVariant::Success => Some(AlertVariant::Success),
+        ToastVariant::Warning => Some(AlertVariant::Warning),
+        ToastVariant::Destructive => Some(AlertVariant::Destructive),
+    };
+    let content = move || {
+        view()
+            .flex_row()
+            .items_start()
+            .gap(space::S3)
+            .flex_shrink(0.0)
+            .px(space::S4)
+            .py(space::S1_5)
+            .bind_opacity(&legible)
+            .on_layout(move |frame: &Bounds<Points>| {
+                if let Some(this) = id.get_untracked() {
+                    on_shelf(this, |layer| layer.height = (frame.size.height + stroke::BORDER * 2.0).0);
+                }
+            })
+            .child(dynamic(move || severity().is_some().then(|| severity_mark(move || severity().unwrap_or_default()))))
+            .child(words(props.title, props.body).flex_shrink(1.0).style_when(move || compact() || !snack(), |s| s.flex_1()))
+            .child(dynamic(move || {
+                (!props.action.with(|a| a.is_empty())).then(|| {
+                    let last = snack() || props.dismiss.with(|d| d.is_empty());
+                    // On its own it stands as far from the end as from the top; beside the dismiss button touches need the gap.
+                    button().label(props.action).size(Size::Small).mr(if last { -space::S2 } else { -space::S1 }).on_press(move || {
+                        cx.emit(ToastEvent::Action);
+                        go(true, true);
+                    })
+                })
+            }))
+            .child(dynamic(move || (!snack()).then(|| dismisser(props.dismiss, move || go(true, true)))))
+    };
+    let surface = move || {
         nsh_base::toast()
-            .transition_status(move || status.get().unwrap_or(ToastTransitionStatus::Ending))
-            .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.title.get(), props.body.get()))))
-            .on_dismiss_request(close)
-            .starting_class(Some(SharedString::from("opacity-0 translate-y-4")))
-            .ending_class(Some(SharedString::from("opacity-0")))
-            .transition()
-            .duration(duration(motion::BASE))
-            .ease_bezier(x1, y1, x2, y2)
-            .w(move || if snack() { space::S16 * 7.0 } else { space::S16 * 5.0 })
-            .max_w(relative(1.0))
-            .rounded(radius::MD)
+            .transition_status(move || if leaving.get() { ToastTransitionStatus::Ending } else { ToastTransitionStatus::Present })
+            .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.title.get(), props.body.get()).trim().to_string())))
+            // The swipe has moved it off already.
+            .on_dismiss_request(move || go(false, true))
+            .rounded(radius::LG)
             .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if ink() { color::card() } else { color::card() })
-            .overflow_hidden()
+            .border_color(color::border)
+            .bg(color::popover)
+            .text_color(color::popover_foreground)
+            .shadow(shadow::LG)
+            // A toast behind another is as high as the one in front, so that only its empty edge shows.
+            .style_with(move |s| match tucked() {
+                Some(height) => s.h(height).overflow_hidden(),
+                None => s,
+            })
+            .child(content())
+    };
+    let layer = move || {
+        overlay()
+            .absolute()
+            .left(space::S0)
+            .right(space::S0)
+            .bottom(space::S0)
+            .pl_safe_area_plus(space::S4)
+            .pr_safe_area_plus(space::S4)
+            .pb_safe_area_plus(space::S4)
+            .style_with(move |s| if snack() { s.items_center() } else { s.items_end() })
+            .pointer_events(PointerEvents::BoxNone)
+            .escape_only(true)
+            .closing(leaving)
+            .on_cancel(move || go(true, true))
             .child(
                 view()
-                    .flex_row()
-                    .items_start()
-                    .gap(space::S3)
-                    .p(space::S3)
-                    .child(
-                        view()
-                            .flex_grow(1.0)
-                            .flex_shrink(1.0)
-                            .gap(space::S1)
-                            .child(typeset(text(props.title), text::LABEL).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
-                            .child(typeset(text(props.body), text::BODY).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }).style_when(move || props.body.with(|b| b.is_empty()), |s| s.hidden())),
-                    )
-                    .child(dynamic(move || {
-                        (!props.action.with(|a| a.is_empty())).then(|| {
-                            button().label(props.action).variant(if ink() { ButtonVariant::Default } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || {
-                                cx.emit(ToastEvent::Action);
-                                close();
-                            })
-                        })
-                    }))
-                    .child(view().style_when(snack, |s| s.hidden()).child(icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(close))),
+                    .max_w(relative(1.0))
+                    .w(move || match (compact(), snack()) {
+                        (true, _) => Length::from(relative(1.0)),
+                        (_, true) => Length::Auto,
+                        _ => Length::from(px(WIDTH)),
+                    })
+                    .style_when(snack, |s| s.max_w(px(SNACK_WIDTH)))
+                    // The gap over it belongs to it, so that a pointer moves up the stack without leaving it.
+                    .pt(px(GAP))
+                    .bind_opacity(&seen)
+                    .bind_transform(TransformKind::TranslateY, &lift.add(&sunk.mul(BELOW)))
+                    .bind_transform(TransformKind::ScaleX, &stretch)
+                    .on_mouse_enter(move |_: &MouseEvent| hold(true))
+                    .on_mouse_leave(move |_: &MouseEvent| hold(false))
+                    .on_touch(move |e: &TouchEvent| match e.phase {
+                        TouchPhase::Start => hold(true),
+                        TouchPhase::End | TouchPhase::Cancel => hold(false),
+                        TouchPhase::Move => {}
+                    })
+                    .child(surface()),
             )
-            .child(view().w_full().h(stroke::BORDER).bg(move || if ink() { color::primary() } else { color::foreground() }).origin_left().bind_transform(TransformKind::ScaleX, &life))
     };
-    let shown = computed(move || status.get().is_some());
-    dynamic(move || shown.get().then(|| nsh_base::toast_stack().placement(move || if snack() { Anchor::BottomCenter } else { Anchor::BottomRight }).p(space::S4).child(card())))
+    let shown = computed(move || id.get().is_some());
+    dynamic(move || shown.get().then(layer))
 }

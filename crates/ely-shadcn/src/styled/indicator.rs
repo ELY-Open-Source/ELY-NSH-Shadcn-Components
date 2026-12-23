@@ -1,43 +1,46 @@
-//! 0084 Indicator: a key with a count mark on its corner that pops when the count changes, or a lone vermilion dot (reference image 6 notification marks, image 2 keycaps).
+//! 0084 Indicator: a button with a count or a dot on its corner for what waits behind it.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::state_transition,
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    adaptive::{touch_min, touch_slop},
+    motion::{animate, spring},
+    styled::{
+        badge::badge,
+        button::{ButtonVariant, face, height},
+    },
+    tokens::{color, motion, radius, size, space, stroke},
 };
 
 /// The look of an [`Indicator`]'s mark; `count` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum IndicatorVariant {
-    /// The count in a vermilion block; above the most it shows the most and a plus.
+    /// The count on a badge.
     #[default]
     Count,
-    /// A vermilion dot, the count only read out.
+    /// A dot; only screen readers hear the count.
     Dot,
 }
 
 /// The props of [`Indicator`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct IndicatorProps {
-    /// The key's legend, shown upper case.
+    /// The button's label.
     pub label: Prop<SharedString>,
-    /// The count; 0 hides the mark.
+    /// The count; 0 shows no mark.
     #[prop(default)]
     pub count: Prop<u32>,
-    /// The most the mark shows.
+    /// The highest count the badge spells out; above it stand this number and a plus.
     #[prop(default = 99)]
     pub max: Prop<u32>,
-    /// What screen readers hear after the legend: `{n}` is the count.
+    /// What screen readers say after the label, `{n}` the count.
     #[prop(default)]
     pub announce: Prop<SharedString>,
     /// The mark's look.
     #[prop(default)]
     pub variant: Prop<IndicatorVariant>,
-    /// The key height: 32, 24 or 40 pt.
+    /// The button's height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -45,67 +48,66 @@ pub struct IndicatorProps {
 /// What an [`Indicator`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum IndicatorEvent {
-    /// The key was pressed.
+    /// The button was pressed.
     Press,
 }
 
-/// The key height at `size`.
-fn key(size: Size) -> Points {
-    match size {
-        Size::Small => space::S6,
-        Size::Default => space::S8,
-        Size::Large => space::S10,
-    }
-}
+/// How small the mark is as its count changes.
+const POP: f32 = 0.6;
 
-/// A key and its mark; a new count springs the mark from zero.
+/// A button and its mark, which springs up again with each new count.
 #[component]
 pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
-    let pop = animated_value(if props.count.get_untracked() > 0 { 1.0 } else { 0.0 });
+    let (count, size) = (props.count, props.size);
+    let first = count.get_untracked();
+    let pop = animated_value(if first > 0 { 1.0 } else { 0.0 });
+    // The last count above 0: the mark keeps it while it goes.
+    let last = signal(first);
+    let before = stored(first);
     effect(move || {
-        let n = props.count.get();
-        if reduce_motion() {
-            pop.set(if n > 0 { 1.0 } else { 0.0 });
-        } else if n > 0 {
-            pop.set(0.4);
-            pop.spring(1.0, Spring::default());
+        let n = count.get();
+        if before.replace(n) == n {
+            return;
+        }
+        if n == 0 {
+            animate(&pop, 0.0, motion::FAST, motion::IN);
         } else {
-            pop.timing(0.0, motion::FAST, motion::IN);
+            last.set(n);
+            pop.set(POP);
+            spring(&pop, 1.0, motion::SNAP);
         }
     });
     let shown = move || {
-        let (n, most) = (props.count.get(), props.max.get());
+        let (n, most) = (last.get(), props.max.get());
         SharedString::from(if n > most { format!("{most}+") } else { n.to_string() })
     };
-    let mark = dynamic(move || match variant.get() {
-        IndicatorVariant::Count => typeset(text(shown), text::CAPTION)
-            .min_w(space::S4)
-            .h(space::S4)
-            .px(space::S1)
-            .text_center()
-            .rounded(radius::SM)
-            .bg(color::primary)
-            .text_color(color::primary_foreground)
-            .into_element(),
-        IndicatorVariant::Dot => view().size(space::S2).rounded(radius::FULL).bg(color::primary).border(stroke::BORDER).border_color(color::background).into_element(),
-    });
-    state_transition(nsh_base::button())
-        .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.label.get(), props.announce.with(|a| a.replace("{n}", &props.count.get().to_string()))).trim().to_string())))
+    let mark = dynamic(move || match props.variant.get() {
+        IndicatorVariant::Count => view().rounded(radius::FULL).child(badge().label(Prop::bind(shown)).size(Size::Small)),
+        IndicatorVariant::Dot => view().size(space::S2).rounded(radius::FULL).bg(color::primary),
+    }
+    .ring(stroke::LINE)
+    .ring_color(color::background));
+    let said = move || SharedString::from(format!("{} {}", props.label.get(), props.announce.with(|a| a.replace("{n}", &count.get().to_string()))).trim().to_string());
+    let button = nsh_base::button()
+        .accessibility_label(move || Some(said()))
         .on_press(move || cx.emit(IndicatorEvent::Press))
+        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
+        .min_w(touch_min())
         .relative()
-        .h(move || touch_height(key(size.get())))
-        .flex_row()
         .items_center()
-        .px(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .text_color(color::foreground)
-        .hover(|s| s.bg(color::muted))
-        .active(|s| s.bg(color::primary).text_color(color::primary_foreground))
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(typeset(text(props.label).number_of_lines(1), text::LABEL))
-        .child(view().absolute().top(-space::S2).right(-space::S2).bind_transform(TransformKind::Scale, &pop).bind_opacity(&pop).child(mark))
+        .justify_center()
+        .h(move || height(size.get()))
+        .px(move || if size.get() == Size::Small { space::S3 } else { space::S4 });
+    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1)).child(
+        // No size of its own, so that the mark stands around the corner however wide it is.
+        view()
+            .absolute()
+            .top(space::S0)
+            .right(space::S0)
+            .size(space::S0)
+            .items_center()
+            .justify_center()
+            .accessibility_elements_hidden(true)
+            .child(view().flex_shrink(0.0).bind_opacity(&pop).bind_transform(TransformKind::Scale, &pop).child(mark)),
+    )
 }

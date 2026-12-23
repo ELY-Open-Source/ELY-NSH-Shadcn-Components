@@ -1,4 +1,4 @@
-//! 0079 Skeleton: screen readers hear the label while it stands in.
+//! 0079 Skeleton: screen readers hear the label, busy, while it stands in.
 
 use ely_nsh_shadcn::skeleton;
 use std::time::SystemTime;
@@ -16,4 +16,5 @@ fn Probe() -> impl IntoElement {
 fn reads_the_label() {
     let (app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
     assert!(app.screen().matches("label:loading panel").unwrap());
+    assert!(app.screen().accessibility_state("label:loading panel").unwrap().busy);
 }

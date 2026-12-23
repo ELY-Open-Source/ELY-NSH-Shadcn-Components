@@ -3,22 +3,22 @@ import { Kbd } from "ely/shadcn";
 import { copy } from "../copy/typography";
 import { Section } from "../section";
 
-const KEYS = copy.kbd.keys.split(" | ");
-
-/** 0065 Kbd: flat hairline caps joined by plus marks, then the action. */
+/** 0065 Kbd: a shortcut and what it does, on muted caps or in a border. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Kbd keys={KEYS} action={copy.kbd.action} />
-          <Kbd keys={KEYS} action={copy.kbd.action} variant="default" />
+        <View class="gap-3">
+          <Kbd keys={["⌘", "K"]} action={copy.kbd.menu} />
+          <Kbd keys={["⌘", "⇧", "F"]} action={copy.kbd.search} />
+          <Kbd keys={["Ctrl", "J"]} action={copy.kbd.logs} variant="outline" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <Kbd keys={KEYS} size="small" />
-          <Kbd keys={KEYS} size="large" />
+        <View class="flex-row flex-wrap items-center gap-4">
+          <Kbd keys={["⌘", "K"]} size="small" />
+          <Kbd keys={["⌘", "K"]} />
+          <Kbd keys={["⌘", "K"]} size="large" />
         </View>
       </Section>
     </View>

@@ -1,49 +1,49 @@
-//! 0085 LedIndicator: a panel LED in a hairline bezel with its legend; it lights with a bloom ring that spreads once (reference image 2 status LEDs, image 4 PWR / CLIP lamps).
+//! 0085 LedIndicator: a lamp over its legend for the front of a device, with a soft glow while it is on.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    motion::animate,
+    motion::{animate, state_transition},
     styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The lamp color of a [`LedIndicator`]; `accent` is the zero value.
+/// The color of a [`LedIndicator`] while it is on; `success` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LedIndicatorVariant {
-    /// Vermilion lamp (image 4 CLIP).
+    /// Green, for what runs as it should.
     #[default]
-    Accent,
-    /// Signal-green lamp (image 2 READY).
-    Signal,
-    /// Ink lamp, for a mark that must not read as an alarm.
-    Ink,
+    Success,
+    /// The primary color, for what is neither good nor bad.
+    Primary,
+    /// Red, for a fault.
+    Destructive,
 }
 
 /// The props of [`LedIndicator`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LedIndicatorProps {
-    /// The legend under the lamp, shown upper case.
+    /// The legend under the lamp.
     pub label: Prop<SharedString>,
-    /// Lit.
+    /// The lamp is on.
     #[prop(default)]
     pub lit: Prop<bool>,
-    /// What screen readers hear after the legend while it is lit.
+    /// What screen readers say after the legend while it is on.
     #[prop(default)]
     pub on: Prop<SharedString>,
-    /// What screen readers hear after the legend while it is dark.
+    /// What screen readers say after the legend while it is off.
     #[prop(default)]
     pub off: Prop<SharedString>,
-    /// The lamp color.
+    /// The color while it is on.
     #[prop(default)]
     pub variant: Prop<LedIndicatorVariant>,
-    /// The lamp: 12, 8 or 16 pt.
+    /// The lamp: 8, 12 or 16 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The lamp side at `size`.
+/// The lamp's side at `size`.
 fn lamp(size: Size) -> Points {
     match size {
         Size::Small => space::S2,
@@ -52,42 +52,43 @@ fn lamp(size: Size) -> Points {
     }
 }
 
-/// A lamp that turns on over `FAST`, its bloom ring spreading over `SLOW`.
+/// Where the glow has faded out: the circle its corners round off.
+const FADED: f32 = 0.7;
+
+/// A lamp, hollow while off, that lights up over `FAST`; its legend is brighter while it is on.
 #[component]
 pub fn LedIndicator(props: LedIndicatorProps) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
-    let glow = animated_value(if props.lit.get_untracked() { 1.0 } else { 0.0 });
-    let bloom = animated_value(0.0);
-    effect(move || {
-        let on = props.lit.get();
-        animate(&glow, if on { 1.0 } else { 0.0 }, motion::FAST, motion::OUT);
-        if on && !reduce_motion() {
-            bloom.set(0.0);
-            bloom.timing(1.0, motion::SLOW, motion::OUT);
-        }
-    });
-    let tone = move || match variant.get() {
-        LedIndicatorVariant::Accent => color::primary(),
-        LedIndicatorVariant::Signal => color::success(),
-        LedIndicatorVariant::Ink => color::foreground(),
+    let lit = props.lit;
+    let light = animated_value(if lit.get_untracked() { 1.0 } else { 0.0 });
+    effect(move || animate(&light, if lit.get() { 1.0 } else { 0.0 }, motion::FAST, motion::STANDARD));
+    let tone = move || match props.variant.get() {
+        LedIndicatorVariant::Success => color::success(),
+        LedIndicatorVariant::Primary => color::primary(),
+        LedIndicatorVariant::Destructive => color::destructive(),
     };
-    let side = move || lamp(size.get());
+    let side = move || lamp(props.size.get());
+    let glow = view()
+        .absolute()
+        .inset(move || -side() / 2.0)
+        .rounded(radius::FULL)
+        .bg_radial()
+        .gradient_from(move || tone().opacity(opacity::RING))
+        .gradient_to(move || tone().opacity(0.0))
+        .gradient_to_position(percentage(FADED))
+        .bind_opacity(&light);
+    let body = view()
+        .size(side)
+        .rounded(radius::FULL)
+        .border(stroke::BORDER)
+        .border_color(color::input)
+        .bg(color::muted)
+        .child(view().absolute().inset(-stroke::BORDER).rounded(radius::FULL).bg(tone).bind_opacity(&light));
+    let legend = typeset(text(props.label).number_of_lines(1), text::CAPTION).text_color(move || if lit.get() { color::foreground() } else { color::muted_foreground() });
     view()
         .accessible(true)
-        .label(move || SharedString::from(format!("{} {}", props.label.get(), if props.lit.get() { props.on.get() } else { props.off.get() })))
+        .label(move || SharedString::from(format!("{} {}", props.label.get(), if lit.get() { props.on.get() } else { props.off.get() }).trim().to_string()))
         .items_center()
-        .gap(space::S1)
-        .child(
-            view()
-                .relative()
-                .size(move || side() + space::S1)
-                .items_center()
-                .justify_center()
-                .rounded(radius::FULL)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .child(view().absolute().size(side).rounded(radius::FULL).border(stroke::BORDER).border_color(tone).bind_transform(TransformKind::Scale, &bloom.interpolate(&[0.0, 1.0], &[1.0, 2.2])).bind_opacity(&bloom.interpolate(&[0.0, 0.1, 1.0], &[0.0, 0.9, 0.0])))
-                .child(view().size(side).rounded(radius::FULL).bg(color::muted).child(view().size_full().rounded(radius::FULL).bg(tone).bind_opacity(&glow))),
-        )
-        .child(typeset(text(props.label).number_of_lines(1), text::CAPTION).text_color(color::foreground))
+        .gap(space::S2)
+        .child(view().relative().child(glow).child(body))
+        .child(state_transition(legend))
 }

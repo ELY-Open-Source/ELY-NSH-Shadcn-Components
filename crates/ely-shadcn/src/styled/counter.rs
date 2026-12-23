@@ -1,100 +1,63 @@
-//! 0086 Counter: a tally in boxed digit cells; a changed digit rolls in its cell and the cell frame flashes vermilion (reference image 4 LCD counters, image 7 order book cells).
+//! 0086 Counter: a tally of a fixed number of digits that roll as it goes up, in a row or on tiles.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    motion::animate,
-    styled::{text::typeset, text_field::caption},
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    styled::number_display::{around, figure, rolling},
+    tokens::{color, opacity, radius, space},
 };
 
-/// The look of a [`Counter`]; `cells` is the zero value.
+/// The look of a [`Counter`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CounterVariant {
-    /// Card cells framed in hairline ink.
+    /// The digits in a row.
     #[default]
+    Default,
+    /// Each digit on a quiet tile.
     Cells,
-    /// Ink cells with bone digits, an LCD.
-    Ink,
 }
 
 /// The props of [`Counter`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CounterProps {
-    /// What it counts, above the cells; screen readers hear it with the count.
+    /// What it counts, above the digits; screen readers hear it with the count.
     pub label: Prop<SharedString>,
-    /// The count; above what the cells hold it shows all nines.
+    /// The count; one with more digits than `places` shows all nines and a plus.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// How many digit cells.
+    /// How many digits it shows, 1 to 9; faint zeros stand before a shorter count.
     #[prop(default = 4)]
     pub places: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<CounterVariant>,
-    /// The digit type: 28, 20 or 40 pt.
+    /// The type of the digits: 18, 24 or 36 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The digit type at `size`.
-fn face(size: Size) -> TypeStyle {
-    match size {
-        Size::Small => TypeStyle { ..text::H3 },
-        Size::Default => text::STAT,
-        Size::Large => TypeStyle { font: text::STAT.font, ..text::STAT_LARGE },
-    }
-}
+/// The most digits of a counter: every count of that many fits its type.
+const PLACES: u32 = 9;
 
-/// A counter; a changed digit rolls over `SLOW` and its frame flashes over `EMPHASIS`.
+/// A tally; screen readers hear the label and the whole count.
 #[component]
 pub fn Counter(props: CounterProps) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
-    let ink = move || variant.get() == CounterVariant::Ink;
-    let shown = computed(move || {
-        let places = props.places.get().clamp(1, 9);
-        let cap = 10u32.pow(places) - 1;
-        format!("{:0w$}", props.value.get().min(cap), w = places as usize)
-    });
-    let cells = dynamic(move || {
-        let style = face(size.get());
-        let lh = style.line_height;
-        let places = props.places.get().clamp(1, 9) as usize;
-        view().flex_row().gap(space::S1).children(
-            (0..places)
-                .map(|i| {
-                    let digit = move || shown.with(|s| s.chars().nth(i).and_then(|c| c.to_digit(10)).unwrap_or(0)) as f32;
-                    let (roll, flash, last) = (animated_value(digit()), animated_value(0.0), signal(digit()));
-                    effect(move || {
-                        let d = digit();
-                        if last.get_untracked() != d {
-                            last.set(d);
-                            animate(&roll, d, motion::SLOW, motion::OUT);
-                            flash.set(1.0);
-                            animate(&flash, 0.0, motion::EMPHASIS, motion::OUT);
-                        }
-                    });
-                    view()
-                        .relative()
-                        .h(lh)
-                        .px(space::S1)
-                        .rounded(radius::SM)
-                        .border(stroke::BORDER)
-                        .border_color(move || if ink() { color::border() } else { color::foreground() })
-                        .bg(move || if ink() { color::card() } else { color::card() })
-                        .overflow_hidden()
-                        .child(view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[0.0, 9.0], &[0.0, -9.0 * lh.0])).children((0..10).map(|d| typeset(text(d.to_string()), style).h(lh).text_color(move || if ink() { color::primary() } else { color::foreground() })).collect::<Vec<_>>()))
-                        .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).bottom(space::S0).rounded(radius::SM).border(stroke::BORDER).border_color(color::primary).bind_opacity(&flash))
-                })
-                .collect::<Vec<_>>(),
-        )
-    });
+    let tiles = move || props.variant.get() == CounterVariant::Cells;
+    let places = move || props.places.get().clamp(1, PLACES);
+    let shown = move || {
+        let (value, most) = (props.value.get(), 10_u32.pow(places()) - 1);
+        let plus = if value > most { "+" } else { "" };
+        format!("{:0width$}{plus}", value.min(most), width = places() as usize)
+    };
+    let counted = move || props.value.get().max(1).ilog10() as i32 + 1;
+    let tone = move |place: i32| if place > counted() { color::muted_foreground().opacity(opacity::DISABLED) } else { color::foreground() };
+    let tile = move |digit: View| digit.style_when(tiles, |s| s.px(space::S1_5).py(space::S0_5).rounded(radius::MD).bg(color::muted));
     view()
-        .accessible(true)
-        .label(move || SharedString::from(format!("{} {}", props.label.get(), props.value.get())))
         .gap(space::S1)
         .items_start()
-        .child(caption(text(props.label).number_of_lines(1)))
-        .child(cells)
+        .accessible(true)
+        .label(move || SharedString::from(format!("{} {}", props.label.get(), props.value.get())))
+        .child(around(text(props.label).number_of_lines(1)))
+        .child(rolling(shown, move || figure(props.size.get()), tone, tile).items_center().gap(move || if tiles() { space::S1 } else { space::S0 }))
 }

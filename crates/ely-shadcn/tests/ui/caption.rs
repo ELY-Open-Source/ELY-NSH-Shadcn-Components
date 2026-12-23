@@ -1,7 +1,7 @@
-//! 0062 Caption: the figure number and the line show in both looks; a word too wide to sit beside the number moves the line under it.
+//! 0062 Caption: the figure's number and the line show in both looks, a note behind a mark; a word too wide to sit beside the number moves the line under it.
 
 use ely_nsh_shadcn::{CaptionVariant, caption};
-use nsh_core::prelude::*;
+use nsh_core::{ViewKind, prelude::*};
 
 use crate::{start, start_desktop};
 
@@ -17,6 +17,7 @@ fn Probe() -> impl IntoElement {
 fn both_looks_show_their_lines() {
     let (app, _) = start::<Probe>();
     assert!(app.shows("response") && app.shows("fig. 4") && app.shows("leader"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().layout_nodes().iter().filter(|n| n.kind == ViewKind::Canvas).count(), 1, "only the note has a mark");
 }
 
 #[test]

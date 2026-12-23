@@ -1,92 +1,70 @@
-//! 0076 Spinner: work under way as eight blocks lit in turn around a square, four bars rising in turn, or a scanning row of dots (reference image 2 HOLDBUTTON PROGRESSIVE SEGMENTS, image 1 dot grid).
+//! 0076 Spinner: something is under way: a turning arc, or quiet bars or dots.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    tokens::{color, dot, motion, radius, space, stroke},
+    styled::icon::{IconGlyph, icon, side},
+    tokens::{color, motion, radius},
 };
 
-/// The look of a [`Spinner`]; `blocks` is the zero value.
+/// The look of a [`Spinner`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SpinnerVariant {
-    /// Eight blocks around a square, lit one after another clockwise.
+    /// An arc that turns, in the text color around it.
     #[default]
-    Blocks,
-    /// Four bars rising one after another, a level meter.
+    Default,
+    /// Three bars that rise one after another.
     Bars,
-    /// Five dots scanning left to right (image 1 dot grid).
+    /// Three dots that light up one after another.
     Dots,
 }
 
 /// The props of [`Spinner`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SpinnerProps {
-    /// What screen readers hear while it runs.
+    /// What screen readers say: what is under way.
     pub label: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SpinnerVariant>,
-    /// The side: 16, 12 or 24 pt.
+    /// The side: 16, 20 or 24 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The block side at `size`; three blocks and two gaps make the spinner.
-fn cell(size: Size) -> Points {
-    match size {
-        Size::Small => space::S1,
-        Size::Default => space::S1 + stroke::BORDER / 2.0,
-        Size::Large => space::S2,
-    }
-}
+/// The bars or dots of the quiet looks.
+const PARTS: usize = 3;
 
-/// Grid slots of the eight blocks, clockwise from the top left.
-const RING: [(usize, usize); 8] = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)];
+/// The share of the side one of them takes across.
+const PART: f32 = 0.2;
 
-/// A spinner; each part runs `PULSE` long, started `PULSE / n` after the one before; reduced motion holds them half lit.
+/// How low a bar sinks, and how faint a dot gets.
+const LOW: f32 = 0.3;
+
+/// A spinner; it stands still while motion is reduced.
 #[component]
 pub fn Spinner(props: SpinnerProps) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
-    let beat = move |i: usize, n: usize, low: f32| {
-        let v = animated_value(if reduce_motion() { 0.5 } else { low });
+    let side = move || side(props.size.get());
+    let beat = |part: usize| {
+        let beat = animated_value(1.0);
         if !reduce_motion() {
-            v.keyframes([Keyframe::new(1.0), Keyframe::new(low), Keyframe::new(low)], KeyframeTiming::new(motion::PULSE).delay(motion::PULSE * i as f32 / n as f32).infinite());
+            let timing = KeyframeTiming::new(motion::TICK).delay(motion::FAST * part as f32).easing(motion::STANDARD).infinite();
+            beat.keyframes([Keyframe::new(LOW), Keyframe::new(1.0), Keyframe::new(LOW)], timing);
         }
-        v
+        beat
     };
-    let body = dynamic(move || {
-        let side = cell(size.get());
-        match variant.get() {
-            SpinnerVariant::Blocks => {
-                let lit: Vec<_> = (0..RING.len()).map(|i| beat(i, RING.len(), 0.15)).collect();
-                view()
-                    .gap(stroke::BORDER)
-                    .children((0..3).map(|r| {
-                        view().flex_row().gap(stroke::BORDER).children((0..3).map(|c| {
-                            let block = view().size(side);
-                            match RING.iter().position(|&slot| slot == (r, c)) {
-                                Some(i) => block.bg(color::foreground).bind_opacity(&lit[i]),
-                                None => block,
-                            }
-                        }).collect::<Vec<_>>())
-                    }).collect::<Vec<_>>())
-                    .into_element()
-            }
-            SpinnerVariant::Bars => view()
-                .flex_row()
-                .items_end()
-                .gap(stroke::BORDER)
-                .h(side * 3.0 + stroke::BORDER * 2.0)
-                .children((0..4).map(|i| view().w(side / 2.0 + stroke::BORDER).h_full().bg(color::primary).origin_bottom().bind_transform(TransformKind::ScaleY, &beat(i, 4, 0.25))).collect::<Vec<_>>())
-                .into_element(),
-            SpinnerVariant::Dots => view()
-                .flex_row()
-                .items_center()
-                .gap(dot::DIAMETER / 2.0)
-                .children((0..5).map(|i| view().size(dot::DIAMETER).rounded(radius::FULL).bg(color::foreground).bind_opacity(&beat(i, 5, 0.2))).collect::<Vec<_>>())
-                .into_element(),
+    let row = move || view().size(side).flex_row().items_center().justify_between();
+    let body = dynamic(move || match props.variant.get() {
+        SpinnerVariant::Default => view().style_when(|| !reduce_motion(), |s| s.animate_spin()).child(icon().glyph(IconGlyph::Loader).size(props.size)),
+        SpinnerVariant::Bars => {
+            let bar = |part| view().w(relative(PART)).h_full().rounded(radius::FULL).bg(color::foreground).bind_transform(TransformKind::ScaleY, &beat(part));
+            row().children((0..PARTS).map(bar).collect::<Vec<_>>())
+        }
+        SpinnerVariant::Dots => {
+            let dot = |part| view().w(relative(PART)).aspect_square().rounded(radius::FULL).bg(color::foreground).bind_opacity(&beat(part));
+            row().children((0..PARTS).map(dot).collect::<Vec<_>>())
         }
     });
-    view().accessible(true).role(AccessibilityRole::Progressbar).label(props.label).child(body)
+    view().accessible(true).role(AccessibilityRole::Progressbar).label(props.label).self_start().child(body)
 }

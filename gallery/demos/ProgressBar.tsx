@@ -3,23 +3,34 @@ import { Button, ProgressBar } from "ely/shadcn";
 import { copy } from "../copy/feedback";
 import { Section } from "../section";
 
-/** 0077 ProgressBar: the fill slides to each new value; cells light up to it; the scan look runs while the end is unknown. */
+const STEP = 20;
+
+/** 0077 ProgressBar: an upload, a share of an allowance and a wait of unknown length. */
 export function Demo() {
-  const value = signal(35);
+  const sent = signal(40);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <ProgressBar label={copy.progress.label} value={value()} format={copy.progress.value} />
-          <ProgressBar label={copy.progress.label} value={value()} format={copy.progress.value} variant="segments" />
-          <ProgressBar label={copy.progress.scan} variant="indeterminate" />
-          <Button label={copy.progress.label} variant="outline" onPress={() => value.set((value() + 20) % 120)} />
+        <View class="w-full max-w-md items-start gap-8">
+          <View class="w-full gap-4">
+            <ProgressBar label={copy.progress.label} value={sent()} format={copy.progress.value} />
+            <View class="flex-row">
+              <Button label={copy.progress.next} variant="outline" size="small" onPress={() => sent.set(sent() < 100 ? sent() + STEP : 0)} />
+            </View>
+          </View>
+          <View class="w-full">
+            <ProgressBar label={copy.progress.quota} value={72.4} format={copy.progress.value} variant="segments" />
+          </View>
+          <View class="w-full">
+            <ProgressBar label={copy.progress.waiting} variant="indeterminate" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <ProgressBar label={copy.progress.label} value={value()} size="small" />
-          <ProgressBar label={copy.progress.label} value={value()} size="large" />
+        <View class="w-full max-w-md gap-6">
+          <ProgressBar label={copy.progress.label} value={sent()} size="small" />
+          <ProgressBar label={copy.progress.label} value={sent()} />
+          <ProgressBar label={copy.progress.label} value={sent()} size="large" />
         </View>
       </Section>
     </View>
