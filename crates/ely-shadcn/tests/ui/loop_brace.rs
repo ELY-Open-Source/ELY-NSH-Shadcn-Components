@@ -30,3 +30,19 @@ fn keys_move_the_loop() {
     assert!(app.settle());
     assert!(app.shows("said:change 1 5") && app.shows("BAR 2–5"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    ely_nsh_shadcn::loop_brace().label("loop")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[test]
+fn a_screen_reader_can_read_and_step_it() {
+    let (_, seen) = crate::start::<Bare>();
+    assert_eq!(crate::stuck_adjustables(&seen.lock().unwrap()), Vec::<String>::new());
+}

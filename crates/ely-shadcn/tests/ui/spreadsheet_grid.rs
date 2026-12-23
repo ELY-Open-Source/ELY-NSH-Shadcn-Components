@@ -35,3 +35,12 @@ fn a_cell_selects_and_the_bar_writes_it() {
     assert!(app.shows("said:Select(0, 1);Edit(0, 1, \"\");Edit(0, 1, \"7\");Select(1, 1);") && app.shows("10"), "{:?}", app.screen().texts());
 }
 
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::spreadsheet_grid().label("sheet")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

@@ -10,6 +10,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
+        metronome::tempo,
         text_field::caption,
     },
     tokens::{color, motion, opacity, radius, space, stroke},
@@ -85,7 +86,7 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
     let name = move |i: usize| props.patterns.with(|p| p.get(i).cloned().unwrap_or_default());
     let (playing, queued) = (signal(props.value.get_untracked()), signal(None::<u32>));
     effect(move || playing.set(props.value.get()));
-    let bar_ms = move || 4.0 * 60000.0 / props.tempo.get().clamp(20.0, 300.0);
+    let bar_ms = move || 4.0 * 60000.0 / tempo(props.tempo.get());
     let (sweep, blink) = (animated_value(0.0), animated_value(1.0));
     let restart = move || {
         if reduce_motion() {
@@ -97,8 +98,9 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
         let ms = bar_ms();
         restart();
         set_interval(Duration::from_millis(ms as u64), move || {
-            if let Some(next) = queued.get_untracked() {
-                queued.set(None);
+            let next = queued.get_untracked();
+            queued.set(None);
+            if let Some(next) = next.filter(|&n| (n as usize) < props.patterns.with_untracked(Vec::len)) {
                 playing.set(next);
                 restart();
                 cx.emit(PatternGridEvent::Change(next));

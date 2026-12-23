@@ -270,8 +270,14 @@ pub(crate) fn evaluate(source: &str, functions: &[SharedString], lookup: &dyn Fn
     (parser.at == parser.tokens.len() && value.is_finite()).then_some(value)
 }
 
-/// A number to read: up to four decimals without trailing zeros, a smaller one in powers of ten.
+/// Where a number is too long to write out.
+const LONG: f64 = 1e15;
+
+/// A number to read: up to four decimals without trailing zeros, a smaller or very large one in powers of ten.
 pub(crate) fn readout(value: f64) -> String {
+    if value.abs() >= LONG {
+        return format!("{value:.2e}");
+    }
     let fixed = format!("{value:.4}");
     match fixed.trim_end_matches('0').trim_end_matches('.') {
         "0" | "-0" if value != 0.0 => format!("{value:.2e}"),
@@ -397,4 +403,21 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
         .child(when(move || wrong.get(), move || hint_line(text(move || word(0)), Prop::from(true))))
         .child(when(move || !inline() && !wrong.get(), reading))
         .child(when(move || suggested.get(), list))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::readout;
+
+    #[test]
+    fn every_result_reads_short_and_close() {
+        // Past 1.79e308 the rounded digits stand for no `f64`.
+        for value in (0..u64::MAX).step_by(4_503_599_627_370_449).map(f64::from_bits).filter(|v| v.abs() < 1.79e308) {
+            let shown = readout(value);
+            assert!(shown.len() <= 21, "{value:e} reads {shown}");
+            let back: f64 = shown.parse().unwrap();
+            assert!((back - value).abs() <= value.abs() * 0.01 + 0.000_05, "{value:e} reads {shown}");
+        }
+        assert_eq!([0.0, -0.0, 1200.5, 0.00001].map(readout), ["0", "0", "1200.5", "1.00e-5"]);
+    }
 }

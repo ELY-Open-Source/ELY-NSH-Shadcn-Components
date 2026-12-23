@@ -10,7 +10,7 @@ use crate::{
         form::frame,
         knob::paint,
         qr_code::{dark, light},
-        text::{fill, typeset},
+        text::{fill, measure, typeset},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
 };
@@ -89,7 +89,7 @@ pub(crate) fn seam() -> AdaptiveColor {
 /// The note name and octave of a MIDI pitch, middle C as C4.
 pub(crate) fn note_name(pitch: u32) -> String {
     const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-    format!("{}{}", NAMES[(pitch % 12) as usize], pitch as i32 / 12 - 1)
+    format!("{}{}", NAMES[(pitch % 12) as usize], (pitch / 12) as i32 - 1)
 }
 
 /// A dragged note follows the finger and snaps to the grid; with the focus, the arrow keys move a cursor and Enter or Space draws or erases there.
@@ -103,7 +103,7 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let low = move || props.value.get().min(127 - ROWS + 1);
     let notes = signal(Vec::<(u32, u32, u32)>::new());
-    effect(move || notes.set(props.notes.with(|n| n.chunks_exact(3).map(|c| (c[0], c[1].min(STEPS - 1), c[2].clamp(1, STEPS))).collect())));
+    effect(move || notes.set(props.notes.with(|n| n.chunks_exact(3).map(|c| (c[0], c[1].min(STEPS - 1), c[2])).map(|(p, s, l)| (p, s, l.clamp(1, STEPS - s))).collect())));
     let (wide, fresh, dragging) = (signal(0.0f32), signal(None::<(u32, u32)>), signal(false));
     let col = move || (wide.get() / STEPS as f32).max(1.0);
     let cursor = signal((untracked(low), 0u32));
@@ -196,7 +196,7 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
         };
         view()
             .accessible(true)
-            .label(move || fill(&word(0), &[("note", &note_name(pitch)), ("beat", &format!("{}.{}", step / BEATS + 1, step % BEATS + 1))]))
+            .label(move || if word(0).is_empty() { note_name(pitch).into() } else { fill(&word(0), &[("note", &note_name(pitch)), ("beat", &format!("{}.{}", step / BEATS + 1, step % BEATS + 1))]) })
             .absolute()
             .left(px(step as f32 * c + stroke::BORDER.0))
             .top(px((base + ROWS - 1 - pitch) as f32 * r) + stroke::BORDER)
@@ -241,12 +241,15 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
             tap(pitch, step);
         })
         .child(grid)
-        .child(dynamic(move || view().absolute().inset(space::S0).children(notes.get().into_iter().map(note)).into_element()))
+        .child(dynamic(move || view().absolute().inset(space::S0).children(notes.get().into_iter().filter(|n| (low()..low() + ROWS).contains(&n.0)).map(note)).into_element()))
         .child(spot)
         .child(dynamic(move || notes.with(Vec::is_empty).then(hint)));
     let caption = |words: Text| typeset(words, text::CAPTION).tabular_nums().text_color(color::muted_foreground);
+    // The legend stands over the numbers where the last beat has no room for both.
+    let crowded = move || wide.get() > 0.0 && !word(1).is_empty() && measure(&word(1), text::CAPTION) + space::S4.0 > wide.get() / BEATS as f32;
     let beats = view()
         .flex_row()
+        .style_when(crowded, |s| s.pt(text::CAPTION.line_height))
         .pl(KEYS + stroke::BORDER * 2.0)
         .children((1..=BEATS).map(|beat| caption(text(beat.to_string())).flex_1()))
         .child(view().absolute().top(space::S0).right(space::S0).child(caption(text(move || word(1)))));

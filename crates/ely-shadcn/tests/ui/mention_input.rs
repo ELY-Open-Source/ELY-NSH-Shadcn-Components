@@ -80,3 +80,13 @@ fn escape_closes_the_list_and_return_then_submits() {
     assert!(app.settle());
     assert!(app.shows("said:submit at @"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::mention_input().label("comment").value("hi @").people(vec!["".into(), "Mira".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

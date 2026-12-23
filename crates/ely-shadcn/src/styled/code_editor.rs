@@ -15,9 +15,9 @@ use crate::{
     styled::{
         copy_button::{CopyButtonVariant, copy_button},
         icon::{IconGlyph, IconVariant, icon},
-        look::ringed,
+        look::{named, ringed},
         rich_text_editor::part,
-        text::typeset,
+        text::{fill, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
@@ -152,7 +152,7 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
             .items_center()
             .gap(space::S2)
             .child(when(move || copied.get(), said))
-            .child(copy_button().value(move || typed.get()).label(move || word(2)).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(copy))
+            .child(named(move || word(2), move || copy_button().value(move || typed.get()).label(move || word(2)).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(copy)))
     };
     let header = move || {
         view()
@@ -188,9 +188,9 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
             }
         })
         .h(move || text::CODE.line_height * rows(props.size.get()));
-    let place = move || SharedString::from(word(0).replace("{line}", &caret.get().0.to_string()).replace("{col}", &caret.get().1.to_string()));
+    let place = move || fill(&word(0), &[("line", &caret.get().0.to_string()), ("col", &caret.get().1.to_string())]);
     let quiet = |words: Text| typeset(words.number_of_lines(1), text::CAPTION).text_color(color::muted_foreground);
-    let status = view()
+    let status = move || view()
         .flex_row()
         .items_center()
         .justify_between()
@@ -212,5 +212,5 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
         .style_when(move || focused.get(), ringed)
         .child(when(panel, header))
         .child(view().relative().py(space::S3).child(editor).child(when(move || !panel(), move || view().absolute().top(space::S2).right(space::S2).child(copier()))))
-        .child(status)
+        .child(when(move || !word(0).is_empty() || !word(1).is_empty(), status))
 }

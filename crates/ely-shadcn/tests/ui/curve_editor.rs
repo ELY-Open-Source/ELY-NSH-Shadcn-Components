@@ -66,3 +66,19 @@ fn points_out_of_order_out_of_range_or_unfinished_make_a_curve() {
     let point = |n: u32| app.screen().accessibility(Some(&format!("label:point {n}"))).unwrap().unwrap().value.unwrap_or_default();
     assert_eq!([point(1), point(2), point(3)], ["0.00, 0.00", "0.33, 0.20", "1.00, 1.00"]);
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::curve_editor().label("ease")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}
+
+#[test]
+fn a_screen_reader_can_read_and_step_its_points() {
+    let (_, seen) = crate::start::<Wordless>();
+    assert_eq!(crate::stuck_adjustables(&seen.lock().unwrap()), Vec::<String>::new());
+}

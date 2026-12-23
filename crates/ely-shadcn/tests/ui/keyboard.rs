@@ -33,3 +33,47 @@ fn keys_play_and_octave_shifts() {
     assert!(app.shows("said:octave 5") && app.shows("OCT 5"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:C5").unwrap());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    keyboard().label("keys")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Moved() -> impl IntoElement {
+    let (said, value) = (signal(String::new()), signal(4u32));
+    set_timeout(std::time::Duration::from_millis(300), move || value.set(5));
+    view()
+        .child(text(move || format!("said:{}", said.get())))
+        .child(keyboard().label("keys").value(move || value.get()).on_note_on(move |p: &u32| said.update(|s| s.push_str(&format!(" on {p}")))).on_note_off(move |p: &u32| said.update(|s| s.push_str(&format!(" off {p}")))))
+        .child(nsh_base::button().accessibility_label("after").h(px(44.0)).w(px(44.0)))
+}
+
+#[test]
+fn a_held_key_lets_its_own_note_go_after_the_octave_moved() {
+    let (mut app, _) = crate::start_on::<Moved>(nsh_core::time::Clock::manual(std::time::SystemTime::UNIX_EPOCH));
+    app.pause_clock().unwrap();
+    app.drag_and_hold("label:C4", point(px(0.0), px(0.0)), nsh_testing::DragOptions::default()).unwrap();
+    app.run_for(std::time::Duration::from_millis(1000)).unwrap();
+    app.drop_held().unwrap();
+    app.run_for(std::time::Duration::from_millis(100)).unwrap();
+    // The driver ends a held press as a key would, which strikes once more; a real finger does not.
+    assert!(app.screen().texts().iter().any(|t| t.starts_with("said: on 60 off 60")), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn a_typed_note_ends_though_the_focus_left() {
+    let (mut app, _) = crate::start_on::<Moved>(nsh_core::time::Clock::manual(std::time::SystemTime::UNIX_EPOCH));
+    app.set_environment("macos", |e| e.os = nsh_core::platform::Os::MacOs).unwrap();
+    app.pause_clock().unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("a").unwrap();
+    app.press_key("tab").unwrap();
+    app.run_for(std::time::Duration::from_millis(1000)).unwrap();
+    assert!(app.shows("said: on 60 off 60"), "{:?}", app.screen().texts());
+}

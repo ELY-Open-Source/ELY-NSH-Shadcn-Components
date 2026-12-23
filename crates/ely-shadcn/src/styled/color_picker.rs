@@ -14,7 +14,7 @@ use crate::{
         button::{ButtonVariant, face},
         color_swatch_picker::SWATCHES,
         icon::{IconGlyph, IconVariant, icon},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
         text_field::{caption, field_box, field_height},
     },
@@ -111,6 +111,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
     let format = signal(0_usize);
     let ratio = computed(move || contrast(picked.get(), nsh_core::prelude::color(color::card())));
     let swell = animated_value(1.0);
+    let called = move |at: usize| Some(word(at)).filter(|w| !w.is_empty()).unwrap_or_else(|| props.label.get());
     let slider = move |channel: nsh_base::ColorChannel, name: Prop<SharedString>| {
         nsh_base::color_slider()
             .color_space(nsh_base::ColorSpace::Hsb)
@@ -145,7 +146,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
         .bind_transform(TransformKind::Scale, &swell);
     let written = nsh_base::color_field()
         .format(move || FORMATS[format.get()])
-        .accessibility_label(move || Some(word(format.get())))
+        .accessibility_label(move || Some(called(format.get())))
         .flex_1()
         .min_w(space::S0)
         .h_full()
@@ -166,7 +167,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
         .text_color(color::muted_foreground)
         .child(text(move || word(format.get())).number_of_lines(1))
         .child(icon().glyph(IconGlyph::ChevronsUpDown).variant(IconVariant::Muted).size(Size::Small));
-    let dropper = face(nsh_base::color_eye_dropper(), || ButtonVariant::Outline)
+    let dropper = move || face(nsh_base::color_eye_dropper(), || ButtonVariant::Outline)
         .accessibility_label(move || Some(word(4)))
         .size(touch_height(field_height(Size::Default)))
         .flex_shrink_0()
@@ -174,7 +175,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
         .justify_center()
         .disabled_style(|s| s.hidden())
         .child(icon().glyph(IconGlyph::Eyedropper).size(Size::Small));
-    let swatches = view().flex_row().flex_wrap().justify_between().gap(space::S1).accessible(true).role(AccessibilityRole::Radiogroup).label(move || word(5)).children(SWATCHES.iter().map(|role| {
+    let swatches = view().flex_row().flex_wrap().justify_between().gap(space::S1).accessible(true).role(AccessibilityRole::Radiogroup).label(move || called(5)).children(SWATCHES.iter().map(|role| {
         nsh_base::color_swatch()
             .color(move || Some(nsh_core::prelude::color(role())))
             .size(touch_height(space::S6))
@@ -187,7 +188,8 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
     let enough = move || ratio.get() >= AA;
     let tone = move || if enough() { color::success() } else { color::destructive() };
     let small = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
-    let verdict = view()
+    let judged = move || word(if enough() { 7 } else { 8 });
+    let verdict = move || view()
         .flex_row()
         .items_center()
         .gap(space::S1)
@@ -197,7 +199,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
         .bg(move || tone().opacity(opacity::TINT))
         .text_color(tone)
         .child(icon().glyph(move || if enough() { IconGlyph::Check } else { IconGlyph::Alert }).size(Size::Small))
-        .child(typeset(text(move || word(if enough() { 7 } else { 8 })).number_of_lines(1), small));
+        .child(typeset(text(judged).number_of_lines(1), small));
     let heading = view()
         .flex_row()
         .flex_wrap()
@@ -205,7 +207,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)).flex_1())
         .child(typeset(text(move || word(6).replace("{n}", &format!("{:.1}", ratio.get()))), text::CAPTION).tabular_nums().text_color(color::muted_foreground))
-        .child(verdict);
+        .child(named(judged, verdict));
     let picker = nsh_base::color_picker()
         .value(move || Some(picked.get()))
         .format(move || FORMATS[format.get()])
@@ -229,14 +231,14 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
         .bg(color::card)
         .child(when(panel, area))
         .child(slider(nsh_base::ColorChannel::Hue, props.label))
-        .child(when(panel, move || slider(nsh_base::ColorChannel::Alpha, Prop::bind(move || word(3)))))
+        .child(when(move || panel() && !word(3).is_empty(), move || slider(nsh_base::ColorChannel::Alpha, Prop::bind(move || word(3)))))
         .child(
             view()
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
                 .child(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)).flex_1().min_w(space::S0).h(touch_height(field_height(Size::Default))).child(sample).child(written).child(forms))
-                .child(dropper),
+                .child(named(move || word(4), dropper)),
         )
         .child(swatches);
     view().w_full().gap(space::S2).child(heading).child(picker)

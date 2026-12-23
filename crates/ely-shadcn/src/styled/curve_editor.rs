@@ -5,12 +5,13 @@ use nsh_core::{AccessibilityValue, TransformKind, element::linked_signal, keymap
 use crate::{
     Size,
     adaptive::{touch_height, touch_min},
+    behavior::dial::steps,
     motion::{animate, spring},
     styled::{
         button::{ButtonVariant, face},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
         text_field::caption,
     },
@@ -268,20 +269,24 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
         let here = move || points.with(|p| p.get(i).copied()).unwrap_or_default();
         let on = move || chosen.get() == Some(i);
         let half = touch_height(space::S4).0 / 2.0;
-        let place = move || {
+        let corner = move || {
             let ((x, y), s) = (here(), span.get());
             (x as f32 * s - half, s - y as f32 * s - half)
         };
-        let (start, view_ref) = (untracked(place), element_ref());
+        let (start, view_ref) = (untracked(corner), element_ref());
         let (tx, ty, grown) = (animated_value(start.0), animated_value(start.1), animated_value(1.0));
         effect(move || {
-            let (x, y) = place();
+            let (x, y) = corner();
             let ms = if dragging.get_untracked() { motion::INSTANT } else { motion::BASE };
             animate(&tx, x, ms, motion::OUT);
             animate(&ty, y, ms, motion::OUT);
         });
         effect(move || spring(&grown, if on() { CHOSEN } else { 1.0 }, motion::SNAP));
-        view()
+        let raise = move |by: f32| {
+            let (x, y) = untracked(here);
+            place(i, (x, y + f64::from(by) / STEPS));
+        };
+        steps(view(), raise)
             .element_ref(&view_ref)
             .absolute()
             .top(space::S0)
@@ -294,7 +299,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
             .bind_transform(TransformKind::TranslateY, &ty)
             .accessible(true)
             .role(AccessibilityRole::Adjustable)
-            .label(move || SharedString::from(word(4).replace("{n}", &(i + 1).to_string())))
+            .label(move || if word(4).is_empty() { format!("{} {}", props.label.get(), i + 1).into() } else { SharedString::from(word(4).replace("{n}", &(i + 1).to_string())) })
             .accessibility_value(move || {
                 let (x, y) = here();
                 AccessibilityValue { text: Some(format!("{x:.2}, {y:.2}").into()), ..AccessibilityValue::default() }
@@ -375,14 +380,14 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
     let aside = view()
         .gap(space::S1)
         .style_with(move |s| if beside.get() { s.w(ASIDE).self_stretch() } else { s.w(side(props.size.get())).max_w(relative(1.0)).flex_row().flex_wrap() })
-        .child(dynamic(move || (0..PRESETS.len().min(props.presets.with(Vec::len))).map(preset).collect::<Vec<_>>()))
+        .child(dynamic(move || (0..PRESETS.len()).filter(|&k| props.presets.with(|p| p.get(k).is_some_and(|name| !name.is_empty()))).map(preset).collect::<Vec<_>>()))
         .child(view().flex_1())
         .child(
             view()
                 .flex_row()
                 .gap(if is_desktop() { space::S1 } else { space::S3 })
-                .child(point_button(IconGlyph::Plus, 2, Prop::bind(move || count.get() >= MAX)).on_press(halve))
-                .child(point_button(IconGlyph::Minus, 3, Prop::bind(move || !chosen.get().is_some_and(inner))).on_press(remove)),
+                .child(named(move || word(2), move || point_button(IconGlyph::Plus, 2, Prop::bind(move || count.get() >= MAX)).on_press(halve)))
+                .child(named(move || word(3), move || point_button(IconGlyph::Minus, 3, Prop::bind(move || !chosen.get().is_some_and(inner))).on_press(remove))),
         );
     let reading = move || chosen.get().and_then(|i| points.with(|p| p.get(i).copied())).map(|(x, y)| format!("{} {x:.2} · {} {y:.2}", word(0), word(1))).unwrap_or_default();
     let heading = view()

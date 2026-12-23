@@ -10,9 +10,10 @@ use crate::{
         button::{ButtonVariant, face},
         keyboard::sounding,
         knob::paint,
+        look::named,
         piano_roll::{SHARP, seam, sharp},
         qr_code::{dark, light},
-        text::{fill, typeset},
+        text::{fill, measure, typeset},
         toggle_button::{ToggleButtonVariant, toggle_button},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -190,7 +191,7 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
             }))
             .into_element()
     };
-    let strummer = toggle_button().label(move || word(1)).pressed(move || strum.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+    let strummer = move || toggle_button().label(move || word(1)).pressed(move || strum.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
         strum.set(*on);
         cx.emit(ChordPadEvent::Strum(*on));
     });
@@ -202,13 +203,14 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
             .into_element()
     };
     let keyboard = view().relative().w(KEY * NATURALS as f32 + stroke::BORDER * 2.0).h(LONG + stroke::BORDER * 2.0).overflow_hidden().rounded(radius::SM).border(stroke::BORDER).border_color(color::border).bg(light).child(keys).child(dynamic(marks));
+    let key = move || fill(&word(0), &[("key", &props.value.get())]);
     let head = view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .gap(space::S3)
         .child(keyboard)
-        .child(typeset(text(move || fill(&word(0), &[("key", &props.value.get())])).number_of_lines(1), text::LABEL).flex_1().text_color(color::foreground))
-        .child(strummer);
+        .child(typeset(text(key).number_of_lines(1), text::LABEL).flex_1().min_w(move || px(measure(&key(), text::LABEL).ceil())).text_color(color::foreground))
+        .child(named(move || word(1), strummer));
     view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S3).child(head).child(dynamic(grid))
 }

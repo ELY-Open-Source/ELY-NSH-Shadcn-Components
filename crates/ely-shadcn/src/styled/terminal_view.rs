@@ -11,7 +11,7 @@ use crate::{
         formula_input::syntax,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::ringed,
+        look::{named, ringed},
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
@@ -22,7 +22,7 @@ pub enum TerminalViewVariant {
     /// A bordered card, the connection and the buttons over the console.
     #[default]
     Panel,
-    /// The console alone on a quiet fill, the buttons at its top right.
+    /// The console on a quiet fill, the connection and the buttons over it at the right, no line between.
     Bare,
 }
 
@@ -61,7 +61,7 @@ pub enum TerminalViewEvent {
     Clear,
 }
 
-/// Returns to the start of the line and empties it, and rubs out the character before the cursor.
+/// Returns to the start of the line and empties it, and rubs out the narrow character before the cursor.
 const WIPE: &str = "\r\x1b[K";
 const RUB: &str = "\x08 \x08";
 
@@ -134,8 +134,11 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
                     cx.emit(TerminalViewEvent::Command(draft.replace(String::new())));
                 }
                 '\x7f' | '\x08' => {
-                    if draft.with(|d| d.pop().is_some()) {
-                        write(RUB);
+                    // Only ASCII is sure to be one cell wide; after others the line is written again.
+                    match draft.with(|d| d.pop()) {
+                        Some(gone) if gone.is_ascii() => write(RUB),
+                        Some(_) => write(&format!("{WIPE}{}{}", props.prompt.get_untracked(), draft.with(|d| d.clone()))),
+                        None => {}
                     }
                 }
                 c if !c.is_control() => {
@@ -155,23 +158,20 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
     };
     let seen = animated_value(if props.connected.get_untracked() { 1.0 } else { opacity::DISABLED });
     effect(move || animate(&seen, if props.connected.get() { 1.0 } else { opacity::DISABLED }, motion::BASE, motion::OUT));
-    let state = move || {
-        badge()
-            .label(move || word(if props.connected.get() { 2 } else { 3 }))
-            .variant(move || if props.connected.get() { BadgeVariant::Live } else { BadgeVariant::Secondary })
-    };
+    let said = move || word(if props.connected.get() { 2 } else { 3 });
+    let state = move || named(said, move || badge().label(said).variant(move || if props.connected.get() { BadgeVariant::Live } else { BadgeVariant::Secondary }));
     let buttons = move || {
         view()
             .flex_row()
             .items_center()
             .gap(if is_desktop() { space::S1 } else { space::S3 })
-            .child(copy_button().value(transcript).label(move || word(1)).variant(CopyButtonVariant::Ghost).size(Size::Small))
-            .child(icon_button().glyph(IconGlyph::Trash).label(move || word(0)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(clear))
+            .child(named(move || word(1), move || copy_button().value(transcript).label(move || word(1)).variant(CopyButtonVariant::Ghost).size(Size::Small)))
+            .child(named(move || word(0), move || icon_button().glyph(IconGlyph::Trash).label(move || word(0)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(clear)))
     };
     let header = move || {
         view().flex_row().items_center().justify_between().h(size::HEADER).pl(space::S3).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(state()).child(buttons())
     };
-    let corner = move || view().absolute().top(space::S2).right(space::S2).flex_row().items_center().gap(space::S2).rounded(radius::MD).bg(color::muted).child(state()).child(buttons());
+    let corner = move || view().flex_row().items_center().justify_end().gap(space::S2).pt(space::S2).pr(space::S2).child(state()).child(buttons());
     let screen = nsh_base::terminal()
         .component_ref(&console)
         .font_family(text::CODE.font)
@@ -194,6 +194,6 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
         .overflow_hidden()
         .focus_within(ringed)
         .child(when(panel, header))
+        .child(when(move || !panel() && (0..4).any(|at| !word(at).is_empty()), corner))
         .child(view().h(move || text::CODE.line_height * rows(props.size.get()) + space::S3 * 2.0).px(space::S4).py(space::S3).bind_opacity(&seen).child(screen))
-        .child(when(move || !panel(), corner))
 }

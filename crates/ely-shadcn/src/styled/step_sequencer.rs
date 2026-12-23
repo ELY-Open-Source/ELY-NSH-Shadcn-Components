@@ -8,6 +8,7 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         form::frame,
+        metronome::tempo,
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -103,7 +104,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
     };
     let head = animated_value(-1.0);
     effect(move || {
-        let step_ms = 15000.0 / props.tempo.get().clamp(20.0, 300.0);
+        let step_ms = 15000.0 / tempo(props.tempo.get());
         if props.playing.get() {
             head.keyframes([Keyframe::new(0.0), Keyframe::new(STEPS as f32)], KeyframeTiming::new(step_ms * STEPS as f32).easing(motion::steps(STEPS)).infinite());
         } else {
@@ -140,7 +141,10 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         state_transition(view())
             .role(AccessibilityRole::Button)
             .accessible(true)
-            .label(move || fill(&word(0), &[("track", &name(r)), ("step", &(s + 1).to_string())]))
+            .label(move || {
+                let step = (s + 1).to_string();
+                if word(0).is_empty() { format!("{} {step}", name(r)).trim().to_string().into() } else { fill(&word(0), &[("track", &name(r)), ("step", &step)]) }
+            })
             .accessibility_state(move || AccessibilityState { selected: on(r, s), ..AccessibilityState::default() })
             .on_press(move || toggle(r, s))
             .relative()

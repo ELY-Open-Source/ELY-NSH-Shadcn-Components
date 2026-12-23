@@ -32,3 +32,24 @@ fn mode_and_latch_report() {
     assert!(app.settle());
     assert!(app.shows("said:latch true"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    ely_nsh_shadcn::arpeggiator_panel().label("arp")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Hostile() -> impl IntoElement {
+    ely_nsh_shadcn::arpeggiator_panel().label("arp").labels(vec!["Octaves".into(), "Gate".into(), "Latch".into()]).values(vec![f32::NAN, 1e9, f32::NAN, f32::NAN])
+}
+
+#[test]
+fn values_that_are_no_numbers_show_the_least() {
+    let (app, _) = crate::start::<Hostile>();
+    assert!(app.shows("5%") && app.shows("1"), "{:?}", app.screen().texts());
+}

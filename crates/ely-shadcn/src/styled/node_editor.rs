@@ -10,7 +10,7 @@ use crate::{
         button::{ButtonVariant, face},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{appear, ringed},
+        look::{appear, named, ringed},
         text::typeset,
         text_field::caption,
         whiteboard_canvas::{grid, layer},
@@ -397,8 +397,8 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         .gap(if is_desktop() { space::S1 } else { space::S3 })
         .child(caption(text(props.label).number_of_lines(1)).flex_1())
         .child(magnifier)
-        .child(action(IconGlyph::Trash, 1, IconButtonVariant::Ghost).disabled(move || chosen.get().is_none()).on_press(remove))
-        .child(action(IconGlyph::Plus, 0, IconButtonVariant::Outline).on_press(add));
+        .child(named(move || word(1), move || action(IconGlyph::Trash, 1, IconButtonVariant::Ghost).disabled(move || chosen.get().is_none()).on_press(remove)))
+        .child(named(move || word(0), move || action(IconGlyph::Plus, 0, IconButtonVariant::Outline).on_press(add)));
     let board = view()
         .relative()
         .w_full()

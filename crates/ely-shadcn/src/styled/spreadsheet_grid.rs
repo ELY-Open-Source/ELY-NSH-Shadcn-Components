@@ -2,7 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
 };
 
 use nsh_core::{AccessibilityValue, RevealOptions, ScrollAlignment, TransformKind, element::linked_signal, keymap::When, prelude::*};
@@ -85,28 +85,50 @@ struct Sheet<'a> {
 }
 
 impl Sheet<'_> {
+    fn raw(&self, at: Place) -> &str {
+        self.cells.get(at.0).and_then(|row| row.get(at.1)).map_or("", String::as_str)
+    }
+
+    /// Works out the formulas `at` needs one after another, so that a chain of any length fits the stack.
     fn worth(&self, at: Place) -> Worth {
-        if let Some(worth) = self.known.borrow().get(&at) {
-            return *worth;
-        }
-        let raw = self.cells.get(at.0).and_then(|row| row.get(at.1)).map_or("", String::as_str);
-        let Some(formula) = raw.strip_prefix('=') else {
-            return raw.trim().parse().ok().filter(|n: &f64| n.is_finite()).map_or(Worth::Words, Worth::Number);
-        };
-        // Broken until it is worked out, so that a formula that comes back to itself ends there.
-        self.known.borrow_mut().insert(at, Worth::Broken);
-        let broken = Cell::new(false);
-        let value = evaluate(formula, self.functions, &|column, row| match self.worth((row, column)) {
-            Worth::Number(n) => Some(n),
-            Worth::Words => None,
-            Worth::Broken => {
-                broken.set(true);
-                None
+        let (mut open, mut begun) = (vec![at], HashSet::new());
+        while let Some(&here) = open.last() {
+            let Some(formula) = self.raw(here).strip_prefix('=').filter(|_| !self.known.borrow().contains_key(&here)) else {
+                open.pop();
+                continue;
+            };
+            begun.insert(here);
+            let (broken, missing) = (Cell::new(false), RefCell::new(vec![]));
+            let value = evaluate(formula, self.functions, &|column, row| match self.settled((row, column)) {
+                Some(Worth::Number(n)) => Some(n),
+                Some(Worth::Words) => None,
+                // One still being worked out comes back to itself.
+                None if !begun.contains(&(row, column)) => {
+                    missing.borrow_mut().push((row, column));
+                    None
+                }
+                _ => {
+                    broken.set(true);
+                    None
+                }
+            });
+            if !broken.get() && !missing.borrow().is_empty() {
+                open.append(&mut missing.borrow_mut());
+                continue;
             }
-        });
-        let worth = value.filter(|_| !broken.get()).map_or(Worth::Broken, Worth::Number);
-        self.known.borrow_mut().insert(at, worth);
-        worth
+            self.known.borrow_mut().insert(here, value.filter(|_| !broken.get()).map_or(Worth::Broken, Worth::Number));
+            open.pop();
+        }
+        self.settled(at).unwrap_or(Worth::Broken)
+    }
+
+    /// What a cell is worth, unless it is a formula not worked out yet.
+    fn settled(&self, at: Place) -> Option<Worth> {
+        let raw = self.raw(at);
+        if raw.starts_with('=') {
+            return self.known.borrow().get(&at).copied();
+        }
+        Some(raw.trim().parse().ok().filter(|n: &f64| n.is_finite()).map_or(Worth::Words, Worth::Number))
     }
 }
 
@@ -251,7 +273,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
             .bg(move || if inside(r, c) && (r, c) != head() { color::primary().opacity(opacity::TINT) } else if ledger() && r % 2 == 1 { color::muted() } else { AdaptiveColor::TRANSPARENT })
             .accessible(true)
             .role(AccessibilityRole::Cell)
-            .label(move || SharedString::from(word(2).replace("{name}", &cell_name(c, r))))
+            .label(move || if word(2).is_empty() { cell_name(c, r).into() } else { SharedString::from(word(2).replace("{name}", &cell_name(c, r))) })
             .accessibility_value(move || AccessibilityValue { text: Some(shown.get().0.into()), ..AccessibilityValue::default() })
             .accessibility_state(move || AccessibilityState { selected: inside(r, c), invalid: broken(), ..AccessibilityState::default() })
             .focusable(false)
@@ -317,7 +339,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
         .bind_transform(TransformKind::TranslateY, &frame_y);
     let input = nsh_base::input()
         .value(move || draft.get())
-        .label(move || word(1))
+        .label(move || Some(word(1)).filter(|w| !w.is_empty()).unwrap_or_else(|| props.label.get()))
         .element_ref(&bar)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
@@ -390,4 +412,31 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
             )
             .child(status),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn worth(cells: &[&[&str]], at: Place) -> Worth {
+        let cells: Vec<Vec<String>> = cells.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect();
+        Sheet { cells: &cells, functions: &["SUM".into()], known: RefCell::default() }.worth(at)
+    }
+
+    #[test]
+    fn a_long_chain_of_formulas_is_worked_out() {
+        const LONG: usize = 5000;
+        let mut cells: Vec<Vec<String>> = (1..LONG).map(|r| vec![format!("=A{}+1", r + 1)]).collect();
+        cells.push(vec!["1".into()]);
+        let sheet = Sheet { cells: &cells, functions: &[], known: RefCell::default() };
+        assert_eq!(sheet.worth((0, 0)), Worth::Number(LONG as f64));
+    }
+
+    #[test]
+    fn formulas_share_cells_and_those_that_come_back_are_broken() {
+        assert_eq!(worth(&[&["=SUM(B1:B3)", "=B2+B3"], &["", "=B3"], &["", "2"]], (0, 0)), Worth::Number(8.0));
+        assert_eq!(worth(&[&["=B1", "=A1"]], (0, 0)), Worth::Broken);
+        assert_eq!(worth(&[&["=A1"]], (0, 0)), Worth::Broken);
+        assert_eq!(worth(&[&["=SUM(B1:B2)", "=C1"], &["", "3"]], (0, 0)), Worth::Broken);
+    }
 }

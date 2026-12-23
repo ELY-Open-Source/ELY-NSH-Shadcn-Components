@@ -273,13 +273,13 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
     let query = computed(move || line.query('@'));
     let matches = computed(move || {
         let Some((_, q)) = query.get() else { return vec![] };
-        let mut found: Vec<(usize, usize)> = props.people.with(|p| p.iter().enumerate().filter_map(|(i, name)| covered(name, &q).map(|at| (at.start.min(1), i))).collect());
+        let mut found: Vec<(usize, usize)> = props.people.with(|p| p.iter().enumerate().filter(|(_, name)| !name.is_empty()).filter_map(|(i, name)| covered(name, &q).map(|at| (at.start.min(1), i))).collect());
         found.sort_unstable();
         found.into_iter().map(|(_, i)| i).collect::<Vec<_>>()
     });
     let mentioned = computed(move || {
         let said = line.typed.get();
-        props.people.with(|p| p.iter().enumerate().filter(|(_, name)| said.contains(&format!("@{name}"))).map(|(i, _)| i).collect::<Vec<_>>())
+        props.people.with(|p| p.iter().enumerate().filter(|(_, name)| !name.is_empty() && said.contains(&format!("@{name}"))).map(|(i, _)| i).collect::<Vec<_>>())
     });
     let insert = move |i: usize| {
         let Some((back, _)) = query.get_untracked() else { return };

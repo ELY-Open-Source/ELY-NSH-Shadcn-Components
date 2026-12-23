@@ -130,13 +130,14 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
             typeset(nsh_base::text_view(), text::BODY).markdown(move || Some(typed.get())).selectable(true).px(space::S4).py(space::S3).gap(space::S2).text_color(color::card_foreground),
         )
     };
-    let tabs = nsh_base::tabs().accessibility_label(move || Some(props.label.get())).child(dynamic(move || {
+    let offered = computed(move || modes().into_iter().map(Mode::name).any(|at| !word(at).is_empty()));
+    let tabs = move || nsh_base::tabs().accessibility_label(move || Some(props.label.get())).child(dynamic(move || {
         view().flex_row().p(INSET).rounded(radius::LG).bg(color::muted).children(
-            modes().into_iter().map(move |mode| tab().label(move || word(mode.name())).selected(move || chosen.get() == mode).size(Size::Small).on_press(move || chosen.set(mode))),
+            modes().into_iter().filter(|mode| !word(mode.name()).is_empty()).map(move |mode| tab().label(move || word(mode.name())).selected(move || chosen.get() == mode).size(Size::Small).on_press(move || chosen.set(mode))),
         )
     }));
     let count = move || SharedString::from(word(3).replace("{n}", &words.get().to_string()));
-    let header = view()
+    let header = move || view()
         .flex_row()
         .items_center()
         .justify_between()
@@ -145,7 +146,7 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
         .pr(space::S4)
         .border_b(stroke::BORDER)
         .border_color(color::border)
-        .child(tabs)
+        .child(when(move || offered.get(), tabs))
         .child(typeset(text(count).number_of_lines(1), text::CAPTION).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground));
     let rule = move || view().bg(color::border).w(move || if stacked() { Length::Auto } else { stroke::BORDER.into() }).h(move || if stacked() { stroke::BORDER.into() } else { Length::Auto });
     view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
@@ -157,7 +158,7 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
             .overflow_hidden()
             .style_when(move || focused.get(), ringed)
             .on_layout(move |frame: &Bounds<Points>| wide.set(frame.size.width.0 >= WIDE))
-            .child(header)
+            .child(when(move || offered.get() || !word(3).is_empty(), header))
             .child(
                 view()
                     .style_when(move || !stacked(), |s| s.flex_row())

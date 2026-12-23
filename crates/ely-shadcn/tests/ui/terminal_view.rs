@@ -28,3 +28,44 @@ fn the_clear_key_reports_clear() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:clear"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::terminal_view().label("shell")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}
+
+#[component]
+fn Typed() -> impl IntoElement {
+    ely_nsh_shadcn::terminal_view().label("shell").prompt("$ ").connected(true)
+}
+
+#[test]
+fn a_wide_character_is_rubbed_out_whole() {
+    let (mut app, _) = start::<Typed>();
+    app.set_environment("macos", |e| e.os = nsh_core::platform::Os::MacOs).unwrap();
+    app.press_key("tab").unwrap();
+    app.type_text("label:shell", "a世").unwrap();
+    app.press_key("backspace").unwrap();
+    app.type_text("label:shell", "b").unwrap();
+    assert!(app.settle());
+    assert!(app.screen().texts().iter().any(|t| t.trim_end().ends_with("$ ab")), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Headless() -> impl IntoElement {
+    ely_nsh_shadcn::terminal_view().label("shell").prompt("$ ").connected(true).labels(vec!["clear".into(), "copy".into(), "linked".into(), "unlinked".into()]).variant(ely_nsh_shadcn::TerminalViewVariant::Bare)
+}
+
+#[test]
+fn the_buttons_of_the_bare_look_cover_no_output() {
+    let (app, _) = start::<Headless>();
+    let nodes = app.screen().layout_nodes();
+    let button = nodes.iter().find(|n| n.id == app.screen().id("label:clear").unwrap()).unwrap().bounds;
+    let console = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text.starts_with('$'))).unwrap().bounds;
+    assert!(button.origin.y + button.size.height <= console.origin.y, "button {button:?} over console {console:?}");
+}

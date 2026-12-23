@@ -59,3 +59,13 @@ fn a_slash_at_the_end_opens_the_menu_and_escape_takes_it_out() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:[a ]") && !app.shows("Divider"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::slash_menu().label("line").value("/").commands(vec!["Heading".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

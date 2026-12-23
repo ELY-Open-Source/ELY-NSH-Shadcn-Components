@@ -6,11 +6,13 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
+        look::named,
+        metronome::tempo,
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, space, stroke, text},
@@ -95,7 +97,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
         });
     };
     let queued = move |t: usize, c: Cue| cues.with(|q| q.get(t).copied().flatten() == Some(c));
-    let bar_ms = move || 4.0 * 60000.0 / props.tempo.get().clamp(20.0, 300.0);
+    let bar_ms = move || 4.0 * 60000.0 / tempo(props.tempo.get());
     let (sweep, blink) = (animated_value(0.0), animated_value(1.0));
     effect(move || {
         let ms = bar_ms();
@@ -113,7 +115,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
                 p.resize(p.len().max(due.len()), None);
                 for (t, c) in due.iter().enumerate() {
                     match c {
-                        Some(Cue::Launch(s)) => {
+                        Some(Cue::Launch(s)) if !untracked(move || clip(t, *s as usize)).is_empty() => {
                             p[t] = Some(*s);
                             cx.emit(ClipLauncherEvent::Launch(t as u32, *s));
                         }
@@ -121,7 +123,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
                             p[t] = None;
                             cx.emit(ClipLauncherEvent::Stop(t as u32));
                         }
-                        None => {}
+                        _ => {}
                     }
                 }
             });
@@ -183,13 +185,14 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .items_center()
             .justify_center()
             .px(space::S3)
+            .min_w(touch_min())
             .h(tall);
         face(button, || ButtonVariant::Secondary).child(text(name).number_of_lines(1))
     };
     let title = move |words: Text| typeset(words.number_of_lines(1), text::LABEL).text_color(color::foreground);
     let grid = move || {
         let (nt, ns) = (tracks(), scenes());
-        let column = move |t: usize| view().flex_1().min_w(TRACK).gap(space::S2).child(title(text(move || track(t)))).children((0..ns).map(move |s| place(t, s))).child(stop(t));
+        let column = move |t: usize| view().flex_1().min_w(TRACK).gap(space::S2).child(title(text(move || track(t)))).children((0..ns).map(move |s| view().accessibility_elements_hidden(move || clip(t, s).is_empty() && word(1).is_empty()).child(place(t, s)))).child(named(move || word(2), move || stop(t)));
         view()
             .flex_row()
             .w_full()
@@ -197,7 +200,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .p(stroke::RING)
             .gap(space::S2)
             .children((0..nt).map(column))
-            .child(view().gap(space::S2).child(view().h(text::LABEL.line_height)).children((0..ns).map(scene)))
+            .child(view().gap(space::S2).child(view().h(text::LABEL.line_height)).children((0..ns).map(move |s| named(move || word(0), move || scene(s)))))
             .into_element()
     };
     view().role(AccessibilityRole::Group).label(props.label).w_full().child(scroll().horizontal().scrollbar(false).m(-stroke::RING).child(dynamic(grid)))

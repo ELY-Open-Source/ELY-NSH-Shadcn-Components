@@ -8,7 +8,7 @@ use crate::{
         form::frame,
         icon::IconGlyph,
         knob::{KnobElement, knob, paint},
-        look::raised,
+        look::{named, raised},
         segmented_control::segmented_control,
         text::typeset,
         toggle_button::{ToggleButtonVariant, toggle_button},
@@ -110,9 +110,9 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
     let (mode, rate, octaves, gate, latch) = (signal(0u32), signal(0u32), signal(1u32), signal(0.5f32), signal(false));
     effect(move || {
         mode.set(pick(0, 0.0) as u32 % 4);
-        rate.set(pick(1, 1.0) as u32);
+        rate.set((pick(1, 1.0) as u32).min(props.rates.with(Vec::len).saturating_sub(1) as u32));
         octaves.set((pick(2, 1.0) as u32).clamp(1, 4));
-        gate.set(pick(3, 0.5).clamp(GATE, 1.0));
+        gate.set(pick(3, 0.5).max(GATE).min(1.0));
     });
     let notes = move || pattern(mode.get(), octaves.get());
     let head = animated_value(0.0);
@@ -156,11 +156,11 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         .bg(raised)
         .on_layout(move |b: &Bounds<Points>| room.set((b.size.width - stroke::BORDER * 2.0).0))
         .child(dynamic(preview));
-    let modes = segmented_control().label(move || word(3)).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
+    let modes = move || segmented_control().label(move || word(3)).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
         mode.set(*i);
         cx.emit(ArpeggiatorPanelEvent::Mode(*i));
     });
-    let rates = segmented_control().label(move || word(4)).items(props.rates).value(move || rate.get()).size(Size::Small).on_change(move |i: &u32| {
+    let rates = move || segmented_control().label(move || word(4)).items(props.rates).value(move || rate.get()).size(Size::Small).on_change(move |i: &u32| {
         rate.set(*i);
         cx.emit(ArpeggiatorPanelEvent::Rate(*i));
     });
@@ -181,7 +181,7 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         gate.set(*v);
         cx.emit(ArpeggiatorPanelEvent::Gate(*v));
     });
-    let hold = toggle_button().label(move || word(2)).icon(Some(IconGlyph::Lock)).pressed(move || latch.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+    let hold = move || toggle_button().label(move || word(2)).icon(Some(IconGlyph::Lock)).pressed(move || latch.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
         latch.set(*on);
         cx.emit(ArpeggiatorPanelEvent::Latch(*on));
     });
@@ -196,6 +196,6 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         .self_start()
         .max_w(widest)
         .child(screen)
-        .child(view().gap(space::S4).child(modes).child(rates))
-        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(hold))
+        .child(view().gap(space::S4).child(when(move || !props.modes.with(Vec::is_empty), modes)).child(when(move || !props.rates.with(Vec::is_empty), rates)))
+        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(named(move || word(2), hold)))
 }

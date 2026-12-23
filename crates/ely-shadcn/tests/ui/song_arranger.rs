@@ -41,3 +41,25 @@ fn select_and_move_blocks() {
     assert!(app.shows("said:move 0 1"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:INTRO on DRUMS, bar 2").unwrap());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    song_arranger().label("song").sections(vec!["INTRO".into()]).tracks(vec!["DRUMS".into()]).values(vec![0, 0, 0, 4])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Hostile() -> impl IntoElement {
+    song_arranger().label("song").sections(vec!["INTRO".into()]).tracks(vec!["DRUMS".into()]).labels(vec!["{bars}".into(), "{section} {track} {bar}".into()]).values(vec![0, 0, u32::MAX, u32::MAX, 0, 9, 0, 4, 0, 0, 500, u32::MAX])
+}
+
+#[test]
+fn blocks_past_the_longest_song_or_off_the_tracks_are_left_out() {
+    let (app, _) = start::<Hostile>();
+    assert!(app.shows("DRUMS") && app.shows("1024"), "{:?}", app.screen().texts());
+    assert!(!app.screen().matches("label:INTRO  1").unwrap());
+}

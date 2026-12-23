@@ -77,6 +77,16 @@ fn read(travel: AnimatedValue, live: Signal<Option<f32>>) {
     });
 }
 
+/// `element` with the increment and decrement actions of screen readers, which call `by` with 1 or -1.
+pub(crate) fn steps<E: Interactive + Accessible>(element: E, by: impl Fn(f32) + 'static) -> E {
+    let action = |name: &str| AccessibilityActionDef { name: name.into(), label: None };
+    element.accessibility_actions(vec![action("increment"), action("decrement")]).on_accessibility_action(move |name: &str| match name {
+        "increment" => by(1.0),
+        "decrement" => by(-1.0),
+        _ => {}
+    })
+}
+
 impl Dial {
     /// A dial over `min..=max` in steps of `step` (0: continuous) that follows `value`, dragged along `vertical` or the other axis.
     pub fn new(
@@ -221,17 +231,13 @@ impl Dial {
                 );
             }
         });
-        let action = |name: &str| AccessibilityActionDef {
-            name: name.into(),
-            label: None,
-        };
         let vertical = self.vertical;
         let (x, y) = if vertical {
             (None, Some(&self.travel))
         } else {
             (Some(&self.travel), None)
         };
-        element
+        steps(element, move |by| self.nudge(Nudge::Steps(by), changed))
             .disabled(disabled)
             .pointer_events(move || {
                 if disabled.get() {
@@ -247,12 +253,6 @@ impl Dial {
             .role(AccessibilityRole::Adjustable)
             .label(label)
             .accessibility_value(move || Some(self.spoken(text)))
-            .accessibility_actions(vec![action("increment"), action("decrement")])
-            .on_accessibility_action(move |name: &str| match name {
-                "increment" => self.nudge(Nudge::Steps(1.0), changed),
-                "decrement" => self.nudge(Nudge::Steps(-1.0), changed),
-                _ => {}
-            })
             .pan_values(x, y)
             .on_pan_end(move |e: &PanEvent| {
                 let ended = if vertical { e.value_y } else { e.value_x };

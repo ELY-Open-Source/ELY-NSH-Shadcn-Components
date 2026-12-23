@@ -60,3 +60,13 @@ fn no_match_says_so() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("none for zzqx"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::emoji_picker().label("emoji")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

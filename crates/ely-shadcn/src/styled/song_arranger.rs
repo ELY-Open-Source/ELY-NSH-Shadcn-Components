@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_slop},
     motion::{animate, state_transition},
     styled::{
         chart_legend::series_color,
@@ -71,8 +71,12 @@ const PLAY_BPM: f32 = 120.0;
 /// The width of the track names.
 const NAMES: Points = space::S16;
 
-/// Bars from one number to the next.
+/// The least bars from one number to the next, and the room a number takes.
 const EVERY: u32 = 4;
+const NUMBER: f32 = space::S8.0;
+
+/// The most bars of a song; what starts later is left out.
+const LONGEST: u32 = 1024;
 
 /// The type of a block's name.
 const NAME: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
@@ -95,14 +99,18 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
     let track_name = move |t: u32| props.tracks.with(|n| n.get(t as usize).cloned().unwrap_or_default());
     let blocks = signal(Vec::<(u32, u32, u32, u32)>::new());
     effect(move || blocks.set(props.values.with(|v| v.chunks_exact(4).map(|q| (q[0], q[1], q[2], q[3].max(1))).collect())));
-    let bars = move || blocks.with(|b| b.iter().map(|&(_, _, s, l)| s + l).max().unwrap_or(0)).max(16).next_multiple_of(EVERY);
+    let bars = move || blocks.with(|b| b.iter().filter(|q| q.2 < LONGEST).map(|&(_, _, s, l)| s + l.min(LONGEST - s)).max().unwrap_or(0)).max(16).next_multiple_of(EVERY);
     let rows = move || props.tracks.with(Vec::len) as u32;
     let (wide, chosen) = (signal(0.0f32), signal(None::<usize>));
     let unit = move || wide.get() / bars() as f32;
+    // Twice as many bars apart until the numbers have room.
+    let every = move || std::iter::successors(Some(EVERY), |e| Some(e * 2)).find(|&e| e as f32 * unit() >= NUMBER || e >= bars()).expect("the steps grow past any song");
     let shift = move |i: usize, by: i32| {
         let total = bars() as i32;
-        let (_, _, s, l) = blocks.with_untracked(|b| b[i]);
-        let to = (s as i32 + by).clamp(0, (total - l as i32).max(0)) as u32;
+        let Some((_, _, s, l)) = blocks.with_untracked(|b| b.get(i).copied()) else {
+            return;
+        };
+        let to = (s as i32 + by).clamp(0, (total - l.min(LONGEST) as i32).max(0)) as u32;
         if to == s {
             return;
         }
@@ -128,13 +136,13 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
             animate(&head, 0.0, motion::SLOW, motion::OUT);
         }
     });
-    let number = |bar: u32| typeset(text(bar.to_string()), text::CAPTION).flex_1().tabular_nums().text_color(color::muted_foreground);
-    let ruler = dynamic(move || view().flex_1().flex_row().children((0..bars()).step_by(EVERY as usize).map(move |k| number(k + 1))));
+    let number = move |bar: u32| typeset(text((bar + 1).to_string()), text::CAPTION).w(px(every().min(bars() - bar) as f32 * unit())).tabular_nums().text_color(color::muted_foreground);
+    let ruler = dynamic(move || view().flex_1().flex_row().children((0..bars()).step_by(every() as usize).map(number)));
     let lines = canvas(move || {
         let (w, n, h, r) = (wide.get(), bars(), lane(), rows());
         let line = |p: Painter, from: (f32, f32), to: (f32, f32)| p.begin_path().move_to(from.0, from.1).line_to(to.0, to.1).stroke();
         let p = Painter::new().stroke_color(paint(color::border())).line_width(stroke::BORDER.0);
-        let p = (EVERY..n).step_by(EVERY as usize).fold(p, |p, k| line(p, (k as f32 * w / n as f32, 0.0), (k as f32 * w / n as f32, r as f32 * h)));
+        let p = (every()..n).step_by(every() as usize).fold(p, |p, k| line(p, (k as f32 * w / n as f32, 0.0), (k as f32 * w / n as f32, r as f32 * h)));
         (1..r).fold(p, |p, t| line(p, (0.0, t as f32 * h), (w, t as f32 * h)))
     })
     .absolute()
@@ -145,14 +153,14 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
         let tint = move || series_color(section as usize);
         let name = move || props.sections.with(|s| s.get(section as usize).cloned().unwrap_or_default());
         let picked = move || chosen.get() == Some(i);
-        let long = px(len as f32 * u) - stroke::LINE;
+        let long = px((len.min(LONGEST - start) as f32 * u - stroke::LINE.0).max(stroke::LINE.0));
         let fits = move || measure(&name(), NAME) <= long.0 - CHROME;
         let words = typeset(text(name).whitespace_nowrap(), NAME).text_color(color::foreground).style_when(move || !fits(), |s| s.hidden());
         let fill_of = state_transition(view()).flex_1().justify_center().px(space::S1_5).bg(move || tint().opacity(if picked() { opacity::LOW } else { opacity::ERROR_RING })).child(words);
         state_transition(view())
             .role(AccessibilityRole::Button)
             .focusable(true)
-            .label(move || fill(&word(1), &[("section", &name()), ("track", &track_name(track)), ("bar", &(start + 1).to_string())]))
+            .label(move || if word(1).is_empty() { name() } else { fill(&word(1), &[("section", &name()), ("track", &track_name(track)), ("bar", &(start + 1).to_string())]) })
             .accessibility_state(move || AccessibilityState { selected: picked(), ..AccessibilityState::default() })
             .on_focus(move || focus.set(Some(i)))
             .on_blur(move || focus.set(None))
@@ -166,6 +174,7 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
             .w(long)
             .h(px(h))
             .py(space::S0_5)
+            .hit_slop(touch_slop(nsh_core::Size::new(long, px(h))))
             .group()
             .cursor(Cursor::Grab)
             .bind_transform(TransformKind::TranslateX, &drag)
@@ -204,7 +213,7 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
         .h(move || px(rows() as f32 * lane()))
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(lines)
-        .child(dynamic(move || view().absolute().inset(space::S0).children(blocks.get().into_iter().enumerate().map(move |(i, b)| block(i, b))).into_element()))
+        .child(dynamic(move || view().absolute().inset(space::S0).children(blocks.get().into_iter().enumerate().filter(|(_, b)| b.1 < rows() && b.2 < LONGEST).map(move |(i, b)| block(i, b))).into_element()))
         .child(playhead);
     let title = move |t: u32| view().h(move || px(lane())).justify_center().child(typeset(text(move || track_name(t)).number_of_lines(1), text::BODY).text_color(color::foreground));
     let names = dynamic(move || view().w(NAMES).children((0..rows()).map(title)).into_element());

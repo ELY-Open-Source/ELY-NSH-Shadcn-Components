@@ -5,6 +5,7 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 use crate::{
     Size,
     adaptive::touch_height,
+    behavior::dial::steps,
     motion::{animate, state_transition},
     styled::{
         crossfader::choice,
@@ -80,7 +81,7 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
     let quiet = move || props.variant.get() == SwingControlVariant::Secondary;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let (amount, grid, wide) = (signal(0.0f32), signal(0u32), signal(0.0f32));
-    effect(move || amount.set(props.value.get().clamp(0.0, 1.0)));
+    effect(move || amount.set(props.value.get().max(0.0).min(1.0)));
     effect(move || grid.set(props.grid.get()));
     let pairs = move || if grid.get() == 0 { 4 } else { 8 };
     let drag = animated_value(0.0);
@@ -122,7 +123,7 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
             .children((0..n).map(move |k| note(k as f32 + 0.5).bg(color::primary).bind_transform(TransformKind::TranslateX, &shift)))
             .into_element()
     };
-    let strip = state_transition(view())
+    let strip = steps(state_transition(view()), move |by| commit(amount.get_untracked() + by * STEP))
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
         .label(props.label)
@@ -157,6 +158,6 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
         .justify_between()
         .gap(space::S2)
         .child(figure)
-        .child(view().flex_row().items_center().gap(space::S3).child(typeset(text(move || word(2)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)).child(grids));
+        .child(view().flex_row().items_center().gap(space::S3).child(when(move || !props.grids.with(Vec::is_empty) && !word(2).is_empty(), move || typeset(text(move || word(2)).number_of_lines(1), text::BODY).text_color(color::muted_foreground))).child(grids));
     view().w_full().gap(space::S3).child(head).child(strip)
 }

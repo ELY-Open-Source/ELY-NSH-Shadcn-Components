@@ -75,3 +75,13 @@ fn two_letters_suggest_a_function_and_tab_takes_it() {
 fn a_small_result_does_not_read_as_zero() {
     assert!(start::<Small>().0.shows("2.00e-5"));
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::formula_input().label("total")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

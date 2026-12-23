@@ -87,3 +87,13 @@ fn escape_lets_go_of_an_armed_cable() {
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().texts().contains(&"said:"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::node_editor().label("graph").nodes(vec!["Osc".into(), "Out".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

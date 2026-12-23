@@ -5,6 +5,7 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 use crate::{
     Size,
     adaptive::{touch_height, touch_slop},
+    behavior::dial::steps,
     motion::{animate, state_transition},
     styled::{
         knob::paint,
@@ -127,6 +128,7 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
     });
     let bars = move || fill(&word(2), &[("start", &(span.get().0 + 1).to_string()), ("end", &span.get().1.to_string())]);
     let length = move || fill(&word(3), &[("n", &(span.get().1 - span.get().0).to_string())]);
+    let spoken = move |now: u32| Some(nsh_core::AccessibilityValue { min: Some(1.0), max: Some(total() as f32), now: Some(now as f32), text: Some(format!("{} {}", bars(), length()).trim().to_string().into()), ..Default::default() });
     let ruler = canvas(move || {
         let (w, h, n) = (wide.get(), tall().0, total());
         (1..n).fold(Painter::new().stroke_color(paint(color::input())).line_width(stroke::BORDER.0), |p, k| {
@@ -145,10 +147,11 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
     let handle = move |part: Part, value: AnimatedValue| {
         let first = part == Part::In;
         let grip = view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(color::primary_foreground);
-        let handle = state_transition(view())
+        let handle = steps(state_transition(view()), move |by| nudge(part, by as i32))
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || SharedString::from(format!("{} {} {}", word(usize::from(!first)), bars(), length())))
+            .label(move || Some(word(usize::from(!first))).filter(|w| !w.is_empty()).unwrap_or_else(|| props.label.get()))
+            .accessibility_value(move || spoken(if first { span.get().0 + 1 } else { span.get().1 }))
             .on_focus(move || focus.set(Some(part)))
             .on_blur(move || focus.set(None))
             .absolute()
@@ -174,10 +177,11 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
     };
     let body = move || {
         let w = wide.get().max(1.0);
-        state_transition(view())
+        steps(state_transition(view()), move |by| nudge(Part::Body, by as i32))
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || SharedString::from(format!("{} {} {}", props.label.get(), bars(), length())))
+            .label(props.label)
+            .accessibility_value(move || spoken(span.get().0 + 1))
             .on_focus(move || focus.set(Some(Part::Body)))
             .on_blur(move || focus.set(None))
             .absolute()
