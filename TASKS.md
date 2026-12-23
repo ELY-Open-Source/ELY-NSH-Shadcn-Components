@@ -17,6 +17,8 @@
 - A10 子 Agent 总数 ≤ 15，在项目内的 git worktree 里改各自的组件文件，由 main 合并。
 - A11 `/hai-razor` 的 HTML 报告按技能写到 `/tmp`，在项目目录之外，不生成；结论写在 `PRD.md` §4。
 - A12 advisor 拆分评审（2026-12-23）采纳：风险探针与部署提前到 T02；残留检查写在换皮之前；共享变体在分批之前改名；demo 文案随批次取；T10 单独过审后再并行；删落地页搜索与 `docs/site.md`。未采纳：社交卡片保留，分享链接需要它。
+- A13 T02 探针结果（2026-12-23，本机 Chrome 159、Playwright 的 Firefox 与 WebKit）：1 个与 3 个实时 iframe（640×480@2x）滚动 5 秒，Chrome 帧间隔 p95 均为 16.8 ms，60 Hz 垂直同步上限；折线图、面积图、十万行表格都能进 WebGL 纹理，条件是给 iframe 内的 canvas 单独合成层；3D 中点击按钮成功。CSS `matrix3d` 叠放在 Chrome、Firefox 点击成功。Playwright 的 Windows WebKit 不做透视与 w 除法，叠放矩阵须先除以 m44，透视效果在该构建上无法验证。
+- A14 NSH 的 `describe` 构建固定非增量，改一个组件要重编整个 crate（本机约 90 秒）。并行换皮时，各 worktree 用 `.tmp` 里的脚本只编译自己那组组件与依赖，裁剪不提交。
 
 ## §0 准备
 
@@ -25,7 +27,7 @@
 ## §1 组件库地基
 
 - [x] T01 移植：上游基础组件、行为层、headless 测试、demo 进 `crates/ely-shadcn` 与 `gallery/`，导入名改为 `"ely/shadcn"`；清单裁到 360 条；`tools/` 去掉相似度、组合、Omarchy、帧测、快照；编译与测试通过；GitHub Actions 从这里开始跑。
-- [ ] T02 探针与首次部署：画廊部署到正式域名（域名、25 MiB 上限）；三个探针：1 个与 3 个真实 iframe 下的滚动 p95，图表与滚动列表的纹理捕获，三引擎的 `matrix3d` 叠放与点击。
+- [x] T02 探针与首次部署：画廊部署到正式域名（域名、25 MiB 上限）；三个探针：1 个与 3 个真实 iframe 下的滚动 p95，图表与滚动列表的纹理捕获，三引擎的 `matrix3d` 叠放与点击。
 - [ ] T03 Token：`style/tokens.json`（色彩、字号、间距、圆角、描边、阴影、动效）、生成器、Geist 字体、12 套主题、对比度校验；同一次提交迁移全部调用处。
 - [ ] T04 样式原语与检查：排版、表面、焦点环、禁用态、浮层进出场、弹簧、Lucide 图标；`tools/ci.py` 加残留、文件长度、注释检查。
 - [ ] T05 标杆组件：Button、IconButton、Badge、Card、TextField、Select、Checkbox、Switch、Tabs、Dialog、Tooltip、Kbd；共享变体改名；`docs/conventions.md`；截图工具（Playwright）。
