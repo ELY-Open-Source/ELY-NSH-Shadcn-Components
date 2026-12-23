@@ -15,6 +15,10 @@ const HALO = 0.5;
 /** How far from a quiet place the light is back to its strength, in points. */
 const FEATHER = 170;
 const QUIETS = 8;
+/** The frames light gathers for once nothing changes any more: by then each looks like the last, and everything rests. */
+const GATHER = 240;
+
+const same = (a: Float32Array, b: Float32Array) => a.length === b.length && a.every((number, i) => number === b[i]);
 
 const SCREEN = `#version 300 es
 out vec2 at;
@@ -96,7 +100,6 @@ uniform sampler2D light;
 uniform sampler2D halo;
 uniform vec3 paper;
 uniform float dark;
-uniform float exposure;
 uniform vec2 moved;
 uniform vec4 quiet[8];
 uniform int quiets;
@@ -107,7 +110,7 @@ float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.
 void main() {
   vec2 from = at + moved;
   bool shown = all(greaterThanEqual(from, vec2(0.0))) && all(lessThanEqual(from, vec2(1.0)));
-  vec3 all = shown ? (texture(light, from).rgb + texture(halo, from).rgb * dark) * exposure : vec3(0.0);
+  vec3 all = shown ? texture(light, from).rgb + texture(halo, from).rgb * dark : vec3(0.0);
   float hush = 1.0;
   for (int i = 0; i < quiets; i++) {
     vec2 past = max(abs(gl_FragCoord.xy - quiet[i].xy) - quiet[i].zw, 0.0);
@@ -154,8 +157,10 @@ export class LightTable {
   private ratio = 1;
   private quiet = new Float32Array(QUIETS * 4);
   private quiets = 0;
-  /** How bright the light is drawn. */
-  exposure = 1;
+  private readonly sent: Record<"shapes" | "beams", Float32Array> = { shapes: new Float32Array(), beams: new Float32Array() };
+  private unchanged = 0;
+  private shown = true;
+  private working = true;
 
   /** Draws on `canvas`; `failed` hears of a tracer that stopped. */
   constructor(private readonly canvas: HTMLCanvasElement, failed: () => void) {
@@ -196,28 +201,30 @@ export class LightTable {
   color(paper: [number, number, number], dark: boolean) {
     this.paper = paper;
     this.dark = dark ? 1 : 0;
+    this.wake();
   }
 
   /** Dims the light behind `places`, where there is something to read; in points of the view. */
   hush(places: { left: number; top: number; width: number; height: number }[]) {
-    this.quiets = Math.min(places.length, QUIETS);
+    const quiet = new Float32Array(QUIETS * 4);
     places.slice(0, QUIETS).forEach(({ left, top, width, height }, i) => {
       const middle = [left + width / 2, this.size[1] / this.ratio - top - height / 2, width / 2, height / 2];
-      this.quiet.set(middle.map((number) => number * this.ratio), i * 4);
+      quiet.set(middle.map((number) => number * this.ratio), i * 4);
     });
+    if (same(quiet, this.quiet)) return;
+    [this.quiet, this.quiets] = [quiet, Math.min(places.length, QUIETS)];
+    this.wake();
   }
 
   /** Puts shapes in the light, in points of the page. */
   shapes(numbers: Float32Array) {
-    for (const worker of this.workers) this.tell(worker, { kind: "shapes", numbers });
-    this.stir();
+    this.put("shapes", numbers);
   }
 
   /** Points the beams, `power` strong together. */
   beams(numbers: Float32Array, power: number) {
     this.power = power;
-    for (const worker of this.workers) this.tell(worker, { kind: "beams", numbers });
-    this.stir();
+    this.put("beams", numbers);
   }
 
   /** Looks at another part of the page; the light so far moves along. */
@@ -230,17 +237,26 @@ export class LightTable {
     }
     this.seen = { x, y, width, height };
     for (const worker of this.workers) this.tell(worker, { kind: "view", x, y, width, height });
+    this.wake();
   }
 
-  /** Lets the tracers work or rest. */
-  run(on: boolean) {
-    for (const worker of this.workers) this.tell(worker, { kind: "run", on });
+  /** Whether anyone sees the page: light nobody sees is not traced. */
+  run(shown: boolean) {
+    this.shown = shown;
+    this.direct();
   }
 
-  /** Draws the light found since the last frame. */
+  /** Stops for good. */
+  close() {
+    for (const worker of this.workers) worker.terminate();
+  }
+
+  /** Draws the light found since the last frame; at rest the picture stays as it is. */
   frame() {
     const { gl, sheets } = this;
-    if (!sheets) return;
+    if (!sheets || this.unchanged > GATHER) return;
+    this.unchanged++;
+    this.direct();
     const batches = this.ready.splice(0, BATCHES);
     if (batches.length > 0) {
       const rays = batches.reduce((sum, batch) => sum + batch.rays, 0);
@@ -277,7 +293,6 @@ export class LightTable {
     this.bind(this.show, "halo", sheets.halo[0].texture, 1);
     gl.uniform3f(gl.getUniformLocation(this.show, "paper"), ...this.paper);
     gl.uniform1f(gl.getUniformLocation(this.show, "dark"), this.dark);
-    gl.uniform1f(gl.getUniformLocation(this.show, "exposure"), this.exposure);
     gl.uniform2f(gl.getUniformLocation(this.show, "moved"), ...this.moved);
     gl.uniform4fv(gl.getUniformLocation(this.show, "quiet"), this.quiet);
     gl.uniform1i(gl.getUniformLocation(this.show, "quiets"), this.quiets);
@@ -305,9 +320,32 @@ export class LightTable {
     gl.disable(gl.BLEND);
   }
 
+  /** Tells the tracers what stands in the light, or the beams, when they are others than before. */
+  private put(kind: "shapes" | "beams", numbers: Float32Array) {
+    if (same(numbers, this.sent[kind])) return;
+    this.sent[kind] = numbers;
+    for (const worker of this.workers) this.tell(worker, { kind, numbers });
+    this.stir();
+  }
+
   /** The scene changed: the light so far soon gives way to the new one. */
   private stir() {
     this.still = 0;
+    this.wake();
+  }
+
+  /** The picture changes: there is light to gather. */
+  private wake() {
+    this.unchanged = 0;
+    this.direct();
+  }
+
+  /** Lets the tracers work while the picture changes and is seen, and rest otherwise. */
+  private direct() {
+    const working = this.shown && this.unchanged <= GATHER;
+    if (working === this.working) return;
+    this.working = working;
+    for (const worker of this.workers) this.tell(worker, { kind: "run", on: working });
   }
 
   private tell(worker: Worker, order: Order, transfer: Transferable[] = []) {

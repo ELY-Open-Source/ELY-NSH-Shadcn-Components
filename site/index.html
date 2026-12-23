@@ -158,6 +158,13 @@
     </main>
     <div id="over"></div>
     <canvas id="space" content="drawable"></canvas>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module">
+      // The words come first: setting up what draws keeps the page and the graphics card busy, and would hold them back.
+      new PerformanceObserver((seen, observer) => {
+        if (seen.getEntriesByName("first-contentful-paint").length === 0) return;
+        observer.disconnect();
+        import("/src/main.ts");
+      }).observe({ type: "paint", buffered: true });
+    </script>
   </body>
 </html>

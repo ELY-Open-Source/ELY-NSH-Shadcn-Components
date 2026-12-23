@@ -2,7 +2,7 @@
 
 use crate::{
     color::{COUNT, FIRST},
-    optics::{Glass, facing, reflect, reflectance, refract},
+    optics::{Glass, Medium, facing, reflect, reflectance, refract},
     scene::Scene,
     vector::Vector,
 };
@@ -50,7 +50,7 @@ pub struct Light {
     pub spread: f32,
     /// Its first and last wavelength, in nanometers.
     pub band: (f32, f32),
-    /// The part of the light's way that is shown, by optical length: a short one is a pulse, slower in glass than outside it.
+    /// The part of the light's way that is shown, by the length a pulse goes outside of glass in that time.
     pub shown: (f32, f32),
     /// Its power beside the other beams: each gets rays by its share.
     pub power: f32,
@@ -130,7 +130,7 @@ pub struct Tracer {
     pub view: View,
     /// What the last call of [`Tracer::trace`] found.
     pub segments: Vec<Segment>,
-    indices: Vec<[f32; COUNT]>,
+    glasses: Vec<[Medium; COUNT]>,
     random: Random,
     ray: u64,
 }
@@ -143,7 +143,7 @@ impl Tracer {
             lights: Vec::new(),
             view: View { at: Vector::default(), size: Vector::new(1.0, 1.0) },
             segments: Vec::new(),
-            indices: Glass::ALL.iter().map(|glass| std::array::from_fn(|i| glass.index((FIRST + i) as f64 + 0.5) as f32)).collect(),
+            glasses: Glass::ALL.iter().map(|glass| std::array::from_fn(|i| (FIRST + i) as f64 + 0.5).map(|nanometers| Medium { index: glass.index(nanometers) as f32, delay: glass.delay(nanometers) as f32 })).collect(),
             random: Random(seed),
             ray: seed.wrapping_mul(1 << 32),
         }
@@ -174,9 +174,9 @@ impl Tracer {
         }
     }
 
-    /// The refractive index around a ray of `color` in `nest`.
-    fn around(&self, nest: &Nest, color: usize) -> f32 {
-        nest.inside().last().map_or(1.0, |shape| self.indices[self.scene.glass(*shape)][color])
+    /// What is around a ray of `color` in `nest`.
+    fn around(&self, nest: &Nest, color: usize) -> Medium {
+        nest.inside().last().map_or(Medium::AIR, |shape| self.glasses[self.scene.glass(*shape)][color])
     }
 
     fn follow(&mut self, mut at: Vector, mut direction: Vector, color: usize, shown: (f32, f32)) {
@@ -186,22 +186,22 @@ impl Tracer {
             let hit = self.scene.nearest(at, direction, edge, nest.inside(), last);
             let length = hit.map_or(edge, |hit| hit.distance);
             let from = self.around(&nest, color);
-            let (first, until) = (((shown.0 - gone) / from).max(come), ((shown.1 - gone) / from).min(length));
+            let (first, until) = (((shown.0 - gone) / from.delay).max(come), ((shown.1 - gone) / from.delay).min(length));
             if first < until {
                 self.segments.push(Segment { from: self.place(at + direction * first), to: self.place(at + direction * until), color: color as u16, depth: nest.depth as u16 });
             }
-            gone += length * from;
+            gone += length * from.delay;
             let Some(hit) = hit.filter(|_| gone < shown.1) else { return };
             (at, last) = (at + direction * length, Some(hit.shape));
             let beyond = nest.cross(hit.shape);
             let into = self.around(&beyond, color);
-            if from == into {
+            if from.index == into.index {
                 nest = beyond;
                 continue;
             }
             let normal = if beyond.depth > nest.depth { hit.normal } else { -hit.normal };
             let cos_in = facing(direction, normal);
-            match refract(direction, normal, cos_in, from / into).filter(|(_, cos_out)| self.random.next() >= reflectance(cos_in, *cos_out, from, into)) {
+            match refract(direction, normal, cos_in, from.index / into.index).filter(|(_, cos_out)| self.random.next() >= reflectance(cos_in, *cos_out, from.index, into.index)) {
                 Some((through, _)) => (direction, nest) = (through.unit(), beyond),
                 None => direction = reflect(direction, normal, cos_in).unit(),
             }
@@ -241,7 +241,7 @@ mod proofs {
 
     #[kani::proof]
     fn a_stay_in_the_view_is_finite_and_ahead() {
-        let mut tracer = Tracer { scene: Scene::default(), lights: Vec::new(), view: View { at: any(), size: any() }, segments: Vec::new(), indices: Vec::new(), random: Random(0), ray: 0 };
+        let mut tracer = Tracer { scene: Scene::default(), lights: Vec::new(), view: View { at: any(), size: any() }, segments: Vec::new(), glasses: Vec::new(), random: Random(0), ray: 0 };
         tracer.view.size = any();
         let (come, leave) = tracer.stay(any(), any());
         assert!((0.0..=f32::MAX).contains(&come) && (0.0..=f32::MAX).contains(&leave));
@@ -386,7 +386,7 @@ mod tests {
         while let Some(hit) = tracer.scene.nearest(at, direction, 1e5, nest.inside(), last) {
             let beyond = nest.cross(hit.shape);
             let normal = if beyond.depth > nest.depth { hit.normal } else { -hit.normal };
-            let ratio = tracer.around(&nest, color) / tracer.around(&beyond, color);
+            let ratio = tracer.around(&nest, color).index / tracer.around(&beyond, color).index;
             let (through, _) = refract(direction, normal, facing(direction, normal), ratio).expect("the ray passes");
             (at, direction, nest, last) = (at + direction * hit.distance, through.unit(), beyond, Some(hit.shape));
         }
@@ -409,7 +409,7 @@ mod tests {
     fn a_prism_bends_each_color_by_its_minimum_deviation() {
         for color in [450 - FIRST, YELLOW, 650 - FIRST] {
             // At minimum deviation the ray runs level inside: D = 2 asin(n sin 30°) - 60°.
-            let index = Tracer::new(0).indices[SF11][color];
+            let index = Tracer::new(0).glasses[SF11][color].index;
             let bend = 2.0 * (index * 0.5).asin().to_degrees() - 60.0;
             let slope = (index * 0.5).asin() - std::f32::consts::FRAC_PI_6;
             let direction = Vector::new(slope.cos(), -slope.sin());
@@ -432,7 +432,7 @@ mod tests {
         let (radius, height) = (400.0, 8.0);
         let mut scene = Scene::default();
         scene.rectangle(Vector::new(2000.0 - radius, 2000.0 - radius), Vector::new(radius * 2.0, radius * 2.0), radius, SF11);
-        let index = Tracer::new(0).indices[SF11][YELLOW];
+        let index = Tracer::new(0).glasses[SF11][YELLOW].index;
         let out = leaves(scene, Vector::new(500.0, 2000.0 - height), Vector::new(1.0, 0.0), YELLOW);
         // Near its axis a ball of index n focuses at n r / 2 (n - 1) from its middle.
         let focus = index * radius / (2.0 * (index - 1.0));
@@ -486,16 +486,16 @@ mod tests {
         let mut tracer = Tracer::new(5);
         tracer.view.size = Vector::new(2000.0, 1000.0);
         tracer.scene.rectangle(Vector::new(400.0, 0.0), Vector::new(4000.0, 1000.0), 0.0, SF11);
-        // The light has gone 1000: 400 outside the glass, then 600 / n inside it.
+        // The light has gone 1000: 400 outside the glass, then as far inside as its delay lets it.
         tracer.lights = vec![Light { from: Vector::new(0.0, 500.0), band: (587.0, 588.0), shown: (990.0, 1000.0), ..BEAM }];
         tracer.trace(200);
-        let index = tracer.indices[SF11][YELLOW];
+        let delay = tracer.glasses[SF11][YELLOW].delay;
         let front = |x: f32| tracer.place(Vector::new(x, 0.0))[0];
         let inside: Vec<_> = tracer.segments.iter().filter(|s| s.depth == 1).collect();
         assert!(!inside.is_empty());
         for segment in inside {
-            assert!((segment.to[0] - front(400.0 + 600.0 / index)).abs() <= 1, "{segment:?}");
-            assert!((segment.from[0] - front(400.0 + 590.0 / index)).abs() <= 1, "{segment:?}");
+            assert!((segment.to[0] - front(400.0 + 600.0 / delay)).abs() <= 1, "{segment:?}");
+            assert!((segment.from[0] - front(400.0 + 590.0 / delay)).abs() <= 1, "{segment:?}");
         }
     }
 }

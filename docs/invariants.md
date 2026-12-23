@@ -6,6 +6,7 @@
 - **穷举**：定义域有限，逐个检查。
 - **性质测试**：固定种子的随机输入，`cargo test -p spectra`。它找反例，不等于证明。
 - **编译期**、**入口**：不成立就编译不过，或在数据进来时报错。
+- **端到端**：`site/e2e` 在 Chrome 里测构建好的页面，`pnpm test`；`SITE=<网址> pnpm test` 测线上。
 
 ## 追踪器 `crates/spectra`
 
@@ -30,6 +31,7 @@
 | O3 | 开方的数不小于 0，折射角的余弦不是 NaN | 证明 `the_cosine_behind_a_surface_is_a_number_not_below_zero`。求交处先与 0 取大 |
 | O4 | 折射与反射保持单位长度，符合斯涅尔定律，光路可逆 | 性质测试 `light_keeps_snells_law_at_any_angle_and_finds_its_way_back` |
 | O5 | 360 个波长合起来是白色，各分量不为负 | 穷举 `all_wavelengths_together_are_white` |
+| O6 | 脉冲按群折射率行进，比同色光的波前慢 | 穷举 `a_pulse_is_slower_than_its_waves_by_the_slope_of_the_index`：四种玻璃逐纳米与折射率的斜率对照。光程由 `a_pulse_falls_behind_in_glass` 测试 |
 
 ### 光线与视野
 
@@ -49,7 +51,10 @@
 | P1 | 一条线段 12 字节 | 编译期 |
 | P2 | 记录完整，玻璃编号有效，轮廓首尾相接，边长不为负 | 入口：`numbers::shapes`、`numbers::beams` 报错，测试 `numbers_that_make_no_scene_are_refused` |
 | P3 | 页面运行的 wasm 出自这份源码，SIMD 版与普通版结果逐位相同 | `crates/spectra/golden.txt` 的场景由 `cargo test` 与 `tools/light.test.mjs` 各算一遍，哈希相同 |
-| P4 | 追踪器停下时，页面换成没有光的版本 | `worker.onerror`；端到端测试随 T40 |
+| P4 | 追踪器停下或画布丢失时，页面换成没有光的版本；画布恢复后重新点亮 | 端到端 `without its tracer…`、`a lost canvas…` |
+| P5 | 画面没有变化时追踪器停工，有变化就继续 | 端到端 `the light rests once nothing changes…` |
+| P6 | 文字先画出来，再准备绘制 | 端到端 `the words are painted before anything is set up to draw` |
+| P7 | 终章相邻的光束相隔 1° | 端到端 `the beams of the finale stand a degree apart…`，手机与桌面两种比例 |
 
 ## 找到的反例
 
@@ -64,7 +69,10 @@
 | S5 | 圆角处的法线长度最多偏 7%，53,177 次中 63 次偏差超过 10⁻⁴ | 折射角有误差 | 大数相减。改用圆心到光线的垂足计算 |
 | V2 | 种子 ≥ 2²¹ 时所有光线重合，2¹⁶ 时只剩 32 种颜色 | 页面只用 1–4，未受影响 | 乘以 2³² 后超出 `f64` 的精度。序列改用 64 位整数 |
 | P2 | 残缺的记录以 0 补齐，不报错 | 会画出错误的形状 | 入口处报错 |
-| P4 | wasm 加载失败或中途报错，页面收不到 | 首屏没有光，也不换版本 | Worker 里的拒绝重新抛出，页面监听 `error` |
+| O6 | 脉冲按相折射率行进 | 玻璃里的脉冲画得太快：N-BK7 在 587.6 nm 应为 1.541 倍光程，原为 1.517 倍 | 光程改用群折射率，折射仍用相折射率 |
+| P4 | wasm 加载失败、中途报错或画布丢失，页面收不到 | 首屏没有光，也不换版本 | Worker 里的拒绝重新抛出，页面监听 `error`、`webglcontextlost`、`webglcontextrestored` |
+| P5 | 画面静止时追踪器仍满速运行 | 首屏静止 12 秒后，页面占 1.51 核，图形进程 0.19 核 | 240 帧没有变化就停工。现为 0.07 与 0.01 核 |
+| P6 | 脚本先建 WebGL，再画文字 | 首次绘制前阻塞 86 ms，本机首次绘制 156 ms | 浏览器报告首次内容绘制后才运行脚本。现为 0 ms 与 104 ms |
 
 ## 已知误差
 

@@ -29,6 +29,20 @@ function page(): Plugin {
   };
 }
 
+/** Has the browser fetch the page's script at once, though it runs only after the first paint. */
+function early(): Plugin {
+  return {
+    name: "early",
+    transformIndexHtml: {
+      order: "post",
+      handler(_, { bundle, path }) {
+        const script = Object.values(bundle ?? {}).find((file) => file.type === "chunk" && file.facadeModuleId?.endsWith("/src/main.ts"));
+        return script && path === "/index.html" ? [{ tag: "link", attrs: { rel: "modulepreload", href: `/${script.fileName}` }, injectTo: "head" }] : [];
+      },
+    },
+  };
+}
+
 /** The packaged gallery at /gallery/ while developing; a build has it beside the page. */
 function gallery(): Plugin {
   return {
@@ -47,7 +61,7 @@ function gallery(): Plugin {
 
 export default defineConfig({
   root: HERE,
-  plugins: [page(), gallery()],
+  plugins: [page(), early(), gallery()],
   build: { outDir: "../dist", emptyOutDir: true, target: "es2024", assetsInlineLimit: 0, rolldownOptions: { input: [join(HERE, "index.html"), join(HERE, "404.html")] } },
   worker: { format: "es" },
   server: { fs: { allow: [".."] } },

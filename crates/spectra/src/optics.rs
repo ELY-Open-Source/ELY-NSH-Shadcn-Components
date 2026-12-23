@@ -26,6 +26,26 @@ impl Glass {
         let squared = (nanometers / 1000.0).powi(2);
         (1.0 + self.terms.iter().map(|(b, c)| b * squared / (squared - c)).sum::<f64>()).sqrt()
     }
+
+    /// The group index at `nanometers`: `n - λ dn/dλ`, with the slope of the equation above.
+    pub fn delay(&self, nanometers: f64) -> f64 {
+        let (squared, index) = ((nanometers / 1000.0).powi(2), self.index(nanometers));
+        index + squared / index * self.terms.iter().map(|(b, c)| b * c / (squared - c).powi(2)).sum::<f64>()
+    }
+}
+
+/// What a glass does to light of one color.
+#[derive(Debug, Clone, Copy)]
+pub struct Medium {
+    /// Its refractive index, which bends light.
+    pub index: f32,
+    /// Its group index: how many times as long as outside a pulse takes through it.
+    pub delay: f32,
+}
+
+impl Medium {
+    /// Where there is no glass.
+    pub const AIR: Medium = Medium { index: 1.0, delay: 1.0 };
 }
 
 /// The cosine of the angle at which `direction` meets a surface with unit `normal` facing it.
@@ -108,6 +128,17 @@ mod tests {
             let indices: Vec<_> = (0..COUNT).map(|i| glass.index((FIRST + i) as f64 + 0.5)).collect();
             assert!(indices.iter().all(|index| (1.3..2.5).contains(index)), "{glass:?}");
             assert!(indices.is_sorted_by(|a, b| a > b), "{glass:?}");
+        }
+    }
+
+    #[test]
+    fn a_pulse_is_slower_than_its_waves_by_the_slope_of_the_index() {
+        for glass in Glass::ALL {
+            for nanometers in (FIRST..FIRST + COUNT).map(|i| i as f64 + 0.5) {
+                let slope = (glass.index(nanometers + 0.01) - glass.index(nanometers - 0.01)) / 0.02;
+                let (index, delay) = (glass.index(nanometers), glass.delay(nanometers));
+                assert!(delay > index && (delay - (index - nanometers * slope)).abs() < 1e-6, "{glass:?} at {nanometers}");
+            }
         }
     }
 
