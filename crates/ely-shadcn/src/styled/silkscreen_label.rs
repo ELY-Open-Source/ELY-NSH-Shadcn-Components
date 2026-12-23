@@ -1,98 +1,104 @@
-//! 0358 SilkscreenLabel: a panel legend printed with a rule, a group bracket, a signal arrow or a box; on mount the lines print in from the left like a squeegee pass and the legend follows (reference image 2 module headers, image 4 control legends).
+//! 0358 SilkscreenLabel: the name of a group of controls with fine lines: a rule, a bracket over them, an arrow or a box.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    motion::duration,
-    styled::text::typeset,
-    tokens::{color, motion, space, stroke, text},
+    motion::animate,
+    styled::{knob::paint, text::resized},
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
-/// The print of a [`SilkscreenLabel`]; `rule` is the zero value.
+/// The lines of a [`SilkscreenLabel`]; `rule` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SilkscreenLabelVariant {
-    /// The legend over a hairline rule.
+    /// The words over a rule.
     #[default]
     Rule,
-    /// The legend in the gap of a bracket over a group of controls.
+    /// The words in the gap of a bracket over a group of controls.
     Bracket,
-    /// The legend followed by a signal-flow arrow.
+    /// An arrow after the words, the way a signal goes.
     Arrow,
-    /// The legend inside a printed box.
+    /// The words in a box.
     Boxed,
 }
 
 /// The props of [`SilkscreenLabel`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SilkscreenLabelProps {
-    /// The legend.
+    /// The words.
     pub text: Prop<SharedString>,
-    /// The print.
+    /// The lines.
     #[prop(default)]
     pub variant: Prop<SilkscreenLabelVariant>,
-    /// The type: micro, label or title.
+    /// The type: 12, 14 or 16 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// A printed legend; screen readers read it as text.
+/// The lines draw in from the left; screen readers read the words as text.
 #[component]
 pub fn SilkscreenLabel(props: SilkscreenLabelProps) -> impl IntoElement {
-    let print = animated_value(0.0);
-    let ink = animated_value(0.0);
+    let (drawn, shown) = (animated_value(0.0), animated_value(0.0));
     effect(move || {
         let _ = props.text.get();
-        print.set(0.0);
-        ink.set(0.0);
-        print.timing(1.0, duration(motion::SLOW)(), motion::OUT);
-        ink.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(duration(motion::BASE)()).delay(duration(motion::FAST)()).easing(motion::OUT));
+        drawn.set(0.0);
+        shown.set(0.0);
+        animate(&drawn, 1.0, motion::SLOW, motion::OUT);
+        animate(&shown, 1.0, motion::BASE, motion::OUT);
     });
     let style = move || match props.size.get() {
-        Size::Small => text::CAPTION,
+        Size::Small => TypeStyle { weight: text::LABEL.weight, ..text::CAPTION },
         Size::Default => text::LABEL,
-        Size::Large => text::TITLE,
+        Size::Large => TypeStyle { weight: text::LABEL.weight, ..text::TITLE },
     };
-    let (wide, tall, legend_w) = (signal(0.0f32), signal(0.0f32), signal(0.0f32));
+    let variant = move || props.variant.get();
+    let spans = move || matches!(variant(), SilkscreenLabelVariant::Rule | SilkscreenLabelVariant::Bracket);
+    let (wide, tall, words) = (signal(0.0f32), signal(0.0f32), signal(0.0f32));
     let lines = canvas(move || {
-        let (w, h, tw) = (wide.get(), tall.get(), legend_w.get());
-        let p = Painter::new().stroke_color(nsh_core::prelude::color(color::foreground())).line_width(stroke::BORDER.0).begin_path();
-        let (tick, gap) = (space::S2.0, space::S2.0);
-        match props.variant.get() {
-            SilkscreenLabelVariant::Rule => p.move_to(0.0, h - stroke::BORDER.0).line_to(w, h - stroke::BORDER.0).stroke(),
+        let half = stroke::BORDER.0 / 2.0;
+        let (w, h, tw) = (wide.get(), tall.get(), words.get());
+        let (right, bottom, middle, gap) = (w - half, h - half, (h / 2.0).floor() + half, space::S3.0);
+        let p = Painter::new().stroke_color(paint(if variant() == SilkscreenLabelVariant::Arrow { color::muted_foreground() } else { color::input() })).line_width(stroke::BORDER.0).begin_path();
+        match variant() {
+            SilkscreenLabelVariant::Rule => p.move_to(0.0, bottom).line_to(w, bottom).stroke(),
             SilkscreenLabelVariant::Bracket => {
                 let (l, r) = ((w - tw) / 2.0 - gap, (w + tw) / 2.0 + gap);
-                p.move_to(0.0, h).line_to(0.0, h / 2.0).line_to(l.max(0.0), h / 2.0).move_to(r.min(w), h / 2.0).line_to(w, h / 2.0).line_to(w, h).stroke()
+                let corner = |x: f32, y: f32| point(px(x), px(y));
+                p.move_to(half, h)
+                    .arc_to(corner(half, middle), corner(l, middle), radius::SM)
+                    .line_to(l, middle)
+                    .move_to(r, middle)
+                    .arc_to(corner(right, middle), corner(right, h), radius::SM)
+                    .line_to(right, h)
+                    .stroke()
             }
-            SilkscreenLabelVariant::Arrow => p.move_to(tw + gap, h / 2.0).line_to(w, h / 2.0).move_to(w - tick, h / 2.0 - tick / 2.0).line_to(w, h / 2.0).line_to(w - tick, h / 2.0 + tick / 2.0).stroke(),
-            SilkscreenLabelVariant::Boxed => p.stroke_rect(bounds(point(px(0.0), px(0.0)), size(px(w - stroke::BORDER.0), px(h - stroke::BORDER.0)))),
+            SilkscreenLabelVariant::Arrow => {
+                let tip = space::S1.0;
+                p.move_to(tw + space::S2.0, middle).line_to(right, middle).move_to(right - tip, middle - tip).line_to(right, middle).line_to(right - tip, middle + tip).stroke()
+            }
+            SilkscreenLabelVariant::Boxed => p.round_rect(Bounds::new(point(px(half), px(half)), size(px(w) - stroke::BORDER, px(h) - stroke::BORDER)), radius::SM).stroke(),
         }
     })
     .absolute()
     .inset(space::S0)
     .origin_left()
-    .bind_transform(TransformKind::ScaleX, &print);
-    let pad = move || match props.variant.get() {
-        SilkscreenLabelVariant::Rule => (space::S0, space::S0, space::S1),
-        SilkscreenLabelVariant::Bracket => (space::S6, space::S6, space::S2),
-        SilkscreenLabelVariant::Arrow => (space::S0, space::S12, space::S0),
-        SilkscreenLabelVariant::Boxed => (space::S2, space::S2, space::S1),
-    };
+    .bind_transform(TransformKind::ScaleX, &drawn);
     view()
         .accessible(true)
         .role(AccessibilityRole::Text)
         .label(props.text)
         .relative()
         .flex_row()
-        .self_start()
-        .pl(move || pad().0)
-        .pr(move || pad().1)
-        .pt(move || if props.variant.get() == SilkscreenLabelVariant::Bracket { space::S0 } else { pad().2 })
-        .pb(move || pad().2)
+        .style_when(move || !spans(), |s| s.self_start())
+        .style_when(move || variant() == SilkscreenLabelVariant::Rule, |s| s.pb(space::S2))
+        .style_when(move || variant() == SilkscreenLabelVariant::Bracket, |s| s.justify_center().px(space::S8))
+        .style_when(move || variant() == SilkscreenLabelVariant::Arrow, |s| s.pr(space::S10))
+        .style_when(move || variant() == SilkscreenLabelVariant::Boxed, |s| s.px(space::S2_5).py(space::S1))
         .on_layout(move |b: &Bounds<Points>| {
             wide.set(b.size.width.0);
             tall.set(b.size.height.0);
         })
         .child(lines)
-        .child(typeset(text(props.text), style()).text_color(color::foreground).bind_opacity(&ink).on_layout(move |b: &Bounds<Points>| legend_w.set(b.size.width.0)))
+        .child(resized(text(props.text), style).text_color(color::muted_foreground).bind_opacity(&shown).on_layout(move |b: &Bounds<Points>| words.set(b.size.width.0)))
 }

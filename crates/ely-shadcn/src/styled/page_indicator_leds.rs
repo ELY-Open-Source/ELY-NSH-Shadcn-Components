@@ -1,25 +1,27 @@
-//! 0359 PageIndicatorLeds: a row of round panel LEDs between page keys; a page change runs a chase through the LEDs between the old and the new page on the render thread, and when there are more pages than LEDs the edge LED blinks toward the hidden ones (reference image 2 status lamps, image 4 transport keys).
+//! 0359 PageIndicatorLeds: a dot for each page between two buttons that step; the light runs along the dots to the new page.
 
 use nsh_core::{keymap::When, prelude::*};
 
 use crate::{
     Size,
-    motion::{animate, state_transition},
+    motion::{animate, control_transition, state_transition},
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
+        look::ringed,
+        text::fill,
     },
-    tokens::{color, motion, radius, space, stroke},
+    tokens::{color, motion, radius, space},
 };
 
-/// The lamp color of a [`PageIndicatorLeds`]; `signal` is the zero value.
+/// The color of the lit dot of a [`PageIndicatorLeds`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PageIndicatorLedsVariant {
-    /// Signal-green lamps.
+    /// The primary color.
     #[default]
-    Signal,
-    /// Vermilion lamps.
-    Accent,
+    Default,
+    /// Green, for a device that is ready.
+    Success,
 }
 
 /// The props of [`PageIndicatorLeds`].
@@ -33,13 +35,13 @@ pub struct PageIndicatorLedsProps {
     /// The current page, from 0.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The LED name with `{n}` and `{total}`, and the previous and next key names.
+    /// A dot's name with `{n}` and `{total}`, and the names of the previous and next buttons.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The lamp color.
+    /// The color of the lit dot.
     #[prop(default)]
     pub variant: Prop<PageIndicatorLedsVariant>,
-    /// The LED diameter: 8, 12 or 16 pt.
+    /// The side of a dot: 6, 8 or 12 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -52,16 +54,19 @@ pub enum PageIndicatorLedsEvent {
     Change(u32),
 }
 
-/// LEDs on the row.
+/// The most dots in the row.
 const LEDS: usize = 8;
 
-/// Page LEDs: the keys step pages; with a key focused the arrows step too.
+/// The size of the last dot of a row while more pages follow it.
+const FAR: f32 = 0.5;
+
+/// The buttons step pages, and so do the arrows with the dots focused; a smaller dot at an end stands for the pages past it.
 #[component]
 pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorLedsEvent>) -> impl IntoElement {
     let side = move || match props.size.get() {
-        Size::Small => space::S2,
-        Size::Default => space::S3,
-        Size::Large => space::S4,
+        Size::Small => space::S1_5,
+        Size::Default => space::S2,
+        Size::Large => space::S3,
     };
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let total = move || props.total.get().max(1) as usize;
@@ -73,7 +78,6 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
     };
     let shown = move || total().min(LEDS);
     let lamps: [AnimatedValue; LEDS] = std::array::from_fn(|_| animated_value(0.0));
-    let edges = (animated_value(0.0), animated_value(0.0));
     let last = signal(None::<usize>);
     effect(move || {
         let (p, base) = (page.get(), first());
@@ -91,15 +95,6 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
                 lamp.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::FAST).delay(order * motion::FAST / 2.0).easing(motion::OUT));
             } else {
                 animate(lamp, on, motion::FAST, motion::OUT);
-            }
-        }
-        let (left, right) = edges;
-        for (edge, more) in [(left, base > 0), (right, base + shown() < total())] {
-            if more && !reduce_motion() {
-                edge.keyframes([Keyframe::at(0.0, 0.0), Keyframe::at(0.5, 0.6), Keyframe::at(1.0, 0.0)], KeyframeTiming::new(motion::PULSE).easing(motion::LINEAR).infinite());
-            } else {
-                edge.stop();
-                edge.set(0.0);
             }
         }
     });
@@ -120,49 +115,46 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
         on_key_with("left", keys.clone(), move |_| go(-1));
     });
     let tone = move || match props.variant.get() {
-        PageIndicatorLedsVariant::Signal => color::success(),
-        PageIndicatorLedsVariant::Accent => color::primary(),
+        PageIndicatorLedsVariant::Default => color::primary(),
+        PageIndicatorLedsVariant::Success => color::success(),
     };
+    let named = move |p: usize| fill(&word(0), &[("n", &(p + 1).to_string()), ("total", &total().to_string())]);
     let led = move |k: usize| {
-        let (left, right) = edges;
-        let rim = if k == 0 { Some(left) } else if k == LEDS - 1 { Some(right) } else { None };
-        view()
+        let more = move || (k == 0 && first() > 0) || (k == LEDS - 1 && first() + LEDS < total());
+        control_transition(view())
             .accessible(true)
-            .label(move || SharedString::from(word(0).replace("{n}", &(first() + k + 1).to_string()).replace("{total}", &total().to_string())))
+            .label(move || named(first() + k))
             .accessibility_state(move || AccessibilityState { selected: page.get() == first() + k, ..AccessibilityState::default() })
             .relative()
             .size(side)
             .rounded(radius::FULL)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(color::muted)
+            .bg(color::input)
+            .scale(move || if more() { FAR } else { 1.0 })
             .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(tone).bind_opacity(&lamps[k]))
-            .children(rim.map(|r| view().absolute().inset(px(-stroke::BORDER.0)).rounded(radius::FULL).border(stroke::BORDER).border_color(tone).bind_opacity(&r)))
     };
-    let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || go(by));
-    let now = move || SharedString::from(word(0).replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &total().to_string()));
+    let key = move |glyph: IconGlyph, name: usize, by: i32| {
+        let end = move || if by < 0 { page.get() == 0 } else { page.get() + 1 == total() };
+        icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(end).on_press(move || go(by))
+    };
+    let dots = state_transition(view())
+        .role(AccessibilityRole::Adjustable)
+        .focusable(true)
+        .label(props.label)
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(1.0), max: Some(total() as f32), now: Some((page.get() + 1) as f32), text: Some(named(page.get()).to_string().into()), ..Default::default() }))
+        .on_focus(move || focused.set(true))
+        .on_blur(move || focused.set(false))
+        .p(space::S2)
+        .rounded(radius::FULL)
+        .focus_visible(ringed)
+        .child(dynamic(move || view().flex_row().items_center().gap(space::S2).children((0..shown()).map(led)).into_element()));
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .flex_row()
         .self_start()
         .items_center()
-        .gap(space::S2)
-        .child(key(IconGlyph::Previous, 1, -1))
-        .child(
-            state_transition(view())
-                .role(AccessibilityRole::Adjustable)
-                .focusable(true)
-                .label(props.label)
-                .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(1.0), max: Some(total() as f32), now: Some((page.get() + 1) as f32), text: Some(now().to_string().into()), ..Default::default() }))
-                .on_focus(move || focused.set(true))
-                .on_blur(move || focused.set(false))
-                .p(space::S1)
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(AdaptiveColor::TRANSPARENT)
-                .focus_visible(|s| s.border_color(color::ring))
-                .child(dynamic(move || view().flex_row().items_center().gap(space::S2).children((0..shown()).map(led)).into_element())),
-        )
-        .child(key(IconGlyph::Next, 2, 1))
+        .gap(space::S1)
+        .child(key(IconGlyph::ChevronLeft, 1, -1))
+        .child(dots)
+        .child(key(IconGlyph::ChevronRight, 2, 1))
 }

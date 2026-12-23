@@ -1,25 +1,25 @@
-//! 0355 PatchCable: one sagging cable from a fixed jack to a plug on a jack row; the plug slides along the row natively and the cable stretches with it on the render thread, a release snaps it into the nearest jack and the slack swings to rest (reference image 2 module headers, image 5 graticule).
+//! 0355 PatchCable: a cable hanging from one jack of a row to another; its plug slides along the row and the cable follows.
 
-use nsh_core::{PointerEvents, TransformKind, keymap::When, prelude::*};
+use nsh_core::{PointerEvents, TransformKind, canvas::LineCap, element::CanvasArg, keymap::When, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_slop,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    motion::{spring, state_transition},
+    styled::{knob::paint, look::ringed, text::{fill, typeset}},
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`PatchCable`]; `accent` is the zero value.
+/// The color of a [`PatchCable`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PatchCableVariant {
-    /// A vermilion cable.
+    /// The primary color.
     #[default]
-    Accent,
-    /// A signal cable.
-    Signal,
-    /// An ink cable.
-    Ink,
+    Default,
+    /// The first chart color, to tell it from other cables.
+    Chart,
+    /// Gray, for a cable that matters less.
+    Muted,
 }
 
 /// The props of [`PatchCable`].
@@ -36,7 +36,7 @@ pub struct PatchCableProps {
     /// The plug name with `{from}` and `{to}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The look.
+    /// The color.
     #[prop(default)]
     pub variant: Prop<PatchCableVariant>,
     /// The jack pitch: 48, 64 or 80 pt.
@@ -55,7 +55,34 @@ pub enum PatchCableEvent {
 /// Swing keyframes after the plug lands.
 const SWINGS: usize = 6;
 
-/// A patch cable: drag the plug or tap a jack; with the plug focused the arrows move it a jack.
+/// The side of a jack and that of a plug in it.
+const JACK: Points = space::S8;
+const PLUG: Points = space::S5;
+
+/// How far the middle of a jack stands under the top of its name.
+const MIDDLE: f32 = text::CAPTION.line_height.0 + space::S2.0 + JACK.0 / 2.0;
+
+/// How deep a curve hangs as a share of the depth of its control points.
+const HANG: f32 = 0.75;
+
+/// A jack, empty until something is drawn over it; it answers the pointer and the focus of the group around it.
+pub(crate) fn socket(side: impl Fn() -> Points + 'static) -> View {
+    let hole = view().size(space::S2).rounded(radius::FULL).bg(color::input);
+    state_transition(view())
+        .size(side)
+        .items_center()
+        .justify_center()
+        .rounded(radius::FULL)
+        .border(stroke::BORDER)
+        .border_color(color::input)
+        .bg(color::card)
+        .shadow(shadow::XS)
+        .group_hover(|s| s.bg(color::accent))
+        .group_focus_visible(ringed)
+        .child(hole)
+}
+
+/// Drag the plug or tap a jack; with the plug focused the arrows move it a jack.
 #[component]
 pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl IntoElement {
     let pitch = move || match props.size.get() {
@@ -75,70 +102,52 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         to.set(if t == f { (f + 1) % n } else { t });
     });
     let x_of = move |i: usize| (i as f32 + 0.5) * pitch();
-    let sag = move || pitch() * 1.5;
-    let (plug, swing) = (animated_value(0.0), animated_value(1.0));
-    effect(move || animate(&plug, x_of(to.get()), motion::BASE, motion::OUT));
+    let (plug, swing) = (animated_value(untracked(move || x_of(to.get()))), animated_value(1.0));
+    effect(move || spring(&plug, x_of(to.get()), motion::SNAP));
     let land = move |at: usize| {
         let at = at.min(count() - 1);
         let at = if at == from.get_untracked() { to.get_untracked() } else { at };
         to.set(at);
-        animate(&plug, x_of(at), motion::FAST, motion::OUT);
+        spring(&plug, x_of(at), motion::SNAP);
         cx.emit(PatchCableEvent::Change(from.get_untracked() as u32, at as u32));
         if reduce_motion() {
             return;
         }
-        swing.keyframes((0..=SWINGS).map(|k| Keyframe::at(k as f32 / SWINGS as f32, 1.0 + if k == SWINGS { 0.0 } else { 0.3 * (-0.6 * k as f32).exp() * if k % 2 == 0 { 1.0 } else { -1.0 } })), KeyframeTiming::new(motion::EMPHASIS * 2.0).easing(motion::OUT));
+        let sway = |k: usize| if k == 0 || k == SWINGS { 0.0 } else { 0.3 * (-0.6 * k as f32).exp() * if k % 2 == 1 { 1.0 } else { -1.0 } };
+        swing.keyframes((0..=SWINGS).map(|k| Keyframe::at(k as f32 / SWINGS as f32, 1.0 + sway(k))), KeyframeTiming::new(motion::EMPHASIS * 2.0).easing(motion::OUT));
     };
     let tone = move || match props.variant.get() {
-        PatchCableVariant::Accent => color::primary(),
-        PatchCableVariant::Signal => color::success(),
-        PatchCableVariant::Ink => color::foreground(),
+        PatchCableVariant::Default => color::primary(),
+        PatchCableVariant::Chart => color::chart_1(),
+        PatchCableVariant::Muted => color::muted_foreground(),
     };
-    let cable = move || {
-        let (unit, depth, anchor) = (pitch(), sag(), x_of(from.get()));
-        canvas(move || {
-            let steps = 24;
-            let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone())).line_width(space::S1.0).begin_path().move_to(0.0, 0.0);
-            for s in 1..=steps {
-                let t = s as f32 / steps as f32;
-                p = p.line_to(t * unit, 4.0 * depth * t * (1.0 - t));
-            }
-            p.stroke()
-        })
-        .absolute()
-        .left(px(anchor))
-        .top(px(pitch() / 2.0))
-        .w(px(unit))
-        .h(px(depth + space::S1.0))
-        .origin_top_left()
-        .pointer_events(PointerEvents::None)
-        .bind_transform(TransformKind::ScaleX, &plug.sub(anchor).div(unit))
-        .bind_transform(TransformKind::ScaleY, &swing)
-        .into_element()
-    };
+    let cable = canvas(move || {
+        let anchor = x_of(from.get());
+        let low = swing.mul(pitch() / HANG).add(MIDDLE);
+        Painter::new()
+            .stroke_color(paint(tone()))
+            .line_width(stroke::RING.0)
+            .line_cap(LineCap::Round)
+            .begin_path()
+            .move_to(anchor, MIDDLE)
+            .bezier_curve_to(Point::new(CanvasArg::from(anchor), CanvasArg::from(&low)), Point::new(CanvasArg::from(&plug), CanvasArg::from(&low)), Point::new(CanvasArg::from(&plug), CanvasArg::from(MIDDLE)))
+            .stroke()
+    })
+    .absolute()
+    .inset(space::S0)
+    .pointer_events(PointerEvents::None);
     let jack = move |i: usize| {
-        let x = x_of(i);
-        state_transition(view())
+        view()
             .role(AccessibilityRole::Button)
             .focusable(true)
             .label(move || jack_name(i))
             .on_press(move || land(i))
-            .absolute()
-            .left(px(x - pitch() / 2.0))
-            .top(space::S0)
+            .group()
             .w(px(pitch()))
             .items_center()
-            .gap(space::S1)
-            .hit_slop(touch_slop(nsh_core::Size::new(px(pitch()), px(pitch()))))
-            .focus_visible(|s| s.bg(color::muted))
-            .child(
-                canvas(|| {
-                    let (c, ring) = (space::S8.0 / 2.0, nsh_core::prelude::color(color::foreground()));
-                    Painter::new().fill_color(nsh_core::prelude::color(color::card())).begin_path().arc(c, c, c - stroke::BORDER.0, 0.0, std::f32::consts::TAU).fill().stroke_color(ring).line_width(stroke::LINE.0).stroke().fill_color(ring).begin_path().arc(c, c, space::S3.0 / 2.0, 0.0, std::f32::consts::TAU).fill()
-                })
-                .size(space::S8),
-            )
-            .child(typeset(text(move || jack_name(i)), text::CAPTION).text_color(color::muted_foreground))
+            .gap(space::S2)
+            .child(typeset(text(move || jack_name(i)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))
+            .child(socket(|| JACK))
     };
     let focused = signal(false);
     effect(move || {
@@ -159,38 +168,30 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         on_key_with("right", keys.clone(), move |_| step(1));
         on_key_with("left", keys.clone(), move |_| step(-1));
     });
-    let head = space::S8.0;
-    let plug_view = state_transition(view())
+    let end = move || view().absolute().top(px(MIDDLE) - PLUG / 2.0).size(PLUG).items_center().justify_center().rounded(radius::FULL).bg(tone).child(view().size(space::S1_5).rounded(radius::FULL).bg(color::card));
+    let head = state_transition(end())
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
-        .label(move || SharedString::from(props.labels.with(|l| l.first().cloned().unwrap_or_default()).replace("{from}", &jack_name(from.get())).replace("{to}", &jack_name(to.get()))))
+        .label(move || fill(&props.labels.with(|l| l.first().cloned().unwrap_or_default()), &[("from", &jack_name(from.get())), ("to", &jack_name(to.get()))]))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
-        .absolute()
-        .left(px(-head / 2.0))
-        .top(move || px(pitch() / 2.0 - head / 2.0))
-        .size(px(head))
-        .rounded(radius::SM)
-        .bg(tone)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .hit_slop(touch_slop(nsh_core::Size::new(px(head), px(head))))
-        .focus_visible(|s| s.border_color(color::ring))
+        .left(-PLUG / 2.0)
+        .hit_slop(touch_slop(nsh_core::Size::new(PLUG, PLUG)))
+        .cursor(Cursor::Grab)
+        .shadow(shadow::SM)
+        .focus_visible(ringed)
         .bind_transform(TransformKind::TranslateX, &plug)
         .pan_values(Some(&plug), None)
         .on_pan_end(move |e: &PanEvent| land((e.value_x.expect("the plug's pan binds X") / pitch()).floor().max(0.0) as usize));
-    let socket = move || {
-        let a = x_of(from.get());
-        view().absolute().left(px(a - head / 2.0)).top(move || px(pitch() / 2.0 - head / 2.0)).size(px(head)).rounded(radius::SM).bg(tone).border(stroke::BORDER).border_color(color::foreground).pointer_events(PointerEvents::None).into_element()
-    };
+    let root = end().left(move || px(x_of(from.get())) - PLUG / 2.0).pointer_events(PointerEvents::None);
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .relative()
         .w(move || px(pitch() * count() as f32))
-        .h(move || px(pitch() + sag()))
-        .child(dynamic(move || view().absolute().inset(space::S0).pointer_events(PointerEvents::BoxNone).children((0..props.jacks.with(Vec::len)).map(jack)).into_element()))
-        .child(dynamic(cable))
-        .child(dynamic(socket))
-        .child(plug_view)
+        .h(move || px(MIDDLE + pitch() + space::S4.0))
+        .child(dynamic(move || view().flex_row().children((0..props.jacks.with(Vec::len)).map(jack)).into_element()))
+        .child(cable)
+        .child(root)
+        .child(head)
 }
