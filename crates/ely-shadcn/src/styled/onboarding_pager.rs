@@ -87,7 +87,7 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
         cx.emit(OnboardingPagerEvent::Change(i));
     };
     let (wide, side) = (signal(0.0_f32), signal(0.0_f32));
-    let page =move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
+    let page = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
         let i = i.get_untracked();
         let tile = dynamic(move || {
             props.glyphs.with(|g| g.get(i).copied()).map(|glyph| {

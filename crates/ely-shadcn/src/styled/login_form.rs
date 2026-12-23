@@ -9,7 +9,7 @@ use crate::{
     styled::{
         form::{frame, head},
         icon::{IconGlyph, icon},
-        look::ringed,
+        look::{named as shown, ringed},
         text::typeset,
     },
     text_field,
@@ -36,7 +36,7 @@ pub struct LoginFormProps {
     pub description: Prop<SharedString>,
     /// The labels: email, password, stay signed in, forgotten password, and what screen readers say for the button that shows the password; what has none is left out.
     pub labels: Prop<Vec<SharedString>>,
-    /// The button's label.
+    /// The button's label; empty shows no button.
     pub submit: Prop<SharedString>,
     /// Why the last attempt failed; empty means it did not. Both fields are marked while it is set.
     #[prop(default)]
@@ -142,5 +142,5 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
         }))
         .child(when(move || named(PASSWORD), move || view().child(secret()).child(when(move || named(FORGOT), forgot))))
         .child(when(move || named(REMEMBER), move || checkbox().label(label(REMEMBER)).disabled(loading).checked(remember).on_change(move |on: &bool| remember.set(*on))))
-        .child(loading_button().label(props.submit).loading(loading).on_press(submit))
+        .child(shown(move || props.submit.get(), move || loading_button().label(props.submit).loading(loading).on_press(submit)))
 }

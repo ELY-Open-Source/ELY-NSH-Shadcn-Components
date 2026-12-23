@@ -9,7 +9,7 @@ use crate::{
     styled::{
         dynamic_field_list::Arrivals,
         icon::IconGlyph,
-        look::{raised, ringed},
+        look::{named, raised, ringed},
         text::typeset,
         text_field::{caption, entry, field_box},
     },
@@ -37,7 +37,7 @@ pub struct QueryBuilderProps {
     pub add: Prop<SharedString>,
     /// What screen readers say for a condition's remove button, `{n}` its place from 1; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The caption over the query read back.
+    /// The caption over the query read back; empty shows none.
     pub preview: Prop<SharedString>,
 }
 
@@ -94,7 +94,8 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
     let adder = element_ref();
     let query = move || {
         let parts = rules.with(|r| r.iter().map(|r| format!("{} {} {}", word(Part::Field, r.field), word(Part::Op, r.op), r.value).trim_end().to_string()).collect::<Vec<_>>());
-        parts.join(&format!(" {} ", joint(any.get())))
+        let word = joint(any.get());
+        if word.is_empty() { parts.join(" ") } else { parts.join(&format!(" {word} ")) }
     };
     let changed = move || cx.emit(QueryBuilderEvent::Change(untracked(query)));
     let edit = move |id: u32, set: &dyn Fn(&mut Rule)| {
@@ -188,7 +189,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .style_when(move || !several.get(), |s| s.hidden())
             .child(dynamic(move || stretch(index.get() > 0)))
             .child(dynamic(move || {
-                if index.get() > 0 {
+                if index.get() > 0 && !joint(any.get()).is_empty() {
                     typeset(text(move || joint(any.get())), text::CAPTION).py(space::S0_5).text_color(color::muted_foreground).into_element()
                 } else {
                     view().size(space::S1_5).rounded(radius::FULL).bg(color::input).into_element()
@@ -254,7 +255,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                 .p(space::S3)
                 .rounded(radius::LG)
                 .bg(color::muted)
-                .child(typeset(text(props.preview), text::CAPTION).text_color(color::muted_foreground))
+                .child(named(move || props.preview.get(), move || typeset(text(props.preview), text::CAPTION).text_color(color::muted_foreground)))
                 .child(typeset(text(query), text::CODE).text_color(color::foreground)),
         )
 }

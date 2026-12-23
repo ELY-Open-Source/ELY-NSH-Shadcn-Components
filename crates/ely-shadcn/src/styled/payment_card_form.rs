@@ -7,6 +7,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         form::{frame, head},
+        look::named as shown_if,
         text_field::field_height,
     },
     text_field,
@@ -36,7 +37,7 @@ pub struct PaymentCardFormProps {
     /// What screen readers say for the card network found from the number; `{name}` is its name.
     #[prop(default)]
     pub network: Prop<SharedString>,
-    /// The button's label.
+    /// The button's label; empty shows no button.
     pub submit: Prop<SharedString>,
     /// The look.
     #[prop(default)]
@@ -198,7 +199,7 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
                 .on_change(move |t: &String| holder.set(t.clone()))
                 .on_submit(move |_: &String| pay())
         }))
-        .child(button().label(props.submit).on_press(pay))
+        .child(shown_if(move || props.submit.get(), move || button().label(props.submit).on_press(pay)))
 }
 
 #[cfg(test)]

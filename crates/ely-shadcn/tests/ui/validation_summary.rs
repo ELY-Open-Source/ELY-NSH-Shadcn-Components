@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::validation_summary;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blank_lines, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -49,4 +49,15 @@ fn equal_errors_stay_apart_and_none_shows_nothing() {
     app.press("text:fix").unwrap();
     assert!(app.settle());
     assert!(!app.screen().matches("role:alert").unwrap(), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(validation_summary().items(vec!["is wrong".into()]).label("summary"))
+}
+
+#[test]
+fn without_a_heading_the_errors_stand_alone() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blank_lines(&app)), (0, 0), "{:?}", app.screen().texts());
 }

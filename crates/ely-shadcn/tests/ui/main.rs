@@ -342,18 +342,14 @@ const UNSIZED: &[&str] = &[
     "editable_table",
     "emoji_picker",
     "file_browser",
-    "filter_panel",
     "find_replace",
     "gantt_chart",
     "inline_edit",
-    "keyboard_toolbar",
     "markdown_editor",
     "multi_select",
     "node_editor",
-    "onboarding_pager",
     "presence_avatars",
     "property_grid",
-    "query_builder",
     "reaction_bar",
     "status_bar",
     "stepped_knob",
@@ -530,6 +526,11 @@ fn broken_words(app: &Headless) -> Vec<String> {
         }
     }
     broken
+}
+
+/// How many lines on screen hold no words.
+fn blank_lines(app: &Headless) -> usize {
+    app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.trim().is_empty())).count()
 }
 
 /// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.

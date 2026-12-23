@@ -59,3 +59,39 @@ fn without_a_limit_it_never_fills() {
     }
     assert!(app.shows("said:1,2,3") && !app.shows("full"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Replaced() -> impl IntoElement {
+    let items = signal(vec![SharedString::from("a")]);
+    view()
+        .child(dynamic_field_list().title("sends").item_label("send {n}").items(items).add("add"))
+        .child(text("none").on_press(move || items.set(vec![])).p(px(16.0)))
+        .child(text("more").on_press(move || items.set(vec!["x".into(), "y".into(), "z".into()])).p(px(16.0)))
+}
+
+#[test]
+fn only_a_field_the_button_added_takes_the_focus() {
+    let (mut app, seen) = start::<Replaced>();
+    let focusing = |seen: &crate::Seen| seen.lock().unwrap().iter().filter(|item| format!("{item:?}").contains("auto_focus: true")).count();
+    app.press("add").unwrap();
+    assert!(app.settle());
+    let added = focusing(&seen);
+    assert!(added > 0, "the added field does not take the focus");
+    for list in ["text:none", "text:more"] {
+        app.press(list).unwrap();
+        assert!(app.settle());
+    }
+    assert_eq!(focusing(&seen), added, "a field the app set takes the focus");
+}
+
+#[test]
+fn a_field_moved_to_an_end_keeps_the_focus_on_its_buttons() {
+    let (mut app, _) = start::<Probe>();
+    for (press, next) in [("label:up verb", "label:down verb"), ("label:down verb", "label:up verb")] {
+        app.clear_commands();
+        app.press(press).unwrap();
+        assert!(app.settle());
+        let stop = app.screen().press_target(next).unwrap().unwrap();
+        assert!(app.screen().commands().iter().any(|(id, command)| *id == stop && matches!(command, nsh_core::Command::Focus)), "{press} stops working under the focus: {:?}", app.screen().commands());
+    }
+}

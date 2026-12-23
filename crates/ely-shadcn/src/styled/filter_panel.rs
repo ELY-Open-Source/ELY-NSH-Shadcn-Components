@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     BadgeVariant, ButtonVariant, badge, button, chip_select,
-    styled::{form::frame, text::typeset},
+    styled::{form::frame, look, text::typeset},
     tokens::{color, space, text},
 };
 
@@ -29,7 +29,7 @@ pub struct FilterPanelProps {
     /// Each group's options in one string, separated by ` / `, in the order of `groups`.
     #[prop(default)]
     pub options: Prop<Vec<SharedString>>,
-    /// The label of the button that applies the filters; `{n}` is `results`.
+    /// The label of the button that applies the filters; `{n}` is `results`, and empty shows no button.
     pub apply: Prop<SharedString>,
     /// The label of the button that turns every chip off; empty shows no button.
     pub reset: Prop<SharedString>,
@@ -85,9 +85,11 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
             })
     };
     let tally = when(move || count.get() > 0, move || badge().label(Prop::bind(move || SharedString::from(count.get().to_string()))).variant(BadgeVariant::Secondary));
-    let apply = button()
-        .label(Prop::bind(move || SharedString::from(props.apply.with(|a| a.replace("{n}", &props.results.get().to_string())))))
-        .on_press(move || cx.emit(FilterPanelEvent::Apply(untracked(all))));
+    let apply = look::named(move || props.apply.get(), move || {
+        button()
+            .label(Prop::bind(move || SharedString::from(props.apply.with(|a| a.replace("{n}", &props.results.get().to_string())))))
+            .on_press(move || cx.emit(FilterPanelEvent::Apply(untracked(all))))
+    });
     let reset = when(move || !props.reset.with(|r| r.is_empty()), move || {
         view().flex_grow(1.0).child(button().label(props.reset).variant(ButtonVariant::Outline).on_press(move || {
             picked.set(Vec::new());

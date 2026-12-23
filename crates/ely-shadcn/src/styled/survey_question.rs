@@ -10,7 +10,7 @@ use crate::{
         checkbox::{check_box, option_label},
         checkbox_group::mark,
         icon::IconGlyph,
-        look::{raised, ringed},
+        look::{named, raised, ringed},
         radio_group::ring,
         text::typeset,
         text_field::{hint_line, shake},
@@ -44,7 +44,7 @@ pub struct SurveyQuestionProps {
     /// The badge of a question that must be answered; empty shows none.
     #[prop(default)]
     pub required: Prop<SharedString>,
-    /// The line under the answers while `invalid`.
+    /// The line under the answers while `invalid`; empty shows none.
     #[prop(default)]
     pub error: Prop<SharedString>,
     /// An answer is missing: `error` shows and the answers shake once.
@@ -183,7 +183,7 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
             view()
                 .gap(space::S2)
                 .child(set().flex_row().rounded(radius::MD).border(stroke::BORDER).border_color(color::input).bg(raised).shadow(shadow::XS).children((0..STEPS).map(step)))
-                .child(view().flex_row().justify_between().gap(space::S4).child(end(0)).child(end(1)))
+                .child(when(move || !option(0).is_empty() || !option(1).is_empty(), move || view().flex_row().justify_between().gap(space::S4).child(end(0)).child(end(1))))
                 .into_element()
         }
     });
@@ -199,11 +199,11 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                         .flex_row()
                         .items_center()
                         .gap(space::S2)
-                        .child(typeset(text(props.progress), text::BODY).text_color(color::muted_foreground))
+                        .child(named(move || props.progress.get(), move || typeset(text(props.progress), text::BODY).text_color(color::muted_foreground)))
                         .child(when(move || !props.required.with(|r| r.is_empty()), move || badge().label(props.required).variant(BadgeVariant::Secondary).size(Size::Small)))
                 }))
                 .child(typeset(text(props.question), text::TITLE).text_color(color::foreground)),
         )
         .child(view().bind_transform(TransformKind::TranslateX, &offset).child(answers))
-        .child(when(invalid, move || hint_line(text(props.error), Prop::from(true)).role(AccessibilityRole::Alert)))
+        .child(when(move || invalid.get() && !props.error.with(|e| e.is_empty()), move || hint_line(text(props.error), Prop::from(true)).role(AccessibilityRole::Alert)))
 }

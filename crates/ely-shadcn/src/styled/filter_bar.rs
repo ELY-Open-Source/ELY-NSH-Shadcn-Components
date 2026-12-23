@@ -5,7 +5,7 @@ use nsh_core::{LiveRegion, prelude::*};
 use crate::{
     ButtonVariant, Size, button, tag,
     adaptive::touch_min,
-    styled::{icon::IconGlyph, look::appear, text::typeset},
+    styled::{icon::IconGlyph, look::{appear, named}, text::typeset},
     tokens::{color, radius, space, stroke, text},
 };
 
@@ -33,7 +33,7 @@ pub struct FilterBarProps {
     pub clear: Prop<SharedString>,
     /// What screen readers say for a chip's remove button, `{name}` the filter; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The count at the end; `{n}` is `results`. Screen readers hear it change.
+    /// The count at the end; `{n}` is `results`. Screen readers hear it change; empty shows none.
     pub count: Prop<SharedString>,
     /// How many results the filters leave.
     #[prop(default)]
@@ -100,11 +100,11 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
                 adder.focus();
             }))
         }))
-        .child(
+        .child(named(move || props.count.get(), move || {
             typeset(text(move || props.count.with(|c| c.replace("{n}", &props.results.get().to_string()))).number_of_lines(1), text::BODY)
                 .ml(auto())
                 .tabular_nums()
                 .text_color(color::muted_foreground)
-                .accessibility_live_region(|| LiveRegion::Polite),
-        )
+                .accessibility_live_region(|| LiveRegion::Polite)
+        }))
 }

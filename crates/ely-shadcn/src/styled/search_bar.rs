@@ -30,9 +30,9 @@ pub struct SearchBarProps {
     pub scopes: Prop<Vec<SharedString>>,
     /// What screen readers call the tabs.
     pub scope_label: Prop<SharedString>,
-    /// The search button's label.
+    /// The search button's label; empty shows no button.
     pub submit: Prop<SharedString>,
-    /// The heading over the searches before.
+    /// The heading over the searches before; empty shows none.
     #[prop(default)]
     pub recent_heading: Prop<SharedString>,
     /// The searches before, newest first, shown while the field is empty; an empty list or text shows nothing.
@@ -57,7 +57,12 @@ pub enum SearchBarEvent {
 #[component]
 pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoElement {
     let (picked, query) = (signal(0_u32), signal(String::new()));
-    let scope = move || picked.get().min(props.scopes.with(Vec::len).saturating_sub(1) as u32);
+    let places = move || props.scopes.with(|s| (0..s.len()).filter(|i| !s[*i].is_empty()).collect::<Vec<_>>());
+    // A place that went, or has no name, gives way to the named one before it, else to the first.
+    let scope = move || {
+        let named = places();
+        named.iter().rfind(|i| **i <= picked.get() as usize).or(named.first()).copied().unwrap_or_default() as u32
+    };
     let search = move || cx.emit(SearchBarEvent::Search(untracked(scope), query.get_untracked()));
     let before = move || props.recent.with(|r| r.iter().filter(|r| !r.is_empty()).cloned().collect::<Vec<_>>());
     let idle = move || query.with(String::is_empty) && !before().is_empty();
@@ -71,7 +76,6 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
         .on_change(move |t: &String| query.set(t.clone()))
         .on_submit(move |_: &String| search())
         .on_clear(move || query.set(String::new()));
-    let places = move || props.scopes.with(|s| (0..s.len()).filter(|i| !s[*i].is_empty()).collect::<Vec<_>>());
     let scope_tab = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
         let i = at.get_untracked();
         tab()
@@ -110,7 +114,7 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
                 .items_center()
                 .gap(space::S2)
                 .child(view().flex_1().min_w(space::S0).child(field))
-                .child(button().label(props.submit).element_ref(&go).h(|| touch_height(size::CONTROL)).on_press(search)),
+                .child(look::named(move || props.submit.get(), move || button().label(props.submit).element_ref(&go).h(|| touch_height(size::CONTROL)).on_press(search))),
         )
         .child(scopes)
         .child(
@@ -118,7 +122,7 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
                 .gap(space::S2)
                 .style_when(move || !idle(), |s| s.hidden())
                 .bind_opacity(&fade)
-                .child(typeset(text(props.recent_heading), text::BODY).text_color(color::muted_foreground))
+                .child(look::named(move || props.recent_heading.get(), move || typeset(text(props.recent_heading), text::BODY).text_color(color::muted_foreground)))
                 // On touch screens the lines stand far enough apart for the touch areas of their buttons.
                 .child(view().flex_row().flex_wrap().gap_x(space::S2).gap_y(if is_desktop() { space::S2 } else { space::S3 }).child(each(before, SharedString::clone, past))),
         )

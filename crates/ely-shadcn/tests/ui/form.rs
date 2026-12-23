@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::form;
 use nsh_core::{AccessibilityRole, MountItem, ViewKind, prelude::*};
 
-use crate::start;
+use crate::{blank_lines, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -80,4 +80,15 @@ fn sending_never_moves_the_buttons_to_another_line() {
         assert!(app.settle());
     }
     assert!(places.first() > places.last(), "the widths reach both layouts: {places:?}");
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(form().title("preset").message("a note").child(text("fields")))
+}
+
+#[test]
+fn without_a_label_there_is_no_submit_button() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blank_lines(&app)), (0, 0), "{:?}", app.screen().texts());
 }

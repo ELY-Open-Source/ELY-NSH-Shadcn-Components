@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     ButtonVariant, StepIndicatorVariant, button, step_indicator,
-    styled::text::typeset,
+    styled::{look, text::typeset},
     tokens::{color, motion, space, text},
 };
 
@@ -27,11 +27,11 @@ pub struct FormWizardProps {
     /// The current step's index; the wizard keeps where its buttons went until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The label of the button to the next step.
+    /// The label of the button to the next step; empty shows no button.
     pub next: Prop<SharedString>,
     /// The label of the button to the step before, which takes no presses on the first step; empty shows no button.
     pub back: Prop<SharedString>,
-    /// The last step's label in place of `next`.
+    /// The last step's label in place of `next`; empty shows no button.
     pub finish: Prop<SharedString>,
     /// What screen readers say for a step: `{n}`, `{total}` and `{name}`.
     pub step_label: Prop<SharedString>,
@@ -94,9 +94,10 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
     let back = when(move || !props.back.with(|b| b.is_empty()), move || {
         button().label(props.back).variant(ButtonVariant::Outline).disabled(Prop::bind(move || at.get() == 0)).on_press(move || go(at.get_untracked().saturating_sub(1)))
     });
-    let next = button()
-        .label(Prop::bind(move || if at.get() == last() { props.finish.get() } else { props.next.get() }))
-        .on_press(move || if untracked(|| at.get() == last()) { cx.emit(FormWizardEvent::Finish) } else { go(at.get_untracked() + 1) });
+    let onward = move || if at.get() == last() { props.finish.get() } else { props.next.get() };
+    let next = look::named(onward, move || button()
+        .label(Prop::bind(onward))
+        .on_press(move || if untracked(|| at.get() == last()) { cx.emit(FormWizardEvent::Finish) } else { go(at.get_untracked() + 1) }));
     view()
         .w_full()
         .gap(space::S8)

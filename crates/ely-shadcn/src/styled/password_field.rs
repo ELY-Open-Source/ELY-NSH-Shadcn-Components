@@ -8,6 +8,7 @@ use crate::{
     motion::animate,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
+        look::named,
         search_field::{end_button, end_side},
         text::{measure, typeset},
         text_field::{caption, entry, field_box, field_height, hint_line, shake},
@@ -36,7 +37,7 @@ pub struct PasswordFieldProps {
     /// The line under the box: the rule, or the error while `invalid`.
     #[prop(default)]
     pub hint: Prop<SharedString>,
-    /// What screen readers call the button that shows the password, then the words beside the meter: weak, fair, good, strong; without those it is the segments alone.
+    /// What screen readers call the button that shows the password, which is left out without a name, then the words beside the meter: weak, fair, good, strong; without those it is the segments alone.
     pub words: Prop<Vec<SharedString>>,
     /// The use.
     #[prop(default)]
@@ -117,13 +118,15 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
             cx.emit(PasswordFieldEvent::Change(text.to_string()));
         })
         .on_submit(move |text: &str| cx.emit(PasswordFieldEvent::Submit(text.to_string())));
-    let eye = nsh_base::toggle()
-        .pressed(shown)
-        .accessibility_label(move || Some(word(0)))
-        .disabled(props.disabled)
-        .on_change(move |next: &bool| shown.set(*next))
-        .hit_slop(move || touch_slop(end_side(size.get())));
-    let eye = end_button(eye, size).child(icon().glyph(move || if shown.get() { IconGlyph::EyeOff } else { IconGlyph::Eye }).size(Size::Small));
+    let eye = move || {
+        let eye = nsh_base::toggle()
+            .pressed(shown)
+            .accessibility_label(move || Some(word(0)))
+            .disabled(props.disabled)
+            .on_change(move |next: &bool| shown.set(*next))
+            .hit_slop(move || touch_slop(end_side(size.get())));
+        end_button(eye, size).child(icon().glyph(move || if shown.get() { IconGlyph::EyeOff } else { IconGlyph::Eye }).size(Size::Small))
+    };
     let segment = move |at: usize| {
         let fill = animated_value(0.0);
         effect(move || animate(&fill, if at < score.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
@@ -161,7 +164,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
                 .bind_transform(TransformKind::TranslateX, &offset)
                 .child(entry(field, size, invalid))
                 .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small))))
-                .child(eye),
+                .child(named(move || word(0), eye)),
         )
         .child(dynamic(move || (variant.get() == PasswordFieldVariant::New).then(meter)))
         .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))))

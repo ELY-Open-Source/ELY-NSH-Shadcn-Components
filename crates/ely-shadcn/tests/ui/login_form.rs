@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{LoginFormEvent, login_form};
 use nsh_core::prelude::*;
 
-use crate::{frame, start};
+use crate::{blank_lines, frame, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -73,4 +73,15 @@ fn signing_in_takes_no_input() {
         assert!(!app.screen().enabled(control).unwrap(), "{control} takes presses while signing in");
     }
     assert!(app.screen().accessibility_state("label:enter").unwrap().busy);
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(login_form().title("sign in").labels(vec!["user".into()]))
+}
+
+#[test]
+fn without_a_label_there_is_no_submit_button() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blank_lines(&app)), (0, 0), "{:?}", app.screen().texts());
 }

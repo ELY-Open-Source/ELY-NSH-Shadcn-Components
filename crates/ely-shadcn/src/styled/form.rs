@@ -28,7 +28,7 @@ pub enum FormVariant {
 pub struct FormProps {
     /// The title over the fields; screen readers name the form by it.
     pub title: Prop<SharedString>,
-    /// The submit button's label.
+    /// The submit button's label; empty shows no button.
     pub submit: Prop<SharedString>,
     /// The reset button's label; empty shows no button.
     #[prop(default)]
@@ -108,7 +108,7 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
         .child(dynamic(move || {
             (!props.reset.with(|r| r.is_empty())).then(|| button().label(props.reset).variant(ButtonVariant::Outline).size(size).on_press(move || cx.emit(FormEvent::Reset)))
         }))
-        .child(loading_button().label(props.submit).loading(props.loading).size(size).on_press(move || cx.emit(FormEvent::Submit)));
+        .child(look::named(move || props.submit.get(), move || loading_button().label(props.submit).loading(props.loading).size(size).on_press(move || cx.emit(FormEvent::Submit))));
     frame(view(), move || !card())
         .role(AccessibilityRole::Region)
         .label(props.title)

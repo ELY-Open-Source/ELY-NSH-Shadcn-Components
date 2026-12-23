@@ -40,7 +40,7 @@ pub struct KeyValueEditorProps {
     pub add: Prop<SharedString>,
     /// What screen readers say for a row's remove button, `{name}` its key or, while it has none, `key_label`; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The error under the rows while two of them have the same key.
+    /// The error under the rows while two of them have the same key; empty shows none.
     #[prop(default)]
     pub duplicate: Prop<SharedString>,
     /// The look.
@@ -202,6 +202,6 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(caption(text(props.title)))
         .child(table_frame(view().role(AccessibilityRole::Table), table).child(headings).child(each(rows, |p: &Pair| p.id, row)))
-        .child(when(any_repeated, move || hint_line(text(props.duplicate), Prop::from(true)).role(AccessibilityRole::Alert).bind_transform(TransformKind::TranslateX, &offset)))
+        .child(when(move || any_repeated.get() && !props.duplicate.with(|d| d.is_empty()), move || hint_line(text(props.duplicate), Prop::from(true)).role(AccessibilityRole::Alert).bind_transform(TransformKind::TranslateX, &offset)))
         .child(view().flex_row().child(add))
 }

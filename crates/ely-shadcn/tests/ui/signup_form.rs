@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{SignupFormEvent, signup_form};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blank_lines, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -68,4 +68,18 @@ fn an_empty_password_has_no_strength() {
     app.type_text("label:password", "abc").unwrap();
     assert!(app.settle());
     assert!(app.shows("strength weak"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(signup_form().title("register").labels(vec![SharedString::default(), SharedString::default(), "password".into(), "confirm".into()]))
+}
+
+#[test]
+fn what_has_no_words_leaves_no_line_and_no_button() {
+    let (mut app, _) = start::<Bare>();
+    app.type_text("label:password", "abc").unwrap();
+    app.type_text("label:confirm", "x").unwrap();
+    assert!(app.settle());
+    assert_eq!((app.screen().count("role:button").unwrap(), blank_lines(&app)), (0, 0), "{:?}", app.screen().texts());
 }

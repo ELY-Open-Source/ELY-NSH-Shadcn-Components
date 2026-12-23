@@ -100,6 +100,8 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
     let (gone, pinned) = (signal(Vec::<usize>::new()), signal(Vec::<usize>::new()));
     let (open, last) = (signal(None::<(usize, Side)>), signal(None::<usize>));
     let shown = move || (0..props.titles.with(Vec::len)).filter(|i| !gone.with(|g| g.contains(i))).collect::<Vec<_>>();
+    // How far a row travels is set as it is made: one whose actions come or go is made again.
+    let rows = move || shown().into_iter().map(|i| (i, [PIN, EXPORT, DELETE].map(named))).collect::<Vec<_>>();
     let arrivals = Arrivals::new();
     // Each row's stop of the keyboard, the row the focus is in, and the one that takes it as undo brings it back.
     let (stops, within, back) = (stored(Vec::<(usize, ElementRef)>::new()), stored(None::<usize>), stored(None::<usize>));
@@ -137,12 +139,12 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         open.set(None);
         cx.emit(SwipeActionsEvent::Export(i as u32));
     };
-    let row = move |at: ReadSignal<usize>, index: ReadSignal<usize>| {
-        let i = at.get_untracked();
+    let row = move |at: ReadSignal<(usize, [bool; 3])>, index: ReadSignal<usize>| {
+        let i = at.get_untracked().0;
         let (whole, stop) = (element_ref(), element_ref());
         stops.with(|s| s.push((i, stop)));
         cleanup(move || {
-            stops.try_with(|s| s.retain(|(at, _)| *at != i));
+            stops.try_with(|s| s.retain(|(_, of)| *of != stop));
         });
         if back.get() == Some(i) {
             back.replace(None);
@@ -348,6 +350,6 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
     view()
         .w_full()
         .max_h(relative(1.0))
-        .child(scroll().flex_shrink(1.0).min_h(space::S0).child(view().role(AccessibilityRole::List).label(props.label).child(each(shown, |i: &usize| *i, row))))
+        .child(scroll().flex_shrink(1.0).min_h(space::S0).child(view().role(AccessibilityRole::List).label(props.label).child(each(rows, |row: &(usize, [bool; 3])| *row, row))))
         .child(note)
 }

@@ -8,6 +8,7 @@ use crate::{
     styled::{
         form::{frame, head},
         icon::{IconGlyph, IconVariant, icon},
+        look::named as shown,
         text_field::{caption, entry, field_box, field_height, hint_line},
     },
     text_field,
@@ -37,12 +38,12 @@ pub struct SignupFormProps {
     /// The words for a weak, a fair and a strong password.
     #[prop(default)]
     pub strength: Prop<Vec<SharedString>>,
-    /// The line under the password once something is typed; `{name}` is its strength.
+    /// The line under the password once something is typed; `{name}` is its strength, without a word for which there is no line.
     pub strength_label: Prop<SharedString>,
     /// The errors: the passwords differ, the email is not one.
     #[prop(default)]
     pub errors: Prop<Vec<SharedString>>,
-    /// The button's label; it takes no presses until every field is right and the password is at least fair.
+    /// The button's label; it takes no presses until every field is right and the password is at least fair. Empty shows no button.
     pub submit: Prop<SharedString>,
     /// The look.
     #[prop(default)]
@@ -119,7 +120,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
     };
     let verdict = move || {
         let word = props.strength.with(|s| level.get().checked_sub(1).and_then(|l| s.get(l).cloned())).unwrap_or_default();
-        props.strength_label.with(|l| l.replace("{name}", &word))
+        if word.is_empty() { SharedString::default() } else { SharedString::from(props.strength_label.with(|l| l.replace("{name}", &word))) }
     };
     let secret = move || {
         view()
@@ -132,7 +133,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
                     .on_change(move |t: &String| password.set(t.clone()))
                     .on_submit(move |_: &String| submit()),
             )
-            .child(when(move || level.get() > 0, move || hint_line(text(verdict), Prop::from(false)).accessibility_live_region(|| LiveRegion::Polite)))
+            .child(shown(verdict, move || hint_line(text(verdict), Prop::from(false)).accessibility_live_region(|| LiveRegion::Polite)))
     };
     // Typed blind a second time: no bar and no button to show it, as the first field has both.
     let (size, mismatch) = (Prop::from(Size::Default), Prop::bind(differs));
@@ -150,7 +151,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
             .gap(space::S2)
             .child(caption(text(label(CONFIRM)).number_of_lines(1)))
             .child(field_box(view(), size, mismatch, Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(input, size, mismatch)).child(when(differs, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small))))
-            .child(when(differs, move || hint_line(text(move || error(MISMATCH, true)), Prop::from(true))))
+            .child(shown(move || error(MISMATCH, differs()), move || hint_line(text(move || error(MISMATCH, true)), Prop::from(true))))
     };
     frame(view(), move || props.variant.get() == SignupFormVariant::Plain)
         .role(AccessibilityRole::Group)
@@ -170,7 +171,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
         .child(when(move || named(PASSWORD), secret))
         .child(when(move || named(CONFIRM), repeat))
         .child(when(move || named(TERMS), move || checkbox().label(label(TERMS)).checked(agreed).on_change(move |on: &bool| agreed.set(*on))))
-        .child(button().label(props.submit).disabled(Prop::bind(move || !ready())).on_press(submit))
+        .child(shown(move || props.submit.get(), move || button().label(props.submit).disabled(Prop::bind(move || !ready())).on_press(submit)))
 }
 
 #[cfg(test)]

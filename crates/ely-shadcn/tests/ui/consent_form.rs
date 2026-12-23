@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::consent_form;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blank_lines, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -63,4 +63,16 @@ fn long_terms_are_read_by_scrolling_to_their_end() {
     app.press("text:newer").unwrap();
     assert!(app.settle());
     assert!(!open(&app) && !app.screen().enabled("text:accept").unwrap(), "new terms count as read");
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(consent_form().title("license").terms(vec!["one term".into()]))
+}
+
+#[test]
+fn without_labels_there_are_no_controls() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blank_lines(&app)), (0, 0), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:checkbox").unwrap(), 0);
 }

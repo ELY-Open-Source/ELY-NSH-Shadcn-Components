@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FormWizardVariant, form_wizard};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blank_lines, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -57,4 +57,15 @@ fn a_step_past_the_last_is_the_last() {
     app.press("back").unwrap();
     assert!(app.settle());
     assert!(app.shows("at:0") && app.screen().matches("role:header[id]").unwrap(), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(form_wizard().steps(vec!["id".into(), "net".into()]).step_label("step {n}").child(text("fields")))
+}
+
+#[test]
+fn without_labels_there_are_no_buttons() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blank_lines(&app)), (0, 0), "{:?}", app.screen().texts());
 }

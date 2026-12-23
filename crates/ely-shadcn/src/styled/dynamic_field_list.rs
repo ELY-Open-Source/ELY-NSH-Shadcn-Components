@@ -90,9 +90,13 @@ impl Arrivals {
         self.added.replace(Some(id));
     }
 
-    /// Whether row `id` was just added by a press, so that its field takes the focus.
+    /// Whether row `id` was just added by a press, so that its field takes the focus: true once, as a later row may get the same number.
     pub(crate) fn is_added(&self, id: u32) -> bool {
-        self.added.get() == Some(id)
+        let added = self.added.get() == Some(id);
+        if added {
+            self.added.replace(None);
+        }
+        added
     }
 
     /// `row`, the one at `index`: it fades in when it comes after the first ones, and springs to its new place when rows move or go.
@@ -178,14 +182,28 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
             });
         let field = field_box(view(), size, Prop::from(false), Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(field, size, Prop::from(false)));
         let press = move |glyph: IconGlyph, which: usize| icon_button().glyph(glyph).label(action(which)).variant(IconButtonVariant::Ghost).size(Size::Small);
+        let (up, down) = (element_ref(), element_ref());
+        // At an end the button pressed takes no more presses: the focus goes on to the one that leads back.
+        let lift = move || {
+            shift(id, -1);
+            if list.with_untracked(|l| l.first().is_some_and(|i| i.id == id)) {
+                down.focus();
+            }
+        };
+        let lower = move || {
+            shift(id, 1);
+            if list.with_untracked(|l| l.last().is_some_and(|i| i.id == id)) {
+                up.focus();
+            }
+        };
         // On touch screens the buttons stand 12 pt apart, so that their targets meet without crossing.
         let buttons = move || {
             view()
                 .flex_row()
                 .items_center()
                 .gap(if is_desktop() { space::S0_5 } else { space::S3 })
-                .child(when(move || acts(UP), move || press(IconGlyph::ChevronUp, UP).disabled(Prop::bind(move || index.get() == 0)).on_press(move || shift(id, -1))))
-                .child(when(move || acts(DOWN), move || press(IconGlyph::ChevronDown, DOWN).disabled(Prop::bind(move || index.get() + 1 >= count())).on_press(move || shift(id, 1))))
+                .child(when(move || acts(UP), move || press(IconGlyph::ChevronUp, UP).element_ref(&up).disabled(Prop::bind(move || index.get() == 0)).on_press(lift)))
+                .child(when(move || acts(DOWN), move || press(IconGlyph::ChevronDown, DOWN).element_ref(&down).disabled(Prop::bind(move || index.get() + 1 >= count())).on_press(lower)))
                 .child(when(move || acts(REMOVE), move || {
                     press(IconGlyph::Close, REMOVE).on_press(move || {
                         list.update(|l| l.retain(|i| i.id != id));

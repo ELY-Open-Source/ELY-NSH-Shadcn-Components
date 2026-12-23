@@ -7,7 +7,7 @@ use crate::{
     motion::animate,
     styled::{
         form::{frame, head},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
     },
     tokens::{color, motion, radius, space, stroke, text},
@@ -31,16 +31,16 @@ pub struct ConsentFormProps {
     /// The terms, a paragraph each; new terms must be read and agreed with again.
     #[prop(default)]
     pub terms: Prop<Vec<SharedString>>,
-    /// The label of the box that must be checked; it can be once the terms are read.
+    /// The label of the box that must be checked; it can be once the terms are read. Empty shows and asks for none.
     pub required: Prop<SharedString>,
     /// The label of a box that may be checked; empty shows none.
     #[prop(default)]
     pub optional: Prop<SharedString>,
-    /// The label of the button that accepts; it takes presses once the terms are read and the box is checked.
+    /// The label of the button that accepts; it takes presses once the terms are read and the box is checked. Empty shows no button.
     pub accept: Prop<SharedString>,
     /// The label of the button that declines; empty shows no button.
     pub decline: Prop<SharedString>,
-    /// The line beside the buttons until the terms are read.
+    /// The line beside the buttons until the terms are read; empty shows none.
     #[prop(default)]
     pub hint: Prop<SharedString>,
     /// The look.
@@ -93,25 +93,27 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
     // On touch screens the boxes stand as far apart as their touch areas reach.
     let boxes = view()
         .gap(if is_desktop() { space::S3 } else { space::S6 })
-        .child(checkbox().label(props.required).checked(agreed).disabled(Prop::bind(move || !read.get())).on_change(move |on: &bool| agreed.set(*on)))
+        .child(named(move || props.required.get(), move || checkbox().label(props.required).checked(agreed).disabled(Prop::bind(move || !read.get())).on_change(move |on: &bool| agreed.set(*on))))
         .child(when(move || !props.optional.with(|o| o.is_empty()), move || checkbox().label(props.optional).checked(extra).on_change(move |on: &bool| extra.set(*on))));
-    let hint = typeset(text(props.hint), text::BODY)
-        .flex_1()
-        .min_w(space::S16 * 2.0)
-        .text_color(color::muted_foreground)
-        .bind_opacity(&waiting)
-        .accessibility_elements_hidden(move || read.get());
+    let hint = named(move || props.hint.get(), move || {
+        typeset(text(props.hint), text::BODY)
+            .flex_1()
+            .min_w(space::S16 * 2.0)
+            .text_color(color::muted_foreground)
+            .bind_opacity(&waiting)
+            .accessibility_elements_hidden(move || read.get())
+    });
     let buttons = view()
         .flex_row()
         .gap(space::S2)
         .ml(auto())
         .child(when(move || !props.decline.with(|d| d.is_empty()), move || button().label(props.decline).variant(ButtonVariant::Outline).on_press(move || cx.emit(ConsentFormEvent::Decline))))
-        .child(
+        .child(named(move || props.accept.get(), move || {
             button()
                 .label(props.accept)
-                .disabled(Prop::bind(move || !(read.get() && agreed.get())))
-                .on_press(move || cx.emit(ConsentFormEvent::Accept(extra.get_untracked()))),
-        );
+                .disabled(Prop::bind(move || !(read.get() && (agreed.get() || props.required.with(|r| r.is_empty())))))
+                .on_press(move || cx.emit(ConsentFormEvent::Accept(extra.get_untracked())))
+        }));
     frame(view(), move || props.variant.get() == ConsentFormVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.title)

@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -27,7 +27,7 @@ pub enum ValidationSummaryVariant {
 /// The props of [`ValidationSummary`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ValidationSummaryProps {
-    /// The heading; `{n}` is the number of errors.
+    /// The heading; `{n}` is the number of errors, and empty shows none.
     pub heading: Prop<SharedString>,
     /// The errors, a line each; an empty text stands for a field without one, and without any error nothing shows.
     #[prop(default)]
@@ -105,7 +105,7 @@ pub fn ValidationSummary(props: ValidationSummaryProps, cx: Scope<ValidationSumm
                     .min_w(space::S0)
                     .items_start()
                     .mb(-pad)
-                    .child(typeset(text(move || props.heading.with(|h| h.replace("{n}", &count().to_string()))), text::LABEL))
+                    .child(named(move || props.heading.get(), move || typeset(text(move || props.heading.with(|h| h.replace("{n}", &count().to_string()))), text::LABEL)))
                     .child(each(errors, |at: &usize| *at, line)),
             )
     })
