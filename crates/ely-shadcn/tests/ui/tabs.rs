@@ -1,6 +1,6 @@
 //! 0166 Tabs: a press on a tab shows its panel; closing it falls back to its neighbor; closed tabs come back one by one.
 
-use ely_nsh_shadcn::{TabsVariant, tabs};
+use ely_nsh_shadcn::{TabsVariant, tabs, tokens::size::TOUCH_MIN};
 use nsh_core::prelude::*;
 
 use crate::start;
@@ -20,6 +20,14 @@ fn it_reports_the_choice() {
     app.press("label:close bass").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("panel a") && !app.shows("bass") && app.shows("got:0"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn a_close_button_leaves_a_short_tab_room_for_a_finger() {
+    let (app, _) = start::<Probe>();
+    let left = |label: &str| app.screen().layout(label).unwrap().unwrap().bounds.origin.x;
+    let free = left("label:close bass") - left("label:bass");
+    assert!(free >= TOUCH_MIN, "{free:?}");
 }
 
 #[component]

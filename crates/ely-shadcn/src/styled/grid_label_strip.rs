@@ -1,4 +1,4 @@
-//! 0357 GridLabelStrip: a scribble strip of eight channel cells, each with a tint bar, in two rows of four where a name would not fit eight across; a bank change flips the names in a left-to-right cascade on the render thread, and the chosen cell inverts (reference image 3 key strips, image 9 chart tints).
+//! 0357 GridLabelStrip: the names of eight channels a bank, each with its color, in two rows of four where they do not fit one.
 
 use nsh_core::{TransformKind, keymap::When, prelude::*};
 
@@ -7,21 +7,23 @@ use crate::{
     adaptive::touch_height,
     motion::state_transition,
     styled::{
+        button::{ButtonVariant, colors},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        text::{measure, typeset},
+        look::{named, ringed},
+        text::{fill, measure, typeset},
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`GridLabelStrip`]; `ink` is the zero value.
+/// The look of a [`GridLabelStrip`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum GridLabelStripVariant {
-    /// Ink cells with bone names, like a backlit strip.
+    /// Names with a border.
     #[default]
-    Ink,
-    /// Bone cells with ink names.
-    Bone,
+    Outline,
+    /// Names with a quiet fill.
+    Secondary,
 }
 
 /// The props of [`GridLabelStrip`].
@@ -35,7 +37,7 @@ pub struct GridLabelStripProps {
     /// The chosen channel, counted across banks.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The bank legend with `{n}`, and the previous and next bank key names.
+    /// The bank with `{n}`, and the names of the previous and next bank buttons.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -60,7 +62,11 @@ pub enum GridLabelStripEvent {
 /// Cells per bank.
 const CELLS: usize = 8;
 
-/// The chart tint of channel `i`.
+/// The room between cells, and at the ends of one.
+const GAP: Points = space::S2;
+const PAD: Points = space::S2;
+
+/// The chart color of channel `i`.
 fn tint(i: usize) -> AdaptiveColor {
     match i % 5 {
         0 => color::chart_1(),
@@ -71,18 +77,17 @@ fn tint(i: usize) -> AdaptiveColor {
     }
 }
 
-/// A scribble strip: tap a cell to choose it; the bank keys, or with a cell focused the up and down arrows, change bank.
+/// Tap a cell to choose it; the bank buttons, or with a cell focused the up and down arrows, change bank and the names follow in turn.
 #[component]
 pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S8.0,
-        Size::Default => space::S10.0,
-        Size::Large => space::S12.0,
+        Size::Small => space::S8,
+        Size::Default => space::S10,
+        Size::Large => space::S12,
     };
-    let ink = move || props.variant.get() == GridLabelStripVariant::Ink;
-    let need = computed(move || props.names.with(|v| v.iter().map(|n| measure(n, text::LABEL)).fold(0.0, f32::max)) + space::S2.0 * 2.0);
+    let need = computed(move || props.names.with(|v| v.iter().map(|n| measure(n, text::LABEL)).fold(0.0, f32::max)) + (PAD * 2.0 + space::S2 + space::S1_5 + stroke::BORDER * 2.0 + GAP).0);
     let wide = signal(f32::INFINITY);
-    let across = move || if wide.get() >= need.get() * CELLS as f32 { CELLS } else { CELLS / 2 };
+    let across = computed(move || if wide.get() + GAP.0 >= need.get() * CELLS as f32 { CELLS } else { CELLS / 2 });
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let banks = move || props.names.with(Vec::len).div_ceil(CELLS).max(1);
     let (bank, chosen) = (signal(0usize), signal(0usize));
@@ -103,7 +108,7 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
             return;
         }
         for (k, f) in flips.iter().enumerate() {
-            f.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).delay(k as f32 * motion::FAST / 2.0).easing(motion::OUT));
+            f.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).delay(k as f32 * motion::FAST / CELLS as f32).easing(motion::OUT));
         }
     };
     let focused = signal(false);
@@ -115,12 +120,14 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
         on_key_with("down", keys.clone(), move |_| turn(1));
         on_key_with("up", keys.clone(), move |_| turn(-1));
     });
+    let quiet = move || props.variant.get() == GridLabelStripVariant::Secondary;
+    let look = move || colors(if quiet() { ButtonVariant::Secondary } else { ButtonVariant::Outline });
     let cell = move |k: usize| {
         let at = move || bank.get() * CELLS + k;
         let name = move || props.names.with(|n| n.get(at()).cloned().unwrap_or_default());
         let on = move || chosen.get() == at();
         let lift = flips[k];
-        state_transition(view())
+        let button = view()
             .role(AccessibilityRole::Button)
             .focusable(true)
             .label(name)
@@ -131,60 +138,53 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
                 chosen.set(at());
                 cx.emit(GridLabelStripEvent::Select(at() as u32));
             })
-            .w(move || relative(1.0 / across() as f32))
-            .h(move || touch_height(px(tall())))
+            .flex_1()
+            .h(move || touch_height(tall()))
+            .px(PAD)
             .overflow_hidden()
             .justify_center()
+            .items_center();
+        let words = view()
+            .flex_row()
             .items_center()
-            .border_r(stroke::BORDER)
-            .border_b(move || if across() < CELLS && k < CELLS / 2 { stroke::BORDER } else { space::S0 })
-            .border_color(move || if ink() { color::border() } else { color::border() })
-            .bg(move || match (on(), ink()) {
-                (true, true) => color::card_foreground(),
-                (true, false) => color::foreground(),
-                (false, true) => color::card(),
-                (false, false) => color::card(),
-            })
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(
-                typeset(text(name), text::LABEL)
-                    .number_of_lines(2)
-                    .text_center()
-                    .text_color(move || match (on(), ink()) {
-                        (true, true) => color::card(),
-                        (true, false) | (false, true) => color::background(),
-                        (false, false) => color::foreground(),
-                    })
-                    .bind_opacity(&lift.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
-                    .bind_transform(TransformKind::TranslateY, &lift.mul(tall() * 0.6)),
-            )
-            .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S1).h(stroke::BORDER).bg(move || tint(at())))
+            .gap(space::S1_5)
+            .bind_opacity(&lift.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
+            .bind_transform(TransformKind::TranslateY, &lift.mul(space::S2.0))
+            .child(view().size(space::S2).flex_shrink_0().rounded(radius::FULL).bg(move || tint(at())))
+            .child(typeset(text(name).number_of_lines(1), text::LABEL).flex_shrink(1.0));
+        state_transition(button)
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .bg(move || if on() { color::accent() } else { look().0 })
+            .border_color(move || if on() { color::primary() } else { look().1 })
+            .text_color(move || look().2)
+            .style_when(move || !quiet(), |s| s.shadow(shadow::XS))
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .child(words)
     };
-    let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || turn(by));
+    let key = move |glyph: IconGlyph, name: usize, by: i32| {
+        let last = move || if by < 0 { bank.get() == 0 } else { bank.get() + 1 == banks() };
+        named(move || word(name), move || icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(last).on_press(move || turn(by)))
+    };
+    let head = view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(typeset(text(move || fill(&word(0), &[("n", &(bank.get() + 1).to_string())])), text::LABEL).tabular_nums().text_color(color::foreground))
+        .child(view().flex_row().gap(space::S3).child(key(IconGlyph::ChevronLeft, 1, -1)).child(key(IconGlyph::ChevronRight, 2, 1)));
+    // The last bank keeps the places of the channels it lacks.
+    let place = move |k: usize| when(move || bank.get() * CELLS + k < props.names.with(Vec::len), move || cell(k)).otherwise(|| view().flex_1());
+    let rows = move || {
+        let n = across.get();
+        view().gap(GAP).children((0..CELLS / n).map(move |r| view().flex_row().gap(GAP).children((r * n..(r + 1) * n).map(place)))).into_element()
+    };
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
         .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(key(IconGlyph::Previous, 1, -1))
-                .child(typeset(text(move || word(0).replace("{n}", &(bank.get() + 1).to_string())), text::LABEL).text_color(color::foreground))
-                .child(key(IconGlyph::Next, 2, 1)),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .w_full()
-                .overflow_hidden()
-                .on_layout(move |frame: &Bounds<Points>| wide.set(frame.size.width.0))
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .children((0..CELLS).map(cell)),
-        )
+        .on_layout(move |frame: &Bounds<Points>| wide.set(frame.size.width.0))
+        .child(head)
+        .child(dynamic(rows))
 }

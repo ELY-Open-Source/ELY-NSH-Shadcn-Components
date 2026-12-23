@@ -1,7 +1,7 @@
 //! 0288 TabbedDocument: tabs switch the page; closing the shown file shows its neighbor; the new key reopens it.
 
-use ely_nsh_shadcn::tabbed_document;
-use nsh_core::prelude::*;
+use ely_nsh_shadcn::{tabbed_document, tokens::space};
+use nsh_core::{Size, prelude::*};
 
 use crate::{start, start_desktop};
 
@@ -57,6 +57,18 @@ fn Growing() -> impl IntoElement {
         .child(ely_nsh_shadcn::button().label("add").on_press(move || names.update(|n| n.push("c.md".into()))))
         .child(ely_nsh_shadcn::button().label("cut").on_press(move || names.set(vec!["a.toml".into()])))
         .child(tabbed_document().label("files").names(names).bodies(vec!["alpha text".into(), "beta text".into(), "gamma text".into()]).labels(vec!["close {name}".into()]))
+}
+
+#[component]
+fn Unsaved() -> impl IntoElement {
+    tabbed_document().label("files").names(vec!["a.toml".into()]).edited(vec![0])
+}
+
+#[test]
+fn an_unsaved_tab_without_a_close_button_has_one_dot() {
+    let (app, _) = start::<Unsaved>();
+    let dot = Size::new(space::S2, space::S2);
+    assert_eq!(app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.bounds.size == dot).count(), 1);
 }
 
 #[test]

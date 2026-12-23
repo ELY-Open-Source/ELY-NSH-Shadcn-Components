@@ -62,7 +62,7 @@
 | 2 | 组件源码里硬编码的颜色、尺寸、时长为零；上游工业风残留（全大写、斜线、点阵字体、虚线禁用态）为零 | `tools/ci.py` |
 | 3 | 24 套主题 × light/dark，正文对比度 ≥ 4.5:1，焦点环与图表 ≥ 3:1；切换主题不重建组件树 | `tools/tokens.py --check`、`tools/test_tools.py`、headless 测试 |
 | 4 | 320 个主组件都有 demo 和 headless UI 测试，全部通过 | `tools/ci.py`、`cargo test` |
-| 5 | 交互组件都有 role、label、键盘操作，触屏目标 ≥ 44pt | `tools/ci.py`、headless 测试 |
+| 5 | 交互组件都有 role、label、键盘操作，触屏目标 ≥ 44pt | headless 测试：`tests/ui/main.rs` 的 `start` 检查每个可按视图 |
 | 6 | 画廊能逐页打开 360 个组件，无控制台错误；每页有示例代码和 props | Playwright |
 | 7 | 落地页的 smooth scroll、three.js、WASM 都在工作；3D 场景里的真实组件能点击 | Playwright |
 | 8 | 本机 Chrome 1440×900 全程滚动，帧间隔 p95 ≤ 16.7 ms | Playwright 采样 |

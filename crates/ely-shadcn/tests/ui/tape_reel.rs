@@ -14,8 +14,8 @@ fn Probe() -> impl IntoElement {
             tape_reel()
                 .label("deck")
                 .value(65.0)
-                .speeds(vec!["7.5IPS".into(), "15IPS".into()])
-                .labels(vec!["Play tape".into(), "Stop tape".into(), "Rewind tape".into(), "Fast forward".into(), "TC {time}".into()])
+                .speeds(vec!["7.5 ips".into(), "15 ips".into()])
+                .labels(vec!["Play tape".into(), "Stop tape".into(), "Rewind tape".into(), "Fast forward".into(), "Time {time}".into()])
                 .on_transport(move |e: &ely_nsh_shadcn::TapeReelEvent| {
                     if let ely_nsh_shadcn::TapeReelEvent::Transport(m, _) = e {
                         said.set(format!("transport {m}"))
@@ -29,11 +29,11 @@ fn Probe() -> impl IntoElement {
 fn transport_and_speed() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("TC 01:05"), "{:?}", app.screen().texts());
+    assert!(app.shows("Time 01:05"), "{:?}", app.screen().texts());
     app.press("label:Play tape").unwrap();
     assert!(app.shows("said:transport 1"), "{:?}", app.screen().texts());
     app.press("label:Stop tape").unwrap();
     assert!(app.shows("said:transport 0"), "{:?}", app.screen().texts());
-    app.press("text:15IPS").unwrap();
+    app.press("text:15 ips").unwrap();
     assert!(app.shows("said:speed 1"), "{:?}", app.screen().texts());
 }

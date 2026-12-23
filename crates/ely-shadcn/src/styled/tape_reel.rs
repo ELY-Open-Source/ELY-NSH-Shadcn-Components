@@ -1,4 +1,4 @@
-//! 0352 TapeReel: two reels in plan view; tape packs move from the supply to the take-up reel on the render thread while the reels spin at the angular speed their pack radius gives, stop coasts them to rest, and winding runs both fast in either direction (reference image 4 transport keys and tape counters, image 5 graticule).
+//! 0352 TapeReel: a tape that winds from one reel to the other as it plays, over its time and the buttons that run it.
 
 use std::{f32::consts::PI, time::Duration};
 
@@ -8,23 +8,26 @@ use crate::{
     Size,
     motion::{animate, state_transition},
     styled::{
+        form::frame,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        scrubber::clock,
-        segmented_control::{SegmentedControlVariant, segmented_control},
-        text::typeset,
+        knob::paint,
+        look::{named, ringed},
+        scrubber::{clip, clock},
+        segmented_control::segmented_control,
+        text::{fill, typeset},
     },
     tokens::{color, motion, radius, space, stroke, text},
 };
 
-/// The look of a [`TapeReel`]; `paper` is the zero value.
+/// The look of a [`TapeReel`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TapeReelVariant {
-    /// Ink reels on bone.
+    /// In a card.
     #[default]
-    Paper,
-    /// Bone reels on ink.
-    Ink,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`TapeReel`].
@@ -35,13 +38,13 @@ pub struct TapeReelProps {
     /// The position in seconds.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The tape's length in seconds.
+    /// The tape's length in seconds, a day at most.
     #[prop(default = 1800.0)]
     pub duration: Prop<f32>,
     /// The tape speed names, slow first; the second runs twice as fast.
     #[prop(default)]
     pub speeds: Prop<Vec<SharedString>>,
-    /// The play, stop, rewind and fast forward key names, and the readout with `{time}`.
+    /// The names of the play, stop, rewind and fast forward buttons, and the readout with `{time}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -72,6 +75,8 @@ const FORWARD: u32 = 3;
 const WIND: f32 = 24.0;
 /// The empty hub as a share of the full reel radius.
 const HUB: f32 = 0.34;
+/// Holes in a hub, which show it turning.
+const HOLES: usize = 3;
 /// Pack keyframes per run.
 const SAMPLES: usize = 8;
 /// Degrees a stopping reel coasts.
@@ -84,7 +89,7 @@ fn pack(share: f32) -> f32 {
     (HUB * HUB + (1.0 - HUB * HUB) * share.clamp(0.0, 1.0)).sqrt()
 }
 
-/// A tape deck, its reels narrowing to the width given: the keys run the transport; with the deck focused, space plays or stops and the arrows wind.
+/// The reels turn on the render thread, faster the less tape they hold, and coast as they stop; with the focus, Space plays or stops, Left and Right wind.
 #[component]
 pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElement {
     let full = move || match props.size.get() {
@@ -94,11 +99,10 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
     };
     let fit = signal(None::<f32>);
     let reel = move || fit.get().unwrap_or_else(full);
-    let ink = move || props.variant.get() == TapeReelVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let length = move || props.duration.get().max(1.0);
+    let length = move || clip(props.duration.get()).max(1.0);
     let (at, mode, speed, since, shown) = (signal(0.0f32), signal(STOP), signal(0u32), signal(nsh_core::time::now()), signal(0.0f32));
-    effect(move || at.set(props.value.get().clamp(0.0, length())));
+    effect(move || at.set(props.value.get().max(0.0).min(length())));
     let rate = move |m: u32| {
         let play = if speed.get_untracked() == 0 { 1.0 } else { 2.0 };
         match m {
@@ -171,20 +175,11 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
             tick.cancel();
         });
     });
-    let line = move || if ink() { color::card_foreground() } else { color::foreground() };
     let wheel = move |turn: AnimatedValue, packed: AnimatedValue| {
-        let spokes = canvas(move || {
-            let d = reel();
-            let (c, r) = (d / 2.0, d / 2.0);
-            let mut p = Painter::new().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::LINE.0).begin_path().arc(c, c, r - stroke::BORDER.0, 0.0, 2.0 * PI).stroke().line_width(stroke::BORDER.0);
-            for k in 0..3 {
-                let a = k as f32 * 2.0 * PI / 3.0;
-                let (x0, y0, x1, y1) = (c + r * 0.12 * a.cos(), c + r * 0.12 * a.sin(), c + r * HUB * a.cos(), c + r * HUB * a.sin());
-                p = p.begin_path().move_to(x0, y0).line_to(x1, y1).stroke();
-                let w = a + PI / 3.0;
-                p = p.begin_path().arc(c, c, r * 0.72, w - 0.35, w + 0.35).stroke();
-            }
-            p.begin_path().arc(c, c, r * 0.12, 0.0, 2.0 * PI).stroke()
+        let hub = canvas(move || {
+            let c = reel() / 2.0;
+            let p = Painter::new().fill_color(paint(color::card())).stroke_color(paint(color::border())).line_width(stroke::BORDER.0).begin_path().arc(c, c, c * HUB, 0.0, 2.0 * PI).fill().stroke();
+            (0..HOLES).map(|k| k as f32 * 2.0 * PI / HOLES as f32).fold(p.fill_color(paint(color::primary())), |p, a| p.begin_path().arc(c + c * HUB * 0.6 * a.cos(), c + c * HUB * 0.6 * a.sin(), c * HUB * 0.18, 0.0, 2.0 * PI).fill())
         })
         .absolute()
         .inset(space::S0)
@@ -197,93 +192,76 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
             .flex_shrink(1.0)
             .min_w(space::S0)
             .on_layout(move |b: &Bounds<Points>| fit.set(Some(b.size.width.0)))
-            .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(color::border).origin_center().bind_transform(TransformKind::Scale, &packed))
-            .child(spokes)
+            .child(view().absolute().inset(space::S0).rounded(radius::FULL).border(stroke::BORDER).border_color(color::border).bg(color::card))
+            .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(color::input).origin_center().bind_transform(TransformKind::Scale, &packed))
+            .child(hub)
     };
     let path = canvas(move || {
-        let d = reel();
-        let (w, h) = (d * 2.0 + space::S8.0, space::S8.0);
-        let tone = if ink() { color::border() } else { color::border() };
-        let mid = w / 2.0;
-        Painter::new()
-            .stroke_color(nsh_core::prelude::color(tone))
-            .line_width(stroke::BORDER.0)
-            .begin_path()
-            .move_to(d / 2.0, 0.0)
-            .line_to(space::S4.0, h - space::S2.0)
-            .line_to(w - space::S4.0, h - space::S2.0)
-            .line_to(w - d / 2.0, 0.0)
-            .stroke()
-            .stroke_color(nsh_core::prelude::color(line()))
-            .begin_path()
-            .arc(space::S4.0, h - space::S3.0, space::S1.0, 0.0, 2.0 * PI)
-            .arc(w - space::S4.0, h - space::S3.0, space::S1.0, 0.0, 2.0 * PI)
-            .stroke()
-            .stroke_rect(bounds(point(px(mid - space::S3.0), px(h - space::S3.0)), size(px(space::S8.0), px(space::S3.0))))
+        let (d, r) = (reel(), space::S1_5.0);
+        let (w, floor) = (d * 2.0 + space::S8.0, d + space::S8.0 - space::S2.0);
+        let (left, right) = (r + stroke::BORDER.0, w - r - stroke::BORDER.0);
+        let tape = Painter::new().stroke_color(paint(color::muted_foreground())).line_width(stroke::BORDER.0).begin_path();
+        let tape = tape.move_to(d * 0.15, d * 0.85).line_to(left - r, floor - r).move_to(left, floor).line_to(right, floor).move_to(right + r, floor - r).line_to(w - d * 0.15, d * 0.85).stroke();
+        [left, right].into_iter().fold(tape.fill_color(paint(color::card())), |p, x| p.begin_path().arc(x, floor - r, r, 0.0, 2.0 * PI).fill().stroke())
     })
-    .w(move || px(reel() * 2.0 + space::S8.0))
-    .h(space::S8);
+    .absolute()
+    .inset(space::S0);
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("space", keys.clone(), move |_| go(if mode.get_untracked() == STOP { PLAY } else { STOP }));
-        on_key_with("left", keys.clone(), move |_| go(REWIND));
-        on_key_with("right", keys.clone(), move |_| go(FORWARD));
+        on_key_with("space", keys, move |_| go(if mode.get_untracked() == STOP { PLAY } else { STOP }));
+        on_key_with("left", keys, move |_| go(REWIND));
+        on_key_with("right", keys, move |_| go(FORWARD));
     });
     let key = move |glyph: IconGlyph, name: usize, m: u32| {
-        icon_button()
-            .glyph(glyph)
-            .label(Prop::bind(move || word(name)))
-            .variant(Prop::bind(move || if mode.get() == m && m != STOP { IconButtonVariant::Primary } else { IconButtonVariant::Outline }))
-            .on_press(move || go(m))
+        named(move || word(name), move || {
+            icon_button()
+                .glyph(glyph)
+                .label(move || word(name))
+                .variant(move || if mode.get() == m && m != STOP { IconButtonVariant::Primary } else { IconButtonVariant::Outline })
+                .on_press(move || go(m))
+        })
     };
+    let lamp = view().size(space::S1_5).rounded(radius::FULL).bg(color::success).bind_opacity(&head);
+    let reader = view().absolute().bottom(space::S0).w(space::S8).h(space::S4).items_center().justify_center().rounded(radius::CHECK).border(stroke::BORDER).border_color(color::border).bg(color::card).child(lamp);
     let deck = state_transition(view())
         .role(AccessibilityRole::Group)
         .focusable(true)
         .label(props.label)
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
-        .self_start()
-        .max_w(relative(1.0))
         .items_center()
-        .p(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(view().flex_row().gap(space::S8).child(wheel(left_turn, supply)).child(wheel(right_turn, take)))
-        .child(path)
-        .child(view().absolute().bottom(space::S3).size(space::S2).rounded(radius::FULL).bg(color::destructive).bind_opacity(&head));
-    view()
-        .self_start()
-        .max_w(relative(1.0))
-        .gap(space::S3)
-        .child(deck)
+        .p(space::S4)
+        .rounded(radius::LG)
+        .bg(color::muted)
+        .focus_visible(ringed)
         .child(
             view()
-                .flex_row()
+                .relative()
+                .max_w(relative(1.0))
                 .items_center()
-                .justify_between()
-                .gap(space::S3)
-                .child(typeset(text(move || word(4).replace("{time}", &clock(shown.get() as f64))), text::STAT).text_color(color::foreground))
-                .child(
-                    segmented_control()
-                        .label(props.label)
-                        .items(props.speeds)
-                        .value(Prop::bind(move || speed.get()))
-                        .variant(SegmentedControlVariant::Default)
-                        .size(Size::Small)
-                        .on_change(move |i: &u32| {
-                            let pos = now_at();
-                            speed.set(*i);
-                            at.set(pos);
-                            cx.emit(TapeReelEvent::Speed(*i));
-                        }),
-                ),
-        )
-        .child(view().flex_row().gap(space::S2).child(key(IconGlyph::Previous, 2, REWIND)).child(key(IconGlyph::Play, 0, PLAY)).child(key(IconGlyph::Stop, 1, STOP)).child(key(IconGlyph::Next, 3, FORWARD)))
+                .pb(space::S8)
+                .child(path)
+                .child(view().flex_row().max_w(relative(1.0)).gap(space::S8).child(wheel(left_turn, supply)).child(wheel(right_turn, take)))
+                .child(reader),
+        );
+    let speeds = move || segmented_control().label(props.label).items(props.speeds).value(move || speed.get()).size(Size::Small).on_change(move |i: &u32| {
+        let pos = now_at();
+        speed.set(*i);
+        at.set(pos);
+        cx.emit(TapeReelEvent::Speed(*i));
+    });
+    let time = typeset(text(move || fill(&word(4), &[("time", &clock(shown.get() as f64))])).number_of_lines(1), text::STAT).tabular_nums().text_color(color::foreground);
+    let buttons = view().flex_row().gap(space::S2).child(key(IconGlyph::Previous, 2, REWIND)).child(key(IconGlyph::Play, 0, PLAY)).child(key(IconGlyph::Stop, 1, STOP)).child(key(IconGlyph::Next, 3, FORWARD));
+    frame(view(), move || props.variant.get() == TapeReelVariant::Plain)
+        .self_start()
+        .w(auto())
+        .max_w(relative(1.0))
+        .gap(space::S4)
+        .child(when(move || !props.speeds.with(Vec::is_empty), speeds))
+        .child(deck)
+        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S3).child(time).child(buttons))
 }

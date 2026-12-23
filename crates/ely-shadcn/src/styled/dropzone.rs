@@ -9,6 +9,7 @@ use crate::{
         button::{ButtonVariant, button},
         file_upload::word,
         icon::{IconGlyph, IconVariant, icon},
+        look::named,
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
@@ -120,6 +121,14 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
         .child(quiet(1))
         .child(when(move || !word(5).is_empty() || props.accept.with(|a| !a.is_empty()), formats))
         .child(when(move || refused.get() > 0, refusal));
+    let browse = move || {
+        button()
+            .label(Prop::bind(move || word(3)))
+            .variant(ButtonVariant::Outline)
+            .size(crate::Size::Small)
+            .on_press(move || cx.emit(DropzoneEvent::Browse))
+            .style_when(move || row() && width.get() < BESIDE, |s| s.w_full())
+    };
     let area = view()
         .role(AccessibilityRole::Group)
         .label(props.label)
@@ -152,13 +161,6 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
         })
         .child(mark)
         .child(words)
-        .child(
-            button()
-                .label(Prop::bind(move || word(3)))
-                .variant(ButtonVariant::Outline)
-                .size(crate::Size::Small)
-                .on_press(move || cx.emit(DropzoneEvent::Browse))
-                .style_when(move || row() && width.get() < BESIDE, |s| s.w_full()),
-        );
+        .child(named(move || word(3), browse));
     state_transition(area)
 }

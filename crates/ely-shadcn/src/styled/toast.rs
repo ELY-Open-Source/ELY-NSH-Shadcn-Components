@@ -287,8 +287,8 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
             .child(dynamic(move || severity().is_some().then(|| severity_mark(move || severity().unwrap_or_default()))))
             .child(words(props.title, props.body).flex_shrink(1.0).style_when(move || compact() || !stood.get().snacks, |s| s.flex_1()))
             .child(dynamic(move || {
-                (!props.action.with(|a| a.is_empty())).then(|| {
-                    let last = snack() || props.dismiss.with(|d| d.is_empty());
+                (!props.action.with(|a| a.trim().is_empty())).then(|| {
+                    let last = snack() || props.dismiss.with(|d| d.trim().is_empty());
                     // On its own it stands as far from the end as from the top; beside the dismiss button touches need the gap.
                     button().label(props.action).size(Size::Small).mr(if last { -space::S2 } else { -space::S1 }).on_press(move || {
                         cx.emit(ToastEvent::Action);

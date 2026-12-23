@@ -1,7 +1,7 @@
 //! 0200 DatePicker: the box opens the month; a day sets the value; a range takes two days, and a start alone goes as the calendar closes; the clear button empties it.
 
 use ely_nsh_shadcn::{DatePickerVariant, date_picker};
-use nsh_core::prelude::*;
+use nsh_core::{platform::Os, prelude::*};
 
 use crate::{start, start_desktop};
 
@@ -35,6 +35,16 @@ fn the_clear_button_empties_it() {
     assert!(app.settle());
     assert!(app.shows("said:") && app.shows("pick a day"), "{:?}", app.screen().texts());
     assert_eq!(app.screen().count("label:clear date").unwrap(), 0, "an empty box has a clear button");
+}
+
+#[test]
+fn delete_empties_it() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("delete").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:") && app.shows("pick a day"), "{:?}", app.screen().texts());
 }
 
 #[component]

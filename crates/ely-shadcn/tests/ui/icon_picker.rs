@@ -1,4 +1,4 @@
-//! 0040 IconPicker: the search narrows the cells, the empty line shows when none match, a press chooses an icon; without names every icon still shows.
+//! 0040 IconPicker: the search narrows the cells, the empty line shows when none match, a press chooses an icon; an icon without a name is not there.
 
 use ely_nsh_shadcn::{GLYPHS, icon_picker};
 use nsh_core::prelude::*;
@@ -35,8 +35,8 @@ fn Nameless() -> impl IntoElement {
 }
 
 #[test]
-fn icons_without_names_still_show() {
+fn icons_without_names_are_not_there() {
     let (app, _) = start::<Nameless>();
-    assert_eq!(app.screen().count("role:radio").unwrap(), GLYPHS.len());
-    assert!(!app.shows("no icon"));
+    assert!(!app.screen().matches("role:radio").unwrap());
+    assert!(app.shows("no icon"));
 }

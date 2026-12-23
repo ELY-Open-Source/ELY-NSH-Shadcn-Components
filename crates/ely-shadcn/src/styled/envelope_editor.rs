@@ -1,23 +1,29 @@
-//! 0346 EnvelopeEditor: an ADSR outline with three breakpoints that follow the finger natively and snap the curve on release; a tap on the field fires a gate whose dot rides the curve at the envelope's real timing on the render thread (reference image 5 0346 ENVELOPE grid, image 1 hatch).
+//! 0346 EnvelopeEditor: attack, decay, sustain and release as one line with three handles; a tap runs a dot along it in real time.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{TransformKind, canvas::LineJoin, keymap::When, prelude::*};
 
 use crate::{
     Size,
     adaptive::{touch_height, touch_slop},
     motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        form::frame,
+        knob::paint,
+        look::{named, raised, ringed},
+        scrubber::THUMB,
+        text::{fill, fill_or, typeset},
+    },
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of an [`EnvelopeEditor`]; `outline` is the zero value.
+/// The look of an [`EnvelopeEditor`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum EnvelopeEditorVariant {
-    /// Bone screen, ink curve (image 5 0346 ENVELOPE).
+    /// In a card.
     #[default]
-    Outline,
-    /// Ink screen, accent curve.
-    Inverse,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`EnvelopeEditor`].
@@ -28,7 +34,7 @@ pub struct EnvelopeEditorProps {
     /// Attack, decay and release in seconds up to 2, and the sustain level from 0 to 1, in A D S R order.
     #[prop(default)]
     pub values: Prop<Vec<f32>>,
-    /// The four stage letters, the readout with `{stage}` and `{value}`, and the breakpoint name with `{stage}`.
+    /// The four stage names, the readout with `{stage}` and `{value}`, and the name of a handle with `{stage}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -52,7 +58,24 @@ const LONGEST: f32 = 2.0;
 /// One arrow-key step of a time, in seconds, or of the sustain level.
 const NUDGE: f32 = 0.02;
 
-/// An envelope editor: drag a breakpoint, or focus it and use the arrows; tap the field to hear the gate.
+/// A round handle on a curve, its middle on the corner it is placed at, bordered in `rim`.
+pub(crate) fn handle(rim: impl Fn() -> AdaptiveColor + 'static) -> View {
+    state_transition(view())
+        .absolute()
+        .top(-THUMB / 2.0)
+        .left(-THUMB / 2.0)
+        .size(THUMB)
+        .rounded(radius::FULL)
+        .border(stroke::LINE)
+        .border_color(rim)
+        .bg(color::background)
+        .shadow(shadow::SM)
+        .cursor(Cursor::Grab)
+        .hit_slop(touch_slop(size(THUMB, THUMB)))
+        .focus_visible(ringed)
+}
+
+/// A handle follows the finger and the line catches up as it is let go; with the focus on one, the arrows move it and G runs the dot.
 #[component]
 pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
@@ -60,12 +83,11 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         Size::Default => space::S16.0 * 2.0,
         Size::Large => space::S16.0 * 3.0,
     };
-    let inverse = move || props.variant.get() == EnvelopeEditorVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let (adsr, wide, active) = (signal([0.1f32, 0.3, 0.6, 0.5]), signal(0.0f32), signal(None::<usize>));
     effect(move || {
         let v = props.values.get();
-        let at = |i: usize, d: f32| v.get(i).copied().unwrap_or(d);
+        let at = |i: usize, d: f32| v.get(i).copied().filter(|v| v.is_finite()).unwrap_or(d);
         adsr.set([at(0, 0.1).clamp(0.0, LONGEST), at(1, 0.3).clamp(0.0, LONGEST), at(2, 0.6).clamp(0.0, 1.0), at(3, 0.5).clamp(0.0, LONGEST)]);
     });
     let quarter = move || wide.get() / 4.0;
@@ -91,24 +113,19 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         adsr.set(v);
         cx.emit(EnvelopeEditorEvent::Change(stage as u32, v[stage]));
     };
-    let line = move || if inverse() { color::primary() } else { color::foreground() };
+    let grid = canvas(move || {
+        let (pad, w, h) = (space::S4.0, wide.get(), tall());
+        let p = Painter::new().stroke_color(paint(color::border())).line_width(stroke::BORDER.0).begin_path();
+        let p = [h / 2.0, h].into_iter().fold(p, |p, y| p.move_to(0.0, pad + y).line_to(w + pad * 2.0, pad + y));
+        corners()[1..].iter().fold(p, |p, (x, _)| p.move_to(pad + x, 0.0).line_to(pad + x, h + pad * 2.0)).stroke()
+    })
+    .absolute()
+    .inset(-space::S4);
     let curve = canvas(move || {
-        let (c, w, h) = (corners(), wide.get(), tall());
-        let grid = if inverse() { color::border() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(grid)).line_width(stroke::BORDER.0).line_dash(&[space::S1, space::S1]).begin_path();
-        for (x, _) in &c[1..4] {
-            p = p.move_to(*x, 0.0).line_to(*x, h);
-        }
-        p = p.move_to(0.0, h / 2.0).line_to(w, h / 2.0).stroke().line_dash(&[]);
-        p = p.fill_color(nsh_core::prelude::color(color::border())).begin_path().move_to(c[0].0, c[0].1);
-        for (x, y) in &c[1..] {
-            p = p.line_to(*x, *y);
-        }
-        p = p.close_path().fill().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::LINE.0).begin_path().move_to(c[0].0, c[0].1);
-        for (x, y) in &c[1..] {
-            p = p.line_to(*x, *y);
-        }
-        p.stroke()
+        let c = corners();
+        let along = |p: Painter| c[1..].iter().fold(p.begin_path().move_to(c[0].0, c[0].1), |p, (x, y)| p.line_to(*x, *y));
+        let p = along(Painter::new().fill_color(paint(color::primary().opacity(opacity::TINT)))).close_path().fill();
+        along(p.stroke_color(paint(color::primary())).line_width(stroke::LINE.0).line_join(LineJoin::Round)).stroke()
     })
     .absolute()
     .inset(space::S0);
@@ -133,43 +150,29 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         };
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
         let time = [0usize, 1, 3][point];
-        on_key_with("right", keys.clone(), move |_| set(time, adsr.get_untracked()[time] + NUDGE));
-        on_key_with("left", keys.clone(), move |_| set(time, adsr.get_untracked()[time] - NUDGE));
+        on_key_with("right", keys, move |_| set(time, adsr.get_untracked()[time] + NUDGE));
+        on_key_with("left", keys, move |_| set(time, adsr.get_untracked()[time] - NUDGE));
         if point == 1 {
-            on_key_with("up", keys.clone(), move |_| set(2, adsr.get_untracked()[2] + NUDGE));
-            on_key_with("down", keys.clone(), move |_| set(2, adsr.get_untracked()[2] - NUDGE));
+            on_key_with("up", keys, move |_| set(2, adsr.get_untracked()[2] + NUDGE));
+            on_key_with("down", keys, move |_| set(2, adsr.get_untracked()[2] - NUDGE));
         }
-        on_key_with("g", keys.clone(), move |_| gate());
+        on_key_with("g", keys, move |_| gate());
     });
-    let readout = move || {
-        let stage = active.get()?;
-        let v = adsr.get()[stage];
-        Some(SharedString::from(word(4).replace("{stage}", &word(stage)).replace("{value}", &format!("{v:.2}"))))
-    };
-    let lit = move || if inverse() { color::success() } else { color::primary() };
+    let readout = move |stage: usize| fill(&word(4), &[("stage", &word(stage)), ("value", &format!("{:.2}", adsr.get()[stage]))]);
     let point = move |index: usize, x: AnimatedValue, y: Option<AnimatedValue>, base: Option<AnimatedValue>| {
         let stage = [0usize, 1, 3][index];
-        let dot = space::S3.0;
-        let mut node = state_transition(view())
+        let name = move || fill_or(word(stage), &word(5), &[("stage", &word(stage))]);
+        let mut node = handle(color::primary)
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || SharedString::from(word(5).replace("{stage}", &word(stage))))
+            .label(name)
             .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(LONGEST), now: Some(adsr.get()[stage]), text: Some(format!("{:.2}", adsr.get()[stage]).into()), ..Default::default() }))
             .on_focus(move || {
                 focused.set(Some(index));
                 active.set(Some(stage));
             })
             .on_blur(move || focused.set(None))
-            .absolute()
-            .left(px(-dot / 2.0))
-            .top(move || px(if index == 0 { -dot / 2.0 } else if index == 2 { tall() - dot / 2.0 } else { -dot / 2.0 }))
-            .size(px(dot))
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(line)
-            .bg(move || if inverse() { color::card() } else { color::card() })
-            .hit_slop(touch_slop(nsh_core::Size::new(px(dot), px(dot))))
-            .focus_visible(|s| s.bg(color::primary).border_color(color::ring))
+            .top(move || if index == 2 { px(tall()) - THUMB / 2.0 } else { -THUMB / 2.0 })
             .on_pan_start(move |_: &PanEvent| active.set(Some(stage)));
         node = match &base {
             Some(b) => node.bind_transform(TransformKind::TranslateX, &x.add(b)),
@@ -197,50 +200,33 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
         .h(move || px(tall()))
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .on_press_up(move |_: &PressEvent| gate())
+        .child(grid)
         .child(curve)
         .child(
             view()
                 .absolute()
-                .left(px(-space::S1.0))
-                .top(px(-space::S1.0))
+                .left(-space::S1)
+                .top(-space::S1)
                 .size(space::S2)
                 .rounded(radius::FULL)
-                .bg(lit)
+                .bg(color::primary)
                 .bind_opacity(&lamp)
                 .bind_transform(TransformKind::TranslateX, &x)
                 .bind_transform(TransformKind::TranslateY, &y),
         )
-        .child(point(0, attack_x, None, None))
-        .child(point(1, decay_x, Some(decay_y), None))
-        .child(point(2, release_x, None, Some(hold_x)));
-    let letters = move || {
-        let c = corners();
-        view()
-            .relative()
-            .w_full()
-            .h(space::S3)
-            .children((0..4).map(move |i| {
-                let (from, to) = (c[i].0, c[i + 1].0);
-                typeset(text(move || word(i)), text::CAPTION).absolute().top(space::S0).left(px((from + to) / 2.0 - space::S1.0)).text_color(move || if active.get() == Some(i) { lit() } else { color::muted_foreground() })
-            }))
-            .into_element()
-    };
-    view()
-        .role(AccessibilityRole::Group)
-        .label(props.label)
-        .w_full()
-        .gap(space::S2)
-        .child(view().h(space::S4).child(dynamic(move || readout().map(|r| typeset(text(r), text::LABEL).text_color(color::foreground)))))
-        .child(
-            view()
-                .w_full()
-                .h(move || touch_height(px(tall() + space::S8.0)))
-                .p(space::S3)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(move || if inverse() { color::card() } else { color::card() })
-                .child(field),
-        )
-        .child(view().px(space::S3).child(dynamic(letters)))
+        .child(named(move || word(0), move || point(0, attack_x, None, None)))
+        .child(named(move || word(1), move || point(1, decay_x, Some(decay_y), None)))
+        .child(named(move || word(3), move || point(2, release_x, None, Some(hold_x))));
+    let stages = view().flex_row().flex_wrap().gap_x(space::S4).gap_y(space::S1).children((0..4).map(move |stage| {
+        typeset(text(move || readout(stage)), text::BODY).tabular_nums().text_color(move || if active.get() == Some(stage) { color::foreground() } else { color::muted_foreground() })
+    }));
+    let screen = view()
+        .h(move || touch_height(px(tall()) + (space::S4 + stroke::BORDER) * 2.0))
+        .p(space::S4)
+        .rounded(radius::LG)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(raised)
+        .child(field);
+    frame(view(), move || props.variant.get() == EnvelopeEditorVariant::Plain).role(AccessibilityRole::Group).label(props.label).gap(space::S4).child(stages).child(screen)
 }

@@ -20,6 +20,7 @@ mod badge;
 mod banner;
 mod bar_chart;
 mod barcode;
+mod bare;
 mod battery_gauge;
 mod blockquote;
 mod box_plot;
@@ -288,6 +289,7 @@ mod text_area;
 mod text_field;
 mod theme;
 mod thumbnail;
+mod tight;
 mod time_picker;
 mod timeline;
 mod timezone_picker;
@@ -388,9 +390,14 @@ where
     app.observe(move |_: &str, batch: &MountBatch| log.lock().unwrap().extend(batch.items.iter().cloned()));
     app.first_render().unwrap();
     assert!(app.settle(), "the app never settled");
-    let waits = std::any::type_name::<C>().split("::").nth(1).is_some_and(|module| UNSIZED.contains(&module));
+    let module = std::any::type_name::<C>().split("::").nth(1).unwrap_or_default();
+    let waits = UNSIZED.contains(&module);
     let short = short_targets(&seen.lock().unwrap(), !waits);
     assert!(short.is_empty(), "touch targets under {:?} on a phone: {short:?}", ely_nsh_shadcn::tokens::size::TOUCH_MIN);
+    let mut closed = closed_controls(&app, &seen.lock().unwrap());
+    // Delete on the box presses its clear button, as `date_picker::delete_empties_it` shows.
+    closed.retain(|c| module != "date_picker" || c != "Button Some(\"clear date\") has no keyboard");
+    assert!(closed.is_empty(), "controls without a role, a name or the keyboard: {closed:?}");
     let past = past_edges(&app, &seen.lock().unwrap());
     assert!(past.is_empty(), "views past a phone's edges: {past:?}");
     let broken = broken_words(&app);
@@ -399,8 +406,6 @@ where
     assert!(rebuilt.is_empty(), "a theme or appearance switch created or removed views: {rebuilt:?}");
     (app, seen)
 }
-
-
 
 /// `C` rendered headless as in a desktop browser, in the neutral theme: the desktop layout, which an app reads at its first render.
 fn start_desktop<C: Component>() -> Headless
@@ -527,6 +532,67 @@ fn broken_words(app: &Headless) -> Vec<String> {
         }
     }
     broken
+}
+
+/// The side of the column [`past_column`] looks at.
+const COLUMN: Points = Points(160.0);
+
+/// More words than a [`COLUMN`] holds on a line.
+const LONG_LABEL: &str = "An unusually long line of words that never fits";
+
+/// The texts shown past the right edge of a [`COLUMN`] at the left of the screen.
+fn past_column(app: &Headless) -> Vec<String> {
+    let nodes = app.screen().layout_nodes().into_iter().filter(|n| !n.hidden);
+    let past = nodes.filter(|n| n.bounds.origin.x + n.bounds.size.width > COLUMN + px(0.5));
+    past.filter_map(|n| n.text.map(|t| format!("{:?} in {:?}", t.text.text, n.bounds))).collect()
+}
+
+/// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.
+fn closed_controls(app: &Headless, items: &[MountItem]) -> Vec<String> {
+    let nodes = app.screen().layout_nodes();
+    let node = |id: NodeId| nodes.iter().find(|n| n.id == id);
+    let props = |id: NodeId| items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id: of, props } if *of == id => Some(props),
+        _ => None,
+    });
+    let around = |id: NodeId| std::iter::successors(node(id).map(|n| n.parent), |of| node(*of).map(|n| n.parent));
+    let role = |id: NodeId| props(id).map_or(AccessibilityRole::None, |p| p.accessibility.role);
+    let stop = |id: NodeId| node(id).is_some_and(|n| !n.hidden && n.kind == ViewKind::Input) || props(id).is_some_and(|p| p.focus_stop(listens(items, id, EventKind::Press)));
+    let holds = |id: NodeId| inside(items, id).into_iter().any(stop);
+    let worded = |id: NodeId| node(id).and_then(|n| n.text.as_ref()).is_some_and(|t| !t.text.text.trim().is_empty());
+    let mut closed = Vec::new();
+    for n in nodes.iter().filter(|n| !n.hidden && (listens(items, n.id, EventKind::Press) || props(n.id).is_some_and(|p| p.focusable == Some(true)))) {
+        let Some(own) = props(n.id) else { continue };
+        let access = &own.accessibility;
+        if around(n.id).any(|of| props(of).is_some_and(|p| p.accessibility.hidden)) || (access.role == AccessibilityRole::None && own.focusable == Some(false)) {
+            continue;
+        }
+        let named = access.label.as_ref().is_some_and(|l| !l.trim().is_empty()) || inside(items, n.id).into_iter().any(worded);
+        // The keys of a list, a bar or a grid move among its items, a field's among its options; a phone steps an adjustable by its actions.
+        let reached = access.state.disabled || (access.role == AccessibilityRole::Adjustable && !access.actions.is_empty()) || stop(n.id) || holds(n.id) || around(n.id).any(|of| role(of) != AccessibilityRole::None && (stop(of) || holds(of))) || (access.role == AccessibilityRole::Option && nodes.iter().any(|n| stop(n.id)));
+        for (lacks, what) in [(access.role == AccessibilityRole::None && n.kind != ViewKind::Input, "role"), (!named, "name"), (!reached, "keyboard")] {
+            if lacks {
+                closed.push(format!("{:?} {:?} has no {what}", access.role, access.label));
+            }
+        }
+    }
+    closed
+}
+
+#[component]
+fn Closed() -> impl IntoElement {
+    let target = || view().size(ely_nsh_shadcn::tokens::size::TOUCH_MIN).on_press(|| {});
+    view()
+        .child(target().label("bare"))
+        .child(target().role(AccessibilityRole::Button))
+        .child(target().role(AccessibilityRole::Button).label("far").focusable(false))
+        .child(target().focusable(false))
+}
+
+#[test]
+#[should_panic(expected = r#"["None Some(\"bare\") has no role", "Button None has no name", "Button Some(\"far\") has no keyboard"]"#)]
+fn a_control_closed_to_the_keyboard_or_a_reader_is_found() {
+    start::<Closed>();
 }
 
 /// The views inside view `id`, a touch on which goes to it.

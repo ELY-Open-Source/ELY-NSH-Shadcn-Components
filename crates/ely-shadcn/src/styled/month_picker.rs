@@ -9,7 +9,7 @@ use crate::{
     styled::{
         calendar::{local_now, month_width, panel, side},
         icon::IconGlyph,
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -89,11 +89,14 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
         animate(&shift, 0.0, motion::BASE, motion::OUT);
     };
     let turner = move |at: usize, step: i32| {
-        icon_button()
-            .glyph(if step < 0 { IconGlyph::ChevronLeft } else { IconGlyph::ChevronRight })
-            .label(Prop::bind(move || props.controls.with(|c| c.get(at).cloned().unwrap_or_default())))
-            .variant(IconButtonVariant::Ghost)
-            .on_press(move || turn(step))
+        let name = move || props.controls.with(|c| c.get(at).cloned().unwrap_or_default());
+        named(name, move || {
+            icon_button()
+                .glyph(if step < 0 { IconGlyph::ChevronLeft } else { IconGlyph::ChevronRight })
+                .label(Prop::bind(name))
+                .variant(IconButtonVariant::Ghost)
+                .on_press(move || turn(step))
+        })
     };
     let cell = move |at: usize| {
         let place = move || if years() { (first() + at as i32, 0) } else { (year.get(), at as u32 + 1) };

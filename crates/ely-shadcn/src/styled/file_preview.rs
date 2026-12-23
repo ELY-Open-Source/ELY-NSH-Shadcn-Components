@@ -13,6 +13,7 @@ use crate::{
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
         look,
+        look::named,
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -108,7 +109,7 @@ pub fn FilePreview(props: FilePreviewProps, cx: Scope<FilePreviewEvent>) -> impl
         .child(mark().size(Size::Small))
         .child(file_name(props.name, text::LABEL).flex_1())
         .child(when(move || !kind_name().is_empty(), move || badge().label(Prop::bind(kind_name)).variant(BadgeVariant::Secondary).self_center()))
-        .child(when(spelled, spelled_out).otherwise(glyph_alone));
+        .child(named(move || word(3), move || when(spelled, spelled_out).otherwise(glyph_alone)));
     let lines = move || {
         let count = move || props.text.with(|t| t.lines().count().max(1));
         let numbers = move || SharedString::from((1..=count()).map(|n| n.to_string()).collect::<Vec<_>>().join("\n"));

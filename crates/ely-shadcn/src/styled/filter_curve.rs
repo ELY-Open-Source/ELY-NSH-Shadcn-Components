@@ -1,27 +1,31 @@
-//! 0348 FilterCurve: a two-pole response on a log axis; the cutoff node drags the whole curve sideways natively, since a cutoff move is a shift on a log axis, and a release redraws the resonance peak with a settle; type keys and two knobs set it exactly (reference image 5 graticule, image 4 knob row).
+//! 0348 FilterCurve: what a filter lets through from low to high; a handle moves the cutoff and the resonance, as do two knobs.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{TransformKind, canvas::LineJoin, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
-    motion::{animate, state_transition},
+    motion::animate,
     styled::{
-        knob::{KnobVariant, knob},
-        segmented_control::{SegmentedControlVariant, segmented_control},
-        text::typeset,
+        envelope_editor::handle,
+        form::frame,
+        knob::{knob, paint},
+        lfo_shape::dial,
+        look::{named, raised},
+        scrubber::THUMB,
+        segmented_control::segmented_control,
+        text::{fill, typeset},
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`FilterCurve`]; `outline` is the zero value.
+/// The look of a [`FilterCurve`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FilterCurveVariant {
-    /// Bone screen, ink curve.
+    /// In a card.
     #[default]
-    Outline,
-    /// Ink screen, accent curve.
-    Inverse,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`FilterCurve`].
@@ -38,7 +42,7 @@ pub struct FilterCurveProps {
     /// The cutoff as a share of the log axis from 20 Hz to 20 kHz, and the resonance, each 0 to 1.
     #[prop(default)]
     pub values: Prop<Vec<f32>>,
-    /// The cutoff and resonance legends, and the readout with `{freq}` and `{q}`.
+    /// The names of the cutoff knob and the resonance knob, and the readout with `{freq}` and `{q}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -92,7 +96,7 @@ fn response(kind: u32, ratio: f32, q: f32) -> f32 {
     (20.0 * gain.max(1e-4).log10()).clamp(FLOOR, CEILING)
 }
 
-/// A filter display: drag the node, use its arrows, or turn the knobs; the type keys switch the response.
+/// The whole curve follows the handle sideways and takes its new peak as the handle is let go; with the focus, the arrows move it.
 #[component]
 pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
@@ -100,14 +104,13 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         Size::Default => space::S16.0 * 2.0,
         Size::Large => space::S16.0 * 3.0,
     };
-    let inverse = move || props.variant.get() == FilterCurveVariant::Inverse;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let (kind, cutoff, reso, wide) = (signal(0u32), signal(0.5f32), signal(0.2f32), signal(0.0f32));
     effect(move || kind.set(props.value.get()));
     effect(move || {
         let v = props.values.get();
-        cutoff.set(v.first().copied().unwrap_or(0.5).clamp(0.0, 1.0));
-        reso.set(v.get(1).copied().unwrap_or(0.2).clamp(0.0, 1.0));
+        cutoff.set(v.first().copied().filter(|v| v.is_finite()).unwrap_or(0.5).clamp(0.0, 1.0));
+        reso.set(v.get(1).copied().filter(|v| v.is_finite()).unwrap_or(0.2).clamp(0.0, 1.0));
     });
     let y_of = move |db: f32| (CEILING - db) / (CEILING - FLOOR) * tall();
     let (node_x, node_y, settle) = (animated_value(0.0), animated_value(0.0), animated_value(1.0));
@@ -123,23 +126,11 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         animate(&settle, 1.0, motion::SLOW, motion::OUT);
         cx.emit(FilterCurveEvent::Change(hertz(c), quality(r)));
     };
-    let line = move || if inverse() { color::primary() } else { color::foreground() };
     let grid = canvas(move || {
         let (w, h) = (wide.get(), tall());
-        let tone = if inverse() { color::border() } else { color::border() };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::BORDER.0).begin_path();
-        for decade in [100.0f32, 1000.0, 10000.0] {
-            let x = (decade / LOW).ln() / (HIGH / LOW).ln() * w;
-            p = p.move_to(x, 0.0).line_to(x, h);
-        }
-        p = p.stroke().line_dash(&[space::S1, space::S1]).begin_path();
-        let mut db = CEILING;
-        while db >= FLOOR {
-            let y = y_of(db);
-            p = p.move_to(0.0, y).line_to(w, y);
-            db -= CEILING;
-        }
-        p.stroke().line_dash(&[])
+        let p = Painter::new().stroke_color(paint(color::border())).line_width(stroke::BORDER.0).begin_path();
+        let p = [100.0f32, 1000.0, 10000.0].into_iter().map(|hz| (hz / LOW).ln() / (HIGH / LOW).ln() * w).fold(p, |p, x| p.move_to(x, 0.0).line_to(x, h));
+        [0.0, FLOOR / 2.0].into_iter().map(y_of).fold(p, |p, y| p.move_to(0.0, y).line_to(w, y)).stroke()
     })
     .absolute()
     .inset(space::S0);
@@ -148,19 +139,15 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         let (k, q, h) = (kind.get(), quality(reso.get()), tall());
         let span = (HIGH / LOW).ln();
         canvas(move || {
-            let steps = (w / stroke::BORDER.0).max(2.0) as usize * 2;
-            let ratio = |x: f32| ((x - w) / w * span).exp();
-            let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::border())).begin_path().move_to(0.0, h).line_to(0.0, y_of(response(k, ratio(0.0), q)));
-            for s in 1..=steps {
+            let steps = w.max(2.0) as usize * 2;
+            let at = |s: usize| {
                 let x = s as f32 / steps as f32 * w * 2.0;
-                p = p.line_to(x, y_of(response(k, ratio(x), q)));
-            }
-            p = p.line_to(w * 2.0, h).close_path().fill().stroke_color(nsh_core::prelude::color(line())).line_width(stroke::LINE.0).begin_path().move_to(0.0, y_of(response(k, ratio(0.0), q)));
-            for s in 1..=steps {
-                let x = s as f32 / steps as f32 * w * 2.0;
-                p = p.line_to(x, y_of(response(k, ratio(x), q)));
-            }
-            p.stroke()
+                (x, y_of(response(k, ((x - w) / w * span).exp(), q)))
+            };
+            let along = |p: Painter| (0..=steps).fold(p, |p, s| p.line_to(at(s).0, at(s).1));
+            let p = Painter::new().fill_color(paint(color::primary().opacity(opacity::TINT))).begin_path().move_to(0.0, h);
+            let p = along(p).line_to(w * 2.0, h).close_path().fill();
+            along(p.stroke_color(paint(color::primary())).line_width(stroke::LINE.0).line_join(LineJoin::Round).begin_path().move_to(0.0, at(0).1)).stroke()
         })
         .absolute()
         .top(space::S0)
@@ -178,35 +165,25 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("right", keys.clone(), move |_| commit(cutoff.get_untracked() + NUDGE, reso.get_untracked()));
-        on_key_with("left", keys.clone(), move |_| commit(cutoff.get_untracked() - NUDGE, reso.get_untracked()));
-        on_key_with("up", keys.clone(), move |_| commit(cutoff.get_untracked(), reso.get_untracked() + NUDGE * 4.0));
-        on_key_with("down", keys.clone(), move |_| commit(cutoff.get_untracked(), reso.get_untracked() - NUDGE * 4.0));
+        on_key_with("right", keys, move |_| commit(cutoff.get_untracked() + NUDGE, reso.get_untracked()));
+        on_key_with("left", keys, move |_| commit(cutoff.get_untracked() - NUDGE, reso.get_untracked()));
+        on_key_with("up", keys, move |_| commit(cutoff.get_untracked(), reso.get_untracked() + NUDGE * 4.0));
+        on_key_with("down", keys, move |_| commit(cutoff.get_untracked(), reso.get_untracked() - NUDGE * 4.0));
     });
     let readout = move || {
         let hz = hertz(cutoff.get());
-        let freq = if hz >= 1000.0 { format!("{:.2}K", hz / 1000.0) } else { format!("{hz:.0}") };
-        SharedString::from(word(2).replace("{freq}", &freq).replace("{q}", &format!("{:.2}", quality(reso.get()))))
+        let freq = format!("{hz:.0}");
+        fill(&word(2), &[("freq", &freq), ("q", &format!("{:.2}", quality(reso.get())))])
     };
-    let lit = move || if inverse() { color::success() } else { color::primary() };
-    let dot = space::S4.0;
-    let node = state_transition(view())
+    let node = handle(color::primary)
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(LOW), max: Some(HIGH), now: Some(hertz(cutoff.get())), text: Some(readout().to_string().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(LOW), max: Some(HIGH), now: Some(hertz(cutoff.get())), text: Some(readout().as_ref().into()), ..Default::default() }))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
-        .absolute()
-        .left(px(-dot / 2.0) + stroke::BORDER)
-        .top(px(-dot / 2.0) + stroke::BORDER)
-        .size(px(dot))
-        .rounded(radius::FULL)
-        .border(stroke::BORDER)
-        .border_color(lit)
-        .bg(move || if inverse() { color::card() } else { color::card() })
-        .hit_slop(touch_slop(nsh_core::Size::new(px(dot), px(dot))))
-        .focus_visible(|s| s.bg(color::primary).border_color(color::ring))
+        .left(stroke::BORDER - THUMB / 2.0)
+        .top(stroke::BORDER - THUMB / 2.0)
         .bind_transform(TransformKind::TranslateX, &node_x)
         .bind_transform(TransformKind::TranslateY, &node_y)
         .pan_values(Some(&node_x), Some(&node_y))
@@ -216,54 +193,34 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         });
     let plot = view()
         .relative()
-        .w_full()
-        .h(move || px(tall()))
+        .h(move || px(tall()) + stroke::BORDER * 2.0)
         .overflow_hidden()
-        .rounded(radius::MD)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if inverse() { color::card() } else { color::card() })
-        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+        .border_color(color::border)
+        .bg(raised)
+        .on_layout(move |b: &Bounds<Points>| wide.set((b.size.width - stroke::BORDER * 2.0).0))
         .child(grid)
         .child(dynamic(curve))
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(lit).bind_transform(TransformKind::TranslateX, &node_x));
-    let screen = view().relative().w_full().child(plot).child(node);
-    let dial = move |legend: usize, value: Signal<f32>, other: Signal<f32>, cut: bool| {
-        knob()
-            .label(Prop::bind(move || word(legend)))
-            .value(Prop::bind(move || value.get()))
-            .step(NUDGE)
-            .variant(Prop::bind(move || if inverse() { KnobVariant::Filled } else { KnobVariant::Default }))
-            .size(Size::Small)
-            .on_change(move |v: &f32| if cut { commit(*v, other.get_untracked()) } else { commit(other.get_untracked(), *v) })
-    };
-    view()
+        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(|| color::primary().opacity(opacity::LOW)).bind_transform(TransformKind::TranslateX, &node_x));
+    let types = move || segmented_control().label(props.label).items(props.types).value(move || kind.get()).size(Size::Small).on_change(move |i: &u32| {
+        kind.set(*i);
+        settle.set(0.0);
+        animate(&settle, 1.0, motion::SLOW, motion::OUT);
+        cx.emit(FilterCurveEvent::Type(*i));
+    });
+    let turn = |value: Signal<f32>| knob().value(move || value.get()).step(NUDGE);
+    let dials = view()
+        .flex_row()
+        .gap(space::S6)
+        .child(named(move || word(0), move || dial(turn(cutoff).on_change(move |v: &f32| commit(*v, reso.get_untracked())), move || word(0))))
+        .child(named(move || word(1), move || dial(turn(reso).on_change(move |v: &f32| commit(cutoff.get_untracked(), *v)), move || word(1))));
+    let figures = typeset(text(readout), text::BODY).tabular_nums().text_color(color::muted_foreground);
+    frame(view(), move || props.variant.get() == FilterCurveVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
-        .w_full()
-        .gap(space::S3)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(space::S2)
-                .child(
-                    segmented_control()
-                        .label(props.label)
-                        .items(props.types)
-                        .value(Prop::bind(move || kind.get()))
-                        .variant(SegmentedControlVariant::Default)
-                        .size(Size::Small)
-                        .on_change(move |i: &u32| {
-                            kind.set(*i);
-                            settle.set(0.0);
-                            animate(&settle, 1.0, motion::SLOW, motion::OUT);
-                            cx.emit(FilterCurveEvent::Type(*i));
-                        }),
-                )
-                .child(typeset(text(readout), text::LABEL).text_color(color::foreground)),
-        )
-        .child(screen)
-        .child(view().flex_row().gap(space::S4).child(dial(0, cutoff, reso, true)).child(dial(1, reso, cutoff, false)))
+        .gap(space::S4)
+        .child(when(move || !props.types.with(Vec::is_empty), types))
+        .child(view().relative().child(plot).child(node))
+        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(figures))
 }

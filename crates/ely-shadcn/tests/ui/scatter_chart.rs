@@ -50,7 +50,7 @@ fn a_bubble_reads_its_size_too() {
 #[component]
 fn Odd() -> impl IntoElement {
     view()
-        .child(scatter_chart().label("broken").series(names("a")).points(vec![vec![], vec![0.0, 1.0], vec![-1.0, 1.0, 1.0], vec![0.0, f64::NAN, 1.0], vec![2.0, 5.0, 6.0]]))
+        .child(scatter_chart().label("broken").series(names("a")).points(vec![vec![], vec![0.0, 1.0], vec![-1.0, 1.0, 1.0], vec![0.0, f64::NAN, 1.0], vec![2.0, 5.0, 6.0], vec![f64::INFINITY, 7.0, 7.0], vec![1e15, 8.0, 8.0]]))
         .child(scatter_chart().label("none"))
 }
 

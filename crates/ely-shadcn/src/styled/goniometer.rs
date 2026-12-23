@@ -1,4 +1,4 @@
-//! 0350 Goniometer: a mid/side scope on a diamond of L and R axes; the stereo cloud for the set correlation breathes and sways on the render thread, the correlation needle trembles about its value, and a phase warning blinks below zero (reference image 5 graticule, image 9 level bars).
+//! 0350 Goniometer: how the two channels of a sound stand to each other, as a cloud of points over a scale from out of phase to mono.
 
 use std::f32::consts::PI;
 
@@ -7,18 +7,22 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     motion::animate,
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        knob::paint,
+        look::card,
+        text::{fill, typeset},
+    },
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`Goniometer`]; `inverse` is the zero value.
+/// The look of a [`Goniometer`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum GoniometerVariant {
-    /// Signal cloud on an ink screen.
+    /// In a card.
     #[default]
-    Inverse,
-    /// Ink cloud on a bone screen.
-    Outline,
+    Default,
+    /// On a quiet fill, without a border.
+    Secondary,
 }
 
 /// The props of [`Goniometer`].
@@ -32,7 +36,7 @@ pub struct GoniometerProps {
     /// The level, 0 to 1.
     #[prop(default = 0.8)]
     pub level: Prop<f32>,
-    /// The L and R axis legends, the correlation legend, the readout with `{value}`, and the phase warning.
+    /// The names of the left and right axes, the name of the scale, the readout with `{value}`, and the phase warning.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -54,7 +58,7 @@ fn noise(k: usize, s: u32) -> f32 {
     (n.wrapping_mul(3266489917) >> 16 & 0xffff) as f32 / 32767.5 - 1.0
 }
 
-/// A phase scope with a correlation meter.
+/// Below zero the warning takes the place of the scale's name, its dot blinking.
 #[component]
 pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
     let side = move || match props.size.get() {
@@ -62,108 +66,95 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
         Size::Default => space::S16.0 * 2.0 + space::S8.0,
         Size::Large => space::S16.0 * 3.0 + space::S8.0,
     };
-    let inverse = move || props.variant.get() == GoniometerVariant::Inverse;
+    let secondary = move || props.variant.get() == GoniometerVariant::Secondary;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let corr = move || props.value.get().clamp(-1.0, 1.0);
+    let finite = |given: f32, or: f32| if given.is_finite() { given } else { or };
+    let corr = move || finite(props.value.get(), 0.0).clamp(-1.0, 1.0);
     let (breath, sway, needle, warn) = (animated_value(1.0), animated_value(0.0), animated_value(0.0), animated_value(0.0));
     effect(move || {
-        let (c, level) = (corr(), props.level.get().clamp(0.0, 1.0));
+        let (c, level) = (corr(), finite(props.level.get(), 0.8).clamp(0.0, 1.0));
         let at = |k: usize| k as f32 / FRAMES as f32;
         animate(&needle, c, motion::SLOW, motion::OUT);
         if reduce_motion() {
             breath.set(level);
             sway.set(0.0);
-            warn.set(if c < 0.0 { 1.0 } else { 0.0 });
+            warn.set(1.0);
             return;
         }
         breath.keyframes((0..=FRAMES).map(|k| Keyframe::at(at(k), level * (0.8 + 0.2 * (noise(k % FRAMES, 7) * 0.5 + 0.5)))), KeyframeTiming::new(motion::EMPHASIS * FRAMES as f32 / 2.0).easing(motion::OUT).infinite());
         sway.keyframes((0..=FRAMES).map(|k| Keyframe::at(at(k), (1.0 - c.abs()) * 6.0 * noise(k % FRAMES, 11))), KeyframeTiming::new(motion::EMPHASIS * FRAMES as f32).easing(motion::OUT).infinite());
         needle.keyframes((0..=FRAMES).map(|k| Keyframe::at(at(k), (c + 0.06 * noise(k % FRAMES, 3)).clamp(-1.0, 1.0))), KeyframeTiming::new(motion::EMPHASIS * 2.0).easing(motion::LINEAR).infinite());
         if c < 0.0 {
-            warn.keyframes([Keyframe::at(0.0, 1.0), Keyframe::at(0.5, 1.0), Keyframe::at(0.5, 0.2), Keyframe::at(1.0, 0.2)], KeyframeTiming::new(motion::PULSE).easing(motion::LINEAR).infinite());
+            warn.keyframes([Keyframe::at(0.0, 1.0), Keyframe::at(0.5, 1.0), Keyframe::at(0.5, opacity::LOW), Keyframe::at(1.0, opacity::LOW)], KeyframeTiming::new(motion::PULSE).easing(motion::LINEAR).infinite());
         } else {
             warn.stop();
-            animate(&warn, 0.0, motion::BASE, motion::OUT);
         }
     });
-    let dots = move || if inverse() { color::success() } else { color::foreground() };
     let axes = canvas(move || {
         let s = side();
-        let tone = if inverse() { color::border() } else { color::border() };
         let c = s / 2.0;
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(tone)).line_width(stroke::BORDER.0).begin_path().move_to(c, 0.0).line_to(s, c).line_to(c, s).line_to(0.0, c).close_path().stroke().begin_path().move_to(0.0, 0.0).line_to(s, s).move_to(s, 0.0).line_to(0.0, s).stroke().line_dash(&[space::S1, space::S1]).begin_path().move_to(c, 0.0).line_to(c, s).move_to(0.0, c).line_to(s, c).stroke().line_dash(&[]);
-        for ring in [0.25f32, 0.5, 0.75] {
-            p = p.begin_path().arc(c, c, c * ring, 0.0, 2.0 * PI).stroke();
-        }
-        p
+        let diamond = |p: Painter, r: f32| p.move_to(c, c - r).line_to(c + r, c).line_to(c, c + r).line_to(c - r, c).close_path();
+        let p = Painter::new().stroke_color(paint(color::border())).line_width(stroke::BORDER.0).begin_path();
+        let p = diamond(diamond(p, c - stroke::BORDER.0), c / 2.0);
+        p.move_to(c / 2.0, c / 2.0).line_to(s - c / 2.0, s - c / 2.0).move_to(s - c / 2.0, c / 2.0).line_to(c / 2.0, s - c / 2.0).stroke()
     })
     .absolute()
     .inset(space::S0);
     let cloud = canvas(move || {
-        let (s, c) = (side(), corr());
-        let mid = s / 2.0;
+        let (mid, c) = (side() / 2.0, corr());
         let other = (1.0 - c * c).max(0.0).sqrt();
-        let mut p = Painter::new().fill_color(nsh_core::prelude::color(dots()));
-        for k in 0..POINTS {
-            let t = k as f32 / POINTS as f32 * 2.0 * PI * 3.0;
-            let l = 0.7 * t.sin() + 0.3 * noise(k, 1);
-            let r = c * l + other * (0.7 * (t * 1.7).cos() + 0.3 * noise(k, 2));
-            let (m, sd) = ((l + r) / 2.0, (l - r) / 2.0);
-            p = p.fill_rect(mid + sd * mid * 0.9 - stroke::BORDER.0, mid - m * mid * 0.9 - stroke::BORDER.0, stroke::BORDER.0, stroke::BORDER.0);
-        }
-        p
+        let p = Painter::new().fill_color(paint(color::primary())).begin_path();
+        (0..POINTS)
+            .fold(p, |p, k| {
+                let t = k as f32 / POINTS as f32 * 2.0 * PI * 3.0;
+                let l = 0.7 * t.sin() + 0.3 * noise(k, 1);
+                let r = c * l + other * (0.7 * (t * 1.7).cos() + 0.3 * noise(k, 2));
+                let (m, sd) = ((l + r) / 2.0, (l - r) / 2.0);
+                let at = point(px(mid + sd * mid * 0.9) - stroke::BORDER, px(mid - m * mid * 0.9) - stroke::BORDER);
+                p.round_rect(bounds(at, size(stroke::LINE, stroke::LINE)), stroke::BORDER)
+            })
+            .fill()
     })
     .absolute()
     .inset(space::S0)
     .origin_center()
     .bind_transform(TransformKind::Scale, &breath)
     .bind_transform(TransformKind::Rotate, &sway);
-    let legend = move |i: usize| typeset(text(move || word(i)), text::CAPTION).text_color(move || if inverse() { color::card_foreground() } else { color::muted_foreground() });
+    let caption = move |i: usize| typeset(text(move || word(i)), text::CAPTION).text_color(color::muted_foreground);
     let scope = view()
         .relative()
         .size(move || px(side()))
-        .overflow_hidden()
         .child(axes)
         .child(cloud)
-        .child(legend(0).absolute().left(space::S1).top(space::S1))
-        .child(legend(1).absolute().right(space::S1).top(space::S1));
+        .child(caption(0).absolute().left(space::S0).top(space::S0))
+        .child(caption(1).absolute().right(space::S0).top(space::S0));
     let meter = move || {
         let w = side();
-        let tone = if inverse() { color::border() } else { color::border() };
+        let mark = view().absolute().top(space::S0).bottom(space::S0).left(-stroke::RING / 2.0).w(stroke::RING).rounded(radius::FULL).bg(color::primary);
         view()
             .relative()
             .w(px(w))
             .h(space::S3)
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(tone)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(px(w / 2.0)).w(stroke::BORDER).bg(tone))
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(px(w / 2.0)).bg(color::border))
-            .child(view().absolute().top(px(-stroke::BORDER.0)).bottom(px(-stroke::BORDER.0)).left(px(-stroke::BORDER.0 / 2.0)).w(stroke::BORDER).bg(move || if inverse() { color::primary() } else { color::primary() }).bind_transform(TransformKind::TranslateX, &needle.interpolate(&[-1.0, 1.0], &[0.0, w])))
+            .justify_center()
+            .child(view().h(space::S1).rounded(radius::FULL).bg(move || if secondary() { color::border() } else { color::muted() }))
+            .child(view().absolute().top(space::S0).bottom(space::S0).left(px(w / 2.0) - stroke::BORDER / 2.0).w(stroke::BORDER).bg(color::border))
+            .child(mark.bind_transform(TransformKind::TranslateX, &needle.interpolate(&[-1.0, 1.0], &[0.0, w])))
             .into_element()
     };
-    let readout = move || SharedString::from(word(3).replace("{value}", &format!("{:+.2}", corr())));
-    view()
+    let readout = move || fill(&word(3), &[("value", &format!("{:+.2}", corr()))]);
+    let name = move || {
+        let apart = corr() < 0.0;
+        let dot = move || view().size(space::S2).rounded(radius::FULL).bg(color::destructive).bind_opacity(&warn);
+        view().flex_row().items_center().gap(space::S1_5).child(apart.then(dot)).child(caption(if apart { 4 } else { 2 })).into_element()
+    };
+    card(view())
         .role(AccessibilityRole::Image)
         .accessible(true)
         .label(move || SharedString::from(format!("{} {}", props.label.get(), readout())))
         .self_start()
-        .gap(space::S2)
-        .p(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if inverse() { color::card() } else { color::card() })
+        .gap(space::S4)
+        .p(space::S4)
+        .style_when(secondary, |s| s.border_color(AdaptiveColor::TRANSPARENT).bg(color::muted).shadow_none())
         .child(scope)
-        .child(view().flex_row().justify_between().items_center().child(legend(2)).child(typeset(text(readout), text::LABEL).text_color(move || if inverse() { color::card_foreground() } else { color::foreground() })))
-        .child(dynamic(meter))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .bind_opacity(&warn)
-                .child(view().size(space::S2).rounded(radius::FULL).bg(color::destructive))
-                .child(typeset(text(move || word(4)), text::CAPTION).text_color(move || if inverse() { color::card_foreground() } else { color::foreground() })),
-        )
+        .child(view().gap(space::S1).child(dynamic(name)).child(typeset(text(readout), text::LABEL).tabular_nums().text_color(color::foreground)).child(dynamic(meter)))
 }

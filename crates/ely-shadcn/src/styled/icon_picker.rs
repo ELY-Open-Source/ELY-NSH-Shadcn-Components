@@ -83,7 +83,7 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
     let query = signal(String::new());
     let shown = computed(move || {
         let q = query.with(|q| q.trim().to_lowercase());
-        props.names.with(|names| (0..GLYPHS.len()).filter(|i| q.is_empty() || names.get(*i).is_some_and(|n| n.to_lowercase().contains(&q))).collect::<Vec<usize>>())
+        props.names.with(|names| (0..GLYPHS.len()).filter(|i| names.get(*i).is_some_and(|n| !n.is_empty() && n.to_lowercase().contains(&q))).collect::<Vec<usize>>())
     });
     let side = move || touch_height(field_height(size.get()));
     let cell = move |index: usize| {

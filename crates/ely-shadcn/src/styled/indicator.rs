@@ -81,12 +81,14 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
         let (n, most) = (last.get(), props.max.get());
         SharedString::from(if n > most { format!("{most}+") } else { n.to_string() })
     };
-    let mark = dynamic(move || match props.variant.get() {
+    let counted = computed(move || last.get() > 0);
+    let mark = move || match props.variant.get() {
         IndicatorVariant::Count => view().rounded(radius::FULL).child(badge().label(Prop::bind(shown)).size(Size::Small)),
         IndicatorVariant::Dot => view().size(space::S2).rounded(radius::FULL).bg(color::primary),
     }
     .ring(stroke::LINE)
-    .ring_color(color::background));
+    .ring_color(color::background);
+    let mark = dynamic(move || counted.get().then(mark));
     let news = move || match props.announce.get() {
         words if !words.is_empty() => words.replace("{n}", &count.get().to_string()),
         _ if count.get() > 0 => count.get().to_string(),
@@ -98,12 +100,14 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
         .on_press(move || cx.emit(IndicatorEvent::Press))
         .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
         .relative()
         .items_center()
         .justify_center()
         .h(move || height(size.get()))
         .px(move || if size.get() == Size::Small { space::S3 } else { space::S4 });
-    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1)).child(
+    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1).max_w(relative(1.0))).child(
         // No size of its own, so that the mark stands around the corner however wide it is.
         view()
             .absolute()

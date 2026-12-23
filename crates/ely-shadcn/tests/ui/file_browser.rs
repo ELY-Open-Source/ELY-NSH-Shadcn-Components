@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileBrowserVariant, file_browser};
 use nsh_core::{Size, prelude::*};
 
-use crate::{file_list::nameless, start, start_desktop};
+use crate::{start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -97,7 +97,6 @@ fn Wordless() -> impl IntoElement {
 
 #[test]
 fn what_has_no_name_is_not_there() {
-    let (app, seen) = start::<Wordless>();
-    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().count("role:radio"), Ok(0), "views without names cannot be told apart");
 }

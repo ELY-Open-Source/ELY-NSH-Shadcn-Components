@@ -51,7 +51,7 @@ pub fn Label(props: LabelProps) -> impl IntoElement {
                 .gap(space::S1)
                 .flex_shrink(1.0)
                 .child(typeset(text(props.text), text::LABEL).flex_shrink(1.0).min_w(auto()).text_color(color::foreground))
-                .child(dynamic(move || (!props.note.with(|n| n.is_empty())).then(|| typeset(text(props.note), text::BODY).text_color(color::muted_foreground)))),
+                .child(dynamic(move || (!props.note.with(|n| n.is_empty())).then(|| typeset(text(props.note), text::BODY).flex_shrink(1.0).min_w(auto()).text_color(color::muted_foreground)))),
         )
-        .child(dynamic(move || needed().then(|| typeset(text(props.required).number_of_lines(1), text::CAPTION).flex_shrink(0.0).text_color(color::muted_foreground).bind_opacity(&tag))))
+        .child(dynamic(move || needed().then(|| typeset(text(props.required).number_of_lines(1), text::CAPTION).flex_shrink(0.0).max_w(relative(0.5)).text_color(color::muted_foreground).bind_opacity(&tag))))
 }

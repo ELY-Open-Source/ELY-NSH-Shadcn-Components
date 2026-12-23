@@ -25,7 +25,7 @@ pub enum QrCodeVariant {
 /// The props of [`QrCode`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct QrCodeProps {
-    /// What it encodes: a URL or any text; a warning mark shows when it is empty or too long.
+    /// What it encodes: a URL or any text; a warning mark shows when it is empty, too long or its modules would be smaller than a pixel.
     pub value: Prop<SharedString>,
     /// What screen readers hear; empty reads the value.
     #[prop(default)]
@@ -66,6 +66,11 @@ fn side(size: Size) -> Points {
         Size::Default => space::S16 * 3.0,
         Size::Large => space::S16 * 4.0,
     }
+}
+
+/// The side of a module of a `width`-wide code at `size`.
+fn module(size: Size, width: usize) -> f32 {
+    side(size).0 / (width + 2 * QUIET) as f32
 }
 
 /// Whether module (`x`, `y`) of a `width`-wide code lies in a corner mark.
@@ -129,10 +134,11 @@ pub fn QrCode(props: QrCodeProps) -> impl IntoElement {
             .inspect_err(|e| log::error!("a QR code cannot hold {} bytes: {e}", value.len()))
             .ok()
     });
+    let readable = computed(move || code.with(|code| code.as_ref().is_some_and(|(width, _)| module(size.get(), *width) * pixel_ratio() >= 1.0)));
     let modules = canvas(move || {
         code.with(|code| {
-            let Some((width, cells)) = code else { return Painter::new() };
-            let module = side(size.get()).0 / (width + 2 * QUIET) as f32;
+            let Some((width, cells)) = code.as_ref().filter(|_| readable.get()) else { return Painter::new() };
+            let module = module(size.get(), *width);
             match variant.get() {
                 QrCodeVariant::Default => squares(*width, cells, module),
                 QrCodeVariant::Round => dots(*width, cells, module),
@@ -150,7 +156,7 @@ pub fn QrCode(props: QrCodeProps) -> impl IntoElement {
         .bg(light)
         .child(modules)
         .child(when(
-            move || code.with(Option::is_none),
+            move || !readable.get(),
             || view().absolute().inset(space::S0).items_center().justify_center().text_color(dark).child(icon().glyph(IconGlyph::Alert)),
         ))
         .child(view().absolute().inset(space::S0).rounded(radius::LG).border(stroke::BORDER).border_color(color::border));

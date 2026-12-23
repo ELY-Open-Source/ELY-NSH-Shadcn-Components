@@ -1,26 +1,28 @@
-//! 0360 ModeSelector: a column of mode legends, each with an LED, beside a MODE key; each press steps to the next mode, the new LED snaps on while the old one decays like a real lamp, and a pointer slides down the column on the render thread (reference image 2 status lamps, image 4 transport keys).
+//! 0360 ModeSelector: a list of modes, a highlight sliding to the one in use, over a button that steps to the next.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{PointerEvents, TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::{animate, spring, state_transition},
     styled::{
-        button::button,
-        text::typeset,
+        button::{ButtonVariant, button, height},
+        form::frame,
+        look::{named, ringed},
+        text::{fill, typeset},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, space, text},
 };
 
-/// The look of a [`ModeSelector`]; `bone` is the zero value.
+/// The look of a [`ModeSelector`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ModeSelectorVariant {
-    /// Bone plate, signal lamps.
+    /// In a card.
     #[default]
-    Bone,
-    /// Ink plate, vermilion lamps.
-    Ink,
+    Default,
+    /// No card around it.
+    Plain,
 }
 
 /// The props of [`ModeSelector`].
@@ -28,19 +30,19 @@ pub enum ModeSelectorVariant {
 pub struct ModeSelectorProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The mode legends, top to bottom.
+    /// The names of the modes, top to bottom.
     #[prop(default)]
     pub modes: Prop<Vec<SharedString>>,
     /// The mode in use.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The key legend and the mode name with `{mode}`.
+    /// The button's name, and what screen readers say for the mode in use, with `{mode}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ModeSelectorVariant>,
-    /// The row height: 24, 32 or 40 pt.
+    /// The height of a row and of the button: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -53,30 +55,32 @@ pub enum ModeSelectorEvent {
     Change(u32),
 }
 
-/// A mode selector: press MODE to step, tap a legend to jump; with a legend focused the up and down arrows step.
+/// The least width of the list.
+const LEAST: Points = px(space::S16.0 * 2.5);
+
+/// Tap a mode to take it; with one focused the up and down arrows step.
 #[component]
 pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> impl IntoElement {
-    let row = move || match props.size.get() {
-        Size::Small => size::CONTROL_SMALL.0,
-        Size::Default => size::CONTROL.0,
-        Size::Large => size::CONTROL_LARGE.0,
-    };
-    let ink = move || props.variant.get() == ModeSelectorVariant::Ink;
+    let row = move || touch_height(height(props.size.get()));
+    let plain = move || props.variant.get() == ModeSelectorVariant::Plain;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let count = move || props.modes.with(Vec::len).max(1);
+    let count = move || props.modes.with(Vec::len);
     let name = move |i: usize| props.modes.with(|m| m.get(i).cloned().unwrap_or_default());
     let mode = signal(0usize);
-    effect(move || mode.set((props.value.get() as usize).min(count() - 1)));
-    let pointer = animated_value(0.0);
-    effect(move || animate(&pointer, mode.get() as f32 * touch_height(px(row())).0, motion::BASE, motion::OUT));
+    effect(move || mode.set((props.value.get() as usize).min(count().saturating_sub(1))));
+    let place = move || mode.get() as f32 * row().0;
+    let slide = animated_value(untracked(place));
+    effect(move || spring(&slide, place(), motion::SNAP));
     let pick = move |to: usize| {
+        if count() == 0 {
+            return;
+        }
         let to = to % count();
         if to != mode.get_untracked() {
             mode.set(to);
             cx.emit(ModeSelectorEvent::Change(to as u32));
         }
     };
-    let lit = move || if ink() { color::primary() } else { color::success() };
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
@@ -86,61 +90,40 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
         on_key_with("down", keys.clone(), move |_| pick(mode.get_untracked() + 1));
         on_key_with("up", keys.clone(), move |_| pick(mode.get_untracked() + count() - 1));
     });
-    let legend = move |i: usize| {
-        let glow = animated_value(if mode.get_untracked() == i { 1.0 } else { 0.0 });
-        effect(move || {
-            let on = mode.get() == i;
-            animate(&glow, if on { 1.0 } else { 0.0 }, if on { motion::FAST } else { motion::EMPHASIS }, motion::OUT);
-        });
+    let option = move |i: usize| {
+        let on = move || mode.get() == i;
+        let glow = animated_value(if untracked(on) { 1.0 } else { 0.0 });
+        effect(move || animate(&glow, if on() { 1.0 } else { 0.0 }, if on() { motion::FAST } else { motion::EMPHASIS }, motion::OUT));
         state_transition(view())
             .role(AccessibilityRole::Button)
             .focusable(true)
             .label(move || name(i))
-            .accessibility_state(move || AccessibilityState { selected: mode.get() == i, ..AccessibilityState::default() })
+            .accessibility_state(move || AccessibilityState { selected: on(), ..AccessibilityState::default() })
             .on_focus(move || focused.set(true))
             .on_blur(move || focused.set(false))
             .on_press(move || pick(i))
             .flex_row()
             .items_center()
-            .gap(space::S2)
-            .h(move || touch_height(px(row())))
-            .pl(space::S4)
-            .pr(space::S2)
-            .focus_visible(|s| s.bg(color::muted))
-            .child(view().relative().size(space::S2).rounded(radius::FULL).bg(color::muted).child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(lit).bind_opacity(&glow)))
-            .child(typeset(text(move || name(i)), text::LABEL).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
+            .gap(space::S2_5)
+            .h(row)
+            .px(space::S3)
+            .rounded(radius::MD)
+            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(view().relative().size(space::S2).rounded(radius::FULL).bg(color::input).child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(color::primary).bind_opacity(&glow)))
+            .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL))
     };
-    let column = move || {
-        view()
-            .relative()
-            .child(
-                canvas(move || {
-                    let h = space::S2.0;
-                    Painter::new().fill_color(nsh_core::prelude::color(lit())).begin_path().move_to(0.0, 0.0).line_to(h, h / 2.0).line_to(0.0, h).close_path().fill()
-                })
-                .absolute()
-                .left(space::S1)
-                .top(move || px(touch_height(px(row())).0 / 2.0 - space::S1.0))
-                .size(space::S2)
-                .bind_transform(TransformKind::TranslateY, &pointer),
-            )
-            .children((0..count()).map(legend))
-            .into_element()
-    };
-    let key = button().label(Prop::bind(move || word(0))).on_press(move || pick(mode.get_untracked() + 1));
-    view()
+    let highlight = move || view().absolute().top(space::S0).left(space::S0).right(space::S0).h(row).rounded(radius::MD).bg(color::accent).pointer_events(PointerEvents::None).bind_transform(TransformKind::TranslateY, &slide);
+    let list = move || view().relative().min_w(LEAST).child(when(move || count() > 0, highlight)).children((0..count()).map(option)).into_element();
+    frame(view(), plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: None, max: None, now: None, text: Some(word(1).replace("{mode}", &name(mode.get())).into()), ..Default::default() }))
-        .flex_row()
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: None, max: None, now: None, text: Some(fill(&word(1), &[("mode", &name(mode.get()))]).to_string().into()), ..Default::default() }))
+        .w(|| Length::Auto)
         .self_start()
-        .items_center()
-        .gap(space::S4)
-        .p(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .child(dynamic(column))
-        .child(key)
+        .p(move || if plain() { space::S0 } else { space::S3 })
+        .gap(|| space::S3)
+        .child(dynamic(list))
+        .child(named(move || if count() > 0 { word(0) } else { SharedString::default() }, move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(props.size).on_press(move || pick(mode.get_untracked() + 1))))
 }

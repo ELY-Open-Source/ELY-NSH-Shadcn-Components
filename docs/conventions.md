@@ -75,11 +75,12 @@
 ## 无障碍
 
 - 交互组件都有 role、label、键盘操作。触屏目标 ≥ 44pt：`touch_slop`、`touch_height`、`touch_min`。相邻的目标没有外扩余地，用后两个。
+- 没有名字的控件不出现：可选文案缺省时用 `look::named` 去掉控件。只给指针用的按压面写 `.focusable(false)`，不写 role。
 - 状态不只靠颜色：配图标、文字或形状。
 
 ## 测试与 demo
 
-- 测试在 `crates/ely-shadcn/tests/ui/<snake>.rs`，`start::<Probe>()` 在手机宽度检查每个可按视图的触控目标、越界、断词、换主题不重建。改外观后同步改断言，不删测试、不放宽检查。
+- 测试在 `crates/ely-shadcn/tests/ui/<snake>.rs`，`start::<Probe>()` 在手机宽度检查每个可按视图的 role、label、键盘可达、触控目标、越界、断词、换主题不重建。改外观后同步改断言，不删测试、不放宽检查。
 - demo 在 `gallery/demos/<Name>.tsx`，导出 `Demo`，用 `Section` 分 Variants、Sizes、States。demo 只展示组件，不堆说明文字；调试读数（`Last: ..`）能去就去。
 - 文案在 `gallery/copy/<group>.ts`，来自 writer，原样写入。
 - 生成物 `manifest.json`、`gallery/pages.ts`、`ely/aliases.tsx` 由 `python tools/manifest.py` 写。

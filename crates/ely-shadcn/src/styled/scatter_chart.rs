@@ -31,7 +31,7 @@ pub struct ScatterChartProps {
     /// The series' names; their order gives them their colors, every other one drawn as rings.
     #[prop(default)]
     pub series: Prop<Vec<SharedString>>,
-    /// The points, each `[series, x, y]`, or `[series, x, y, size]` for bubbles; the series by index.
+    /// The points, each `[series, x, y]`, or `[series, x, y, size]` for bubbles; the series by index, below the count of the names or of the points.
     #[prop(default)]
     pub points: Prop<Vec<Vec<f64>>>,
     /// The units of x, of y and of a bubble's size.
@@ -58,10 +58,11 @@ struct Spot {
     at: [f64; 3],
 }
 
-/// The points that have a series, an x and a y, from left to right, the order the arrow keys go through them.
-fn spots(points: &[Vec<f64>]) -> Vec<Spot> {
+/// The points that have a series, one of `named` or fewer than there are points, an x and a y, from left to right, the order the arrow keys go through them.
+fn spots(points: &[Vec<f64>], named: usize) -> Vec<Spot> {
+    let known = 0.0..named.max(points.len()) as f64;
     let spot = |(index, p): (usize, &Vec<f64>)| match p[..] {
-        [series, x, y, ..] if series >= 0.0 && x.is_finite() && y.is_finite() => Some(Spot { index, series: series as usize, at: [x, y, p.get(3).copied().unwrap_or(f64::NAN)] }),
+        [series, x, y, ..] if known.contains(&series) && x.is_finite() && y.is_finite() => Some(Spot { index, series: series as usize, at: [x, y, p.get(3).copied().unwrap_or(f64::NAN)] }),
         _ => None,
     };
     let mut all: Vec<Spot> = points.iter().enumerate().filter_map(spot).collect();
@@ -77,7 +78,7 @@ const BUBBLE: [Points; 2] = [space::S1, space::S5];
 pub fn ScatterChart(props: ScatterChartProps, cx: Scope<ScatterChartEvent>) -> impl IntoElement {
     let hovered = signal(None::<u32>);
     let bubble = move || props.variant.get() == ScatterChartVariant::Bubble;
-    let spots = computed(move || props.points.with(|p| spots(p)));
+    let spots = computed(move || props.points.with(|p| spots(p, props.series.with(Vec::len))));
     let count = computed(move || spots.with(Vec::len));
     let groups = computed(move || spots.with(|s| s.iter().map(|s| s.series + 1).max().unwrap_or(0)).max(props.series.with(Vec::len)));
     let unit = move |axis: usize| props.units.with(|u| u.get(axis).cloned().unwrap_or_default());

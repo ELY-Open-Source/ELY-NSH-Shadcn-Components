@@ -264,7 +264,7 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         let limits = [least, most.max(least + 1.0)];
         let face = view()
             .element_ref(&stop)
-            .accessible(true)
+            .accessible(true).role(AccessibilityRole::Group)
             .label(move || SharedString::from(format!("{} {}", title(i), detail(i))))
             .accessibility_actions(move || {
                 let offered = (0..ACTIONS.len()).filter(|at| named(*at));

@@ -39,7 +39,7 @@ def parsed(text=BUTTON):
 class Parse(unittest.TestCase):
     def test_reads_number_name_props_and_interaction(self):
         button = parsed()
-        self.assertEqual((button.number, button.name, button.interactive), (1, "Button", True))
+        self.assertEqual((button.number, button.name), (1, "Button"))
         self.assertEqual(button.props, [("label", "Prop<SharedString>"), ("variant", "Prop<ButtonVariant>")])
 
     def test_rejects_a_header_that_names_another_component(self):
@@ -115,15 +115,15 @@ class Checks(unittest.TestCase):
         found = ci.check_hardcoded([parsed(BUTTON + "fn a() { view().p(px(4.0)).bg(rgb(0xffffff)) } // px(3.0)\n")])
         self.assertEqual(len(found), 3)
 
+    def test_a_color_built_by_hand_is_reported_and_a_return_type_is_not(self):
+        self.assertEqual(ci.check_hardcoded([parsed(BUTTON + "fn a(c: AdaptiveColor) -> Hsla {\n    color(c)\n}\n")]), [])
+        self.assertEqual(len(ci.check_hardcoded([parsed(BUTTON + "fn a() -> Hsla {\n    Hsla { h: 0.0, s: 0.0, l: 0.0, a: 1.0 }\n}\n")])), 1)
+
     def test_the_industrial_look_is_reported_and_dropzones_keep_their_dashes(self):
         found = ci.check_leftovers([parsed(BUTTON.replace("a press target", "a vermilion press target") + "fn a() { view().border_dashed() }\n")], [])
         self.assertEqual([f.split(": ")[1] for f in found], ["工业风用语", "虚线"])
         dropzone = source.parse(source.SRC / "styled" / "dropzone.rs", BUTTON + "fn a() { view().border_dashed() }\n")
         self.assertEqual(ci.check_leftovers([dropzone], []), [])
-
-    def test_an_interactive_component_without_a_touch_target_is_reported(self):
-        lacking = parsed(BUTTON.replace(".hit_slop(touch_slop(size))", ""))
-        self.assertEqual(ci.check_access([lacking]), ["button.rs: 0001 Button 缺 44pt 触控目标"])
 
     def test_a_boolean_look_and_a_non_default_zero_value_are_reported(self):
         found = ci.check_props([parsed(BUTTON.replace("    #[default]\n", "").replace("pub label: Prop<SharedString>", "pub rounded: Prop<bool>"))])

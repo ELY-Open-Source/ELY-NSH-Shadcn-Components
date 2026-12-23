@@ -41,6 +41,21 @@ fn face(variant: HeadingVariant) -> (TypeStyle, u32) {
     }
 }
 
+/// Whether a line may break between `a` and `b`: around the characters of the scripts written without spaces, but not before a closing mark nor after an opening one.
+fn breaks(a: char, b: char) -> bool {
+    let wide = |c: char| matches!(c, '\u{3001}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF01}'..='\u{FF60}' | '\u{20000}'..='\u{3FFFF}');
+    (wide(a) || wide(b)) && !"、。，．！？：；）］｝〉》」』】〕".contains(b) && !"（［｛〈《「『【〔".contains(a)
+}
+
+/// The parts of `words` that no line may break.
+fn unbroken(words: &str) -> impl Iterator<Item = &str> {
+    words.split_whitespace().flat_map(|word| {
+        let cuts = word.char_indices().zip(word.chars().skip(1)).filter(|((_, a), b)| breaks(*a, *b)).map(|((at, a), _)| at + a.len_utf8());
+        let ends = cuts.chain([word.len()]);
+        ends.scan(0, |from, to| Some(&word[std::mem::replace(from, to)..to]))
+    })
+}
+
 /// How much narrower than a word a line may be before the word counts as cut: layout rounds to device pixels.
 const ROUNDING: f32 = 0.5;
 
@@ -50,7 +65,7 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
     let face = move || face(props.variant.get());
     let room = signal(f32::INFINITY);
     let need = computed(move || {
-        let widest = |words: &SharedString| words.split_whitespace().map(|w| measure(w, face().0)).fold(0.0, f32::max);
+        let widest = |words: &SharedString| unbroken(words).map(|w| measure(w, face().0)).fold(0.0, f32::max);
         props.text.with(widest).max(props.index.with(widest))
     });
     let fit = computed(move || if room.get() + ROUNDING >= need.get() { 1.0 } else { room.get() / (need.get() + ROUNDING) });

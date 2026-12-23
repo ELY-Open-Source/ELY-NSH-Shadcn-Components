@@ -26,6 +26,9 @@ fn flash_cycles_and_the_shutter_counts() {
     assert!(app.shows("nocam") && app.shows("plug"), "{:?}", app.screen().texts());
     app.press("label:off").unwrap();
     assert!(app.shows("said:flash 1"));
+    assert!(!app.shows("1"), "no count before the first shot: {:?}", app.screen().texts());
     app.press("label:shoot").unwrap();
-    assert!(app.shows("said:shot") && app.shows("0001"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:shot") && app.shows("1"), "{:?}", app.screen().texts());
+    app.press("label:shoot").unwrap();
+    assert!(app.shows("2"), "{:?}", app.screen().texts());
 }

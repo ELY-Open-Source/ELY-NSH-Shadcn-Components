@@ -91,7 +91,7 @@ pub(crate) fn words(title: Prop<SharedString>, body: Prop<SharedString>) -> View
 pub(crate) fn dismisser(label: Prop<SharedString>, press: impl Fn() + Copy + 'static) -> AnyElement {
     dynamic(move || {
         let button = || icon_button().glyph(IconGlyph::Close).label(label).variant(IconButtonVariant::Ghost).size(Size::Small);
-        (!label.with(|l| l.is_empty())).then(|| button().mr(-space::S2).on_press(press))
+        (!label.with(|l| l.trim().is_empty())).then(|| button().mr(-space::S2).on_press(press))
     })
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn dismisser(label: Prop<SharedString>, press: impl Fn() + Copy + 'st
 pub fn Alert(props: AlertProps, cx: Scope<AlertEvent>) -> impl IntoElement {
     let narrow = signal(false);
     let action = dynamic(move || {
-        (!props.action.with(|a| a.is_empty())).then(|| {
+        (!props.action.with(|a| a.trim().is_empty())).then(|| {
             view()
                 .flex_row()
                 .style_when(move || narrow.get(), |s| s.pt(space::S1).pb(space::S1_5))

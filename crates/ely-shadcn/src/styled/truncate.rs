@@ -79,8 +79,9 @@ pub fn Truncate(props: TruncateProps, cx: Scope<TruncateEvent>) -> impl IntoElem
                         .on_layout(move |frame: &Bounds<Points>| whole.set(frame.size.height.0)),
                 ),
         )
-        .child(dynamic(move || {
-            cut.get().then(|| {
+        .child(when(
+            move || cut.get() && ![props.more, props.less].iter().any(|word| word.with(|w| w.trim().is_empty())),
+            move || {
                 button()
                     .label(Prop::bind(move || if open.get() { props.less.get() } else { props.more.get() }))
                     .variant(ButtonVariant::Link)
@@ -93,6 +94,6 @@ pub fn Truncate(props: TruncateProps, cx: Scope<TruncateEvent>) -> impl IntoElem
                         open.set(next);
                         cx.emit(TruncateEvent::Toggle(next));
                     })
-            })
-        }))
+            },
+        ))
 }

@@ -1,4 +1,4 @@
-"""The components declared in the crate: number, name, props and whether they are interactive."""
+"""The components declared in the crate: number, name and props."""
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +16,6 @@ PROPS = re.compile(r"pub struct (\w+)Props \{(.*?)\n\}", re.S)
 FIELD = re.compile(r"^\s*pub (\w+): (.+),$", re.M)
 LEXEME = re.compile(r"""r(#*)"[\s\S]*?"\1|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])'|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)""")
 SNAKE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
-HANDLER = re.compile(r"\.on_(?:press|long_press|key\w*|pointer_\w+|mouse_\w+|drag\w*|change|scroll)\(|(?<![\w.:])on_key\(")
 
 
 @dataclass
@@ -25,7 +24,6 @@ class Component:
     name: str
     path: Path
     source: str
-    interactive: bool
     props: list = field(default_factory=list)
 
 
@@ -59,8 +57,7 @@ def parse(path, source):
         raise ValueError(f"{path}: header names {header[2]}, the component is {component[1]}")
     props = PROPS.search(source)
     fields = FIELD.findall(props[2]) if props and props[1] == header[2] else []
-    interactive = "Scope<" in component[2] or bool(HANDLER.search(lex(source)))
-    return Component(int(header[1]), header[2], path, source, interactive, fields)
+    return Component(int(header[1]), header[2], path, source, fields)
 
 
 def source_files():

@@ -10,18 +10,18 @@ const PEAKS = Array.from({ length: 480 }, (_, i) => {
   return Math.min(1, Math.exp(-beat * 5) * 0.9 + 0.15 * Math.abs(Math.sin(i * 0.37)) + 0.05);
 });
 
-/** 0343 Waveform: tap to seek, drag to select, zoom with the keys; the played part fills as the playhead runs. */
+/** 0343 Waveform: tap to seek, drag to select; the bars fill as the playhead runs. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Waveform label={s.label} peaks={PEAKS} duration={32} value={4} labels={LABELS} playing />
-          <Waveform label={s.label} peaks={PEAKS} duration={32} value={12} labels={LABELS} variant="ink" />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <Waveform label={s.label} peaks={PEAKS} duration={32} value={4} labels={LABELS} playing />
+      </Section>
+      <Section title={copy.looks.plain}>
+        <Waveform label={s.label} peaks={PEAKS} duration={32} value={12} labels={LABELS} variant="plain" />
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
+        <View class="gap-6">
           <Waveform label={s.label} peaks={PEAKS} duration={32} labels={LABELS} size="small" />
           <Waveform label={s.label} peaks={PEAKS} duration={32} labels={LABELS} size="large" />
         </View>

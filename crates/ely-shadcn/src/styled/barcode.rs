@@ -26,7 +26,7 @@ pub enum BarcodeVariant {
 /// The props of [`Barcode`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct BarcodeProps {
-    /// What it encodes: printable ASCII; a warning mark shows when it is empty or has other characters.
+    /// What it encodes: printable ASCII; a warning mark shows when it is empty, has other characters or its bars would be thinner than a pixel.
     pub value: Prop<SharedString>,
     /// What screen readers hear; empty reads the value.
     #[prop(default)]
@@ -57,11 +57,11 @@ fn height(size: Size) -> Points {
     }
 }
 
-/// The width of a module when `count` of them share `room`: whole pixels, so that every bar is sharp, unless none fits.
-fn module(room: f32, count: usize) -> f32 {
+/// The width of a module when `count` of them share `room`: whole pixels, so that every bar is sharp; none when a pixel is too wide.
+fn module(room: f32, count: usize) -> Option<f32> {
     let widest = (room / count.max(1) as f32).min(MODULE);
     let pixels = (widest * pixel_ratio()).floor();
-    if pixels >= 1.0 { pixels / pixel_ratio() } else { widest }
+    (pixels >= 1.0).then(|| pixels / pixel_ratio())
 }
 
 /// A barcode as wide as its value needs, its bars thinner where the space is narrower.
@@ -73,13 +73,18 @@ pub fn Barcode(props: BarcodeProps) -> impl IntoElement {
         if value.is_empty() {
             return Vec::new();
         }
+        if !value.chars().all(|c| matches!(c, ' '..='~')) {
+            log::error!("a barcode cannot hold {value:?}: it has more than printable ASCII");
+            return Vec::new();
+        }
         Code128::new(format!("{START}{value}")).map(|code| code.encode()).inspect_err(|e| log::error!("a barcode cannot hold {value:?}: {e}")).unwrap_or_default()
     });
-    let room = signal(0.0_f32);
+    let room = signal(None::<f32>);
+    let readable = computed(move || bars.with(|bars| !bars.is_empty() && room.get().is_none_or(|room| module(room, bars.len()).is_some())));
     let symbol = canvas(move || {
         bars.with(|bars| {
-            let module = module(room.get(), bars.len());
-            let mut x = round_to_nearest_pixel(px((room.get() - module * bars.len() as f32) / 2.0)).0;
+            let Some((room, module)) = room.get().and_then(|room| Some((room, module(room, bars.len())?))) else { return Painter::new() };
+            let mut x = round_to_nearest_pixel(px((room - module * bars.len() as f32) / 2.0)).0;
             let mut p = Painter::new().fill_color(nsh_core::prelude::color(dark()));
             for run in bars.chunk_by(|a, b| a == b) {
                 let width = module * run.len() as f32;
@@ -93,7 +98,7 @@ pub fn Barcode(props: BarcodeProps) -> impl IntoElement {
     })
     .w_full()
     .h(move || height(size.get()))
-    .on_layout(move |b: &Bounds<Points>| room.set(b.size.width.0));
+    .on_layout(move |b: &Bounds<Points>| room.set(Some(b.size.width.0)));
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
@@ -111,11 +116,11 @@ pub fn Barcode(props: BarcodeProps) -> impl IntoElement {
         .text_color(dark)
         .child(symbol)
         .child(when(
-            move || bars.with(Vec::is_empty),
+            move || !readable.get(),
             || view().absolute().inset(space::S0).items_center().justify_center().child(icon().glyph(IconGlyph::Alert)),
         ))
         .child(when(
-            move || props.variant.get() == BarcodeVariant::Default && bars.with(|b| !b.is_empty()),
+            move || props.variant.get() == BarcodeVariant::Default && readable.get(),
             move || typeset(text(props.value), text::MONO).text_center(),
         ))
 }

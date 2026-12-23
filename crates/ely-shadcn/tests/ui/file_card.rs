@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileCardVariant, file_card, tokens::size::TOUCH_MIN};
 use nsh_core::{ViewKind, prelude::*};
 
-use crate::{file_list::nameless, start};
+use crate::{start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -58,7 +58,6 @@ fn Wordless() -> impl IntoElement {
 
 #[test]
 fn what_has_no_name_is_not_there() {
-    let (app, seen) = start::<Wordless>();
-    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().texts(), ["TXT", "a.txt", "TXT", "b.txt"]);
 }

@@ -158,7 +158,7 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
                 .pt(button_gap() / 2.0)
                 .pr(space::S1_5)
                 .pb(space::S1_5)
-                .child(quiet(text(props.modified)).flex_1())
+                .child(view().flex_1().child(when(dated, move || quiet(text(props.modified)))))
                 .child(actions());
             let picture = cover(props.name, props.src, false).border_b(stroke::BORDER).border_color(color::border);
             card.child(front(false, vec![picture.into_element(), view().p(space::S3).pb(space::S0).child(words()).into_element()])).child(foot)

@@ -43,7 +43,7 @@ pub struct GanttChartProps {
     /// The word on the line, and a day of the scale, `{n}` its number.
     #[prop(default)]
     pub marks: Prop<Vec<SharedString>>,
-    /// What screen readers hear on a bar: `{task}`, and its first and last day as `{start}` and `{end}`.
+    /// What screen readers hear on a bar: `{task}`, and its first and last day as `{start}` and `{end}`; the task's name without it.
     #[prop(default)]
     pub bar: Prop<SharedString>,
     /// The look.
@@ -112,7 +112,7 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         nsh_base::button()
             .accessibility_label(move || {
                 let words = props.bar.with(|b| b.replace("{task}", &name(i)).replace("{start}", &start(i).to_string()).replace("{end}", &end(i).to_string()));
-                Some(words.into())
+                Some(if words.is_empty() { name(i) } else { words.into() })
             })
             .selected(move || selected.get() == Some(i))
             .on_press(move || {

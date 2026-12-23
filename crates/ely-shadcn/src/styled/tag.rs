@@ -6,7 +6,7 @@ use nsh_core::{EdgeInsets, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::{touch_min, touch_slop},
     motion::{animate, duration, state_transition},
     styled::{
         icon::{IconGlyph, icon},
@@ -86,7 +86,7 @@ const AWAY: f32 = 0.95;
 #[component]
 pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
-    let removable = move || !props.remove.with(|r| r.is_empty()) && cx.has_listeners();
+    let removable = move || !props.remove.with(|r| r.trim().is_empty()) && cx.has_listeners();
     let shown = animated_value(1.0);
     let leaving = stored(None::<Spawned<()>>);
     // Another name in its place is another tag, which nobody removed.
@@ -128,6 +128,9 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         .flex_row()
         .items_center()
         .max_w(relative(1.0))
+        // As wide as the button's touch target, which would else reach the tag before it.
+        .min_w(move || if removable() { touch_min() } else { space::S0 })
+        .justify_between()
         .gap(space::S1)
         .h(move || metrics(size.get()).0)
         .pl(move || metrics(size.get()).1)

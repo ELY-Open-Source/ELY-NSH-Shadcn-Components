@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
@@ -127,7 +127,8 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
                     .selected(move || current.get() == i)
                     .variant(move || if line() { TabVariant::Line } else { TabVariant::Default })
                     .on_press(move || choose(i))
-                    .style_when(closable, |s| s.pr(move || touch_height(CLOSE + space::S2_5))),
+                    // The close button lies over the tab's end: a short name still leaves a finger the rest.
+                    .style_when(closable, |s| s.pr(|| touch_height(CLOSE + space::S2_5)).min_w(|| touch_min() + touch_height(CLOSE) + space::S2_5)),
             )
             .child(when(closable, close))
     };

@@ -5,12 +5,12 @@ import { Section } from "../section";
 
 const LEGENDS = copy.silk.legends.split(" | ");
 
-/** 0358 SilkscreenLabel: rules, brackets, arrows and boxes print in from the left, then the legend inks in. */
+/** 0358 SilkscreenLabel: the lines draw in from the left as the words fade in. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
+        <View class="max-w-xs gap-6">
           <SilkscreenLabel text={LEGENDS[0]} />
           <SilkscreenLabel text={LEGENDS[1]} variant="bracket" />
           <SilkscreenLabel text={LEGENDS[2]} variant="arrow" />
@@ -18,9 +18,10 @@ export function Demo() {
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
+        <View class="max-w-xs gap-6">
           <SilkscreenLabel text={LEGENDS[4]} size="small" />
-          <SilkscreenLabel text={LEGENDS[4]} variant="bracket" size="large" />
+          <SilkscreenLabel text={LEGENDS[4]} />
+          <SilkscreenLabel text={LEGENDS[4]} size="large" />
         </View>
       </Section>
     </View>

@@ -11,6 +11,7 @@ use crate::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
         scrubber::{ground, played, rail, thumb, thumb_states},
+        look::named,
         text::typeset,
     },
     tokens::{color, radius, space, stroke, text},
@@ -80,9 +81,10 @@ pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -
     let level = linked_signal(move || props.value.get().clamp(0.0, 1.0));
     let muted = signal(false);
     let heard = move || if muted.get() { 0.0 } else { level.get() };
-    let button = icon_button()
+    let word = move || if muted.get() { props.unmute.get() } else { props.mute.get() };
+    let button = move || icon_button()
         .glyph(move || if heard() == 0.0 { IconGlyph::VolumeOff } else { IconGlyph::Volume })
-        .label(Prop::bind(move || if muted.get() { props.unmute.get() } else { props.mute.get() }))
+        .label(Prop::bind(word))
         .variant(IconButtonVariant::Ghost)
         .size(props.size)
         .on_press(move || {
@@ -126,7 +128,7 @@ pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(button)
+        .child(named(word, button))
         .child(control)
         .child(typeset(text(percent).number_of_lines(1), text::BODY).tabular_nums().w(space::S10).text_right().text_color(color::muted_foreground))
 }

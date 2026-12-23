@@ -9,7 +9,7 @@ use crate::{
     motion::animate,
     styled::{
         icon::IconGlyph,
-        lightbox::{black, bright, round_button},
+        lightbox::round_button,
         media_controls::{MediaControlsVariant, media_controls},
         spinner::spinner,
         text::typeset,
@@ -110,19 +110,19 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
         let current = props.times.with(|t| t.iter().rposition(|start| *start <= at.get()));
         current.and_then(|i| props.cues.with(|c| c.get(i).cloned())).filter(|c| captions.get() && !c.is_empty())
     });
-    let plate = |words: Text, style: TypeStyle| typeset(words, style).px(space::S2).py(space::S1).rounded(radius::MD).bg(color::overlay).text_color(bright);
+    let plate = |words: Text, style: TypeStyle| typeset(words, style).px(space::S2).py(space::S1).rounded(radius::MD).bg(color::overlay).text_color(color::stage_foreground);
     let heavy = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
     let stage = move |fullscreen: bool| {
         let foot = animated_value(0.0);
-        let sound = round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(move || name(if muted.get() { 7 } else { 6 })), bright)
+        let sound = round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(move || name(if muted.get() { 7 } else { 6 })), color::stage_foreground)
             .bg(color::overlay)
             .on_press(move || muted.update(|m| *m = !*m));
         let words = move || {
             // A line under the glyph while they show, for those who do not see a shade.
-            let line = view().absolute().bottom(space::S1_5).w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(bright).style_when(move || !captions.get(), |s| s.hidden());
-            round_button(|| IconGlyph::Captions, Prop::bind(move || name(if captions.get() { 10 } else { 11 })), bright).bg(color::overlay).on_press(move || captions.update(|c| *c = !*c)).child(line)
+            let line = view().absolute().bottom(space::S1_5).w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(color::stage_foreground).style_when(move || !captions.get(), |s| s.hidden());
+            round_button(|| IconGlyph::Captions, Prop::bind(move || name(if captions.get() { 10 } else { 11 })), color::stage_foreground).bg(color::overlay).on_press(move || captions.update(|c| *c = !*c)).child(line)
         };
-        let screen = round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || name(if fullscreen { 9 } else { 8 })), bright)
+        let screen = round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || name(if fullscreen { 9 } else { 8 })), color::stage_foreground)
             .bg(color::overlay)
             .on_press(move || expand(!fullscreen));
         let corner = view()
@@ -151,7 +151,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
                     .py(space::S2)
                     .rounded(radius::FULL)
                     .bg(color::overlay)
-                    .text_color(bright)
+                    .text_color(color::stage_foreground)
                     // The words beside it say it already.
                     .child(view().accessibility_elements_hidden(true).child(spinner().label(Prop::bind(words)).size(Size::Small)))
                     .child(typeset(text(words), heavy)),
@@ -210,7 +210,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .relative()
             .w_full()
             .overflow_hidden()
-            .bg(black)
+            .bg(color::stage)
             .style_with(move |s| match (fullscreen, theater()) {
                 (true, _) => s.flex_1(),
                 (_, true) => s.aspect_ratio(21.0 / 9.0),
@@ -244,7 +244,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .presentation(ModalPresentation::FullScreen)
             .animation(move || if reduce_motion() { ModalAnimation::None } else { ModalAnimation::Fade })
             .on_cancel(move || expand(false))
-            .child(view().flex_1().bg(black).p_safe_area().child(stage(true)))
+            .child(view().flex_1().bg(color::stage).p_safe_area().child(stage(true)))
     };
     view()
         .element_ref(&root)

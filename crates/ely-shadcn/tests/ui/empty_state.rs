@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use nsh_core::{prelude::*, time::Clock};
 
-use crate::start_on;
+use crate::{COLUMN, LONG_LABEL, past_column, start_desktop, start_on};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -33,4 +33,15 @@ fn what_is_not_given_is_not_there() {
     let (app, _) = start_on::<Bare>(Clock::manual(SystemTime::UNIX_EPOCH));
     assert_eq!(app.screen().texts().len(), 3, "{:?}", app.screen().texts());
     assert_eq!(app.screen().count("role:button"), Ok(0));
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    view().w(COLUMN).child(empty_state().title(LONG_LABEL).body(LONG_LABEL)).child(view().flex_row().child(empty_state().title(LONG_LABEL).body(LONG_LABEL))).child(view().flex_row().child(empty_state().title(LONG_LABEL).variant(EmptyStateVariant::Inline)))
+}
+
+#[test]
+fn a_long_label_stays_in_its_column() {
+    let app = start_desktop::<Column>();
+    assert_eq!(past_column(&app), [""; 0]);
 }

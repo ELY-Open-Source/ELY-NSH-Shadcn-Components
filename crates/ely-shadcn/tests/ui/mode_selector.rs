@@ -1,4 +1,4 @@
-//! 0360 ModeSelector: the MODE key steps to the next mode; a legend press jumps.
+//! 0360 ModeSelector: the button steps to the next mode; a press on a mode takes it.
 
 use ely_nsh_shadcn::mode_selector;
 use nsh_core::prelude::*;
@@ -13,21 +13,21 @@ fn Probe() -> impl IntoElement {
         .child(
             mode_selector()
                 .label("modes")
-                .modes(vec!["SYNTH".into(), "DRUM".into(), "TAPE".into()])
-                .labels(vec!["MODE".into(), "Mode: {mode}".into()])
+                .modes(vec!["Synth".into(), "Drums".into(), "Tape".into()])
+                .labels(vec!["Mode".into(), "Mode: {mode}".into()])
                 .on_change(move |m: &u32| said.set(format!("mode {m}"))),
         )
 }
 
 #[test]
-fn key_steps_and_legend_jumps() {
+fn button_steps_and_mode_jumps() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
     assert!(app.screen().matches("label:modes").unwrap());
-    app.press("text:MODE").unwrap();
+    app.press("text:Mode").unwrap();
     assert!(app.shows("said:mode 1"), "{:?}", app.screen().texts());
-    app.press("label:SYNTH").unwrap();
+    app.press("label:Synth").unwrap();
     assert!(app.shows("said:mode 0"), "{:?}", app.screen().texts());
-    app.press("label:TAPE").unwrap();
+    app.press("label:Tape").unwrap();
     assert!(app.shows("said:mode 2"), "{:?}", app.screen().texts());
 }

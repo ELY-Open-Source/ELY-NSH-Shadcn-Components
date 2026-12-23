@@ -9,7 +9,7 @@ use crate::{
     motion::{animate, control_transition, spring, state_transition},
     styled::{
         data_table::{frame, ringed_inside},
-        look::appear,
+        look::{appear, named},
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -160,7 +160,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         let dirty = move || props.edited.with(|e| e.contains(&(i as u32)));
         let hovered = signal(false);
         // The dot gives way to the cross under a pointer; without one it stands before the name.
-        let closes = computed(move || hovered.get() || here());
+        let closes = computed(move || (hovered.get() || here()) && !word(0).is_empty());
         let end = dynamic(move || {
             if closes.get() {
                 close_button(move || word(0).replace("{name}", &name(i)).into(), move || dirty() && is_desktop() && !hovered.get(), move || close(i)).into_element()
@@ -181,7 +181,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
             .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
             .hover(|s| s.text_color(color::foreground))
             .focus_visible(ringed_inside)
-            .child(dynamic(move || (!is_desktop() && here() && dirty()).then(dot)))
+            .child(dynamic(move || (!is_desktop() && closes.get() && dirty()).then(dot)))
             .child(typeset(text(move || name(i)).number_of_lines(1), text::BODY));
         let body = if first.contains(&i) { view() } else { appear(view()) };
         body.relative()
@@ -210,7 +210,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
                     .child(each(open, |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| tab(i.get_untracked()))),
             ),
         )
-        .child(view().px(space::S1).child(icon_button().glyph(IconGlyph::Plus).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(reopen)));
+        .child(view().px(space::S1).child(named(move || word(1), move || icon_button().glyph(IconGlyph::Plus).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(reopen))));
     let body = dynamic(move || {
         if open.with(Vec::is_empty) {
             return view().min_h(PAGE).items_center().justify_center().child(typeset(text(move || word(3)), text::BODY).text_color(color::muted_foreground)).into_element();

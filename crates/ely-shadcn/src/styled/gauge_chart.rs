@@ -68,6 +68,11 @@ fn start() -> f32 {
     -dial::SWEEP_DEGREES.to_radians() / 2.0
 }
 
+/// `value` where it is a number to read out.
+fn finite(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
+}
+
 /// A dial whose band or needle moves on to each new value; the scale's words stand under its ends.
 #[component]
 pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
@@ -89,7 +94,7 @@ pub fn GaugeChart(props: GaugeChartProps) -> impl IntoElement {
             .data(Rows::from_columns(0, []))
             .interactive(false)
             .accessibility_label(move || Some(props.label.get()))
-            .accessibility_value(move || Some(PlotAccessibilityValue { min: Some(0.0), max: Some(props.max.get()), now: Some(props.value.get()), text: Some(words(&props.unit.get())) }))
+            .accessibility_value(move || Some(PlotAccessibilityValue { min: Some(0.0), max: finite(props.max.get()), now: finite(props.value.get()), text: Some(words(&props.unit.get())) }))
             .motion(plot_motion())
             .appear_generation(Some(AppearKey::from(0u32)))
             .absolute()

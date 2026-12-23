@@ -63,6 +63,11 @@ pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> SharedString {
     filled.into()
 }
 
+/// [`fill`], or `name` alone without a template.
+pub(crate) fn fill_or(name: SharedString, template: &str, values: &[(&str, &str)]) -> SharedString {
+    if template.is_empty() { name } else { fill(template, values) }
+}
+
 /// The width of `words` on one line in `style`, by the platform's text engine.
 pub(crate) fn measure(words: &str, style: TypeStyle) -> f32 {
     let font = format!("{} {}px {}", style.weight, style.size.0, style.font);

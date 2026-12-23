@@ -25,7 +25,7 @@ fn Probe() -> impl IntoElement {
 fn taps_set_the_tempo() {
     let (mut app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
     assert!(app.settle());
-    assert!(app.screen().matches("label:tempo  98.0 bpm").unwrap());
+    assert!(app.screen().matches("label:tempo 98.0 bpm").unwrap());
     app.pause_clock().unwrap();
     app.press("label:tap").unwrap();
     app.run_for(Duration::from_millis(500)).unwrap();

@@ -73,3 +73,31 @@ fn a_title_shrinks_with_its_column_and_grows_back_in_one_step() {
     let steps = seen.lock().unwrap().iter().filter(|item| matches!(item, MountItem::Text { id: of, .. } if *of == id)).count();
     assert_eq!(steps, 1, "its size follows the width it measures, which follows its size");
 }
+
+#[component]
+fn Spaceless() -> impl IntoElement {
+    view().w(px(160.0)).child(heading().text("每个分支都有自己的预览部署地址").variant(HeadingVariant::Title))
+}
+
+#[component]
+fn Mixed() -> impl IntoElement {
+    view()
+        .w(px(160.0))
+        .child(heading().text("Deployment部署").variant(HeadingVariant::Title))
+        .child(heading().text("部署Deployment").variant(HeadingVariant::Title))
+        .child(heading().text("「Deploy」，部署").variant(HeadingVariant::Title))
+}
+
+#[test]
+fn a_word_beside_another_script_does_not_shrink_the_title() {
+    let app = start_desktop::<Mixed>();
+    for title in ["Deployment部署", "部署Deployment", "「Deploy」，部署"] {
+        assert_eq!(app.screen().span_style(&format!("text:{title}")).unwrap().font_size, text::H1.size, "{title}");
+    }
+}
+
+#[test]
+fn a_title_in_a_script_without_spaces_wraps_at_full_size() {
+    let app = start_desktop::<Spaceless>();
+    assert_eq!(app.screen().span_style("text:/每个分支/").unwrap().font_size, text::H1.size);
+}

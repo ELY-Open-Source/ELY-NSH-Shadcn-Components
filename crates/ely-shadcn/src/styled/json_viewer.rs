@@ -18,6 +18,7 @@ use crate::{
         data_table::{frame, ringed_inside},
         icon::{IconGlyph, IconVariant, icon, side},
         stat_card::spoken,
+        look::named,
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -211,6 +212,12 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
             each(rows, |n: &Node| (n.path.clone(), n.folds), line)
         }
     });
+    let copier = move || {
+        copy_button().value(props.source).label(props.copy).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(move || {
+            copied.set(true);
+            set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false));
+        })
+    };
     let header = view()
         .flex_row()
         .items_center()
@@ -223,9 +230,6 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
         .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
         .child(typeset(text(props.label).number_of_lines(1), text::CODE).flex_1())
         .child(dynamic(move || copied.get().then(|| typeset(text(props.copied), text::CAPTION).accessibility_live_region(|| nsh_core::LiveRegion::Polite).text_color(color::muted_foreground))))
-        .child(copy_button().value(props.source).label(props.copy).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(move || {
-            copied.set(true);
-            set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false));
-        }));
+        .child(named(move || props.copy.get(), copier));
     frame(view()).role(AccessibilityRole::Group).label(props.label).w_full().child(header).child(view().py(space::S2).child(body))
 }

@@ -103,12 +103,16 @@ pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
         .track_style(|s| s.hidden())
         .items_center()
         .gap(space::S2)
+        .flex_shrink(1.0)
+        .min_h(auto())
         .child(
             view()
                 .items_center()
                 .justify_center()
                 .child(ring)
-                .child(view().absolute().child(dynamic(move || typeset(text(readout).number_of_lines(1), metrics(size.get()).2).tabular_nums().text_color(color::foreground)))),
+                .child(view().absolute().child(dynamic(move || {
+                    (!props.format.with(|f| f.is_empty())).then(|| typeset(text(readout).number_of_lines(1), metrics(size.get()).2).tabular_nums().text_color(color::foreground))
+                }))),
         )
-        .child(around(text(props.label).number_of_lines(1)))
+        .child(around(text(props.label).number_of_lines(1)).max_w(relative(1.0)))
 }

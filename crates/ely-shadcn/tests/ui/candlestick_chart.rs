@@ -37,7 +37,7 @@ fn Odd() -> impl IntoElement {
 #[test]
 fn a_period_that_stood_still_counts_as_a_rise_and_a_short_one_shows_dashes() {
     let mut app = start_desktop::<Odd>();
-    assert!(app.shows("–") && app.shows("fall"), "{:?}", app.screen().texts());
+    assert!(app.shows("–") && !app.shows("fall") && !app.shows("rise"), "{:?}", app.screen().texts());
     app.press_key("tab").unwrap();
     app.press_key("home").unwrap();
     assert!(app.settle());

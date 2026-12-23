@@ -61,8 +61,8 @@ pub(crate) fn around<E: Styled>(element: E) -> E {
     typeset(element, text::BODY).text_color(color::muted_foreground)
 }
 
-/// How much sooner than its figure a unit narrows.
-const YIELD: f32 = 1000.0;
+/// How much sooner than what it stands beside a text narrows.
+pub(crate) const YIELD: f32 = 1000.0;
 
 /// The unit after a figure, cut short before the figure shrinks; none while `unit` is empty.
 pub(crate) fn unit_after(unit: Prop<SharedString>) -> AnyElement {

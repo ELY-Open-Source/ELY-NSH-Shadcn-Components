@@ -64,13 +64,13 @@ struct Period {
 
 impl Period {
     fn of(values: &[f64]) -> Self {
-        let [open, high, low, close] = [0, 1, 2, 3].map(|i| values.get(i).copied().unwrap_or(f64::NAN));
+        let [open, high, low, close] = [0, 1, 2, 3].map(|i| values.get(i).copied().filter(|v| v.is_finite()).unwrap_or(f64::NAN));
         Self { open, high, low, close }
     }
 
-    /// It closed where it opened or higher.
-    fn rose(&self) -> bool {
-        self.close >= self.open
+    /// Whether it closed where it opened or higher; unknown without both.
+    fn rose(&self) -> Option<bool> {
+        self.close.partial_cmp(&self.open).map(|order| order.is_ge())
     }
 
     /// The lower and the upper end of its body, at least `least` apart.
@@ -132,7 +132,7 @@ impl Column {
 /// The plot's columns for `periods`; a rise is empty in those of the falls and a fall in those of the rises.
 fn columns(periods: &[Period], line: f64) -> Vec<Vec<f64>> {
     let every = EVERY.map(|column| periods.iter().map(|p| column.of(p, line)).collect());
-    let kind = |rises: bool| KIND.map(|column| periods.iter().map(|p| if p.rose() == rises { column.of(p, line) } else { f64::NAN }).collect());
+    let kind = |rises: bool| KIND.map(|column| periods.iter().map(|p| if p.rose() == Some(rises) { column.of(p, line) } else { f64::NAN }).collect());
     every.into_iter().chain(kind(true)).chain(kind(false)).collect()
 }
 
@@ -158,10 +158,10 @@ pub fn CandlestickChart(props: CandlestickChartProps, cx: Scope<CandlestickChart
     let entries = move |row: usize| -> Vec<Entry> {
         let Some(period) = periods.with(|p| p.get(row).copied()) else { return Vec::new() };
         let word = |i: usize| props.legend.with(|l| l.get(i).cloned().unwrap_or_default());
-        let (mark, way) = if period.rose() { (Mark::Rise, word(0)) } else { (Mark::Fall, word(1)) };
+        let way = period.rose().map(|rose| if rose { (Mark::Rise, word(0)) } else { (Mark::Fall, word(1)) });
         let number = |(i, value): (usize, f64)| Entry { mark: None, name: word(i + 2), value: figure(value, digits.get(), &props.unit.get()) };
         let numbers = [period.open, period.high, period.low, period.close].into_iter().enumerate().map(number);
-        std::iter::once(Entry { mark: Some((0, mark)), name: way, value: SharedString::default() }).chain(numbers).collect()
+        way.map(|(mark, name)| Entry { mark: Some((0, mark)), name, value: SharedString::default() }).into_iter().chain(numbers).collect()
     };
     let reading = computed(move || {
         let row = hovered.get().map(|r| r as usize).filter(|r| *r < count.get())?;
