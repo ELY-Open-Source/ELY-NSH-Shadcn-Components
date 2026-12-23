@@ -168,7 +168,7 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
                 .items_center()
                 .gap(space::S4)
                 .child(file_name(file, text::BODY).flex_1())
-                .child(quiet(text(move || SharedString::from(size_of(index.get()))), text::BODY).w(space::S16).text_right())
+                .child(when(move || props.sizes.with(|s| !s.is_empty()), move || quiet(text(move || SharedString::from(size_of(index.get()))), text::BODY).w(space::S16).text_right()))
                 .child(when(move || props.modified.with(|m| !m.is_empty()), date))
         };
         let lines = move || {
@@ -209,16 +209,17 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
             .child(named(move || word(1), delete))
     };
     let full = move || {
-        let counted = text(move || SharedString::from(word(4).replace("{n}", &count().to_string())));
-        let sum = move || props.sizes.with(|s| total(s, count()));
-        let whole = move || quiet(text(move || SharedString::from(sum().map(shown).unwrap_or_default())), text::BODY);
-        let head = view()
-            .flex_row()
-            .justify_between()
-            .gap(space::S4)
-            .child(typeset(counted.number_of_lines(1), text::LABEL).tabular_nums())
-            .child(when(move || sum().is_some(), whole));
-        view().gap(space::S3).child(head).child(boxed(each(props.files, SharedString::clone, row)))
+        let counted = move || text(move || SharedString::from(word(4).replace("{n}", &count().to_string())));
+        let sum = move || SharedString::from(props.sizes.with(|s| total(s, count())).map(shown).unwrap_or_default());
+        let head = move || {
+            view()
+                .flex_row()
+                .justify_between()
+                .gap(space::S4)
+                .child(typeset(counted().number_of_lines(1), text::LABEL).tabular_nums())
+                .child(when(move || !sum().is_empty(), move || quiet(text(sum), text::BODY)))
+        };
+        view().gap(space::S3).child(when(move || !word(4).is_empty() || !sum().is_empty(), head)).child(boxed(each(props.files, SharedString::clone, row)))
     };
     let empty = move || empty_state().title(Prop::bind(move || word(2))).body(Prop::bind(move || word(3)));
     view()

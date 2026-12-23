@@ -121,5 +121,5 @@ pub fn Logo(props: LogoProps) -> impl IntoElement {
         .gap(space::S2)
         .text_color(color::foreground)
         .child(mark)
-        .child(when(move || variant.get() != LogoVariant::Mark, words))
+        .child(when(move || variant.get() != LogoVariant::Mark && !(props.mark.with(|m| m.is_empty()) && props.tagline.with(|t| t.is_empty())), words))
 }

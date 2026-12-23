@@ -68,15 +68,15 @@ const SPELLED: f32 = space::S16.0 * 5.0;
 const RATIO: f32 = 16.0 / 9.0;
 
 /// A glyph over a title and a line, in the middle of its container.
-pub(crate) fn notice(mark: IconElement, title: impl Fn() -> SharedString + 'static, line: impl Fn() -> SharedString + 'static) -> View {
+pub(crate) fn notice(mark: IconElement, title: impl Fn() -> SharedString + Copy + 'static, line: impl Fn() -> SharedString + Copy + 'static) -> View {
     view()
         .items_center()
         .justify_center()
         .gap(space::S1)
         .p(space::S4)
         .child(view().pb(space::S2).child(mark.size(Size::Large)))
-        .child(typeset(text(title), text::LABEL).text_center())
-        .child(typeset(text(line), text::BODY).text_center().text_color(color::muted_foreground))
+        .child(when(move || !title().is_empty(), move || typeset(text(title), text::LABEL).text_center()))
+        .child(when(move || !line().is_empty(), move || typeset(text(line), text::BODY).text_center().text_color(color::muted_foreground)))
 }
 
 /// A preview as wide as its container; long lines of text scroll sideways beside their numbers.

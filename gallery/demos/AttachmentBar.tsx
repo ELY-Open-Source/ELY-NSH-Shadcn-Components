@@ -1,6 +1,7 @@
-import { Picker, signal, View } from "nsh";
+import { Picker, signal, Text, View } from "nsh";
 import { AttachmentBar } from "ely/shadcn";
 import { copy } from "../copy/files";
+import { fill } from "../copy/shared";
 import { Section } from "../section";
 
 const a = copy.attachmentbar;
@@ -14,6 +15,7 @@ export function Demo() {
     { name: "checkout-error-on-mobile-safari-after-redirect.png", size: 1_420_000 },
     { name: "network-trace.json", size: 312_000 },
   ]);
+  const done = signal("");
   const add = async () => {
     const picked = await Picker.pickFiles({ multiple: true });
     files.set([...files(), ...picked.map(({ name, size }) => ({ name, size }))]);
@@ -27,6 +29,7 @@ export function Demo() {
       labels={LABELS}
       variant={variant}
       onAdd={add}
+      onOpen={({ index }) => done.set(fill(copy.filelist.open_a11y, { name: files()[index].name }))}
       onRemove={({ index }) => files.set(files().filter((_, i) => i !== index))}
     />
   );
@@ -38,6 +41,7 @@ export function Demo() {
           {bar("rail")}
         </View>
       </Section>
+      {done() ? <Text class="text-sm text-muted-foreground">{done()}</Text> : null}
     </View>
   );
 }

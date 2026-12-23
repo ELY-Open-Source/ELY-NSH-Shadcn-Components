@@ -86,7 +86,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .p(space::S3)
             .child(disc(IconGlyph::Image, color::muted))
             .child(named(move || word(0), move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(Size::Small).on_press(choose)))
-            .child(typeset(text(move || word(3)), text::CAPTION).text_center().text_color(color::muted_foreground))
+            .child(when(move || !word(3).is_empty(), move || typeset(text(move || word(3)), text::CAPTION).text_center().text_color(color::muted_foreground)))
     };
     let progress = move || {
         let quiet = |e: Text| typeset(e.number_of_lines(1), text::CAPTION).tabular_nums();
@@ -97,7 +97,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
             .bottom(space::S2)
             .accessible(true)
             .role(AccessibilityRole::Progressbar)
-            .label(Prop::bind(move || word(5)))
+            .label(Prop::bind(move || if word(5).is_empty() { props.label.get() } else { word(5) }))
             .accessibility_value(move || heard(share()))
             .gap(space::S1_5)
             .p(space::S2)

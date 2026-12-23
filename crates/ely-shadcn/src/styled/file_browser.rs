@@ -148,25 +148,30 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
     let quiet = |e: Text, style: TypeStyle| typeset(e.number_of_lines(1), style).tabular_nums().text_color(color::muted_foreground);
     let crumb = move |part: ReadSignal<SharedString>, at: ReadSignal<usize>| {
         let here = move || at.get() + 1 == depth();
-        let link = nsh_base::link()
-            .current(here)
-            .disabled(Prop::bind(here))
-            .accessibility_label(move || Some(part.get()))
-            .on_press(move || cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1)))
-            .min_w(touch_min())
-            .min_h(touch_min())
-            .justify_center()
-            .rounded(radius::SM)
-            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
-            .hover(|s| s.text_color(color::foreground))
-            .focus_visible(ringed)
-            .child(typeset(text(part).number_of_lines(1), text::BODY).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))));
-        view()
-            .flex_row()
-            .items_center()
-            .gap(space::S1_5)
-            .child(when(move || at.get() > 0, || icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)))
-            .child(state_transition(link))
+        let link = move || {
+            nsh_base::link()
+                .current(here)
+                .disabled(Prop::bind(here))
+                .accessibility_label(move || Some(part.get()))
+                .on_press(move || cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1)))
+                .min_w(touch_min())
+                .min_h(touch_min())
+                .justify_center()
+                .rounded(radius::SM)
+                .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed)
+                .child(typeset(text(part).number_of_lines(1), text::BODY).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))))
+        };
+        let step = move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap(space::S1_5)
+                .child(when(move || at.get() > 0, || icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)))
+                .child(state_transition(link()))
+        };
+        named(move || part.get(), step)
     };
     let choice = move |as_grid: bool| {
         let on = move || grid.get() == as_grid;
@@ -330,7 +335,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                 .child(title(2).w(WIDTHS[1]))
                 .child(title(3).w(WIDTHS[2]))
         };
-        boxed(view().child(when(wide, head)).child(view().role(AccessibilityRole::List).label(props.label).child(each(entries, key, row))))
+        boxed(view().child(when(move || wide.get() && !word(0).is_empty(), head)).child(view().role(AccessibilityRole::List).label(props.label).child(each(entries, key, row))))
     };
     let lines = computed(move || entries.with(|e| e.chunks(across.get()).map(<[Entry]>::to_vec).collect::<Vec<_>>()));
     let line = move |line: ReadSignal<Vec<Entry>>, _: ReadSignal<usize>| {
@@ -345,7 +350,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                 .px(space::S4)
                 .py(space::S12)
                 .child(icon().glyph(IconGlyph::Folder).variant(IconVariant::Muted).size(Size::Large))
-                .child(typeset(text(move || word(4)), text::BODY).text_center().text_color(color::muted_foreground)),
+                .child(when(move || !word(4).is_empty(), move || typeset(text(move || word(4)), text::BODY).text_center().text_color(color::muted_foreground))),
         )
     };
     let listing = dynamic(move || match (count.get() == 0, grid.get()) {

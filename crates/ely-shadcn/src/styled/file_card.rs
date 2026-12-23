@@ -128,6 +128,7 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
             .child(action(IconGlyph::Download, 1, || FileCardEvent::Download))
             .child(action(IconGlyph::Trash, 2, || FileCardEvent::Remove))
     };
+    let footed = computed(move || dated() || !word(props.labels, 1).is_empty() || !word(props.labels, 2).is_empty());
     let opens = computed(move || !word(props.labels, 0).is_empty());
     let front = move |row: bool, content: Vec<AnyElement>| {
         if !opens.get() {
@@ -150,18 +151,20 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
             let picture = cover(props.name, props.src, true).w(space::S12).flex_shrink_0().rounded(radius::MD);
             card.flex_row().items_center().gap(button_gap() / 2.0).pr(space::S2).child(front(true, vec![picture.into_element(), words().into_element()])).child(actions())
         } else {
-            let foot = view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .pl(space::S3)
-                .pt(button_gap() / 2.0)
-                .pr(space::S1_5)
-                .pb(space::S1_5)
-                .child(view().flex_1().child(when(dated, move || quiet(text(props.modified)))))
-                .child(actions());
+            let foot = move || {
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(space::S2)
+                    .pl(space::S3)
+                    .pt(button_gap() / 2.0)
+                    .pr(space::S1_5)
+                    .pb(space::S1_5)
+                    .child(view().flex_1().child(when(dated, move || quiet(text(props.modified)))))
+                    .child(actions())
+            };
             let picture = cover(props.name, props.src, false).border_b(stroke::BORDER).border_color(color::border);
-            card.child(front(false, vec![picture.into_element(), view().p(space::S3).pb(space::S0).child(words()).into_element()])).child(foot)
+            card.child(front(false, vec![picture.into_element(), view().p(space::S3).pb(move || if footed.get() { space::S0 } else { space::S3 }).child(words()).into_element()])).child(when(footed, foot))
         }
     })
 }

@@ -168,7 +168,9 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
                     .child(view().mr(-space::S1_5).child(action)),
             )
             .child(bar.mt(space::S1))
-            .child(quiet(text(detail)).pt(space::S1_5).style_when(move || now.get() == FAILED, |s| s.text_color(color::destructive)));
+            .child(when(move || !detail().is_empty(), move || {
+                quiet(text(detail)).pt(space::S1_5).style_when(move || now.get() == FAILED, |s| s.text_color(color::destructive))
+            }));
         view()
             .flex_row()
             .gap(space::S3)
@@ -183,7 +185,7 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
     let uploaded = move || SharedString::from(word(8).replace("{n}", &total_of(DONE).to_string()).replace("{total}", &count().to_string()));
     let tally = move || {
         let counted = [DONE, UPLOADING, QUEUED, FAILED].map(|s| (word(s as usize), total_of(s)));
-        dotted(counted.into_iter().filter(|(_, n)| *n > 0).map(|(state, n)| format!("{state} {n}")))
+        dotted(counted.into_iter().filter(|(state, n)| !state.is_empty() && *n > 0).map(|(state, n)| format!("{state} {n}")))
     };
     let head = view()
         .accessible(true)
@@ -200,7 +202,7 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
                 .child(typeset(text(uploaded).number_of_lines(1), text::LABEL).tabular_nums().flex_shrink(1.0))
                 .child(typeset(text(move || reading(overall())), text::BODY).tabular_nums().text_color(color::muted_foreground)),
         )
-        .child(when(summary, move || view().gap(space::S2).child(meter(overall, color::primary)).child(quiet(text(tally)))));
+        .child(when(summary, move || view().gap(space::S2).child(meter(overall, color::primary)).child(when(move || !tally().is_empty(), move || quiet(text(tally))))));
     let listed = computed(move || {
         let shows = |(i, _): &(usize, SharedString)| !summary() || state(*i) == FAILED;
         props.files.with(|f| f.iter().cloned().enumerate().filter(shows).collect::<Vec<_>>())

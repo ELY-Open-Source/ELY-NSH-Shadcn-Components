@@ -81,6 +81,12 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
         let most = props.max.get() as usize;
         if most == 0 || opened.get() || word(3).is_empty() { count() } else { most.min(count()) }
     };
+    // A bar that was emptied folds again.
+    effect(move || {
+        if count() == 0 {
+            opened.set(false);
+        }
+    });
     let folded = move || count() - shown();
     let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).map(|n| bytes(n, &word(4))).unwrap_or_default();
     // The border stands inside the height, so on touch screens a chip is taller by it.
@@ -151,6 +157,7 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
             .size(Size::Small)
             .on_press(move || cx.emit(AttachmentBarEvent::Add))
     };
+    let tallied = move || count() > 0 && !word(2).is_empty();
     let tally = move || typeset(text(move || counted(2, count())).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground);
     let line = move || scroll().horizontal().scrollbar(false).fading_edge_length(|| FadingEdge::both(space::S6)).child(chips());
     view()
@@ -159,13 +166,15 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
         .flex_row()
         .flex_wrap()
         .gap(space::S2)
-        .child(view().flex_row().items_center().gap(space::S2).h(height).child(named(move || word(0), clip)).child(when(move || count() > 0, tally)))
-        .child(
+        .child(when(move || !word(0).is_empty() || tallied(), move || {
+            view().flex_row().items_center().gap(space::S2).h(height).child(named(move || word(0), clip)).child(when(tallied, tally))
+        }))
+        .child(when(move || count() > 0, move || {
             view()
                 .flex_grow(1.0)
                 .flex_shrink(1.0)
                 .basis(BESIDE)
                 .max_w(relative(1.0))
-                .child(when(rail, line).otherwise(chips)),
-        )
+                .child(when(rail, line).otherwise(chips))
+        }))
 }

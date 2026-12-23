@@ -1,10 +1,10 @@
 //! 0106 ScrollArea: it keeps its height and names its region for screen readers; it draws a thumb of its own unless it is native.
 
-use ely_nsh_shadcn::{ScrollAreaVariant, scroll_area};
+use ely_nsh_shadcn::{ScrollAreaVariant, scroll_area, tokens::size::TOUCH_MIN};
 use nsh_core::prelude::*;
 use nsh_testing::{DragOptions, Headless};
 
-use crate::{start, start_desktop};
+use crate::{reach, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -45,10 +45,12 @@ fn only_its_own_look_draws_a_thumb() {
 
 #[test]
 fn a_finger_on_the_thumb_scrolls_the_content() {
-    let (mut app, _) = start::<Probe>();
+    let (mut app, seen) = start::<Probe>();
     app.scroll("label:event log", px(100.0)).unwrap();
     let nodes = app.screen().layout_nodes();
-    let thumb = nodes.iter().rfind(|n| n.bounds.origin.x >= px(390.0 - 8.0) && n.bounds.size.height > px(0.0) && n.bounds.size.height < px(300.0)).unwrap().id;
+    let thumb = nodes.iter().rfind(|n| n.bounds.origin.x + n.bounds.size.width >= px(390.0 - 8.0) && n.bounds.size.height > px(0.0) && n.bounds.size.height < px(300.0) && n.text.is_none()).unwrap().id;
+    let target = reach(&seen.lock().unwrap(), thumb);
+    assert!(target.width >= TOUCH_MIN && target.height >= TOUCH_MIN, "a finger needs 44 pt: {target:?}");
     let top = |app: &Headless| app.screen().layout("text:line 0").unwrap().unwrap().bounds.origin.y;
     let before = top(&app);
     app.drag(&format!("view:{thumb}"), Point::new(px(0.0), px(60.0)), DragOptions::default()).unwrap();

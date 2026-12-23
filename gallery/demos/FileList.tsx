@@ -1,6 +1,7 @@
-import { signal, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { FileList } from "ely/shadcn";
 import { copy } from "../copy/files";
+import { fill } from "../copy/shared";
 import { Section } from "../section";
 
 const l = copy.filelist;
@@ -15,6 +16,7 @@ export function Demo() {
     { name: "quarterly-usage-report-for-the-platform-team-and-finance-2026.pdf", size: 2_310_000, modified: "Oct 28, 2026" },
     { name: "redirects.json", size: 2_140, modified: "Oct 12, 2026" },
   ]);
+  const done = signal("");
   const list = (variant?: "compact") => (
     <FileList
       label={l.label}
@@ -23,6 +25,7 @@ export function Demo() {
       modified={files().map((file) => file.modified)}
       labels={LABELS}
       variant={variant}
+      onOpen={({ index }) => done.set(fill(l.open_a11y, { name: files()[index].name }))}
       onRemove={({ index }) => files.set(files().filter((_, i) => i !== index))}
     />
   );
@@ -37,6 +40,7 @@ export function Demo() {
       <Section title={copy.sections.states}>
         <FileList label={l.label} labels={LABELS} />
       </Section>
+      {done() ? <Text class="text-sm text-muted-foreground">{done()}</Text> : null}
     </View>
   );
 }

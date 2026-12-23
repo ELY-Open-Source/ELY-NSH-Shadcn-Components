@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ely_nsh_shadcn::{Size, avatar_group};
 use nsh_core::{
-    MountItem, NodeId,
+    MountItem, NodeId, ViewKind,
     animation::{AnimationOp, AnimationProp, Driver, MathOp, Operand, Output},
     prelude::*,
 };
@@ -142,4 +142,17 @@ fn a_group_that_spreads_stays_on_screen() {
         assert!(first.0 >= 0.0 && last.1 <= 320.0, "{side}: {first:?} to {last:?}");
         assert!(last.0 - first.0 > 6.0 * 42.0, "{side}: it spreads into the room there is, {first:?} to {last:?}");
     }
+}
+
+#[component]
+fn Uncounted() -> impl IntoElement {
+    view().child(avatar_group().names(names()).max(2).label("ops"))
+}
+
+#[test]
+fn a_count_without_its_text_shows_a_figure() {
+    let (app, _) = start::<Uncounted>();
+    assert_eq!(app.screen().texts(), ["AL", "BC"]);
+    assert_eq!(app.screen().layout_nodes().iter().filter(|n| n.kind == ViewKind::Canvas).count(), 1);
+    assert!(app.screen().matches("label:ops: ada lin, bo chen").unwrap(), "no comma without a word after it");
 }

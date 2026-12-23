@@ -67,4 +67,28 @@ fn Wordless() -> impl IntoElement {
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert!(app.shows("a.txt") && app.shows("b.txt"), "nothing folds without a name for the rest: {:?}", app.screen().texts());
+    assert_eq!(app.screen().layout("label:a.txt").unwrap().unwrap().bounds.origin.y, px(1.0), "no line over the chips without a button or a count");
+}
+
+#[component]
+fn Refilled() -> impl IntoElement {
+    let files = signal(names("a.txt,b.txt"));
+    let press = |label: &'static str, act: Box<dyn Fn()>| view().on_press(move || act()).p(px(16.0)).child(text(label));
+    view()
+        .child(press("empty", Box::new(move || files.set(vec![]))))
+        .child(press("fill", Box::new(move || files.set(names("c.txt,d.txt")))))
+        .child(attachment_bar().label("bar").files(files).max(1).labels(labels()))
+}
+
+#[test]
+fn a_bar_filled_again_folds_again() {
+    let (mut app, _) = start::<Refilled>();
+    app.press("label:more 1").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("b.txt"), "{:?}", app.screen().texts());
+    app.press("text:empty").unwrap();
+    assert!(app.settle());
+    app.press("text:fill").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("more 1") && !app.shows("d.txt"), "{:?}", app.screen().texts());
 }

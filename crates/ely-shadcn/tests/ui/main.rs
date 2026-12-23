@@ -341,7 +341,6 @@ const UNSIZED: &[&str] = &[
     "dock_layout",
     "editable_table",
     "emoji_picker",
-    "file_browser",
     "filter_panel",
     "find_replace",
     "gantt_chart",
@@ -530,6 +529,11 @@ fn broken_words(app: &Headless) -> Vec<String> {
         }
     }
     broken
+}
+
+/// How many texts on screen say nothing yet take a line.
+fn blanks(app: &Headless) -> usize {
+    app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.is_empty())).count()
 }
 
 /// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.

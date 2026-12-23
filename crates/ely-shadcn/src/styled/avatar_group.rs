@@ -8,6 +8,7 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         avatar::{avatar, metrics},
+        icon::{IconGlyph, icon},
         look::ringed,
         text::typeset,
     },
@@ -35,7 +36,7 @@ pub struct AvatarGroupProps {
     /// The most avatars before the count; fewer show where they do not fit.
     #[prop(default = 4)]
     pub max: Prop<u32>,
-    /// The count's text: `{n}` is how many more.
+    /// The count's text: `{n}` is how many more; empty shows a figure.
     #[prop(default)]
     pub overflow: Prop<SharedString>,
     /// What screen readers hear for the count: `{n}` is how many more.
@@ -92,7 +93,7 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
     let numbered = move |template: Prop<SharedString>| template.with(|t| t.replace("{n}", &rest().to_string()));
     let announce = move || {
         let mut people = props.names.with(|n| n[..shown.get()].iter().map(ToString::to_string).collect::<Vec<_>>());
-        people.extend((rest() > 0).then(|| numbered(props.more)));
+        people.extend((rest() > 0).then(|| numbered(props.more)).filter(|more| !more.is_empty()));
         let said = [props.label.get().to_string(), people.join(", ")].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
         SharedString::from(said.join(": "))
     };
@@ -110,7 +111,12 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                     .rounded(radius::FULL)
                     .bg(color::muted)
                     .text_color(color::muted_foreground)
-                    .child(typeset(text(move || SharedString::from(numbered(props.overflow))).number_of_lines(1), metrics(size.get()).1).tabular_nums())
+                    .child(
+                        when(move || props.overflow.with(|o| !o.is_empty()), move || {
+                            typeset(text(move || SharedString::from(numbered(props.overflow))).number_of_lines(1), metrics(size.get()).1).tabular_nums()
+                        })
+                        .otherwise(|| icon().glyph(IconGlyph::Users).size(Size::Small)),
+                    )
                     .into_element()
             };
             view()

@@ -64,13 +64,15 @@ fn a_share_reads_100_only_once_sent() {
 #[component]
 fn Wordless() -> impl IntoElement {
     let endless = || vec![f64::INFINITY; 2];
-    view().child(upload_progress().label("queue").files(names("a,b")).states(vec![1, 3]).rates(endless()).etas(endless()))
+    let queue = move || upload_progress().files(names("a,b")).states(vec![1, 3]).rates(endless()).etas(endless());
+    view().child(queue().label("queue")).child(queue().label("sum").variant(UploadProgressVariant::Summary))
 }
 
 #[test]
 fn what_has_no_name_is_not_there() {
     let (app, _) = start::<Wordless>();
     assert_eq!(app.screen().count("role:button"), Ok(0));
+    assert!(!app.screen().texts().iter().any(|t| t.starts_with(' ')), "a state without its name is not counted: {:?}", app.screen().texts());
 }
 
 #[component]

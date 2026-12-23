@@ -42,7 +42,7 @@ pub struct VideoFrameProps {
     /// The badge while it is paused; empty shows none.
     #[prop(default)]
     pub paused: Prop<SharedString>,
-    /// What screen readers call the button while it is paused.
+    /// What screen readers call the button while it is paused; without this or `pause` there is no button.
     #[prop(default)]
     pub play: Prop<SharedString>,
     /// What screen readers call the button while it plays.
@@ -96,18 +96,24 @@ pub fn VideoFrame(props: VideoFrameProps, cx: Scope<VideoFrameEvent>) -> impl In
         badge()
             .label(Prop::bind(status))
             .variant(Prop::bind(move || if paused.get() { BadgeVariant::Secondary } else { BadgeVariant::Live }))
+            .rounded(radius::FULL)
             .bg(color::background)
     };
-    let pause = icon_button()
-        .glyph(Prop::bind(move || if paused.get() { IconGlyph::Play } else { IconGlyph::Pause }))
-        .label(Prop::bind(move || if paused.get() { props.play.get() } else { props.pause.get() }))
-        .variant(IconButtonVariant::Secondary)
-        .size(Size::Small)
-        .on_press(move || {
-            let next = !paused.get_untracked();
-            paused.set(next);
-            cx.emit(VideoFrameEvent::Pause(next));
-        });
+    let switches = move || props.play.with(|p| !p.is_empty()) && props.pause.with(|p| !p.is_empty());
+    let titled = move || props.title.with(|t| !t.is_empty());
+    let timed = move || props.timecode.with(|t| !t.is_empty());
+    let pause = move || {
+        icon_button()
+            .glyph(Prop::bind(move || if paused.get() { IconGlyph::Play } else { IconGlyph::Pause }))
+            .label(Prop::bind(move || if paused.get() { props.play.get() } else { props.pause.get() }))
+            .variant(IconButtonVariant::Secondary)
+            .size(Size::Small)
+            .on_press(move || {
+                let next = !paused.get_untracked();
+                paused.set(next);
+                cx.emit(VideoFrameEvent::Pause(next));
+            })
+    };
     let clock = move || SharedString::from(props.timecode.with(|t| t.replace("{t}", &timecode(at.get()))));
     let picture = video(move || props.src.get().to_string())
         .absolute()
@@ -135,11 +141,15 @@ pub fn VideoFrame(props: VideoFrameProps, cx: Scope<VideoFrameEvent>) -> impl In
         .rounded(move || if props.variant.get() == VideoFrameVariant::Bleed { radius::NONE } else { radius::LG })
         .bg(color::muted)
         .child(picture)
-        .child(
+        .child(when(move || titled() || !status().is_empty(), move || {
             strip(true)
                 .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_1().text_color(light))
-                .child(when(move || !status().is_empty(), state)),
-        )
-        .child(strip(false).child(pause).child(typeset(text(clock).number_of_lines(1), text::CAPTION).tabular_nums().text_color(light)))
+                .child(when(move || !status().is_empty(), state))
+        }))
+        .child(when(move || switches() || timed(), move || {
+            strip(false)
+                .child(when(switches, pause))
+                .child(typeset(text(clock).number_of_lines(1), text::CAPTION).tabular_nums().text_color(light))
+        }))
         .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::LINE).bg(light).origin_left().bind_transform(TransformKind::ScaleX, &played))
 }

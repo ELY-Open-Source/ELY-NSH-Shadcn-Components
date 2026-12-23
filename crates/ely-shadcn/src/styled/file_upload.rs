@@ -114,6 +114,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
     let count = move || props.files.with(Vec::len);
     let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).and_then(sized);
     let shown = move |n: f64| bytes(n, &word(6));
+    let has = move |at: usize| !word(at).is_empty();
     let over = move |i: usize| props.limit.get() > 0.0 && size_of(i).is_some_and(|n| n > props.limit.get());
     let fault = move |file: &str| fill(&word(4), &[("name", file), ("limit", &shown(props.limit.get()))]);
     let chosen = move || SharedString::from(word(5).replace("{n}", &count().to_string()));
@@ -121,6 +122,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
     let quiet = |e: Text| typeset(e, text::BODY).tabular_nums().text_color(color::muted_foreground);
     let row = move |file: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let wrong = move || over(index.get());
+        let size = move || SharedString::from(size_of(index.get()).map(shown).unwrap_or_default());
         let line = view()
             .flex_row()
             .items_center()
@@ -135,7 +137,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                     .size(Size::Small),
             )
             .child(file_name(file, text::BODY).flex_1())
-            .child(quiet(text(move || SharedString::from(size_of(index.get()).map(shown).unwrap_or_default())).number_of_lines(1)))
+            .child(when(move || !size().is_empty(), move || quiet(text(size).number_of_lines(1))))
             .child(named(
                 move || word(3),
                 move || {
@@ -159,17 +161,18 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
             .border_b(move || if index.get() + 1 < count() { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .child(line)
-            .child(when(wrong, message))
+            .child(when(move || wrong() && has(4), message))
     };
     let full = move || {
-        let target = named(
+        let target = move || named(
             move || word(0),
             move || button().label(Prop::bind(move || word(0))).icon(IconGlyph::Upload).variant(ButtonVariant::Outline).size(props.size).on_press(choose),
         );
-        let hint = quiet(text(move || word(2))).max_w(relative(1.0));
+        let hint = move || quiet(text(move || word(2))).max_w(relative(1.0));
+        let asks = move || view().flex_row().flex_wrap().items_center().gap(space::S3).child(target()).child(when(move || has(2), hint));
         view()
             .gap(space::S3)
-            .child(view().flex_row().flex_wrap().items_center().gap(space::S3).child(target).child(hint))
+            .child(when(move || has(0) || has(2), asks))
             .child(when(move || count() > 0, move || boxed(each(props.files, SharedString::clone, row)).role(AccessibilityRole::List).label(props.label)))
     };
     let field = move || {
@@ -193,10 +196,10 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
         };
         view()
             .gap(space::S2)
-            .child(when(move || !word(0).is_empty(), target).otherwise(move || file_name(summary, text::BODY)))
+            .child(when(move || has(0), target).otherwise(move || file_name(summary, text::BODY)))
             .child(dynamic(move || {
                 let line = |(_, file): (usize, &SharedString)| hint_line(text(fault(file)), Prop::from(true)).role(AccessibilityRole::Alert);
-                props.files.with(|f| f.iter().enumerate().filter(|(i, _)| over(*i)).map(line).collect::<Vec<_>>())
+                props.files.with(|f| f.iter().enumerate().filter(|(i, _)| has(4) && over(*i)).map(line).collect::<Vec<_>>())
             }))
     };
     let head = view()
@@ -205,6 +208,6 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
         .justify_between()
         .gap(space::S4)
         .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
-        .child(when(move || !compact() && count() > 0, move || quiet(text(chosen).number_of_lines(1))));
+        .child(when(move || !compact() && count() > 0 && has(5), move || quiet(text(chosen).number_of_lines(1))));
     view().gap(space::S2).child(head).child(when(compact, field).otherwise(full))
 }

@@ -1,5 +1,5 @@
-import { Text, View } from "nsh";
-import { Button, Divider } from "ely/shadcn";
+import { signal, Text, View } from "nsh";
+import { Divider, LoadingButton } from "ely/shadcn";
 import { copy } from "../copy/layout";
 import { Section } from "../section";
 
@@ -7,6 +7,8 @@ const LINKS = copy.divider.links.split(" | ");
 
 /** 0103 Divider: across between sections, down between links, and with a label between two ways to go on. */
 export function Demo() {
+  const way = signal("");
+  const go = (label: string) => ({ label, loading: way() === label, onPress: () => way.set(label) });
   return (
     <View class="gap-8">
       <Section title={copy.sections.variants}>
@@ -26,9 +28,9 @@ export function Demo() {
             </View>
           </View>
           <View class="w-full max-w-xs gap-4">
-            <Button label={copy.divider.github} variant="outline" />
+            <LoadingButton {...go(copy.divider.github)} variant="outline" />
             <Divider label={copy.divider.or} />
-            <Button label={copy.divider.email} />
+            <LoadingButton {...go(copy.divider.email)} />
           </View>
         </View>
       </Section>
