@@ -35,7 +35,7 @@ pub enum ButtonVariant {
 /// The props of [`Button`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ButtonProps {
-    /// The label.
+    /// The label; one line, cut short where there is no room.
     pub label: Prop<SharedString>,
     /// An icon before the label.
     pub icon: Prop<Option<IconGlyph>>,
@@ -115,6 +115,7 @@ pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
         .accessibility_label(move || Some(props.label.get()))
         .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
+        .max_w(relative(1.0))
         .on_press(move || cx.emit(ButtonEvent::Press))
         .group()
         .flex_row()
@@ -133,6 +134,7 @@ pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
         .child(
             text(props.label)
                 .number_of_lines(1)
+                .flex_shrink(1.0)
                 .underline()
                 .underline_offset(space::S1)
                 .text_decoration_color(AdaptiveColor::TRANSPARENT)

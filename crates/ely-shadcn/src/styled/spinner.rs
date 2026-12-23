@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     styled::icon::{IconGlyph, icon, side},
-    tokens::{color, motion, radius},
+    tokens::{color, motion, opacity, radius},
 };
 
 /// The look of a [`Spinner`]; `default` is the zero value.
@@ -39,9 +39,6 @@ const PARTS: usize = 3;
 /// The share of the side one of them takes across.
 const PART: f32 = 0.2;
 
-/// How low a bar sinks, and how faint a dot gets.
-const LOW: f32 = 0.3;
-
 /// A spinner; it stands still while motion is reduced.
 #[component]
 pub fn Spinner(props: SpinnerProps) -> impl IntoElement {
@@ -50,7 +47,7 @@ pub fn Spinner(props: SpinnerProps) -> impl IntoElement {
         let beat = animated_value(1.0);
         if !reduce_motion() {
             let timing = KeyframeTiming::new(motion::TICK).delay(motion::FAST * part as f32).easing(motion::STANDARD).infinite();
-            beat.keyframes([Keyframe::new(LOW), Keyframe::new(1.0), Keyframe::new(LOW)], timing);
+            beat.keyframes([Keyframe::new(opacity::LOW), Keyframe::new(1.0), Keyframe::new(opacity::LOW)], timing);
         }
         beat
     };

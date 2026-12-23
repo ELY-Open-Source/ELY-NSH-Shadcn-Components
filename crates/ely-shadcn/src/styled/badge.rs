@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     styled::text::typeset,
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
 /// The look of a [`Badge`]; `default` is the zero value.
@@ -69,7 +69,7 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
     let pulse = animated_value(1.0);
     effect(move || {
         if live() && !reduce_motion() {
-            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(0.3), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         } else {
             pulse.set(1.0);
         }

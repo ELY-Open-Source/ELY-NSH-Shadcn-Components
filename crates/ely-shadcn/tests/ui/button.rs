@@ -1,9 +1,12 @@
 //! 0001 Button: presses, and touch targets grown to 44 pt on touch idioms.
 
-use ely_nsh_shadcn::{Size, StackVariant, button, stack};
+use ely_nsh_shadcn::{IconGlyph, Size, StackVariant, button, stack};
 use nsh_core::prelude::*;
 
-use crate::{frame, slop, start};
+use crate::{frame, frame_of, inside, slop, start};
+
+const NARROW: f32 = 200.0;
+const LONG: &str = "Invite everyone in the organization";
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -12,6 +15,7 @@ fn Probe() -> impl IntoElement {
         .child(button().label("tall").on_press(move || pressed.update(|n| *n += 1)))
         .child(stack().variant(StackVariant::Row).child(button().label("i").size(Size::Small)))
         .child(button().label("off").disabled(true).on_press(move || pressed.update(|n| *n += 1)))
+        .child(view().w(px(NARROW)).child(button().label(LONG).icon(Some(IconGlyph::Plus))))
         .child(text(move || format!("pressed:{}", pressed.get())))
 }
 
@@ -22,6 +26,17 @@ fn presses_report_unless_disabled() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("pressed:1"));
     assert!(!app.screen().enabled("off").unwrap());
+}
+
+#[test]
+fn a_long_label_stays_inside() {
+    let (app, seen) = start::<Probe>();
+    let target = app.screen().press_target(LONG).unwrap().unwrap();
+    let button = frame(&seen, target);
+    let items = seen.lock().unwrap();
+    let label = inside(&items, target).into_iter().filter_map(|id| frame_of(&items, id)).map(|bounds| bounds.origin.x + bounds.size.width).fold(px(0.0), Points::max);
+    assert!(button.size.width <= px(NARROW), "{button:?}");
+    assert!(label <= button.size.width, "{label:?} in {button:?}");
 }
 
 #[test]

@@ -209,6 +209,8 @@ pub mod opacity {
     pub const TINT: f32 = 0.1;
     /// The primary color behind a chosen card.
     pub const CHOSEN: f32 = 0.04;
+    /// The low point of a mark that pulses.
+    pub const LOW: f32 = 0.3;
 }
 
 /// Durations in milliseconds, easings and springs.

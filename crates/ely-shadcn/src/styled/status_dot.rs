@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     styled::text::typeset,
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
 /// The state a [`StatusDot`] shows; `online` is the zero value.
@@ -44,9 +44,6 @@ fn metrics(size: Size) -> (Points, TypeStyle) {
     }
 }
 
-/// How faint the online dot gets, as a live badge's does.
-const FAINT: f32 = 0.3;
-
 /// A dot and its word; only the online dot pulses, over `PULSE`, and not while motion is reduced.
 #[component]
 pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
@@ -54,7 +51,7 @@ pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
     let pulse = animated_value(1.0);
     effect(move || {
         if variant.get() == StatusDotVariant::Online && !reduce_motion() {
-            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(FAINT), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         } else {
             pulse.set(1.0);
         }
