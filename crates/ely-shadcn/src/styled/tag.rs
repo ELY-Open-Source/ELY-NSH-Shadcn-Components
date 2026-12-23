@@ -33,13 +33,13 @@ pub enum TagVariant {
 pub struct TagProps {
     /// The name.
     pub label: Prop<SharedString>,
-    /// What screen readers call the remove button, `{label}` the name; empty shows no button.
+    /// What screen readers call the remove button, `{label}` the name; no button shows while it is empty or nothing handles the removal.
     #[prop(default)]
     pub remove: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<TagVariant>,
-    /// The height: 20, 24 or 32 pt.
+    /// The height: 20, 24 or 32 pt; with a remove button it takes 44 pt of room on touch screens.
     #[prop(default)]
     pub size: Prop<Size>,
     /// No removing.
@@ -86,22 +86,23 @@ const AWAY: f32 = 0.95;
 #[component]
 pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
-    let removable = move || !props.remove.with(|r| r.is_empty());
+    let removable = move || !props.remove.with(|r| r.is_empty()) && cx.has_listeners();
     let shown = animated_value(1.0);
-    let leaving = signal(false);
-    // Another name in its place is another tag.
+    let leaving = stored(None::<Spawned<()>>);
+    // Another name in its place is another tag, which nobody removed.
     effect(move || {
         props.label.with(|_| ());
-        leaving.set(false);
+        if let Some(removal) = leaving.replace(None) {
+            removal.cancel();
+        }
         shown.set(1.0);
     });
     let leave = move || {
-        if leaving.get_untracked() {
+        if leaving.with(|l| l.is_some()) {
             return;
         }
-        leaving.set(true);
         animate(&shown, 0.0, motion::FAST, motion::IN);
-        set_timeout(Duration::from_millis(untracked(duration(motion::FAST)) as u64), move || cx.emit(TagEvent::Remove));
+        leaving.replace(Some(set_timeout(Duration::from_millis(untracked(duration(motion::FAST)) as u64), move || cx.emit(TagEvent::Remove))));
     };
     // Touches grow over the tag's own label, not over what stands after it.
     let reach = || {
@@ -140,6 +141,12 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         .bind_transform(TransformKind::Scale, &shown.interpolate(&[0.0, 1.0], &[AWAY, 1.0]))
         .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).2).flex_shrink(1.0)))
         .child(dynamic(move || removable().then(remove)));
-    // Hugs its name in a column without leaving the middle of a row.
-    view().items_start().flex_shrink(1.0).min_h(auto()).style_when(move || disabled.get(), dimmed).child(chip)
+    // Hugs its name in a column and keeps to the middle of a row; as high as its touch target, so that those of wrapped rows stay apart.
+    view()
+        .items_start()
+        .justify_center()
+        .flex_shrink(1.0)
+        .min_h(move || if removable() && !is_desktop() { Length::from(size::TOUCH_MIN) } else { Length::Auto })
+        .style_when(move || disabled.get(), dimmed)
+        .child(chip)
 }

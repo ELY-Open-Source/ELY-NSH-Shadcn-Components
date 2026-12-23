@@ -1,6 +1,6 @@
-//! 0084 Indicator: past the most the mark shows a plus; screen readers hear the count; the mark keeps its last count while it goes.
+//! 0084 Indicator: past the most the mark shows a plus; screen readers hear the count, with words for it or without; the mark keeps its last count while it goes.
 
-use ely_nsh_shadcn::indicator;
+use ely_nsh_shadcn::{IndicatorVariant, indicator};
 use nsh_core::prelude::*;
 
 use crate::start;
@@ -31,4 +31,26 @@ fn reading_all_takes_the_mark_away_without_showing_a_zero() {
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().matches("label:inbox 0 unread").unwrap());
     assert!(!app.shows("0"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Unannounced() -> impl IntoElement {
+    let left = signal(2_u32);
+    view()
+        .child(indicator().label("inbox").count(left).on_press(move || left.set(left.get_untracked() - 1)))
+        .child(indicator().label("alerts").count(120).variant(IndicatorVariant::Dot))
+        .child(indicator().label("team").variant(IndicatorVariant::Dot))
+}
+
+#[test]
+fn without_words_for_it_the_count_itself_follows_the_label() {
+    let (mut app, _) = start::<Unannounced>();
+    for name in ["inbox 2", "alerts 120", "team"] {
+        assert!(app.screen().matches(&format!("role:button[{name}]")).unwrap(), "{name}: {:?}", app.screen().accessibility(None));
+    }
+    for name in ["inbox 1", "inbox"] {
+        app.press("label:/^inbox/").unwrap();
+        assert!(app.settle(), "the app never settled");
+        assert!(app.screen().matches(&format!("role:button[{name}]")).unwrap(), "{name}: {:?}", app.screen().accessibility(None));
+    }
 }

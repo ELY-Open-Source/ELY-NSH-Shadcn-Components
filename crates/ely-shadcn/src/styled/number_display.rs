@@ -30,7 +30,7 @@ pub struct NumberDisplayProps {
     /// The number; one that is not finite shows a dash.
     #[prop(default)]
     pub value: Prop<f64>,
-    /// How many digits stand after the point; the number is rounded to them.
+    /// How many digits stand after the point, at most 15; the number is rounded to them.
     #[prop(default)]
     pub decimals: Prop<u32>,
     /// What the number is, above it; empty shows none.
@@ -59,6 +59,30 @@ pub(crate) fn figure(size: Size) -> TypeStyle {
 /// The type of the words around a figure: what it is and its unit.
 pub(crate) fn around<E: Styled>(element: E) -> E {
     typeset(element, text::BODY).text_color(color::muted_foreground)
+}
+
+/// How much sooner than its figure a unit narrows.
+const YIELD: f32 = 1000.0;
+
+/// The unit after a figure, cut short before the figure shrinks; none while `unit` is empty.
+pub(crate) fn unit_after(unit: Prop<SharedString>) -> AnyElement {
+    dynamic(move || (!unit.with(|u| u.is_empty())).then(|| around(text(unit).number_of_lines(1)).flex_shrink(YIELD).overflow_hidden()))
+}
+
+/// How much wider than its room a figure may be before it shrinks: layout rounds to device pixels.
+const ROUNDING: f32 = 0.5;
+
+/// `figure`, scaled down to the room it has where that is less than its width; a scale leaves the layout alone, so nothing measured depends on it.
+pub(crate) fn fitted(figure: View) -> View {
+    let (room, need) = (signal(f32::INFINITY), signal(0.0));
+    let fit = move || if need.get() > room.get() + ROUNDING { room.get() / need.get() } else { 1.0 };
+    view()
+        .flex_row()
+        .flex_shrink(1.0)
+        .max_w(relative(1.0))
+        .overflow_hidden()
+        .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0))
+        .child(figure.origin_left().scale(fit).on_layout(move |frame: &Bounds<Points>| need.set(frame.size.width.0)))
 }
 
 /// A character of a number: its place, counted from the point to the left, and itself unless it is a digit.
@@ -171,11 +195,11 @@ fn read(value: f64, decimals: usize, signed: bool) -> (String, Ordering) {
     if signed { (format!("{value:+.decimals$}"), value.total_cmp(&0.0)) } else { (rounded, Ordering::Equal) }
 }
 
-/// A figure; screen readers hear its label, number and unit.
+/// A figure that shrinks to the width it is given; screen readers hear its label, number and unit.
 #[component]
 pub fn NumberDisplay(props: NumberDisplayProps) -> impl IntoElement {
     let size = props.size;
-    let shown = computed(move || read(props.value.get(), props.decimals.get() as usize, props.variant.get() == NumberDisplayVariant::Delta));
+    let shown = computed(move || read(props.value.get(), props.decimals.get().min(f64::DIGITS) as usize, props.variant.get() == NumberDisplayVariant::Delta));
     let way = move || shown.with(|(_, way)| *way);
     let tone = move || match way() {
         Ordering::Less => color::destructive(),
@@ -185,11 +209,14 @@ pub fn NumberDisplay(props: NumberDisplayProps) -> impl IntoElement {
     let down = move || if way() == Ordering::Less { 90.0 } else { 0.0 };
     let tilt = animated_value(untracked(down));
     effect(move || spring(&tilt, down(), motion::SNAP));
-    let arrow = dynamic(move || (way() != Ordering::Equal).then(|| view().self_center().mr(space::S1).bind_transform(TransformKind::Rotate, &tilt).child(icon().glyph(IconGlyph::ArrowUpRight).size(size))));
+    let arrow = dynamic(move || (way() != Ordering::Equal).then(|| view().self_center().bind_transform(TransformKind::Rotate, &tilt).child(icon().glyph(IconGlyph::ArrowUpRight).size(size))));
     let digits = rolling(move || shown.with(|(words, _)| words.clone()), move || figure(size.get()), move |_| tone(), |digit| digit);
     view()
         .gap(space::S1)
         .items_start()
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .min_h(auto())
         .accessible(true)
         .label(move || SharedString::from(format!("{} {} {}", props.label.get(), shown.with(|(words, _)| words.clone()), props.unit.get()).trim().to_string()))
         .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| around(text(props.label).number_of_lines(1)))))
@@ -197,9 +224,11 @@ pub fn NumberDisplay(props: NumberDisplayProps) -> impl IntoElement {
             view()
                 .flex_row()
                 .items_baseline()
+                .max_w(relative(1.0))
+                .gap(space::S1)
                 .text_color(tone)
                 .child(arrow)
-                .child(digits)
-                .child(dynamic(move || (!props.unit.with(|u| u.is_empty())).then(|| around(text(props.unit).number_of_lines(1)).ml(space::S1)))),
+                .child(fitted(digits))
+                .child(unit_after(props.unit)),
         )
 }

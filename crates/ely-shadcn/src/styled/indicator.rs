@@ -34,7 +34,7 @@ pub struct IndicatorProps {
     /// The highest count the badge spells out; above it stand this number and a plus.
     #[prop(default = 99)]
     pub max: Prop<u32>,
-    /// What screen readers say after the label, `{n}` the count.
+    /// What screen readers say after the label, `{n}` the count; empty says the count itself, and nothing at 0.
     #[prop(default)]
     pub announce: Prop<SharedString>,
     /// The mark's look.
@@ -87,7 +87,12 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
     }
     .ring(stroke::LINE)
     .ring_color(color::background));
-    let said = move || SharedString::from(format!("{} {}", props.label.get(), props.announce.with(|a| a.replace("{n}", &count.get().to_string()))).trim().to_string());
+    let news = move || match props.announce.get() {
+        words if !words.is_empty() => words.replace("{n}", &count.get().to_string()),
+        _ if count.get() > 0 => count.get().to_string(),
+        _ => String::new(),
+    };
+    let said = move || SharedString::from(format!("{} {}", props.label.get(), news()).trim().to_string());
     let button = nsh_base::button()
         .accessibility_label(move || Some(said()))
         .on_press(move || cx.emit(IndicatorEvent::Press))

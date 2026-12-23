@@ -20,10 +20,8 @@ pub struct TruncateProps {
     #[prop(default = 2)]
     pub lines: Prop<u32>,
     /// The label of the button that opens it.
-    #[prop(default)]
     pub more: Prop<SharedString>,
     /// The label of the button that closes it.
-    #[prop(default)]
     pub less: Prop<SharedString>,
 }
 

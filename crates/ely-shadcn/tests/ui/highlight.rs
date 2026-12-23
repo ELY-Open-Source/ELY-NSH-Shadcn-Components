@@ -1,4 +1,4 @@
-//! 0069 Highlight: the paragraph keeps its words whole while matches are marked in heavier type, whatever their case.
+//! 0069 Highlight: the paragraph keeps its words whole while matches are marked in heavier type, whatever their case or the form of a letter.
 
 use ely_nsh_shadcn::{highlight, tokens::text};
 use nsh_core::prelude::*;
@@ -43,4 +43,21 @@ fn text_survives_every_query() {
     }
     let weight = app.screen().span_style("text:/region/").unwrap().font_weight;
     assert_eq!(weight, text::LABEL.weight, "a letter whose lower case is longer hides the match after it");
+}
+
+#[component]
+fn Greek() -> impl IntoElement {
+    view()
+        .child(highlight().text("ΟΔΟΣ ΕΝΑ").query("ΟΣ"))
+        .child(highlight().text("οδος δυο").query("οσ"))
+        .child(highlight().text("οσα τρια").query("ΟΣ"))
+}
+
+#[test]
+fn a_sigma_is_found_in_each_of_its_forms() {
+    let (app, _) = start::<Greek>();
+    for run in ["ΟΣ", "ος", "οσ"] {
+        let mark = app.screen().span_style(&format!("text:{run}"));
+        assert_eq!(mark.map(|style| style.font_weight), Ok(text::LABEL.weight), "{run} is not marked");
+    }
 }

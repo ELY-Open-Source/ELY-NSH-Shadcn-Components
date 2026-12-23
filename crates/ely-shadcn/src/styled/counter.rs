@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    styled::number_display::{around, figure, rolling},
+    styled::number_display::{around, figure, fitted, rolling},
     tokens::{color, opacity, radius, space},
 };
 
@@ -40,7 +40,7 @@ pub struct CounterProps {
 /// The most digits of a counter: every count of that many fits its type.
 const PLACES: u32 = 9;
 
-/// A tally; screen readers hear the label and the whole count.
+/// A tally that shrinks to the width it is given; screen readers hear the label and the whole count.
 #[component]
 pub fn Counter(props: CounterProps) -> impl IntoElement {
     let tiles = move || props.variant.get() == CounterVariant::Cells;
@@ -56,8 +56,11 @@ pub fn Counter(props: CounterProps) -> impl IntoElement {
     view()
         .gap(space::S1)
         .items_start()
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .min_h(auto())
         .accessible(true)
         .label(move || SharedString::from(format!("{} {}", props.label.get(), props.value.get())))
         .child(around(text(props.label).number_of_lines(1)))
-        .child(rolling(shown, move || figure(props.size.get()), tone, tile).items_center().gap(move || if tiles() { space::S1 } else { space::S0 }))
+        .child(fitted(rolling(shown, move || figure(props.size.get()), tone, tile).items_center().gap(move || if tiles() { space::S1 } else { space::S0 })))
 }

@@ -30,14 +30,19 @@ pub struct HighlightProps {
     pub variant: Prop<HighlightVariant>,
 }
 
-/// How many bytes of `text` match `needle`, already in lower case, from its start on.
-fn matching(text: &str, needle: &str) -> Option<usize> {
-    let mut wanted = needle.chars().peekable();
+/// `c` as it is compared: in lower case, a sigma in the form it has inside a word.
+fn folded(c: char) -> impl Iterator<Item = char> {
+    c.to_lowercase().map(|c| if c == 'ς' { 'σ' } else { c })
+}
+
+/// How many bytes of `text` match `needle`, already folded, from its start on.
+fn matching(text: &str, needle: &[char]) -> Option<usize> {
+    let mut wanted = needle.iter().copied().peekable();
     for (at, c) in text.char_indices() {
         if wanted.peek().is_none() {
             return Some(at);
         }
-        if !c.to_lowercase().all(|c| wanted.next() == Some(c)) {
+        if !folded(c).all(|c| wanted.next() == Some(c)) {
             return None;
         }
     }
@@ -46,7 +51,7 @@ fn matching(text: &str, needle: &str) -> Option<usize> {
 
 /// `text` cut into runs, each with whether it matches `query`.
 fn runs(text: &str, query: &str) -> Vec<(String, bool)> {
-    let needle = query.to_lowercase();
+    let needle: Vec<char> = query.chars().flat_map(folded).collect();
     if needle.is_empty() {
         return vec![(text.to_string(), false)];
     }
