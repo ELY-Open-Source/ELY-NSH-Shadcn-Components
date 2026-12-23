@@ -21,26 +21,42 @@ const canvas = document.querySelector<HTMLCanvasElement>("#light")!;
 /** What is to be read over the light. */
 const words = document.querySelectorAll<HTMLElement>("[data-quiet]");
 
+/** How long the page waits for its light before it does without, in milliseconds. */
+const PATIENCE = 2500;
+
 /** The light table under the page; none where the browser cannot draw it. */
 let table: LightTable | null = null;
+let patience = 0;
 
 function light() {
   try {
-    table = new LightTable(canvas, unlit);
+    table = new LightTable(canvas, lit, unlit);
   } catch (error) {
     console.warn(error);
     return unlit();
   }
-  canvas.hidden = false;
-  root.classList.remove("unlit");
+  patience = window.setTimeout(paint, PATIENCE);
   dye();
 }
 
-/** Makes the page whole without its light: its digits hold the spectrum instead. */
+/** The light is there, however late. */
+function lit() {
+  clearTimeout(patience);
+  canvas.hidden = false;
+  root.classList.remove("unlit");
+}
+
+/** Puts the light out for good, or until the canvas is back. */
 function unlit() {
+  clearTimeout(patience);
   table?.close();
   table = null;
   canvas.hidden = true;
+  paint();
+}
+
+/** Makes the page whole without its light: its digits hold the spectrum instead. */
+function paint() {
   root.classList.add("unlit");
   const some = colors.filter((_, i) => i % 20 === 0);
   document.querySelector("#spectrum-paint")!.innerHTML = some.map((color, i) => `<stop offset="${i / (some.length - 1)}" stop-color="${color}"/>`).join("");

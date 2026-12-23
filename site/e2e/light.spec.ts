@@ -8,6 +8,8 @@ interface Heard {
   segments: number[] | null;
   /** When the page first set up a canvas to draw light on. */
   drawing: number | null;
+  /** The places light is dimmed at, last told to the graphics card: the middle and half the size of each, in pixels. */
+  quiet: number[];
 }
 declare global {
   interface Window {
@@ -19,7 +21,12 @@ declare global {
 /** Opens the page and listens to its tracers. */
 async function open(page: Page) {
   await page.addInitScript(() => {
-    window.heard = { answers: 0, segments: null, drawing: null };
+    window.heard = { answers: 0, segments: null, drawing: null, quiet: [] };
+    const { uniform4fv } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.uniform4fv = function (this: WebGL2RenderingContext, ...told: Parameters<typeof uniform4fv>) {
+      if ((this.canvas as HTMLCanvasElement).id === "light") window.heard.quiet = [...told[1]];
+      uniform4fv.apply(this, told);
+    } as typeof uniform4fv;
     const { getContext } = HTMLCanvasElement.prototype;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...asked: unknown[]) {
       if (this.id === "light") window.heard.drawing ??= performance.now();
@@ -90,6 +97,38 @@ test("one tracer that fails puts the light out, not half of it", async ({ page }
   const before = await answers(page);
   await page.waitForTimeout(1000);
   expect(await answers(page)).toBe(before);
+});
+
+test("light that comes late still comes, and the page does without until then", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route(/spectra.*\.wasm/, async (route) => {
+    await new Promise((done) => setTimeout(done, 8000));
+    await route.continue();
+  });
+  await open(page);
+  await expect.poll(() => unlit(page)).toBe(true);
+  await expect.poll(() => unlit(page)).toBe(false);
+  await expect(page.locator("#light")).toBeVisible();
+  // The tracers have two buffers each: they go on answering only while the page draws what they found.
+  await expect.poll(() => answers(page)).toBeGreaterThan(30);
+});
+
+test("zoomed in, light is dimmed where the words are", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await expect.poll(() => answers(page)).toBeGreaterThan(0);
+  // How far from the middle of the menu, the first thing to read, light is dimmed, in pixels.
+  const off = () =>
+    page.evaluate(() => {
+      const { left, width } = document.querySelector("[data-quiet]")!.getBoundingClientRect();
+      return Math.abs(window.heard.quiet[0] - (left + width / 2) * devicePixelRatio);
+    });
+  await expect.poll(off).toBeLessThan(1);
+  // At 150 % the page has fewer points on as many pixels.
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setDeviceMetricsOverride", { width: 960, height: 600, deviceScaleFactor: 1.5, mobile: false });
+  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(1.5);
+  await expect.poll(off).toBeLessThan(1);
 });
 
 test("a lost canvas gives way to the version without light, and lights again when it is back", async ({ page }) => {

@@ -66,6 +66,8 @@ jobs:
         with:
           version: "0.10.1"
       - run: pnpm install --frozen-lockfile
+      - name: What the web runtime is built with
+        run: sudo apt-get update && sudo apt-get install -y clang llvm
       - name: The page and the gallery, as they are deployed
         run: node tools/site.mjs
       - name: Browser tests

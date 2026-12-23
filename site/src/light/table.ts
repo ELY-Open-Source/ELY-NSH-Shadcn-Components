@@ -162,8 +162,8 @@ export class LightTable {
   private shown = true;
   private working = true;
 
-  /** Draws on `canvas`; `failed` hears of a tracer that stopped. */
-  constructor(private readonly canvas: HTMLCanvasElement, failed: () => void) {
+  /** Draws on `canvas`; `started` hears of a tracer that is ready, `failed` of one that stopped. */
+  constructor(private readonly canvas: HTMLCanvasElement, started: () => void, failed: () => void) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
     if (!gl || !gl.getExtension("EXT_color_buffer_float")) throw new Error("no floating point canvas");
     this.gl = gl;
@@ -177,7 +177,11 @@ export class LightTable {
     const count = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
     for (let i = 0; i < count; i++) {
       const worker = new Tracer();
-      worker.onmessage = ({ data }: MessageEvent<Answer>) => (data.kind === "palette" ? this.dye(data.palette) : this.ready.push({ worker, ...data }));
+      worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+        if (data.kind === "segments") return void this.ready.push({ worker, ...data });
+        this.dye(data.palette);
+        started();
+      };
       worker.onerror = failed;
       this.workers.push(worker);
       this.tell(worker, { kind: "start", seed: i + 1, rays: RAYS });
@@ -187,9 +191,10 @@ export class LightTable {
   /** Makes the light table `width` by `height` points at `ratio` pixels a point. */
   resize(width: number, height: number, ratio: number) {
     const size: [number, number] = [Math.round(width * ratio), Math.round(height * ratio)];
+    // Zoomed, the page has other points on as many pixels.
+    this.ratio = ratio;
     if (this.sheets && size[0] === this.size[0] && size[1] === this.size[1]) return;
     this.size = size;
-    this.ratio = ratio;
     [this.canvas.width, this.canvas.height] = size;
     if (this.sheets) for (const { texture, target } of Object.values(this.sheets).flat()) (this.gl.deleteTexture(texture), this.gl.deleteFramebuffer(target));
     const halo = Array.from({ length: HALVINGS }, (_, i) => this.sheet([Math.max(1, size[0] >> (i + 1)), Math.max(1, size[1] >> (i + 1))]));
@@ -231,12 +236,11 @@ export class LightTable {
   view(x: number, y: number, width: number, height: number) {
     const { seen } = this;
     if (x === seen.x && y === seen.y && width === seen.width && height === seen.height) return;
-    if (width === seen.width && height === seen.height) {
-      this.moved[0] += (x - seen.x) / width;
-      this.moved[1] -= (y - seen.y) / height;
-    }
     this.seen = { x, y, width, height };
     for (const worker of this.workers) this.tell(worker, { kind: "view", x, y, width, height });
+    if (width !== seen.width || height !== seen.height) return this.stir();
+    this.moved[0] += (x - seen.x) / width;
+    this.moved[1] -= (y - seen.y) / height;
     this.wake();
   }
 
@@ -255,9 +259,10 @@ export class LightTable {
   frame() {
     const { gl, sheets } = this;
     if (!sheets || this.unchanged > GATHER) return;
-    this.unchanged++;
-    this.direct();
     const batches = this.ready.splice(0, BATCHES);
+    // Light that is still on its way is waited for.
+    if (batches.length > 0 || this.sent.beams.length === 0) this.unchanged++;
+    this.direct();
     if (batches.length > 0) {
       const rays = batches.reduce((sum, batch) => sum + batch.rays, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sheets.fresh.target);

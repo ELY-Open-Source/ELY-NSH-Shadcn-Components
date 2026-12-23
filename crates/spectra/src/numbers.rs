@@ -43,7 +43,7 @@ pub fn shapes(scene: &mut Scene, numbers: &[f32]) {
             let control = (piece == CURVE).then(|| Vector::new(next(), next()));
             contours.last_mut().expect("a contour has a start").pieces.push((control, Vector::new(next(), next())));
         }
-        assert!(contours.iter().all(|contour| contour.pieces.last().is_none_or(|(_, to)| *to == contour.start)), "a contour ends where it starts");
+        assert!(contours.iter().all(|contour| contour.pieces.last().is_some_and(|(_, to)| *to == contour.start)), "a contour goes somewhere and ends where it starts");
         scene.path(&contours, glass);
     }
 }
@@ -92,6 +92,8 @@ mod tests {
         }
         assert!(refused(&[0.0, 0.0, 1.0, 2.0, f32::NAN, 40.0, 5.0]), "a side that is no number");
         assert!(refused(&[1.0, 0.0, -1.0]), "a path of fewer pieces than none");
+        assert!(refused(&[1.0, 0.0, 1.0, 0.0, 5.0, 5.0]), "a contour that goes nowhere");
+        assert!(std::panic::catch_unwind(|| beams(&[1.0, 2.0, f32::NAN, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]).count()).is_err(), "a beam that is no number");
         assert!(refused(&[2.0, 0.0, 1.0, 2.0, 30.0, 40.0, 5.0]), "a third kind of shape");
         assert!(refused(&[0.0, 0.0, 1.0, 2.0, -30.0, 40.0, 5.0]), "a rectangle narrower than nothing");
         assert!(!refused(&[1.0, 0.0, 4.0, 0.0, 1.0, 1.0, 1.0, 9.0, 1.0, 1.0, 9.0, 9.0, 1.0, 1.0, 1.0]));

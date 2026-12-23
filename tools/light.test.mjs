@@ -1,4 +1,4 @@
-// The wasm the page runs is the tracer of crates/spectra, and reads what the page writes: node --test tools/light.test.mjs
+// The wasm the page runs is the tracer of crates/spectra, and reads what the page writes: node tools/light.mjs && node --test tools/light.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

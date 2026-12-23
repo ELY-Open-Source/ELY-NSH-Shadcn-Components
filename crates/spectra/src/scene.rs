@@ -162,11 +162,18 @@ impl Scene {
         self.close(first, glass);
     }
 
-    /// Whether a ray is inside `shape` once it has gone `far`: then more of the pieces ahead lead out than in.
-    fn holds(&self, shape: Shape, origin: Vector, direction: Vector, far: f32) -> bool {
-        let edges = &self.edges[shape.first * LANES..shape.last * LANES];
-        let ahead = |within: bool| edges.iter().filter_map(|edge| edge.meet(origin, direction, within)).filter(|(distance, _)| *distance > far).count();
-        ahead(true) > ahead(false)
+    /// Whether a ray from `origin` along `direction` is inside `shape`, by what lies farther ahead than rounding reaches: more of its pieces lead out than in.
+    pub fn holds(&self, shape: usize, origin: Vector, direction: Vector) -> bool {
+        let slope = Vector::new(1.0 / direction.x, 1.0 / direction.y);
+        let (Shape { first, last, .. }, close) = (self.shapes[shape], blur(origin));
+        let mut leads = 0;
+        for (at, around) in (first..last).zip(&self.around_edges[first..last]) {
+            for lane in lanes(around.crossed(origin, slope, f32::MAX)) {
+                let far = |within: bool| self.edges[at * LANES + lane].meet(origin, direction, within).is_some_and(|(distance, _)| distance > close);
+                leads += i32::from(far(true)) - i32::from(far(false));
+            }
+        }
+        leads > 0
     }
 
     /// The first surface a ray from `origin` along the unit `direction` crosses within `reach`: into a shape, or out of one it is `inside` of.
@@ -183,7 +190,7 @@ impl Scene {
                     for lane in lanes(around.crossed(origin, slope, most)) {
                         let Some((distance, outward)) = self.edges[at * LANES + lane].meet(origin, direction, within) else { continue };
                         // Where rounding cannot tell whether the ray is past a surface, what lies farther ahead can.
-                        if distance < most && (distance > close || distance > -close && self.holds(shape, origin, direction, close) != within) {
+                        if distance < most && (distance > close || distance > -close && self.holds(number, origin, direction) != within) {
                             most = distance;
                             best = Some((outward, number));
                         }
@@ -395,8 +402,17 @@ pub(crate) mod tests {
                 }
                 continue;
             }
-            let radius = 30.0 + random.next() * 170.0;
             let middle = at + Vector::new(300.0 + random.next() * 400.0, 300.0 + random.next() * 400.0);
+            if random.next() < 0.3 {
+                // A splinter, whose tips rays slip past.
+                let (way, narrow, long) = (random.next() * TAU, 0.01 + random.next() * 0.15, 60.0 + random.next() * 200.0);
+                let [side, other] = [-narrow, narrow].map(|turn| middle + Vector::at(way + turn) * long);
+                let contour = Contour { start: middle, pieces: vec![(None, side), (None, other), (None, middle)] };
+                scene.path(std::slice::from_ref(&contour), glass);
+                outlines.push(Outline::Path(vec![contour]));
+                continue;
+            }
+            let radius = 30.0 + random.next() * 170.0;
             let mut contours = vec![blob(random, middle, radius, true)];
             if random.next() < 0.5 {
                 contours.push(blob(random, middle, radius * 0.4, false));
@@ -481,7 +497,8 @@ pub(crate) mod tests {
         let mut scene = Scene::default();
         scene.path(&[Contour { start: Vector::new(0.0, 600.0), pieces: vec![line(40.0, 600.0), line(50.0, 650.0), line(60.0, 600.0), line(100.0, 600.0), line(100.0, 700.0), line(0.0, 700.0), line(0.0, 600.0)] }], 3);
         let (mut at, mut inside, mut seen) = (Vector::new(-10.0, 649.9985), vec![], vec![]);
-        while let Some(hit) = scene.nearest(at, RIGHT, 1000.0, &inside) {
+        for _ in 0..10 {
+            let Some(hit) = scene.nearest(at, RIGHT, 1000.0, &inside) else { break };
             at = at + RIGHT * hit.distance;
             inside = if inside.is_empty() { vec![0] } else { vec![] };
             seen.push(at.x.round());
@@ -501,7 +518,7 @@ pub(crate) mod tests {
                 let close = blur(origin);
                 let all = scene.shapes.iter().enumerate().flat_map(|(number, shape)| {
                     let within = inside.contains(&number);
-                    let past = scene.holds(*shape, origin, direction, close) != within;
+                    let past = scene.holds(number, origin, direction) != within;
                     let edges = scene.edges[shape.first * LANES..shape.last * LANES].iter();
                     edges.filter_map(move |edge| edge.meet(origin, direction, within)).filter(move |(distance, _)| *distance > close || *distance > -close && past)
                 });

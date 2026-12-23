@@ -183,7 +183,7 @@ impl Tracer {
         let (mut nest, mut gone) = (Nest::default(), 0.0);
         for _ in 0..SURFACES {
             let (come, edge) = self.stay(at, direction);
-            let hit = self.scene.nearest(at, direction, edge, nest.inside());
+            let hit = self.next(at, direction, edge, &mut nest);
             let length = hit.map_or(edge, |hit| hit.distance);
             let delay = self.around(&nest, color).delay;
             let (first, until) = (((shown.0 - gone) / delay).max(come), ((shown.1 - gone) / delay).min(length));
@@ -194,6 +194,19 @@ impl Tracer {
             let Some(hit) = hit.filter(|_| gone < shown.1) else { return };
             at = at + direction * length;
             (direction, nest) = self.pass(&hit, direction, &nest, color);
+        }
+    }
+
+    /// The next surface a ray meets within `reach`; takes it out of glasses it only slipped past.
+    fn next(&self, at: Vector, direction: Vector, reach: f32, nest: &mut Nest) -> Option<Hit> {
+        loop {
+            let hit = self.scene.nearest(at, direction, reach, nest.inside());
+            let Some(&shape) = nest.inside().last() else { return hit };
+            // Where its own glass is not next, rounding may have put the ray beside a tip of it: what lies ahead knows.
+            if hit.is_some_and(|hit| hit.shape == shape) || self.scene.holds(shape, at, direction) {
+                return hit;
+            }
+            *nest = nest.cross(shape);
         }
     }
 
@@ -354,6 +367,19 @@ mod tests {
     }
 
     #[test]
+    fn a_ray_that_slips_past_a_tip_is_not_in_the_glass() {
+        let mut tracer = Tracer::new(0);
+        let line = |x: f32, y: f32| (None, Vector::new(x, y));
+        tracer.scene.path(&[Contour { start: Vector::new(100.0, 100.0), pieces: vec![line(200.0, 80.0), line(200.0, 120.0), line(100.0, 100.0)] }], 3);
+        tracer.view.size = Vector::new(400.0, 300.0);
+        tracer.lights = vec![Light { from: Vector::new(60.0, 169.28204), angle: -std::f32::consts::FRAC_PI_3, width: 0.0, ..BEAM }];
+        tracer.trace(500);
+        assert!(tracer.segments.iter().all(|segment| segment.depth == 0 || point(tracer.view, segment.to).x > 100.0), "{:?}", tracer.segments.iter().find(|segment| segment.depth > 0));
+        let past = tracer.segments.iter().filter(|segment| segment.depth > 0).map(|segment| (point(tracer.view, segment.to) - point(tracer.view, segment.from)).length()).fold(0.0, f32::max);
+        assert!(past < 1.0, "{past} points in glass beside the tip");
+    }
+
+    #[test]
     fn a_ray_knows_the_glasses_it_runs_in() {
         let mut random = Random(5);
         let mut wrong = Vec::new();
@@ -367,7 +393,7 @@ mod tests {
                 let (mut from, mut direction, mut nest) = (at + Vector::new(-20.0, random.next() * 1000.0), Vector::at(random.next() * 1.2 - 0.6), Nest::default());
                 let (mut rested, mut last) = (0, usize::MAX);
                 for _ in 0..SURFACES {
-                    let hit = tracer.scene.nearest(from, direction, 2000.0, nest.inside());
+                    let hit = tracer.next(from, direction, 2000.0, &mut nest);
                     let length = hit.map_or(2000.0, |hit| hit.distance);
                     let around = |point: Vector| (0..outlines.len()).filter(|i| outlines[*i].holds(point)).collect::<Vec<_>>();
                     let (middle, mut inside) = (from + direction * (length / 2.0), nest.inside().to_vec());
