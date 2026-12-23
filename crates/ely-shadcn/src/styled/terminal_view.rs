@@ -1,25 +1,28 @@
-//! 0268 TerminalView: a console session in a framed panel; the app's output lines print under an ink header with the link lamp, typed commands echo and go to the app on Return (reference image 6 terminal panels, image 2 panel headers).
+//! 0268 TerminalView: a console that prints the app's output and hands it each command typed, with whether it is connected.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    IconButtonVariant, IconGlyph, Size,
+    Size,
     motion::animate,
     styled::{
+        badge::{BadgeVariant, badge},
         copy_button::{CopyButtonVariant, copy_button},
-        icon_button::icon_button,
-        text::typeset,
+        formula_input::syntax,
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        look::ringed,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`TerminalView`]; `panel` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TerminalViewVariant {
-    /// An ink header over the console.
+    /// A bordered card, the connection and the buttons over the console.
     #[default]
     Panel,
-    /// The console alone, its keys floating at the top right.
+    /// The console alone on a quiet fill, the buttons at its top right.
     Bare,
 }
 
@@ -31,19 +34,19 @@ pub struct TerminalViewProps {
     /// Printed before each command.
     #[prop(default)]
     pub prompt: Prop<SharedString>,
-    /// The output so far, a line each; lines added later print as they come.
+    /// The output so far, a string per line: lines added at the end print as they come, any other list prints anew.
     #[prop(default)]
     pub lines: Prop<Vec<SharedString>>,
-    /// The link to the device is up: the lamp lights and the console takes typing.
+    /// Whether the other end is there: without it the output fades and the console takes no typing.
     #[prop(default)]
     pub connected: Prop<bool>,
-    /// The words: clear, copy, connected, disconnected.
+    /// The words, in order: the clear button, the copy button, connected, disconnected.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<TerminalViewVariant>,
-    /// The console height: 16, 8 or 24 rows.
+    /// The height of the console: 16, 8 or 24 lines.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -54,11 +57,23 @@ pub enum TerminalViewEvent {
     /// Return was pressed: the command typed.
     #[args(command)]
     Command(String),
-    /// The console was cleared.
+    /// The clear button emptied the console.
     Clear,
 }
 
-/// The console rows at `size`.
+/// Returns to the start of the line and empties it, and rubs out the character before the cursor.
+const WIPE: &str = "\r\x1b[K";
+const RUB: &str = "\x08 \x08";
+
+/// The console's colors: the theme's for states and code, which read on its surfaces, the bright ones the same.
+fn palette() -> nsh_base::TerminalPalette {
+    let normal = [color::muted_foreground(), color::destructive(), color::success(), color::warning(), syntax("syntax-number"), syntax("syntax-keyword"), syntax("syntax-type"), color::card_foreground()];
+    let mut palette = nsh_base::TerminalPalette::default();
+    palette.ansi = Some(std::array::from_fn(|i| nsh_core::prelude::color(normal[i % normal.len()])).into());
+    palette
+}
+
+/// The lines at `size`.
 fn rows(size: Size) -> f32 {
     match size {
         Size::Small => 8.0,
@@ -67,38 +82,46 @@ fn rows(size: Size) -> f32 {
     }
 }
 
-/// A console: a scan line sweeps the screen as the link comes up, the lamp breathes while it holds, and the screen dims under hatching while it is down.
+/// Output prints over the line being typed, which comes back after it; the copy button takes the whole transcript.
 #[component]
 pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> impl IntoElement {
     let panel = move || props.variant.get() == TerminalViewVariant::Panel;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let term = component_ref::<nsh_base::Terminal>();
-    let (ready, written, draft, transcript) = (signal(false), signal(0usize), signal(String::new()), signal(String::new()));
+    let console = component_ref::<nsh_base::Terminal>();
+    let (ready, transcript) = (signal(false), signal(SharedString::default()));
+    let (draft, printed) = (stored(String::new()), stored(None::<Vec<SharedString>>));
+    let api = move || {
+        let api = console.api::<nsh_base::TerminalApi>();
+        if api.is_none() {
+            log::error!(target: "ely::terminal", "the console was used before it mounted");
+        }
+        api
+    };
     let write = move |data: &str| {
-        let Some(api) = term.api::<nsh_base::TerminalApi>() else {
-            log::error!(target: "ely::terminal", "the console wrote before it mounted");
+        if let Some(api) = api() {
+            api.write(data.to_string());
+            transcript.set(api.text().into());
+        }
+    };
+    let print = move |lines: Vec<SharedString>| {
+        let known = printed.with(|p| p.as_ref().filter(|p| lines.starts_with(p)).map(Vec::len));
+        let anew = known.is_none() && printed.with(|p| p.is_some());
+        if known == Some(lines.len()) {
             return;
-        };
-        api.write(data.to_string());
-        transcript.set(api.text());
+        }
+        if anew && let Some(api) = api() {
+            api.reset();
+        }
+        let fresh: String = lines[known.unwrap_or(0)..].iter().map(|line| format!("{line}\r\n")).collect();
+        let typing = draft.with(|d| d.clone());
+        printed.replace(Some(lines));
+        write(&format!("{}{fresh}{}{typing}", if known.is_some() { WIPE } else { "" }, props.prompt.get()));
     };
     effect(move || {
-        if !ready.get() {
-            return;
+        if ready.get() {
+            let lines = props.lines.get();
+            untracked(move || print(lines));
         }
-        let fresh: Vec<SharedString> = props.lines.with(|l| l.iter().skip(written.get_untracked()).cloned().collect());
-        if fresh.is_empty() && written.get_untracked() > 0 {
-            return;
-        }
-        written.set(props.lines.with(Vec::len));
-        let mut out = String::from(if written.get_untracked() > fresh.len() { "\r\x1b[K" } else { "" });
-        for line in &fresh {
-            out.push_str(line);
-            out.push_str("\r\n");
-        }
-        out.push_str(&props.prompt.get_untracked());
-        out.push_str(&draft.get_untracked());
-        write(&out);
     });
     let take = move |data: &SharedString| {
         if !props.connected.get_untracked() || data.starts_with('\x1b') {
@@ -107,21 +130,16 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
         for c in data.chars() {
             match c {
                 '\r' | '\n' => {
-                    let command = draft.get_untracked();
-                    draft.set(String::new());
                     write("\r\n");
-                    cx.emit(TerminalViewEvent::Command(command));
+                    cx.emit(TerminalViewEvent::Command(draft.replace(String::new())));
                 }
                 '\x7f' | '\x08' => {
-                    if draft.with_untracked(|d| !d.is_empty()) {
-                        draft.update(|d| {
-                            d.pop();
-                        });
-                        write("\x08 \x08");
+                    if draft.with(|d| d.pop().is_some()) {
+                        write(RUB);
                     }
                 }
                 c if !c.is_control() => {
-                    draft.update(|d| d.push(c));
+                    draft.with(|d| d.push(c));
                     write(&c.to_string());
                 }
                 _ => {}
@@ -129,90 +147,53 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
         }
     };
     let clear = move || {
-        let Some(api) = term.api::<nsh_base::TerminalApi>() else { return };
+        let Some(api) = api() else { return };
         api.reset();
-        draft.set(String::new());
+        draft.replace(String::new());
         write(&props.prompt.get_untracked());
         cx.emit(TerminalViewEvent::Clear);
     };
-    let (sweep, glow, breathe, dim) = (animated_value(0.0), animated_value(0.0), animated_value(1.0), animated_value(0.0));
-    let height = signal(0.0_f32);
-    effect(move || {
-        let up = props.connected.get();
-        animate(&dim, if up { 0.0 } else { 1.0 }, motion::SLOW, motion::OUT);
-        if up && !reduce_motion() {
-            sweep.keyframes([Keyframe::new(0.0), Keyframe::new(height.get_untracked())], KeyframeTiming::new(motion::EMPHASIS).easing(motion::LINEAR));
-            glow.keyframes([Keyframe::new(1.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::LINEAR));
-            breathe.keyframes([Keyframe::new(1.0), Keyframe::new(0.4), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-        } else {
-            breathe.set(1.0);
-        }
-    });
-    let tall = move || px(text::BODY.line_height.0 * rows(props.size.get())) + space::S2 + space::S2;
-    let lamp = move || {
+    let seen = animated_value(if props.connected.get_untracked() { 1.0 } else { opacity::DISABLED });
+    effect(move || animate(&seen, if props.connected.get() { 1.0 } else { opacity::DISABLED }, motion::BASE, motion::OUT));
+    let state = move || {
+        badge()
+            .label(move || word(if props.connected.get() { 2 } else { 3 }))
+            .variant(move || if props.connected.get() { BadgeVariant::Live } else { BadgeVariant::Secondary })
+    };
+    let buttons = move || {
         view()
             .flex_row()
             .items_center()
-            .gap(space::S2)
-            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if props.connected.get() { color::primary() } else { color::muted() }).bind_opacity(&breathe))
-            .child(typeset(text(move || word(if props.connected.get() { 2 } else { 3 })), text::LABEL).text_color(move || if panel() { color::card_foreground() } else { color::muted_foreground() }))
+            .gap(if is_desktop() { space::S1 } else { space::S3 })
+            .child(copy_button().value(transcript).label(move || word(1)).variant(CopyButtonVariant::Ghost).size(Size::Small))
+            .child(icon_button().glyph(IconGlyph::Trash).label(move || word(0)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(clear))
     };
-    let keys = move |quiet: bool| {
-        view()
-            .flex_row()
-            .gap(space::S1)
-            .child(copy_button().value(move || SharedString::from(transcript.get())).label(move || word(1)).variant(if quiet { CopyButtonVariant::Ghost } else { CopyButtonVariant::Outline }).size(Size::Small))
-            .child(icon_button().glyph(IconGlyph::Trash).label(move || word(0)).variant(if quiet { IconButtonVariant::Ghost } else { IconButtonVariant::Outline }).size(Size::Small).on_press(clear))
+    let header = move || {
+        view().flex_row().items_center().justify_between().h(size::HEADER).pl(space::S3).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(state()).child(buttons())
     };
-    let screen = view()
-        .relative()
-        .h(tall)
-        .p(space::S2)
-        .bg(color::card)
-        .overflow_hidden()
-        .on_layout(move |b: &Bounds<Points>| height.set(b.size.height.0))
-        .child(
-            nsh_base::terminal()
-                .component_ref(&term)
-                .font_family(text::BODY.font)
-                .font_size(text::BODY.size)
-                .line_height(text::BODY.line_height)
-                .accessibility_label(move || Some(props.label.get()))
-                .flex_1()
-                .on_resize(move |_: &nsh_base::TerminalEvent| ready.set(true))
-                .on_data(move |data: &SharedString| take(data)),
-        )
-        .child(
-            view()
-                .absolute()
-                .left(space::S0)
-                .right(space::S0)
-                .top(space::S0)
-                .h(stroke::BORDER)
-                .bg(color::primary)
-                .pointer_events(PointerEvents::None)
-                .opacity(0.0)
-                .bind_opacity(&glow)
-                .bind_transform(TransformKind::TranslateY, &sweep),
-        )
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).bind_opacity(&dim).child(view().absolute().inset(space::S0).bg(color::muted).absolute().inset(space::S0)))
-        .child(when(move || !panel(), move || view().absolute().top(space::S2).right(space::S2).flex_row().items_center().gap(space::S2).child(lamp()).child(keys(true))));
+    let corner = move || view().absolute().top(space::S2).right(space::S2).flex_row().items_center().gap(space::S2).rounded(radius::MD).bg(color::muted).child(state()).child(buttons());
+    let screen = nsh_base::terminal()
+        .component_ref(&console)
+        .font_family(text::CODE.font)
+        .font_size(text::CODE.size)
+        .line_height(text::CODE.line_height)
+        .palette(move || Some(palette()))
+        .read_only(move || !props.connected.get())
+        .accessibility_label(move || Some(props.label.get()))
+        .flex_1()
+        .bg(AdaptiveColor::TRANSPARENT)
+        .on_resize(move |_: &nsh_base::TerminalEvent| ready.set(true))
+        .on_data(take);
     view()
         .w_full()
-        .rounded(radius::MD)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(move || if panel() { color::foreground() } else { color::border() })
+        .border_color(move || if panel() { color::border() } else { AdaptiveColor::TRANSPARENT })
+        .bg(move || if panel() { color::card() } else { color::muted() })
+        .text_color(color::card_foreground)
         .overflow_hidden()
-        .child(when(panel, move || {
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .h(size::HEADER)
-                .px(space::S3)
-                .bg(color::card)
-                .child(lamp())
-                .child(keys(false))
-        }))
-        .child(screen)
+        .focus_within(ringed)
+        .child(when(panel, header))
+        .child(view().h(move || text::CODE.line_height * rows(props.size.get()) + space::S3 * 2.0).px(space::S4).py(space::S3).bind_opacity(&seen).child(screen))
+        .child(when(move || !panel(), corner))
 }

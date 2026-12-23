@@ -1,39 +1,49 @@
-//! 0256 MarkdownEditor: Markdown source beside its rendering; a mode switch shows the source, the page or both (reference image 9 db.query console, image 2 panel headers).
+//! 0256 MarkdownEditor: Markdown source and its rendering in one frame, side by side or one at a time by tabs.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_base::{TextViewPart, TextViewParts};
+use nsh_core::{
+    element::{StyleRefinement, linked_signal},
+    prelude::*,
+};
 
 use crate::{
-    SegmentedControlVariant, Size,
+    Size,
     motion::animate,
-    styled::{segmented_control::segmented_control, text::typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        code_editor::{editor_styles, source},
+        look::ringed,
+        tab::{INSET, tab},
+        text::typeset,
+        text_field::caption,
+    },
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
 /// The modes of a [`MarkdownEditor`]; `split` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MarkdownEditorVariant {
-    /// Edit, split and preview; split starts on desktops, edit on phones.
+    /// Source, both and rendering; it opens on both, on phones on the source.
     #[default]
     Split,
-    /// Edit and preview, one at a time.
+    /// Source and rendering, one at a time.
     Tabs,
 }
 
 /// The props of [`MarkdownEditor`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct MarkdownEditorProps {
-    /// The heading over the mode switch; screen readers name the editor by it.
+    /// The heading above the editor; screen readers name the source by it.
     pub label: Prop<SharedString>,
     /// The Markdown; the editor keeps what is typed until the app sets another.
     #[prop(default)]
     pub value: Prop<SharedString>,
-    /// The words: the edit, preview and split modes, the word count (`{n}`).
+    /// The words, in order: the source, rendering and side by side modes, and the word count with `{n}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The modes.
+    /// The modes it offers.
     #[prop(default)]
     pub variant: Prop<MarkdownEditorVariant>,
-    /// The pane height: 16, 10 or 24 rows.
+    /// The height: 16, 10 or 24 lines.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -45,112 +55,115 @@ pub enum MarkdownEditorEvent {
     Change(String),
 }
 
-/// What the panes show.
+/// What the frame shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    Edit,
+    Source,
     Split,
-    Preview,
+    Page,
 }
 
-/// The pane rows at `size`.
-fn rows(size: Size) -> u32 {
-    match size {
-        Size::Small => 10,
-        Size::Default => 16,
-        Size::Large => 24,
+impl Mode {
+    /// The place of its name in `labels`.
+    fn name(self) -> usize {
+        match self {
+            Mode::Source => 0,
+            Mode::Page => 1,
+            Mode::Split => 2,
+        }
     }
 }
 
-/// A Markdown editor: the page slides in from the right as it opens, and in split mode the seam between the panes flashes vermilion each time the page renders an edit.
+/// The least width the two panes stand side by side in; below it one is over the other.
+const WIDE: f32 = space::S16.0 * 7.0;
+
+/// The lines at `size`.
+fn rows(size: Size) -> f32 {
+    match size {
+        Size::Small => 10.0,
+        Size::Default => 16.0,
+        Size::Large => 24.0,
+    }
+}
+
+/// The rendering's headings, on this library's type scale.
+fn parts() -> TextViewParts {
+    let heading = |style: TypeStyle| move |s: StyleRefinement| s.text_size(style.size).line_height(style.line_height);
+    TextViewParts::new().part(TextViewPart::Heading1, heading(text::H2)).part(TextViewPart::Heading2, heading(text::TITLE)).part(TextViewPart::Heading3, heading(text::LABEL))
+}
+
+/// The rendering follows every keystroke; the arrow keys move between the tabs.
 #[component]
 pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>) -> impl IntoElement {
     let tabbed = move || props.variant.get() == MarkdownEditorVariant::Tabs;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let source = signal(props.value.get_untracked().to_string());
-    effect(move || source.set(props.value.get().to_string()));
-    let chosen = signal(None::<Mode>);
-    let mode = move || chosen.get().unwrap_or(if tabbed() || !is_desktop() { Mode::Edit } else { Mode::Split });
-    let modes = move || if tabbed() { vec![Mode::Edit, Mode::Preview] } else { vec![Mode::Edit, Mode::Split, Mode::Preview] };
-    let words = computed(move || source.with(|s| s.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count()));
-    let tall = move || px((text::BODY.line_height.0 + space::S1.0) * rows(props.size.get()) as f32);
-    let seam = animated_value(0.0);
-    effect(move || {
-        source.with(|_| ());
-        if mode() == Mode::Split && !reduce_motion() {
-            seam.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
-        }
-    });
+    let typed = linked_signal(move || props.value.get());
+    let chosen = linked_signal(move || if tabbed() || !is_desktop() { Mode::Source } else { Mode::Split });
+    let modes = move || if tabbed() { vec![Mode::Source, Mode::Page] } else { vec![Mode::Source, Mode::Split, Mode::Page] };
+    let words = computed(move || typed.with(|s| s.split_whitespace().filter(|w| w.contains(char::is_alphanumeric)).count()));
+    let (focused, wide) = (signal(false), signal(true));
+    let stacked = move || chosen.get() == Mode::Split && !wide.get();
+    let height = move || text::CODE.line_height * rows(props.size.get()) + space::S3 * 2.0;
+    let pane = move || if stacked() { height() / 2.0 } else { height() };
+    provide_context(parts());
     let editor = move || {
-        nsh_base::editor()
-            .value(move || Some(SharedString::from(source.get())))
+        source(focused)
+            .value(move || Some(typed.get()))
             .language(Some(SharedString::from("markdown")))
             .accessibility_label(move || Some(props.label.get()))
-            .font_family(Some(SharedString::from(text::INPUT.font)))
-            .font_size(text::BODY.size)
-            .line_height(text::BODY.line_height + space::S1)
+            .line_numbers(false)
+            .folding(false)
             .soft_wrap(true)
+            .styles(editor_styles(|s| s.px(space::S4).py(space::S3)))
             .on_change(move |value: &SharedString| {
-                source.set(value.to_string());
+                typed.set(value.clone());
                 cx.emit(MarkdownEditorEvent::Change(value.to_string()));
             })
-            .flex_1()
-            .basis(space::S0)
+            .style_when(move || !stacked(), |s| s.flex_1())
             .min_w(space::S0)
-            .h(tall)
-            .bg(color::card)
+            .h(pane)
     };
     let page = move || {
-        let enter = animated_value(if reduce_motion() { 0.0 } else { space::S6.0 });
-        animate(&enter, 0.0, motion::BASE, motion::OUT);
-        scroll()
-            .flex_1()
-            .basis(space::S0)
-            .min_w(space::S0)
-            .h(tall)
-            .bg(color::background)
-            .bind_transform(TransformKind::TranslateX, &enter)
-            .child(nsh_base::text_view().markdown(move || Some(SharedString::from(source.get()))).p(space::S4))
+        let shown = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
+        animate(&shown, 1.0, motion::BASE, motion::OUT);
+        scroll().style_when(move || !stacked(), |s| s.flex_1()).min_w(space::S0).h(pane).bind_opacity(&shown).child(
+            typeset(nsh_base::text_view(), text::BODY).markdown(move || Some(typed.get())).selectable(true).px(space::S4).py(space::S3).gap(space::S2).text_color(color::card_foreground),
+        )
     };
-    let names = move || modes().iter().map(|m| word(match m {
-        Mode::Edit => 0,
-        Mode::Preview => 1,
-        Mode::Split => 2,
-    })).collect::<Vec<_>>();
-    view()
-        .w_full()
+    let tabs = nsh_base::tabs().accessibility_label(move || Some(props.label.get())).child(dynamic(move || {
+        view().flex_row().p(INSET).rounded(radius::LG).bg(color::muted).children(
+            modes().into_iter().map(move |mode| tab().label(move || word(mode.name())).selected(move || chosen.get() == mode).size(Size::Small).on_press(move || chosen.set(mode))),
+        )
+    }));
+    let count = move || SharedString::from(word(3).replace("{n}", &words.get().to_string()));
+    let header = view()
+        .flex_row()
+        .items_center()
+        .justify_between()
         .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_end()
-                .justify_between()
-                .gap(space::S2)
-                .child(
-                    segmented_control()
-                        .label(props.label)
-                        .items(Prop::bind(names))
-                        .value(Prop::bind(move || modes().iter().position(|m| *m == mode()).unwrap_or(0) as u32))
-                        .variant(SegmentedControlVariant::Default)
-                        .size(Size::Small)
-                        .on_change(move |i: &u32| chosen.set(modes().get(*i as usize).copied())),
-                )
-                .child(typeset(text(move || word(3).replace("{n}", &words.get().to_string())), text::LABEL).text_color(color::muted_foreground)),
-        )
-        .child(
-            view()
-                .relative()
-                .flex_row()
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .overflow_hidden()
-                .child(when(move || mode() != Mode::Preview, editor))
-                .child(when(
-                    move || mode() == Mode::Split,
-                    move || view().w(stroke::BORDER).bg(color::foreground).child(view().size_full().bg(color::primary).opacity(0.0).bind_opacity(&seam)),
-                ))
-                .child(when(move || mode() != Mode::Edit, page)),
-        )
+        .p(space::S2)
+        .pr(space::S4)
+        .border_b(stroke::BORDER)
+        .border_color(color::border)
+        .child(tabs)
+        .child(typeset(text(count).number_of_lines(1), text::CAPTION).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground));
+    let rule = move || view().bg(color::border).w(move || if stacked() { Length::Auto } else { stroke::BORDER.into() }).h(move || if stacked() { stroke::BORDER.into() } else { Length::Auto });
+    view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
+        view()
+            .rounded(radius::LG)
+            .border(stroke::BORDER)
+            .border_color(color::input)
+            .bg(color::card)
+            .overflow_hidden()
+            .style_when(move || focused.get(), ringed)
+            .on_layout(move |frame: &Bounds<Points>| wide.set(frame.size.width.0 >= WIDE))
+            .child(header)
+            .child(
+                view()
+                    .style_when(move || !stacked(), |s| s.flex_row())
+                    .child(when(move || chosen.get() != Mode::Page, editor))
+                    .child(when(move || chosen.get() == Mode::Split, rule))
+                    .child(when(move || chosen.get() != Mode::Source, page)),
+            ),
+    )
 }

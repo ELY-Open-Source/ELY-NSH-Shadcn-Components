@@ -1,33 +1,33 @@
-//! 0263 SlashMenu: a writing line where / opens the block commands; typing narrows them, Return runs the lit one and takes the /word out (reference image 9 db.query console, image 10 key rows).
+//! 0263 SlashMenu: a line of a document where / lists the commands; typing narrows them and Return runs the highlighted one.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    IconGlyph, Size, icon,
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
     styled::{
-        mention_input::{splice, trigger},
+        look::row,
+        mention_input::{Suggesting, covered},
         text::typeset,
-        text_field::{caption, field_box},
+        text_field::{caption, entry, field_box, field_height},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, space, text},
 };
 
 /// The look of a [`SlashMenu`]; `list` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SlashMenuVariant {
-    /// The commands one under another, numbered.
+    /// The commands one under another, each with what it does across from it.
     #[default]
     List,
-    /// The commands as tiles, two to a row.
+    /// The commands as tiles, two to a row, each with what it does under it.
     Grid,
 }
 
 /// The props of [`SlashMenu`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SlashMenuProps {
-    /// The label above the line, shown upper case; screen readers name the field by it.
+    /// The label above the line; screen readers name the field and the menu by it.
     pub label: Prop<SharedString>,
     /// The text; the line keeps what is typed until the app sets another.
     #[prop(default)]
@@ -41,7 +41,7 @@ pub struct SlashMenuProps {
     /// What each command does, in the order of `commands`.
     #[prop(default)]
     pub descriptions: Prop<Vec<SharedString>>,
-    /// Shown when no command matches.
+    /// Shown while no command matches.
     #[prop(default)]
     pub empty: Prop<SharedString>,
     /// The look.
@@ -54,136 +54,64 @@ pub struct SlashMenuProps {
 pub enum SlashMenuEvent {
     /// The text changed: the new text.
     Change(String),
-    /// A command was run: its index in `commands`.
+    /// A command was run, its `/word` taken out of the text: its index in `commands`.
     #[args(index)]
     Run(u32),
 }
 
-/// A slash command menu: the panel unfolds from its top edge, the lit command carries a Return key cap, and a run command flashes before the panel folds.
+/// The menu opens as / is typed after a space; Escape takes the / out, a press outside closes the menu.
 #[component]
 pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoElement {
     let grid = move || props.variant.get() == SlashMenuVariant::Grid;
-    let typed = signal(props.value.get_untracked().to_string());
-    effect(move || typed.set(props.value.get().to_string()));
-    let (caret, pick) = (signal(0usize), signal(0usize));
-    let query = computed(move || typed.with(|t| trigger(t, caret.get(), '/')));
+    let command = move |i: usize| props.commands.with(|c| c.get(i).cloned().unwrap_or_default());
+    let line = Suggesting::new(props.value);
+    let query = computed(move || line.query('/'));
     let matches = computed(move || {
-        let Some((_, q)) = query.get() else { return Vec::new() };
-        let q = q.to_uppercase();
-        props.commands.with(|c| c.iter().enumerate().filter(|(_, name)| name.to_uppercase().replace(' ', "").contains(&q)).map(|(i, _)| i).collect::<Vec<_>>())
+        let Some((_, q)) = query.get() else { return vec![] };
+        props.commands.with(|c| c.iter().enumerate().filter(|(_, name)| covered(&name.replace(' ', ""), &q).is_some()).map(|(i, _)| i).collect::<Vec<_>>())
     });
-    let field = element_ref();
-    let run = move |index: usize| {
-        let Some((at, _)) = query.get_untracked() else { return };
-        let (next, to) = typed.with_untracked(|t| splice(t, at, caret.get_untracked(), ""));
-        typed.set(next.clone());
-        caret.set(to);
-        field.set_selection(to as u32, to as u32);
-        pick.set(0);
-        cx.emit(SlashMenuEvent::Change(next));
-        cx.emit(SlashMenuEvent::Run(index as u32));
+    let run = move |i: usize| {
+        let Some((back, _)) = query.get_untracked() else { return };
+        cx.emit(SlashMenuEvent::Change(line.replace(back, "")));
+        cx.emit(SlashMenuEvent::Run(i as u32));
     };
-    let unfold = animated_value(0.0);
-    effect(move || animate(&unfold, if query.get().is_some() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let input = nsh_base::input()
-        .value(typed)
+    let cancel = move || {
+        if let Some((back, q)) = query.get_untracked() {
+            cx.emit(SlashMenuEvent::Change(line.replace(back, &q)));
+        }
+    };
+    let input = line
+        .input(move || matches.with(Vec::len), move |at| run(matches.with_untracked(|m| m[at])), move |t| cx.emit(SlashMenuEvent::Change(t)), |_| {})
         .label(props.label)
-        .placeholder(move || props.placeholder.get().to_string())
-        .element_ref(&field)
-        .submit_behavior(SubmitBehavior::Submit)
-        .on_selection_change(move |s: &Selection| caret.set(s.end as usize))
-        .on_change(move |t: &str| {
-            typed.set(t.to_string());
-            pick.set(0);
-            cx.emit(SlashMenuEvent::Change(t.to_string()));
-        })
-        .on_key_press(move |key: &str| {
-            let count = matches.with_untracked(Vec::len);
-            match key {
-                "ArrowDown" if count > 0 => pick.update(|p| *p = (*p + 1) % count),
-                "ArrowUp" if count > 0 => pick.update(|p| *p = (*p + count - 1) % count),
-                "Escape" => {
-                    if let Some((at, _)) = query.get_untracked() {
-                        let (next, to) = typed.with_untracked(|t| splice(t, at, at + 1, ""));
-                        typed.set(next);
-                        field.set_selection(to as u32, to as u32);
-                    }
-                }
-                _ => {}
-            }
-        })
-        .on_submit(move |_: &str| {
-            if let Some(i) = matches.with_untracked(|m| m.get(pick.get_untracked()).copied()) {
-                run(i);
-            }
-        })
-        .flex_1()
-        .min_w(space::S0)
-        .h(touch_height(size::CONTROL))
-        .font_family(text::INPUT.font)
-        .text_size(text::INPUT.size)
-        .text_color(color::card_foreground)
-        .placeholder_color(move || nsh_core::prelude::color(color::muted_foreground()))
-        .caret_color(move || nsh_core::prelude::color(color::ring()));
-    let command = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
-        let index = i.get_untracked();
-        let hot = move || pick.get() == at.get();
-        state_transition(
-            nsh_base::button()
-                .accessibility_label(move || props.commands.with(|c| c.get(index).cloned()))
-                .accessibility_hint(move || props.descriptions.with(|d| d.get(index).cloned()))
-                .on_press(move || run(index))
-                .flex_row()
-                .items_center()
-                .gap(space::S3)
-                .min_h(touch_height(size::CONTROL_LARGE))
-                .px(space::S3)
-                .py(space::S1)
-                .style_when(grid, |s| s.basis(relative(0.5)).border_b(stroke::BORDER).border_r(stroke::BORDER).border_color(color::border))
-                .bg(move || if hot() { color::card() } else { AdaptiveColor::TRANSPARENT })
-                .hover(|s| s.bg(color::muted))
-                .child(typeset(text(format!("{:02}", index + 1)), text::CAPTION).w(space::S6).text_color(move || if hot() { color::primary() } else { color::muted_foreground() }))
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w(space::S0)
-                        .child(typeset(text(move || props.commands.with(|c| c.get(index).cloned().unwrap_or_default())), text::LABEL).text_color(move || if hot() { color::card_foreground() } else { color::foreground() }))
-                        .child(typeset(text(move || props.descriptions.with(|d| d.get(index).cloned().unwrap_or_default())), text::BODY).number_of_lines(1).text_color(move || if hot() { color::border() } else { color::muted_foreground() })),
-                )
-                .child(view().px(space::S1).rounded(radius::SM).border(stroke::BORDER).border_color(color::border).text_color(color::card_foreground).style_when(move || !hot(), |s| s.hidden()).child(icon().glyph(IconGlyph::Enter).size(Size::Small))),
-        )
+        .placeholder(move || props.placeholder.get().to_string());
+    let item = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
+        let does = move || props.descriptions.with(|d| d.get(i.get()).cloned().unwrap_or_default());
+        let name = typeset(text(move || command(i.get())).number_of_lines(1), text::BODY).flex_shrink_0();
+        let does = typeset(text(does).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground);
+        let item = line.row(at, AccessibilityRole::Menuitem, move || command(i.get()), move || run(i.get_untracked())).accessibility_hint(move || props.descriptions.with(|d| d.get(i.get()).cloned()));
+        if untracked(grid) {
+            return item
+                .style_with(|s| row(s, Size::Default).flex_col().items_stretch().justify_center().gap(space::S0).h(touch_height(space::S12)).w(relative(0.5)))
+                .child(view().flex_row().items_center().child(name.flex_1()).child(line.key(at)))
+                .child(does);
+        }
+        item.child(name).child(does.flex_1().text_right()).child(line.key(at))
     };
     let menu = move || {
-        view()
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(color::popover)
-            .overflow_hidden()
-            .origin_top()
-            .bind_transform(TransformKind::ScaleY, &unfold)
-            .accessible(true)
-            .role(AccessibilityRole::Menu)
-            .label(props.label)
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .px(space::S3)
-                    .h(space::S8)
-                    .border_b(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .child(typeset(text(move || format!("/{}", query.get().map(|q| q.1).unwrap_or_default())), text::LABEL).text_color(color::primary))
-                    .child(typeset(text(move || format!("{:02}", matches.with(Vec::len))), text::CAPTION).text_color(color::muted_foreground)),
-            )
-            .child(view().style_when(grid, |s| s.flex_row().flex_wrap()).child(each(move || matches.get(), |i: &usize| *i, command)))
-            .child(when(move || matches.with(Vec::is_empty), move || typeset(text(props.empty), text::BODY).p(space::S3).text_color(color::muted_foreground)))
+        let rows = view()
+            .child(view().style_when(grid, |s| s.flex_row().flex_wrap()).child(each(move || matches.get(), |i: &usize| *i, item)))
+            .child(when(move || matches.with(Vec::is_empty), move || Suggesting::nothing(move || props.empty.get())));
+        line.list(props.label, AccessibilityRole::Menu, false, cancel, rows)
     };
+    let open = computed(move || query.with(Option::is_some));
     view()
         .w_full()
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
-        .child(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)).child(typeset(text("/"), text::LABEL).text_color(move || if query.get().is_some() { color::primary() } else { color::muted_foreground() })).child(input))
-        .child(when(move || query.get().is_some(), menu))
+        .child(
+            line.frame(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)))
+                .h(touch_height(field_height(Size::Default)))
+                .child(entry(input, Prop::from(Size::Default), Prop::from(false))),
+        )
+        .child(when(move || open.get(), menu))
 }

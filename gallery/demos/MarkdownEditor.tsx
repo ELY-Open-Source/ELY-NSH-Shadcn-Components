@@ -3,21 +3,20 @@ import { MarkdownEditor } from "ely/shadcn";
 import { copy } from "../copy/editors";
 import { Section } from "../section";
 
-const m = copy.markdown;
-const LABELS = [m.edit, m.preview, m.split, m.count];
+const { label, sample } = copy.markdown;
+const LABELS = [copy.markdown.edit, copy.markdown.preview, copy.markdown.split, copy.markdown.count];
 
-/** 0256 MarkdownEditor: the preview slides in beside the source; the seam flashes as you type. */
+/** 0256 MarkdownEditor: the source beside its rendering, or one at a time by tabs. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <MarkdownEditor label={m.label} value={m.sample} labels={LABELS} />
-          <MarkdownEditor label={m.label} value={m.sample} labels={LABELS} variant="tabs" />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <MarkdownEditor label={label} value={sample} labels={LABELS} size="small" />
       </Section>
-      <Section title={copy.sections.sizes}>
-        <MarkdownEditor label={m.label} value={m.sample} labels={LABELS} variant="tabs" size="small" />
+      <Section title={copy.looks.tabs}>
+        <View class="w-full max-w-xl">
+          <MarkdownEditor label={label} value={sample} labels={LABELS} variant="tabs" />
+        </View>
       </Section>
     </View>
   );
