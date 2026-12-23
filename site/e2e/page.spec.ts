@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import components from "../../manifest.json" with { type: "json" };
 
@@ -44,6 +45,17 @@ for (const viewport of SCREENS) {
       expect(errors).toEqual([]);
     });
   }
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the page has no accessibility fault a checker finds, ${colorScheme}`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "the same page in every engine");
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await open(page);
+    // The components in the frames have tests of their own.
+    const { violations } = await new AxeBuilder({ page }).exclude("iframe").analyze();
+    expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target.join(" ")).join(", ")}`)).toEqual([]);
+  });
 }
 
 test("with less motion the page stands still and is whole", async ({ page }) => {

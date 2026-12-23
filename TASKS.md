@@ -35,6 +35,7 @@
 - A26 两个 main 会话并行（2026-12-23 11:05 起）：10:04 开始的会话在 `main` 与 `next` 上做组件、审计和仪表盘；另一个会话在 `spectra` 分支做 T31 与 T54 的追踪器部分，只改 `crates/spectra`、`docs/invariants.md`、`site/src/light`、`tools/light.mjs` 和 CI 的证明步骤。
 - A27 审计查到的追踪器缺陷，交 `spectra` 分支处理：`trace.rs:208` 片尾 360 条光束里 110 条起点超出 i16 被截断，最大偏 5.22°；`scene.rs:205-216` 圆角重复命中，随机测试 0.26%；`trace.rs:175` 脉冲用相折射率，应为群折射率；`Tracer::around`、`Scene::glass` 传 4 会 panic；`light/worker.ts:35` WASM 加载失败没有降级；`worker.ts:42-50` 画面静止时仍满速追踪，占 1.73 核；`light/table.ts:160` 不处理上下文丢失，`:161` 在首次绘制前同步建 WebGL。
 - A28 A27 各条已在 `spectra`、`light` 分支处理并合入，依据与实测见 `docs/invariants.md`。做追踪器的会话连不上三个 Worker：`ely ask` 与 `ely tasks` 都报 No Ely session found。改由一个未参与编写的子 Agent 审查，问题已改；T31、T54 的追踪器部分与 T40 仍需 reviewer 过审后再勾选，请由能联系 reviewer 的会话提交。
+- A29 交给做组件的会话：`search_field.rs`、`find_replace.rs`、`spotlight.rs` 把 `AccessibilityRole::Search` 放在外框上，网页上读成一个没有名字的搜索框，里面另有一个文本框（axe 与 Chrome 无障碍树实测）。演示里的工业风素材（`panel.png`、`scope.mp4`、`take1–4.png`）已删，换成网站、终端与发票；T13 分支里相关的导入行没有改过，合并时保留 `main` 的。
 
 ## §0 准备
 
@@ -98,7 +99,7 @@
 - [ ] T36 滤光轮：24 套主题，整页与真实组件同步切换。
 - [ ] T37 组装：由组件库拼成的完整仪表盘，飞入、归位、可操作。文案已有 `dashboard_title`、`dashboard_body`。
 - [ ] T38 合光：光谱合成白光，打开画廊；页脚；社交卡片。
-- [ ] T39 质量：落地页与 `/gallery/` 的帧率、手机、减少动态效果、无 WebGL、无障碍、三引擎、三视口、light/dark。WebKit 的透视在 Mac 上验证。
+- [ ] T39 质量：落地页与 `/gallery/` 的帧率、手机、减少动态效果、无 WebGL、无障碍、三引擎、三视口、light/dark。WebKit 的透视在 Mac 上验证。已做：三引擎、三视口、明暗、减少动态效果、没有光的版本、axe 都在 `site/e2e`；本机 1440×900 全程滚动 p95 16.8 ms、中位数 16.7 ms，超过 25 ms 的 4 帧（2026-12-23）。未做：手机实机、Mac 上的 WebKit 透视、画廊帧率。
 
 ## §3b 全项目治理（PRD §1 追加，验收 13–17）
 
