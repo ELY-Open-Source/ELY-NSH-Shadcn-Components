@@ -2,6 +2,7 @@
 
 mod boxes;
 pub mod color;
+pub mod numbers;
 pub mod optics;
 pub mod scene;
 pub mod trace;

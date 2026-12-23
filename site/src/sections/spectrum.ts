@@ -128,6 +128,9 @@ function rule() {
   }
 }
 
+// Who reads the page without scrolling finds the first component.
+tell(0, false);
+
 // The ruler is the ring's handle for the keyboard, and takes a drag along it.
 scale.addEventListener("keydown", (event) => {
   const steps: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -COUNT, End: COUNT };

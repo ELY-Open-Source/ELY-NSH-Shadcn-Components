@@ -13,3 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [lints]
 workspace = true
+
+# The proofs say themselves where a result must be a number: most hold for whatever a ray is.
+[package.metadata.kani]
+flags = { no-overflow-checks = true }

@@ -41,11 +41,14 @@ impl Boxes {
     /// The boxes a ray crosses before `most`, one bit each; `slope` is one over its direction.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn crossed(&self, origin: Vector, slope: Vector, most: f32) -> u32 {
+        // As the instructions above compare, so that what is not a number ends a ray here as it does there.
+        let least = |a: f32, b: f32| if b < a { b } else { a };
+        let greatest = |a: f32, b: f32| if a < b { b } else { a };
         (0..LANES).fold(0, |bits, lane| {
             let (left, right) = ((self.left[lane] - origin.x) * slope.x, (self.right[lane] - origin.x) * slope.x);
             let (top, bottom) = ((self.top[lane] - origin.y) * slope.y, (self.bottom[lane] - origin.y) * slope.y);
-            let enter = left.min(right).max(top.min(bottom)).max(0.0);
-            let leave = left.max(right).min(top.max(bottom)).min(most);
+            let enter = greatest(greatest(least(left, right), least(top, bottom)), 0.0);
+            let leave = least(least(greatest(left, right), greatest(top, bottom)), most);
             bits | u32::from(enter <= leave) << lane
         })
     }
@@ -60,6 +63,32 @@ pub(crate) fn lanes(mut bits: u32) -> impl Iterator<Item = usize> {
             lane
         })
     })
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn no_ray_crosses_a_place_without_a_box() {
+        let any = || Vector::new(kani::any(), kani::any());
+        // A ray of any kind, even one that is not a number, within a finite reach.
+        let crossed = Boxes::NONE.crossed(any(), any(), kani::any_where(|most| *most < f32::INFINITY));
+        assert_eq!(crossed, 0);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn the_lanes_of_a_four_are_told_once_each_and_in_order() {
+        let bits = kani::any_where(|bits| *bits < 1 << LANES);
+        let mut seen = 0;
+        for lane in lanes(bits) {
+            assert!(lane < LANES && seen >> lane == 0);
+            seen |= 1 << lane;
+        }
+        assert_eq!(seen, bits);
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Image } from "ely/shadcn";
 import { Grid } from "../../ely/aliases";
-import panel from "../assets/panel.png?url";
+import launch from "../assets/site-launch.webp?url";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
@@ -11,10 +11,10 @@ export function Demo() {
     <View class="gap-8">
       <Section title={copy.sections.variants}>
         <Grid columns={3} size="large">
-          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} ratio={1.2} />
-          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} ratio={1.2} variant="contain" />
+          <Image src={launch} alt={copy.image.alt} caption={copy.image.caption} ratio={1.2} />
+          <Image src={launch} alt={copy.image.alt} caption={copy.image.caption} ratio={1.2} variant="contain" />
           <View class="self-start overflow-hidden rounded-xl border border-border">
-            <Image src={panel} alt={copy.image.alt} ratio={1.5} variant="bleed" />
+            <Image src={launch} alt={copy.image.alt} ratio={1.5} variant="bleed" />
             <Text class="border-t border-border p-3 text-sm font-medium text-foreground">acme-web</Text>
           </View>
         </Grid>

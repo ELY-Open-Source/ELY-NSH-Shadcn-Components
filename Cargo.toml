@@ -18,4 +18,5 @@ panic = "abort"
 
 [workspace.lints.rust]
 missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 unreachable_pub = "deny"

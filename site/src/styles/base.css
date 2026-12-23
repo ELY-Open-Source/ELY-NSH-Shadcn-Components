@@ -25,7 +25,8 @@ body { overflow-x: clip; }
 
 #light { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
 /* Scenes lie over the light and under the words; only the live surfaces in them take the pointer. */
-#space, #over { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Under the words of the page, over its light. */
+#space, #over { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 #over { overflow: clip; }
 #space > iframe, #over > iframe { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
 #space > iframe { opacity: 1; transition: none; }

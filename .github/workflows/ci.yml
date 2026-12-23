@@ -37,6 +37,8 @@ jobs:
         with:
           version: "0.10.1"
       - run: pnpm install --frozen-lockfile
+      - name: The tracer as the page runs it
+        run: node tools/light.mjs && node --test tools/light.test.mjs
       - name: Reference tool tests
         run: node --test tools/reference.test.mjs
       - name: Types
@@ -45,3 +47,39 @@ jobs:
         run: node tools/reference.mjs --check
       - name: Gallery tests
         run: nsh test App.test.tsx
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: huacnlee/cargo
+        run: curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh -s -- --no-guard && cargo --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-directories: ~/.cargo/targets
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: "0.10.1"
+      - run: pnpm install --frozen-lockfile
+      - name: What the web runtime is built with
+        run: sudo apt-get update && sudo apt-get install -y clang llvm
+      - name: The page and the gallery, as they are deployed
+        run: node tools/site.mjs
+      - name: Browser tests
+        run: pnpm exec playwright install --with-deps firefox webkit && pnpm test
+
+  proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: huacnlee/cargo
+        run: curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh -s -- --no-guard && cargo --version
+      - name: Kani
+        run: cargo install --locked kani-verifier@0.69.0 && cargo kani setup
+      - name: The tracer's invariants hold for every input
+        run: cargo kani --manifest-path crates/spectra/Cargo.toml -j --output-format terse

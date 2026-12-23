@@ -1,7 +1,7 @@
 import { View } from "nsh";
 import { FileCard } from "ely/shadcn";
 import { Grid } from "../../ely/aliases";
-import panel from "../assets/panel.png?url";
+import panel from "../assets/site-launch.webp?url";
 import { copy } from "../copy/files";
 import { Section } from "../section";
 

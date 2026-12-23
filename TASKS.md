@@ -34,6 +34,8 @@
 - A24 减半的边界：`styled/` 六行窗口的重复率为 437/49,654，重复代码很少。减行靠删生成物入库、死代码、合并样板，不靠压缩排版，不删功能与测试覆盖。
 - A26 两个 main 会话并行（2026-12-23 11:05 起）：10:04 开始的会话在 `main` 与 `next` 上做组件、审计和仪表盘；另一个会话在 `spectra` 分支做 T31 与 T54 的追踪器部分，只改 `crates/spectra`、`docs/invariants.md`、`site/src/light`、`tools/light.mjs` 和 CI 的证明步骤。
 - A27 审计查到的追踪器缺陷，交 `spectra` 分支处理：`trace.rs:208` 片尾 360 条光束里 110 条起点超出 i16 被截断，最大偏 5.22°；`scene.rs:205-216` 圆角重复命中，随机测试 0.26%；`trace.rs:175` 脉冲用相折射率，应为群折射率；`Tracer::around`、`Scene::glass` 传 4 会 panic；`light/worker.ts:35` WASM 加载失败没有降级；`worker.ts:42-50` 画面静止时仍满速追踪，占 1.73 核；`light/table.ts:160` 不处理上下文丢失，`:161` 在首次绘制前同步建 WebGL。
+- A28 A27 各条已在 `spectra`、`light` 分支处理并合入，依据与实测见 `docs/invariants.md`。做追踪器的会话连不上三个 Worker：`ely ask` 与 `ely tasks` 都报 No Ely session found。改由一个未参与编写的子 Agent 审查，问题已改；T31、T54 的追踪器部分与 T40 仍需 reviewer 过审后再勾选，请由能联系 reviewer 的会话提交。
+- A29 交给做组件的会话：`search_field.rs`、`find_replace.rs`、`spotlight.rs` 把 `AccessibilityRole::Search` 放在外框上，网页上读成一个没有名字的搜索框，里面另有一个文本框（axe 与 Chrome 无障碍树实测）。演示里的工业风素材（`panel.png`、`scope.mp4`、`take1–4.png`）已删，换成网站、终端与发票；T13 分支里相关的导入行没有改过，合并时保留 `main` 的。
 
 ## §0 准备
 
@@ -95,7 +97,7 @@
 在制品已在 `next` 并已上线：T30–T36、T38。逐条过审后勾选。
 
 - [ ] T30 骨架：Vite、TypeScript、主题变量、Lenis、导航。
-- [ ] T31 `crates/spectra`：二维光谱光线追踪，Snell、Fresnel、色散、CIE 配色、光程；单元测试；Worker。在 `spectra` 分支做（A26）。
+- [ ] T31 `crates/spectra`：二维光谱光线追踪，Snell、Fresnel、色散、CIE 配色、光程；单元测试；Worker。实现完成，待 reviewer（A28）。
 - [ ] T32 真实组件表面：iframe → WebGL 纹理与命中，CSS `matrix3d` 降级。
 - [ ] T33 首屏：光束飞行、玻璃色散、真实组件受光、跟随指针的透镜。
 - [ ] T34 光谱仪：360 块刻有组件的玻璃片，按波长排列，可滚动、拖动、键盘操作，当前片换成真实组件。
@@ -103,7 +105,7 @@
 - [ ] T36 滤光轮：24 套主题，整页与真实组件同步切换。
 - [ ] T37 组装：由组件库拼成的完整仪表盘，飞入、归位、可操作。文案已有 `dashboard_title`、`dashboard_body`。
 - [ ] T38 合光：光谱合成白光，打开画廊；页脚；社交卡片。
-- [ ] T39 质量：落地页与 `/gallery/` 的帧率、手机、减少动态效果、无 WebGL、无障碍、三引擎、三视口、light/dark。WebKit 的透视在 Mac 上验证。
+- [ ] T39 质量：落地页与 `/gallery/` 的帧率、手机、减少动态效果、无 WebGL、无障碍、三引擎、三视口、light/dark。WebKit 的透视在 Mac 上验证。已做：三引擎、三视口、明暗、减少动态效果、没有光的版本、axe 都在 `site/e2e`；本机 1440×900 全程滚动 p95 16.8 ms、中位数 16.7 ms，超过 25 ms 的 4 帧（2026-12-23）。未做：手机实机、Mac 上的 WebKit 透视、画廊帧率。
 
 ## §3b 全项目治理（PRD §1 追加，验收 13–17）
 
@@ -111,11 +113,11 @@
 - [ ] T51 提速：`ci.py`、测试、构建、画廊与首页加载，逐项量、改、再量。页面加载随 T39。
 - [ ] T52 删减：合并测试与 demo 的样板；每删一批跑全部检查，不删覆盖。
 - [ ] T53 性质测试：从 git 历史、审查记录与回归测试整理缺陷清单，每条写成性质测试。
-- [ ] T54 不变量：列出隐含不变量；`spectra` 的不 panic、不越界、波长映射、`sqrt` 参数非负用 Kani 证明（CI 上跑），有限域穷举，其余用性质测试找反例；反例当缺陷修。追踪器部分在 `spectra` 分支做（A26）。
+- [ ] T54 不变量：列出隐含不变量；`spectra` 的不 panic、不越界、波长映射、`sqrt` 参数非负用 Kani 证明（CI 上跑），有限域穷举，其余用性质测试找反例；反例当缺陷修。追踪器部分完成，待 reviewer（A28）；组件库部分未做。
 
 ## §4 交付
 
-- [ ] T40 端到端测试并入 GitHub Actions；含画廊文档加载失败后重试、启动期间到达的 `stage.set` 不被覆盖（两者 `nsh test` 测不到）。
+- [ ] T40 端到端测试并入 GitHub Actions；含画廊文档加载失败后重试、启动期间到达的 `stage.set` 不被覆盖（两者 `nsh test` 测不到）。`site/e2e` 已有画廊、光线、落地页三组，CI 任务 `browser` 已加，待 reviewer（A28）。T37 合入后补仪表盘。
 - [ ] T41 正式部署，线上端到端测试通过。
 - [ ] T42 README 中英文；核对 `agents.md`。
 - [ ] T43 终审：advisor 终审，按 PRD §6 输出核对表，单列 `[!]`。

@@ -11,7 +11,7 @@
 .foot { pointer-events: auto; border-top: 1px solid var(--border); background: var(--background); font-size: 13px; color: var(--muted-foreground); }
 .foot .wrap { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: center; padding-block: 28px; }
 .foot p { max-width: 62ch; }
-.foot nav { display: flex; gap: 4px; margin-left: auto; }
-.foot nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; }
-.foot nav a:hover { color: var(--foreground); }
-@media (max-width: 900px) { .foot nav { margin-left: -10px; } }
+.foot .links { display: flex; gap: 4px; margin-left: auto; }
+.foot .links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; }
+.foot .links a:hover { color: var(--foreground); }
+@media (max-width: 900px) { .foot .links { margin-left: -10px; } }

@@ -1,7 +1,7 @@
 import { Picker, signal, View } from "nsh";
 import { ImageUploader } from "ely/shadcn";
-import panel from "../assets/panel.png?url";
-import take from "../assets/take2.png?url";
+import panel from "../assets/site-launch.webp?url";
+import take from "../assets/episode.webp?url";
 import { copy } from "../copy/files";
 import { Section } from "../section";
 

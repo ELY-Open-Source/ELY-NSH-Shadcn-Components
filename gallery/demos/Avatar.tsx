@@ -1,7 +1,7 @@
 import { View } from "nsh";
 import { Avatar } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
-import photo from "../assets/take2.png?url";
+import photo from "../assets/episode.webp?url";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
