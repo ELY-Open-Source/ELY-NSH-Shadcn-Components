@@ -3,18 +3,36 @@ import { OnboardingPager } from "ely/shadcn";
 import { copy } from "../copy/mobile";
 import { Section } from "../section";
 
-const o = copy.onboarding;
-const LABELS = [o.skip, o.next, o.start, o.page_a11y];
+const TITLES = copy.onboarding.titles.split(" | ");
+const BODIES = copy.onboarding.bodies.split(" | ");
+const LABELS = [copy.onboarding.skip, copy.onboarding.next, copy.onboarding.start, copy.onboarding.page_a11y];
 
-/** 0300 OnboardingPager: a landing page raises its step numeral and fills its share of the meter; next turns into the start key on the last page. */
+/** 0300 OnboardingPager: swipe, press a dot or go on; start and skip are the app's. */
 export function Demo() {
-  const at = signal(0);
+  const phone = (variant?: "inline") => {
+    const at = signal(0);
+    return (
+      <View class="h-120 w-full max-w-sm overflow-hidden rounded-xl border border-border">
+        <OnboardingPager
+          titles={TITLES}
+          bodies={BODIES}
+          glyphs={["branch", "upload", "link", "globe"]}
+          labels={LABELS}
+          value={at()}
+          variant={variant}
+          onChange={({ index }) => at.set(index)}
+          onSkip={() => at.set(TITLES.length - 1)}
+          onStart={() => at.set(0)}
+        />
+      </View>
+    );
+  };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <OnboardingPager titles={o.titles.split(" | ")} bodies={o.bodies.split(" | ")} labels={LABELS} value={at()} onChange={({ index }) => at.set(index)} onSkip={() => at.set(3)} onStart={() => at.set(0)} />
-          <OnboardingPager titles={o.titles.split(" | ")} bodies={o.bodies.split(" | ")} labels={LABELS} variant="ink" />
+        <View class="gap-6">
+          {phone()}
+          {phone("inline")}
         </View>
       </Section>
     </View>

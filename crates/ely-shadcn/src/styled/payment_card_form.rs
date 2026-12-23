@@ -1,37 +1,43 @@
-//! 0130 PaymentCardForm: number, expiry, security code and holder over a line drawing of the card that turns to its back for the code (reference image 3 form blocks, image 1 orthographic outlines).
+//! 0130 PaymentCardForm: a card's number with its network, its expiry beside its code, and its holder.
 
-use nsh_core::{TransformKind, prelude::*, time::unix_ms};
+use nsh_core::{prelude::*, time::unix_ms};
 
 use crate::{
-    ButtonVariant, Size, button, masked_input,
-    motion::animate,
-    styled::text::typeset,
+    BadgeVariant, Size, badge, button, masked_input,
+    adaptive::touch_height,
+    styled::{
+        form::{frame, head},
+        text_field::field_height,
+    },
     text_field,
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{space, text},
 };
 
 /// The look of a [`PaymentCardForm`]; `card` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PaymentCardFormVariant {
-    /// The drawn card over the fields.
+    /// A card.
     #[default]
     Card,
-    /// The fields alone.
-    Fields,
+    /// No frame, for a checkout page or a dialog.
+    Plain,
 }
 
 /// The props of [`PaymentCardForm`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PaymentCardFormProps {
-    /// The title, upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// The labels: card number, expiry, security code, holder.
+    /// The labels: number, expiry, security code, holder.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The errors: number, expiry, security code.
+    /// The errors, in the order of `labels`.
     #[prop(default)]
     pub errors: Prop<Vec<SharedString>>,
-    /// The pay key's label.
+    /// What screen readers say for the card network found from the number; `{name}` is its name.
+    #[prop(default)]
+    pub network: Prop<SharedString>,
+    /// The button's label.
     pub submit: Prop<SharedString>,
     /// The look.
     #[prop(default)]
@@ -41,7 +47,7 @@ pub struct PaymentCardFormProps {
 /// What a [`PaymentCardForm`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PaymentCardFormEvent {
-    /// The key was pressed with every field valid: the digits, the expiry as `MMYY`, the code and the holder.
+    /// The button was pressed with every field right: the digits, the expiry as `MMYY`, the code and the holder in capitals.
     #[args(number, expiry, cvc, holder)]
     Submit(String, String, String, String),
 }
@@ -50,16 +56,38 @@ const NUMBER: usize = 0;
 const EXPIRY: usize = 1;
 const CVC: usize = 2;
 const HOLDER: usize = 3;
-const NUMBER_MASK: &str = "#### #### #### ####";
 const EXPIRY_MASK: &str = "##/##";
 const CVC_MASK: &str = "####";
-const DIGITS: usize = 16;
 const CVC_MIN: usize = 3;
-/// ISO/IEC 7810 ID-1: 85.60 × 53.98 mm.
-const CARD_RATIO: f32 = 85.60 / 53.98;
-/// What an untyped digit shows on the drawn card.
-const BLANK: char = '_';
+const AMEX: &str = "Amex";
+/// Below this width the network stands over the box, not in it.
+const FOLD: f32 = space::S16.0 * 4.0;
 const MS_PER_DAY: f64 = 86_400_000.0;
+
+/// The networks, each with the first and the last number its cards start with.
+const NETWORKS: [(&str, u32, u32); 8] =
+    [("Visa", 4, 4), ("Mastercard", 51, 55), ("Mastercard", 2221, 2720), (AMEX, 34, 34), (AMEX, 37, 37), ("Discover", 65, 65), ("Discover", 644, 649), ("Discover", 6011, 6011)];
+
+/// The network of the card whose number starts with `digits`, once they tell.
+fn network(digits: &str) -> Option<&'static str> {
+    NETWORKS
+        .iter()
+        .find(|(_, first, last)| {
+            let start = digits.get(..first.to_string().len()).and_then(|d| d.parse::<u32>().ok());
+            start.is_some_and(|start| (*first..=*last).contains(&start))
+        })
+        .map(|(name, ..)| *name)
+}
+
+/// How a number of `network` is grouped.
+fn grouping(network: Option<&str>) -> &'static str {
+    if network == Some(AMEX) { "#### ###### #####" } else { "#### #### #### ####" }
+}
+
+/// How many digits a number of `network` has.
+fn digits(network: Option<&str>) -> usize {
+    grouping(network).chars().filter(|c| *c == '#').count()
+}
 
 /// The Luhn checksum of `digits` holds.
 fn luhn(digits: &str) -> bool {
@@ -86,143 +114,91 @@ fn expiry_ok(mmyy: &str) -> bool {
     (1..=12).contains(&month) && (2000 + yy, month) >= (year, now)
 }
 
-/// A card form; the drawing turns to its back over `SLOW` while the code is typed; the key reports only valid cards and flags what is missing.
+/// A number or a date is checked once it is all there; pressing the button checks everything and marks what is missing.
 #[component]
 pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEvent>) -> impl IntoElement {
-    let drawn = move || props.variant.get() == PaymentCardFormVariant::Card;
-    let label = move |i: usize| move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let error = move |i: usize| props.errors.with(|e| e.get(i).cloned().unwrap_or_default());
+    let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
+    let error = move |i: usize, wrong: bool| if wrong { props.errors.with(|e| e.get(i).cloned().unwrap_or_default()) } else { SharedString::default() };
     let (number, expiry, cvc, holder) = (signal(String::new()), signal(String::new()), signal(String::new()), signal(String::new()));
-    let (tried, last) = (signal(false), signal(NUMBER));
-    let bad_number = move || number.with(|n| if n.len() == DIGITS { !luhn(n) } else { tried.get() });
-    let bad_expiry = move || expiry.with(|e| if e.len() == 4 { !expiry_ok(e) } else { tried.get() });
-    let bad_cvc = move || tried.get() && cvc.with(|c| c.len() < CVC_MIN);
-    let typing_code = move || last.get() == CVC;
-    let ready = move || number.with(|n| n.len() == DIGITS && luhn(n)) && expiry.with(|e| e.len() == 4 && expiry_ok(e)) && cvc.with(|c| c.len() >= CVC_MIN) && !holder.with(|h| h.trim().is_empty());
-    let turn = animated_value(0.0);
-    effect(move || animate(&turn, if typing_code() { 1.0 } else { 0.0 }, motion::SLOW, motion::OUT));
-    let face = |e: View| e.absolute().inset(space::S0).p(space::S4).rounded(radius::XL).border(stroke::BORDER).border_color(color::foreground).bg(color::card).overflow_hidden();
-    let shown_number = move || {
-        number.with(|n| {
-            let mut digits = n.chars().chain(std::iter::repeat(BLANK)).take(DIGITS);
-            (0..DIGITS / 4).map(|_| digits.by_ref().take(4).collect::<String>()).collect::<Vec<_>>().join(" ")
-        })
-    };
-    let shown_expiry = move || expiry.with(|e| e.chars().chain(std::iter::repeat(BLANK)).take(4).enumerate().fold(String::new(), |mut s, (i, c)| {
-        if i == 2 {
-            s.push('/');
+    let tried = signal(false);
+    let found = computed(move || number.with(|n| network(n)));
+    let number_ok = move || number.with(|n| n.len() == digits(found.get()) && luhn(n));
+    let date_ok = move || expiry.with(|e| e.len() == 4 && expiry_ok(e));
+    let code_ok = move || cvc.with(|c| c.len() >= CVC_MIN);
+    let holder_ok = move || !holder.with(|h| h.trim().is_empty());
+    let bad_number = move || !number_ok() && (tried.get() || number.with(String::len) == digits(found.get()));
+    let bad_date = move || !date_ok() && (tried.get() || expiry.with(String::len) == 4);
+    let bad_code = move || !code_ok() && tried.get();
+    let bad_holder = move || !holder_ok() && tried.get();
+    let pay = move || {
+        tried.set(true);
+        if untracked(|| number_ok() && date_ok() && code_ok() && holder_ok()) {
+            cx.emit(PaymentCardFormEvent::Submit(number.get_untracked(), expiry.get_untracked(), cvc.get_untracked(), holder.get_untracked().to_uppercase()));
         }
-        s.push(c);
-        s
-    }));
-    let half = |e: View| e.flex_grow(1.0).basis(space::S0);
-    view()
-        .accessible(true)
+    };
+    let masked = move |i: usize, typed: Signal<String>, wrong: Prop<bool>| {
+        masked_input()
+            .label(label(i))
+            .value(Prop::bind(move || SharedString::from(typed.get())))
+            .invalid(wrong)
+            .hint(Prop::bind(move || error(i, wrong.get())))
+            .on_change(move |d: &String| typed.set(d.clone()))
+    };
+    let wide = signal(f32::INFINITY);
+    let shown = computed(move || if bad_number() { None } else { found.get() });
+    // It lies over the end of the box, where the mark of a wrong number shows instead.
+    let mark = dynamic(move || {
+        shown.get().map(|name| {
+            view()
+                .absolute()
+                .right(space::S3)
+                .bottom(space::S0)
+                .h(touch_height(field_height(Size::Default)))
+                .justify_center()
+                .pointer_events(PointerEvents::None)
+                .style_when(move || wide.get() < FOLD, |s| s.right(space::S0).bottom(auto()).top(space::S0).h(text::LABEL.line_height))
+                .child(badge().label(name).announce(Prop::bind(move || SharedString::from(props.network.with(|n| n.replace("{name}", name))))).variant(BadgeVariant::Secondary).size(Size::Small))
+        })
+    });
+    // On the web a masked field is wider than half a phone: the clip holds it, clear of the box's ring and shake.
+    let half = || view().flex_1().min_w(space::S0).overflow_hidden().m(-space::S2).p(space::S2);
+    frame(view(), move || props.variant.get() == PaymentCardFormVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.title)
-        .w_full()
         .max_w(space::S16 * 6.0)
-        .gap(space::S4)
-        .child(typeset(text(props.title).number_of_lines(1), text::LABEL).pb(space::S2).border_b(stroke::BORDER).border_color(color::foreground))
-        .child(dynamic(move || {
-            drawn().then(|| {
-                view()
-                    .relative()
-                    .w_full()
-                    .max_w(space::S16 * 5.0)
-                    .aspect_ratio(CARD_RATIO)
-                    .accessible(false)
-                    .child(
-                        face(view())
-                            .justify_between()
-                            .origin_left()
-                            .bind_transform(TransformKind::ScaleX, &turn.interpolate(&[0.0, 0.5, 1.0], &[1.0, 0.0, 0.0]))
-                            .child(view().w(space::S10).h(space::S8).rounded(radius::MD).border(stroke::BORDER).border_color(color::foreground).bg(color::muted).child(view().absolute().top(space::S3).left(space::S0).right(space::S0).h(stroke::BORDER).bg(color::foreground)))
-                            .child(typeset(text(shown_number), text::TITLE).number_of_lines(1).text_color(color::card_foreground))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .justify_between()
-                                    .gap(space::S2)
-                                    .child(typeset(text(move || holder.get()), text::LABEL).number_of_lines(1).flex_shrink(1.0))
-                                    .child(typeset(text(shown_expiry), text::LABEL).text_color(color::primary)),
-                            ),
-                    )
-                    .child(
-                        face(view())
-                            .px(space::S0)
-                            .gap(space::S3)
-                            .origin_right()
-                            .bind_transform(TransformKind::ScaleX, &turn.interpolate(&[0.0, 0.5, 1.0], &[0.0, 0.0, 1.0]))
-                            .child(view().w_full().h(space::S10).mt(space::S2).bg(color::foreground))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(space::S2)
-                                    .px(space::S4)
-                                    .child(view().flex_grow(1.0).h(space::S8).bg(color::muted))
-                                    .child(typeset(text(move || cvc.get()), text::TITLE).min_w(space::S12).px(space::S2).border(stroke::BORDER).border_color(color::primary)),
-                            ),
-                    )
-            })
-        }))
+        .child(head(props.title, Prop::from(SharedString::default())))
         .child(
-            masked_input()
-                .label(Prop::bind(label(NUMBER)))
-                .mask(NUMBER_MASK)
-                .invalid(Prop::bind(bad_number))
-                .hint(Prop::bind(move || if bad_number() { error(NUMBER) } else { SharedString::default() }))
-                .on_change(move |d: &String| {
-                    last.set(NUMBER);
-                    number.set(d.clone());
-                }),
+            view()
+                .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+                .child(masked(NUMBER, number, Prop::bind(bad_number)).mask(Prop::bind(move || SharedString::from(grouping(found.get())))))
+                .child(mark),
         )
         .child(
             view()
                 .flex_row()
-                .gap(space::S3)
-                .child(
-                    half(view()).child(
-                        masked_input()
-                            .label(Prop::bind(label(EXPIRY)))
-                            .mask(EXPIRY_MASK)
-                            .invalid(Prop::bind(bad_expiry))
-                            .hint(Prop::bind(move || if bad_expiry() { error(EXPIRY) } else { SharedString::default() }))
-                            .on_change(move |d: &String| {
-                                last.set(EXPIRY);
-                                expiry.set(d.clone());
-                            }),
-                    ),
-                )
-                .child(
-                    half(view()).child(
-                        masked_input()
-                            .label(Prop::bind(label(CVC)))
-                            .mask(CVC_MASK)
-                            .invalid(Prop::bind(bad_cvc))
-                            .hint(Prop::bind(move || if bad_cvc() { error(CVC) } else { SharedString::default() }))
-                            .on_change(move |d: &String| {
-                                last.set(CVC);
-                                cvc.set(d.clone());
-                            }),
-                    ),
-                ),
+                .gap(space::S4)
+                .child(half().child(masked(EXPIRY, expiry, Prop::bind(bad_date)).mask(EXPIRY_MASK)))
+                .child(half().child(masked(CVC, cvc, Prop::bind(bad_code)).mask(CVC_MASK))),
         )
-        .child(text_field().label(Prop::bind(label(HOLDER))).on_change(move |t: &String| {
-            last.set(HOLDER);
-            holder.set(t.to_uppercase());
-        }))
         .child(
-            button()
-                .label(props.submit)
-                .variant(ButtonVariant::Default)
-                .size(Size::Large)
-                .on_press(move || {
-                    tried.set(true);
-                    if ready() {
-                        cx.emit(PaymentCardFormEvent::Submit(number.get_untracked(), expiry.get_untracked(), cvc.get_untracked(), holder.get_untracked()));
-                    }
-                }),
+            text_field()
+                .label(label(HOLDER))
+                .invalid(Prop::bind(bad_holder))
+                .hint(Prop::bind(move || error(HOLDER, bad_holder())))
+                .on_change(move |t: &String| holder.set(t.clone()))
+                .on_submit(move |_: &String| pay()),
         )
+        .child(button().label(props.submit).on_press(pay))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{digits, network};
+
+    #[test]
+    fn a_number_tells_its_network_and_its_length() {
+        let found = ["", "4", "5", "55", "2221", "2721", "37", "6011", "9"].map(network);
+        assert_eq!(found, [None, Some("Visa"), None, Some("Mastercard"), Some("Mastercard"), None, Some("Amex"), Some("Discover"), None]);
+        assert_eq!((digits(network("37")), digits(network("4")), digits(None)), (15, 16, 16));
+    }
 }

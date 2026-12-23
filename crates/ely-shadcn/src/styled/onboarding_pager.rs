@@ -1,41 +1,46 @@
-//! 0300 OnboardingPager: full pages that snap under a swipe; a landing page raises its dot-matrix step numeral and fills its share of the step meter, the page marks track the place, and next turns into the start key on the last page (reference image 2 dot-matrix numerals, image 4 LED meter).
+//! 0300 OnboardingPager: pages to swipe through before an app is first used, with dots, skip and next.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    Size,
+    ButtonVariant, Size, button,
     adaptive::touch_height,
-    motion::animate,
+    motion::state_transition,
     styled::{
-        button::{ButtonVariant, button},
+        icon::{IconGlyph, icon},
+        look::ringed,
+        pull_to_refresh::focus_frame,
         text::typeset,
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of an [`OnboardingPager`]; `paper` is the zero value.
+/// The look of an [`OnboardingPager`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum OnboardingPagerVariant {
-    /// Card pages with an ink numeral.
+    /// The dots over a button as wide as the page, skip in the corner: for phones.
     #[default]
-    Paper,
-    /// Ink pages with a light numeral.
-    Ink,
+    Default,
+    /// Skip, the dots and the button in one row: for dialogs and wide screens.
+    Inline,
 }
 
 /// The props of [`OnboardingPager`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct OnboardingPagerProps {
-    /// Each page's title.
+    /// The pages' titles.
     #[prop(default)]
     pub titles: Prop<Vec<SharedString>>,
-    /// Each page's body.
+    /// The text under each title, in the same order.
     #[prop(default)]
     pub bodies: Prop<Vec<SharedString>>,
-    /// The words: skip, next, start, then each page's place with `{n}` and `{total}`.
+    /// The icon over each title, in the same order; pages without one start with their title.
+    #[prop(default)]
+    pub glyphs: Prop<Vec<IconGlyph>>,
+    /// The words: skip, next, start on the last page, and what screen readers say for a page with `{n}` and `{total}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The page shown.
+    /// The index of the page shown; the pager keeps where it was swiped until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// The look.
@@ -46,7 +51,7 @@ pub struct OnboardingPagerProps {
 /// What an [`OnboardingPager`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum OnboardingPagerEvent {
-    /// Another page came to rest.
+    /// A swipe, a dot, a key or next went to another page: its index.
     #[args(index)]
     Change(u32),
     /// Skip was pressed.
@@ -55,89 +60,131 @@ pub enum OnboardingPagerEvent {
     Start,
 }
 
-/// NSH's carousel snaps and keys the pages; it follows `value` and reports where a swipe rests.
+const SKIP: usize = 0;
+const NEXT: usize = 1;
+const START: usize = 2;
+const PAGE: usize = 3;
+
+/// The side of a dot; the pill of the page shown is twice as long.
+const DOT: Points = space::S2;
+
+/// Fills its frame; the arrow keys, Home and End turn the pages too.
 #[component]
 pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEvent>) -> impl IntoElement {
+    let inline = move || props.variant.get() == OnboardingPagerVariant::Inline;
+    let total = move || props.titles.with(Vec::len);
     let at = signal(props.value.get_untracked());
     effect(move || at.set(props.value.get()));
-    let wide = signal(0.0_f32);
-    let total = move || props.titles.with(Vec::len);
     let last = move || at.get() as usize + 1 >= total();
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let place = move |i: usize| SharedString::from(word(3).replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()));
-    let ink = move || props.variant.get() == OnboardingPagerVariant::Ink;
-    let fore = move || if ink() { color::card_foreground() } else { color::foreground() };
+    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
+    let place = move |i: usize| SharedString::from(word(PAGE).replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()));
+    let title = move |i: usize| props.titles.with(|t| t.get(i).cloned()).unwrap_or_default();
     let go = move |i: u32| {
         at.set(i);
         cx.emit(OnboardingPagerEvent::Change(i));
     };
-    let page = move |i: usize| {
-        let landed = animated_value(0.0);
-        effect(move || animate(&landed, if at.get() as usize == i { 1.0 } else { 0.0 }, motion::EMPHASIS, motion::OUT));
-        let meter = move |k: usize| view().flex_1().h(space::S1).bg(move || if k <= i { color::primary() } else { color::muted() });
+    let (wide, side) = (signal(0.0_f32), signal(0.0_f32));
+    let page =move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = i.get_untracked();
+        let tile = dynamic(move || {
+            props.glyphs.with(|g| g.get(i).copied()).map(|glyph| {
+                view()
+                    .size(space::S16)
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::XL)
+                    .border(stroke::BORDER)
+                    .border_color(color::border)
+                    .bg(color::card)
+                    .shadow(shadow::SM)
+                    .text_color(color::foreground)
+                    .child(icon().glyph(glyph).size(Size::Large))
+            })
+        });
         nsh_base::carousel_item()
-            .accessibility_label(move || Some(SharedString::from(format!("{}: {}", place(i), props.titles.with(|t| t.get(i).cloned().unwrap_or_default())))))
+            .accessibility_label(move || Some(SharedString::from(format!("{}: {}", place(i), title(i)))))
             .w(move || px(wide.get()))
-            .min_h(touch_height(space::S16 * 5.0))
-            .justify_end()
-            .gap(space::S3)
-            .p(space::S6)
-            .bg(move || if ink() { color::card() } else { color::card() })
+            .items_center()
+            .justify_center()
+            .gap(space::S6)
+            .p(space::S8)
+            .child(tile)
             .child(
-                typeset(text(format!("{:02}", i + 1)), text::DISPLAY)
-                    .text_color(fore)
-                    .bind_opacity(&landed.interpolate(&[0.0, 1.0], &[0.2, 1.0]))
-                    .bind_transform(TransformKind::TranslateY, &landed.interpolate(&[0.0, 1.0], &[space::S8.0, 0.0])),
-            )
-            .child(view().flex_row().gap(stroke::BORDER).children((0..total()).map(meter)))
-            .child(typeset(text(move || props.titles.with(|t| t.get(i).cloned().unwrap_or_default())), text::TITLE).text_color(fore))
-            .child(
-                typeset(text(move || props.bodies.with(|b| b.get(i).cloned().unwrap_or_default())), text::BODY)
-                    .text_color(move || if ink() { color::border() } else { color::muted_foreground() })
-                    .bind_opacity(&landed),
+                view()
+                    .max_w(space::S16 * 5.0)
+                    .gap(space::S2)
+                    .child(typeset(text(move || title(i)), text::H2).role(AccessibilityRole::Header).text_center().text_color(color::foreground))
+                    .child(typeset(text(move || props.bodies.with(|b| b.get(i).cloned()).unwrap_or_default()), text::BODY).text_center().text_pretty().text_color(color::muted_foreground)),
             )
     };
-    let marks = nsh_base::carousel_pagination()
-        .flex_row()
-        .gap(space::S2)
-        .indicator_style(|s| s.bg(color::primary).top(space::S0).bottom(space::S0))
-        .child(dynamic(move || {
-            (0..total())
-                .map(|i| nsh_base::carousel_pagination_item().index(i as u32).accessibility_label(move || Some(place(i))).w(space::S6).h(touch_height(space::S1)).justify_center().child(view().h(space::S1).bg(color::muted)))
-                .collect::<Vec<_>>()
-        }));
+    let cell = touch_height(DOT + space::S3);
+    // The pill lies under the dots and travels with a turn of the page, so the dot over it is clear.
+    let dot = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = i.get_untracked();
+        nsh_base::carousel_pagination_item()
+            .index(i as u32)
+            .accessibility_label(move || Some(place(i)))
+            .group()
+            .size(cell)
+            .items_center()
+            .justify_center()
+            .child(state_transition(view()).size(DOT).rounded(radius::FULL).bg(move || if at.get() as usize == i { AdaptiveColor::TRANSPARENT } else { color::input() }).group_focus_visible(ringed))
+    };
+    // The foot between its paddings, endless until it is laid out, and what the dots take of it.
+    let room = move || if wide.get() > 0.0 { wide.get() - space::S4.0 * 2.0 } else { f32::INFINITY };
+    let line = move || cell.0 * total() as f32;
+    let crowded = computed(move || line() > room());
+    let folded = computed(move || inline() && !crowded.get() && line() + (side.get() + space::S4.0) * 2.0 > room());
+    // The widest either button has been, so that no turn of the page moves the dots.
+    let measure = move |b: &Bounds<Points>| {
+        if untracked(inline) {
+            side.set(side.get_untracked().max(b.size.width.0));
+        }
+    };
+    // More dots than fit on a line give way to the words for the page.
+    let marks = dynamic(move || {
+        if crowded.get() {
+            return typeset(text(move || place(at.get() as usize)), text::BODY).tabular_nums().text_color(color::muted_foreground).into_element();
+        }
+        nsh_base::carousel_pagination()
+            .flex_row()
+            .indicator_style(move |s| s.top((cell - DOT) / 2.0).h(DOT).mx((cell - DOT * 2.0) / 2.0).rounded(radius::FULL).bg(color::primary))
+            .child(each(move || (0..total()).collect::<Vec<_>>(), |i: &usize| *i, dot))
+            .into_element()
+    });
+    let skip = move || button().label(Prop::bind(move || word(SKIP))).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(OnboardingPagerEvent::Skip));
+    let next = button().label(Prop::bind(move || if last() { word(START) } else { word(NEXT) })).on_press(move || {
+        if untracked(last) { cx.emit(OnboardingPagerEvent::Start) } else { go(at.get_untracked() + 1) }
+    });
     nsh_base::carousel()
         .index(move || Some(at.get()))
         .accessibility_label(move || Some(place(at.get() as usize)))
         .on_change(move |i: &u32| go(*i))
-        .w_full()
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
+        .group()
+        .size_full()
+        .min_h(size::CONTROL * 12.0)
         .overflow_hidden()
+        .bg(color::background)
         .child(
             nsh_base::carousel_content()
+                .flex_1()
                 .w_full()
                 .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-                .child(dynamic(move || (0..total()).map(page).collect::<Vec<_>>())),
+                .child(each(move || (0..total()).collect::<Vec<_>>(), |i: &usize| *i, page)),
         )
         .child(
             view()
-                .flex_row()
                 .items_center()
-                .gap(space::S3)
-                .p(space::S3)
-                .border_t(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::background)
-                .child(view().flex_1().child(button().label(move || word(0)).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(OnboardingPagerEvent::Skip))).style_when(last, |s| s.opacity(0.0)).pointer_events(move || if last() { PointerEvents::None } else { PointerEvents::Auto }))
-                .child(marks)
-                .child(
-                    view().flex_1().items_end().child(
-                        button()
-                            .label(move || if last() { word(2) } else { word(1) })
-                            .variant(ButtonVariant::Default)
-                            .on_press(move || if last() { cx.emit(OnboardingPagerEvent::Start) } else { go(at.get_untracked() + 1) }),
-                    ),
-                ),
+                .gap(space::S4)
+                .px(space::S6)
+                .pb(space::S6)
+                .style_when(inline, |s| s.flex_row().py(space::S3).px(space::S4).border_t(stroke::BORDER).border_color(color::border))
+                .style_when(move || folded.get(), move |s| s.pt(space::S3 + cell))
+                .child(view().style_when(inline, |s| s.flex_1().items_start()).child(when(move || inline() && !last(), move || view().on_layout(measure).child(skip()))))
+                // Without room between the buttons the dots stand over them.
+                .child(view().style_when(move || folded.get(), |s| s.absolute().top(space::S1_5).left(space::S0).right(space::S0).items_center()).child(marks))
+                .child(view().style_when(inline, |s| s.flex_1().items_end()).style_when(move || !inline(), |s| s.w_full()).child(view().on_layout(measure).child(next))),
         )
+        .child(when(move || !inline() && !last(), move || view().absolute().top(space::S3).right(space::S3).child(skip())))
+        .child(focus_frame())
 }

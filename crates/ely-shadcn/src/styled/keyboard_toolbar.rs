@@ -1,46 +1,45 @@
-//! 0298 KeyboardToolbar: form fields sharing a key strip over the software keyboard; previous and next step the focus, a rail mark slides to the focused field, a counter reads the place and done closes the keyboard (reference image 3 key strips, image 4 LCD counter).
+//! 0298 KeyboardToolbar: fields with a bar over the keyboard that steps between them and closes it.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use nsh_core::{TransformKind, platform::Os, prelude::*};
+use nsh_core::{platform::Os, prelude::*};
 
 use crate::{
-    Size,
-    adaptive::{touch_height, touch_slop},
-    motion::{animate, state_transition},
+    ButtonVariant, IconButtonVariant, Size, button, icon_button,
+    adaptive::touch_height,
     styled::{
-        icon::{IconGlyph, icon},
+        icon::IconGlyph,
         text::typeset,
-        text_field::{caption, entry, field_box},
+        text_field::{caption, entry, field_box, field_height},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`KeyboardToolbar`]; `strip` is the zero value.
+/// The look of a [`KeyboardToolbar`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum KeyboardToolbarVariant {
-    /// A card strip under an ink rule.
+    /// A bar from edge to edge under a rule.
     #[default]
-    Strip,
-    /// An ink strip with light keys.
-    Ink,
+    Default,
+    /// A raised bar clear of the edges.
+    Floating,
 }
 
 /// The props of [`KeyboardToolbar`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct KeyboardToolbarProps {
-    /// What screen readers call the strip.
+    /// What screen readers call the bar.
     pub label: Prop<SharedString>,
-    /// Each field's name.
+    /// The fields' labels, in order.
     #[prop(default)]
     pub fields: Prop<Vec<SharedString>>,
-    /// Each field's placeholder.
+    /// What each field shows while it is empty.
     #[prop(default)]
     pub placeholders: Prop<Vec<SharedString>>,
-    /// Each field's text.
+    /// The fields' texts; they keep what is typed until the app sets others.
     #[prop(default)]
     pub values: Prop<Vec<SharedString>>,
-    /// The words: previous, next, done.
+    /// What screen readers say for the buttons to the field before and after, and the label of the one that closes the keyboard.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,143 +50,100 @@ pub struct KeyboardToolbarProps {
 /// What a [`KeyboardToolbar`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum KeyboardToolbarEvent {
-    /// A field's text changed.
+    /// A field's text changed: the field's index and its text.
     #[args(field, text)]
     Change(u32, SharedString),
-    /// Done was pressed.
+    /// The button that closes the keyboard was pressed.
     Done,
 }
+
+const BEFORE: usize = 0;
+const AFTER: usize = 1;
+const DONE: usize = 2;
 
 /// Each instance's input accessory id.
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
-/// On iOS the strip is the inputs' accessory view and rides the keyboard natively; elsewhere it sits under the fields.
+/// On iOS the bar rides the keyboard; elsewhere it stands at the foot of the frame the component fills. Return goes to the next field.
 #[component]
 pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEvent>) -> impl IntoElement {
-    let id = format!("ely-keyboard-toolbar-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let id = SharedString::from(format!("ely-keyboard-toolbar-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+    let word = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned()).unwrap_or_default());
     let count = move || props.fields.with(Vec::len);
-    let ink = move || props.variant.get() == KeyboardToolbarVariant::Ink;
-    let fore = move || if ink() { color::card_foreground() } else { color::foreground() };
-    let (focused, want) = (signal(None::<usize>), signal((0_usize, 0_u32)));
-    let rail = animated_value(0.0);
-    let pitch = text::LABEL.line_height.0 + space::S1.0 + touch_height(size::CONTROL).0 + space::S3.0;
-    effect(move || {
-        if let Some(i) = focused.get() {
-            animate(&rail, pitch * i as f32, motion::BASE, motion::OUT);
-        }
-    });
-    let go = move |by: i32| {
-        let from = focused.get_untracked().unwrap_or_default() as i32;
-        let to = (from + by).clamp(0, count().saturating_sub(1) as i32) as usize;
-        want.update(|w| *w = (to, w.1 + 1));
+    let typed = signal(props.values.get_untracked());
+    effect(move || typed.set(props.values.get()));
+    let focused = signal(None::<usize>);
+    // The field asked for, numbered so that asking for the same one again is heard.
+    let asked = signal((0_usize, 0_u32));
+    let step = move |by: isize| {
+        let to = focused.get_untracked().unwrap_or_default().saturating_add_signed(by).min(count().saturating_sub(1));
+        asked.update(|a| *a = (to, a.1 + 1));
     };
-    let field = {
-        let id = id.clone();
-        move |i: usize| {
-            let input = element_ref();
-            effect(move || {
-                let (to, nonce) = want.get();
-                if to == i && nonce > 0 {
-                    input.focus();
-                }
-            });
-            let name = move || props.fields.with(|f| f.get(i).cloned().unwrap_or_default());
-            view()
-                .gap(space::S1)
-                .child(caption(typeset(text(name), text::LABEL)))
-                .child(
-                    field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)).h(touch_height(size::CONTROL)).child(
-                        entry(nsh_base::input(), Prop::from(Size::Default), Prop::from(false))
-                            .element_ref(&input)
-                            .input_accessory(id.clone())
-                            .label(move || name().to_string())
-                            .placeholder(move || props.placeholders.with(|p| p.get(i).map(|p| p.to_string()).unwrap_or_default()))
-                            .value(move || props.values.with(|v| v.get(i).map(|v| v.to_string()).unwrap_or_default()))
-                            .on_change(move |t: &str| cx.emit(KeyboardToolbarEvent::Change(i as u32, SharedString::from(t.to_string()))))
-                            .on_focus(move || focused.set(Some(i)))
-                            .on_submit(move |_: &str| go(1)),
-                    ),
-                )
-        }
-    };
-    let step = move |at: usize, glyph: IconGlyph, by: i32| {
-        let edge = move || focused.get().is_none_or(|f| if by < 0 { f == 0 } else { f + 1 >= count() });
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(word(at)))
-            .on_press(move || go(by))
-            .disabled(edge)
-            .hit_slop(move || touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
-            .size(size::CONTROL)
-            .items_center()
-            .justify_center()
-            .rounded(radius::MD)
-            .text_color(fore)
-            .disabled_style(|s| s.opacity(0.3))
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(icon().glyph(glyph).size(Size::Small))
-    };
-    let bar = move || {
+    let accessory = id.clone();
+    let field = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let (i, input) = (at.get_untracked(), element_ref());
+        effect(move || {
+            let (to, times) = asked.get();
+            if to == i && times > 0 {
+                input.focus();
+            }
+        });
+        let of = move |list: Prop<Vec<SharedString>>| move || list.with(|l| l.get(i).map(ToString::to_string)).unwrap_or_default();
+        let medium = Prop::from(Size::Default);
+        let text_input = entry(nsh_base::input(), medium, Prop::from(false))
+            .element_ref(&input)
+            .input_accessory(accessory.to_string())
+            .label(of(props.fields))
+            .placeholder(of(props.placeholders))
+            .value(move || typed.with(|t| t.get(i).map(ToString::to_string)).unwrap_or_default())
+            .on_change(move |t: &str| {
+                let text = SharedString::from(t.to_string());
+                typed.update(|all| {
+                    all.resize(all.len().max(i + 1), SharedString::default());
+                    all[i] = text.clone();
+                });
+                cx.emit(KeyboardToolbarEvent::Change(i as u32, text));
+            })
+            .on_focus(move || focused.set(Some(i)))
+            .on_submit(move |_: &str| step(1));
         view()
-            .accessible(true)
+            .gap(space::S2)
+            .child(caption(text(of(props.fields)).number_of_lines(1)))
+            .child(field_box(view(), medium, Prop::from(false), Prop::from(false)).h(touch_height(field_height(Size::Default))).child(text_input))
+    };
+    let floating = move || props.variant.get() == KeyboardToolbarVariant::Floating;
+    let bar = move || {
+        let arrow = move |which: usize, glyph: IconGlyph, by: isize| {
+            let end = move || focused.get().is_none_or(|f| if by < 0 { f == 0 } else { f + 1 >= count() });
+            icon_button().glyph(glyph).label(word(which)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(end)).on_press(move || step(by))
+        };
+        let place = typeset(text(move || focused.get().map(|f| format!("{}/{}", f + 1, count())).unwrap_or_default()), text::BODY).flex_1().tabular_nums().text_color(color::muted_foreground);
+        let done = button().label(word(DONE)).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
+            dismiss_keyboard();
+            focused.set(None);
+            cx.emit(KeyboardToolbarEvent::Done);
+        });
+        view()
             .role(AccessibilityRole::Toolbar)
             .label(props.label)
             .flex_row()
             .items_center()
-            .gap(space::S1)
-            .w_full()
-            .h(touch_height(size::CONTROL_LARGE))
+            .gap(space::S3)
+            .h(size::HEADER)
             .px(space::S2)
             .border_t(stroke::BORDER)
-            .border_color(fore)
-            .bg(move || if ink() { color::card() } else { color::card() })
-            .child(step(0, IconGlyph::ChevronUp, -1))
-            .child(step(1, IconGlyph::ChevronDown, 1))
-            .child(
-                typeset(text(move || focused.get().map(|f| format!("{:02} / {:02}", f + 1, count())).unwrap_or_default()), text::STAT)
-                    .flex_1()
-                    .px(space::S2)
-                    .text_color(fore),
-            )
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(move || Some(word(2)))
-                    .on_press(move || {
-                        dismiss_keyboard();
-                        focused.set(None);
-                        cx.emit(KeyboardToolbarEvent::Done);
-                    })
-                    .h(size::CONTROL)
-                    .px(space::S3)
-                    .justify_center()
-                    .rounded(radius::MD)
-                    .bg(color::primary)
-                    .text_color(color::primary_foreground)
-                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                    .child(typeset(text(move || word(2)), text::LABEL)),
-            )
+            .border_color(color::border)
+            .bg(color::card)
+            .style_when(floating, |s| s.m(space::S3).rounded(radius::XL).border(stroke::BORDER).shadow(shadow::MD))
+            .child(arrow(BEFORE, IconGlyph::ChevronUp, -1))
+            .child(arrow(AFTER, IconGlyph::ChevronDown, 1))
+            .child(place)
+            .child(done)
     };
     view()
-        .w_full()
-        .gap(space::S3)
-        .child(
-            view()
-                .relative()
-                .pl(space::S4)
-                .gap(space::S3)
-                .child(
-                    view()
-                        .absolute()
-                        .left(space::S0)
-                        .top(space::S0)
-                        .w(space::S1)
-                        .h(px(pitch - space::S3.0))
-                        .bg(color::primary)
-                        .style_when(move || focused.get().is_none(), |s| s.hidden())
-                        .bind_transform(TransformKind::TranslateY, &rail),
-                )
-                .child(dynamic(move || view().gap(space::S3).children((0..count()).map(field.clone())).into_element())),
-        )
-        .child(bar().style_when(|| os() == Os::Ios, |s| s.hidden()))
+        .size_full()
+        .justify_between()
+        .child(view().gap(space::S6).p(space::S4).child(each(move || (0..count()).collect::<Vec<_>>(), |i: &usize| *i, field)))
+        .child(when(|| os() != Os::Ios, bar))
         .child(input_accessory_view(&id).child(bar()))
 }

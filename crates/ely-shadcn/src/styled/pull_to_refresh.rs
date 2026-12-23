@@ -1,21 +1,25 @@
-//! 0293 PullToRefresh: a feed that syncs when pulled past its mark; the pull fills a row of cells or a rule, the call flips at the mark, the cells step while it syncs and the sync time lights after (reference image 2 LED rows, image 4 LCD readouts).
+//! 0293 PullToRefresh: a feed that loads again when it is pulled down past a mark.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{LiveRegion, TransformKind, keymap::When, prelude::*};
 
 use crate::{
+    Size,
     adaptive::touch_height,
-    styled::text::typeset,
-    tokens::{color, motion, size, space, stroke, text},
+    styled::{
+        icon::{IconGlyph, icon},
+        text::typeset,
+    },
+    tokens::{color, size, space, stroke, text},
 };
 
-/// The look of a [`PullToRefresh`]; `cells` is the zero value.
+/// The look of a [`PullToRefresh`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PullToRefreshVariant {
-    /// Eight cells light one by one as the pull nears the mark.
+    /// A spinner over words that say what letting go does.
     #[default]
-    Cells,
-    /// One accent rule grows from the middle as the pull nears the mark.
-    Rule,
+    Default,
+    /// The spinner alone.
+    Spinner,
 }
 
 /// The props of [`PullToRefresh`].
@@ -23,16 +27,16 @@ pub enum PullToRefreshVariant {
 pub struct PullToRefreshProps {
     /// What screen readers call the feed.
     pub label: Prop<SharedString>,
-    /// The feed rows.
+    /// The rows.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// The calls: pull, release past the mark, syncing, then synced with `{time}`.
+    /// The words: pull on, let go, refreshing, and when it was last refreshed with `{time}`.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Whether a sync runs; the app clears it when the sync ends.
+    /// It is refreshing: the spinner turns over the rows until the app sets it back.
     #[prop(default)]
     pub loading: Prop<bool>,
-    /// When the last sync ended, filled into the synced call.
+    /// When it was last refreshed, for `{time}`; empty shows no such line. Screen readers hear it change.
     #[prop(default)]
     pub updated: Prop<SharedString>,
     /// The look.
@@ -43,32 +47,40 @@ pub struct PullToRefreshProps {
 /// What a [`PullToRefresh`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PullToRefreshEvent {
-    /// Pulled past the mark, or Mod+R or F5 pressed while focused.
+    /// It was pulled past the mark, or Mod+R or F5 was pressed on it.
     Refresh,
 }
 
-/// The cells across the indicator.
-const CELLS: usize = 8;
+const PULL: usize = 0;
+const RELEASE: usize = 1;
+const LOADING: usize = 2;
+const UPDATED: usize = 3;
 
-/// A pull refreshes once it passes `space::S16`; the native scroll view keeps that room while it syncs.
+/// How far a pull must go, and the room kept over the rows while it refreshes.
+const MARK: Points = space::S16;
+
+/// The part of the way to the mark after which the words change.
+const NEAR: f32 = 0.85;
+
+/// How far the arc turns on its way to the mark, in degrees.
+const TURN: f32 = 270.0;
+
+/// The focus ring of a scroller that fills its frame, over its rows; the scroller is a `group`.
+pub(crate) fn focus_frame() -> View {
+    view().absolute().inset(space::S0).pointer_events(PointerEvents::None).group_focus_visible(|s| s.border(stroke::LINE).border_color(color::ring))
+}
+
+/// The arc of work under way, turning while `on` unless motion is reduced.
+pub(crate) fn spinner(on: impl Fn() -> bool + 'static) -> View {
+    view().style_when(move || on() && !reduce_motion(), |s| s.animate_spin()).child(icon().glyph(IconGlyph::Loader).size(Size::Small))
+}
+
+/// Fills its frame and scrolls in it; the rows uncover the spinner, which winds up with the pull and turns while the feed refreshes.
 #[component]
 pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -> impl IntoElement {
-    let mark = space::S16.0;
-    let (pull, run, lit) = (animated_value(0.0), animated_value(0.0), animated_value(0.0));
-    let call = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let was = signal(false);
-    effect(move || {
-        let now = props.loading.get();
-        if now && !reduce_motion() {
-            run.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::TICK).easing(motion::LINEAR).infinite());
-        } else {
-            run.set(0.0);
-        }
-        if was.get_untracked() && !now && !reduce_motion() {
-            lit.keyframes([Keyframe::new(1.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::HOLD).easing(motion::LINEAR));
-        }
-        was.set(now);
-    });
+    let loading = props.loading;
+    let pull = animated_value(0.0);
+    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
@@ -76,102 +88,73 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         }
         for key in ["mod+r", "f5"] {
             on_key_with(key, KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| {
-                if !props.loading.get_untracked() {
+                if !loading.get_untracked() {
                     cx.emit(PullToRefreshEvent::Refresh);
                 }
             });
         }
     });
-    let cell = move |i: usize| {
-        let step = mark / CELLS as f32;
-        let filled = pull.interpolate(&[step * i as f32, step * (i + 1) as f32], &[0.15, 1.0]);
-        let part = 1.0 / CELLS as f32;
-        let dip = run.interpolate(&[part * i as f32, part * (i as f32 + 0.5), part * (i + 1) as f32], &[1.0, 0.2, 1.0]);
-        view().flex_1().h(space::S2).bg(color::primary).bind_opacity(&filled.mul(&dip))
-    };
-    let meter = move || match props.variant.get() {
-        PullToRefreshVariant::Cells => view().flex_row().w_full().gap(stroke::BORDER).children((0..CELLS).map(cell)).into_element(),
-        PullToRefreshVariant::Rule => view()
+    let mark = MARK.0;
+    let call = move |i: usize| typeset(text(move || word(i)), text::CAPTION).absolute().left(space::S0).right(space::S0).text_center();
+    let near = [mark * NEAR, mark];
+    let calls = when(move || props.variant.get() == PullToRefreshVariant::Default, move || {
+        view()
             .w_full()
-            .h(stroke::BORDER)
-            .bg(color::primary)
-            .bind_transform(TransformKind::ScaleX, &pull.interpolate(&[0.0, mark], &[0.0, 1.0]))
-            .bind_opacity(&run.interpolate(&[0.0, 0.5, 1.0], &[1.0, 0.3, 1.0]))
-            .into_element(),
-    };
-    let turn = mark * 0.85;
-    let calls = view()
-        .relative()
-        .w_full()
-        .h(text::LABEL.line_height)
-        .style_when(props.loading, |s| s.hidden())
-        .child(typeset(text(move || call(0)), text::LABEL).absolute().text_color(color::muted_foreground).bind_opacity(&pull.interpolate(&[turn, mark], &[1.0, 0.0])))
-        .child(typeset(text(move || call(1)), text::LABEL).absolute().text_color(color::foreground).bind_opacity(&pull.interpolate(&[turn, mark], &[0.0, 1.0])));
+            .h(text::CAPTION.line_height)
+            .child(when(loading, move || call(LOADING)).otherwise(move || {
+                [call(PULL).bind_opacity(&pull.interpolate(&near, &[1.0, 0.0])), call(RELEASE).bind_opacity(&pull.interpolate(&near, &[0.0, 1.0]))]
+            }))
+    });
     let indicator = view()
         .absolute()
         .top(space::S0)
         .left(space::S0)
         .right(space::S0)
-        .h(space::S16)
+        .h(MARK)
+        .items_center()
         .justify_center()
-        .gap(space::S2)
-        .px(space::S4)
-        .bind_transform(TransformKind::TranslateY, &pull.interpolate(&[0.0, mark], &[-mark, 0.0]))
-        .child(calls)
-        .child(when(props.loading, move || typeset(text(move || call(2)), text::LABEL).text_color(color::foreground)))
-        .child(dynamic(meter));
-    let row = move |i: usize| {
-        let item = move || props.items.with(|v| v.get(i).cloned().unwrap_or_default());
+        .gap(space::S1_5)
+        .text_color(color::muted_foreground)
+        .bind_opacity(&pull.interpolate(&[0.0, mark / 2.0], &[0.0, 1.0]))
+        .bind_transform(TransformKind::TranslateY, &pull.interpolate(&[mark, mark * 3.0], &[0.0, mark]))
+        .child(view().bind_transform(TransformKind::Rotate, &pull.interpolate(&[0.0, mark], &[0.0, TURN])).child(spinner(move || loading.get())))
+        .child(calls);
+    let updated = when(move || !props.updated.with(|t| t.is_empty()), move || {
+        typeset(text(move || word(UPDATED).replace("{time}", &props.updated.get())), text::CAPTION)
+            .py(space::S2)
+            .text_center()
+            .tabular_nums()
+            .text_color(color::muted_foreground)
+            .accessibility_live_region(|| LiveRegion::Polite)
+    });
+    let row = |words: ReadSignal<SharedString>, _: ReadSignal<usize>| {
         view()
-            .accessible(true)
-            .label(item)
-            .flex_row()
-            .items_center()
-            .gap(space::S3)
-            .h(touch_height(size::CONTROL_LARGE))
+            .min_h(touch_height(size::CONTROL_LARGE))
+            .justify_center()
             .px(space::S4)
+            .py(space::S2)
             .border_b(stroke::BORDER)
             .border_color(color::border)
-            .bg(color::card)
-            .child(typeset(text(format!("{:02}", i + 1)), text::CAPTION).text_color(color::muted_foreground))
-            .child(typeset(text(item), text::BODY).flex_1().number_of_lines(1).text_color(color::card_foreground))
+            .child(typeset(text(words), text::BODY).text_color(color::foreground))
     };
-    let synced = view()
-        .flex_row()
-        .items_center()
-        .gap(space::S2)
-        .h(touch_height(size::CONTROL_SMALL))
-        .px(space::S4)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .accessible(true)
-        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
-        .style_when(move || props.updated.with(|t| t.is_empty()), |s| s.hidden())
-        .child(view().size(space::S2).bg(color::success).bind_opacity(&lit.interpolate(&[0.0, 1.0], &[0.25, 1.0])))
-        .child(typeset(text(move || call(3).replace("{time}", &props.updated.get())), text::LABEL).text_color(color::foreground));
+    let rows = scroll()
+        .size_full()
+        .pull_value(&pull)
+        .refresh_indicator(Some(MARK))
+        .refreshing(loading)
+        .on_refresh(move || cx.emit(PullToRefreshEvent::Refresh))
+        .child(view().bg(color::background).child(updated).child(each(props.items, SharedString::clone, row)));
     view()
-        .accessible(true)
         .role(AccessibilityRole::Group)
         .label(props.label)
         .focusable(true)
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
-        .focus_visible(|s| s.border_color(color::ring))
-        .w_full()
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::background)
+        .group()
+        .size_full()
+        .min_h(size::CONTROL * 8.0)
         .overflow_hidden()
-        .child(synced)
-        .child(
-            view().relative().h(size::CONTROL * 8.0).overflow_hidden().child(indicator).child(
-                scroll()
-                    .size_full()
-                    .pull_value(&pull)
-                    .refresh_indicator(Some(space::S16))
-                    .refreshing(props.loading)
-                    .on_refresh(move || cx.emit(PullToRefreshEvent::Refresh))
-                    .child(dynamic(move || view().children((0..props.items.with(Vec::len)).map(row)).into_element())),
-            ),
-        )
+        .child(indicator)
+        .child(rows)
+        .child(focus_frame())
 }

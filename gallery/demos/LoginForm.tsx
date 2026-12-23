@@ -5,19 +5,33 @@ import { Section } from "../section";
 
 const LABELS = [copy.login.user_label, copy.login.password_label, copy.login.remember, copy.login.forgot, copy.login.show_a11y];
 
-/** 0128 LoginForm: the title LED lights while signing in; a failure drops a strip in and shakes the card. */
+/** 0128 LoginForm: log in to see it busy, then refused. */
 export function Demo() {
-  const tries = signal(0);
+  const busy = signal(false);
+  const error = signal("");
+  const submit = () => {
+    error.set("");
+    busy.set(true);
+    setTimeout(() => {
+      busy.set(false);
+      error.set(copy.login.error);
+    }, 1200);
+  };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <LoginForm title={copy.login.title} labels={LABELS} submit={copy.login.submit} error={tries() % 2 === 1 ? copy.login.error : ""} onSubmit={() => tries.set(tries() + 1)} />
-          <LoginForm title={copy.login.title} labels={LABELS} submit={copy.login.submit} variant="bare" />
+        <View class="gap-10">
+          <View accessibilityState={{ busy: busy() }}>
+            <LoginForm title={copy.login.title} description={copy.login.body} labels={LABELS} submit={copy.login.submit} loading={busy()} error={error()} onSubmit={submit} />
+          </View>
+          <LoginForm title={copy.login.title} description={copy.login.body} labels={LABELS} submit={copy.login.submit} variant="plain" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <LoginForm title={copy.login.title} labels={LABELS} submit={copy.login.submit} loading />
+        <View class="gap-6">
+          <LoginForm title={copy.login.title} description={copy.login.body} labels={LABELS} submit={copy.login.submit} error={copy.login.error} />
+          <LoginForm title={copy.login.title} description={copy.login.body} labels={LABELS} submit={copy.login.submit} loading />
+        </View>
       </Section>
     </View>
   );
