@@ -15,6 +15,8 @@ MAX_PROPS = 8
 MAX_LINES = 1000
 WRITTEN = ("*.rs", "*.py", "*.ts", "*.tsx", "*.mjs", "*.css", "*.html", "*.glsl")
 COMMENT = re.compile(r"^\s*(//[/!]?|#)(?:\s|$)")
+USES = re.compile(r"^use crate::(?:\{.*?^\}|[^\n]*);", re.M | re.S)
+IMPORT = re.compile(r"\b(?=(\w+)::(?:\{([^{}]*)\}|(\w+)))")
 CALL = re.compile(r"(?<![\w.:])(\w+)\(")
 SHOWN = 20
 STATE_FLAGS = {"disabled", "checked", "selected", "open", "expanded", "pressed", "loading", "required", "read_only", "charging",
@@ -32,7 +34,7 @@ CAPITALIZERS = {"avatar.rs", "dot_matrix_display.rs", "dropzone.rs", "file_list.
 ENUM = re.compile(r"pub enum (\w+Variant) \{(.*?)\n\}", re.S)
 HARDCODED = [
     ("颜色", re.compile(r"(?<![\w.])(?:rgb|rgba|hsl|hsla|black|white|opaque_grey|transparent_black|transparent_white)\(")),
-    ("颜色", re.compile(r"\b0x[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|\"#[0-9A-Fa-f]{3,8}\"|\b(?:Hsla|Rgba)\s*(?:\{|::\w+\()")),
+    ("颜色", re.compile(r"\b0x[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|\"#[0-9A-Fa-f]{3,8}\"|(?<!-> )\b(?:Hsla|Rgba)\s*(?:\{|::\w+\()")),
     ("尺寸", re.compile(r"(?<![\w.])(?:px|Points)\(\s*-?(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)\s*\)")),
     ("尺寸", re.compile(r"\.(?:w|h|size|min_w|min_h|max_w|max_h|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap_x|gap_y|"
                          r"rounded|border|text_size|line_height|top|left|right|bottom|inset)(?:_\d\w*\(|\(\s*-?\d)")),
@@ -90,9 +92,21 @@ def check_access(found):
     return [f"{c.path.name}: {c.number:04} {c.name} 缺 {what}" for c, calls, lacks in parts if not calls & accessible for what in lacks]
 
 
+def helpers(c):
+    """The functions and methods `c` imports from the other styled modules, without their comments."""
+    found = []
+    for module, group, single in IMPORT.findall("".join(USES.findall(c.source))):
+        path = SRC / "styled" / f"{module}.rs"
+        if path.exists():
+            text = source.lex(path.read_text(encoding="utf-8"))
+            for name in re.findall(r"\w+", group or single):
+                found += re.findall(rf"^(?:pub(?:\([^)]*\))? )?(?:fn|impl) {name}\b.*?^\}}", text, re.M | re.S)
+    return "\n".join(found)
+
+
 def access(c):
-    """What `c` lacks by itself."""
-    text = c.source + "".join((SRC / "behavior" / f"{name}.rs").read_text(encoding="utf-8") for name in sorted(set(re.findall(r"\bbehavior::(\w+)", c.source))))
+    """What `c` and the helpers it imports lack."""
+    text = c.source + helpers(c) + "".join((SRC / "behavior" / f"{name}.rs").read_text(encoding="utf-8") for name in sorted(set(re.findall(r"\bbehavior::(\w+)", c.source))))
     native, names, lacks = bool(re.search(r"\bnsh_base::", text)), {name for name, _ in c.props}, []
     if not native and ".role(" not in text:
         lacks.append("role")

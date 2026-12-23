@@ -28,5 +28,5 @@ fn holds_peak_until_reset() {
     app.press("label:reset").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:reset"), "{:?}", app.screen().texts());
-    assert!(app.shows("-60.0 db"), "{:?}", app.screen().texts());
+    assert!(app.shows("−60.0 db"), "{:?}", app.screen().texts());
 }

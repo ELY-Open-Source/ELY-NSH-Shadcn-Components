@@ -9,7 +9,6 @@ use crate::{
         button::{ButtonVariant, button},
         icon::IconGlyph,
         image::{ImageVariant, image},
-        lightbox::bright,
         look::ringed,
         segmented_control::segmented_control,
     },
@@ -186,11 +185,11 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
     });
     let veil = || view().absolute().top(space::S0).left(space::S0).size_full().origin_top_left().bg(color::overlay).pointer_events(PointerEvents::None);
     let level = move |y: AnimatedValue| {
-        let line = view().absolute().top(space::S0).left(space::S0).w_full().h(stroke::BORDER).origin_left().bg(bright).pointer_events(PointerEvents::None);
+        let line = view().absolute().top(space::S0).left(space::S0).w_full().h(stroke::BORDER).origin_left().bg(color::stage_foreground).pointer_events(PointerEvents::None);
         line.bind_transform(TransformKind::TranslateX, &left).bind_transform(TransformKind::TranslateY, &y).bind_transform(TransformKind::ScaleX, &wide)
     };
     let upright = move |x: AnimatedValue| {
-        let line = view().absolute().top(space::S0).left(space::S0).h_full().w(stroke::BORDER).origin_top().bg(bright).pointer_events(PointerEvents::None);
+        let line = view().absolute().top(space::S0).left(space::S0).h_full().w(stroke::BORDER).origin_top().bg(color::stage_foreground).pointer_events(PointerEvents::None);
         line.bind_transform(TransformKind::TranslateX, &x).bind_transform(TransformKind::TranslateY, &top).bind_transform(TransformKind::ScaleY, &high)
     };
     let thirds = animated_value(0.0);
@@ -241,7 +240,7 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
             .group()
             .bind_transform(TransformKind::TranslateX, &x)
             .bind_transform(TransformKind::TranslateY, &y)
-            .child(view().size(HANDLE).rounded(radius::FULL).border(stroke::BORDER).border_color(color::border).bg(bright).shadow(shadow::SM).group_focus_visible(ringed));
+            .child(view().size(HANDLE).rounded(radius::FULL).border(stroke::BORDER).border_color(color::border).bg(color::stage_foreground).shadow(shadow::SM).group_focus_visible(ringed));
         holds(area, part, i + 1)
     };
     // It turns on past a whole turn, and a reset takes the shorter way back.

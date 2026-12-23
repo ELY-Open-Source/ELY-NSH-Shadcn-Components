@@ -60,9 +60,8 @@ pub(crate) fn colors(primary: bool) -> (AdaptiveColor, AdaptiveColor, AdaptiveCo
     }
 }
 
-/// How far the beacon's ring spreads, and how often before it rests.
+/// How far the beacon's ring spreads.
 const SPREAD: f32 = 2.5;
-const PULSES: u32 = 3;
 
 /// The bubble shows from the start and leaves the page usable; Escape hides it, a press on the control brings it back.
 #[component]
@@ -75,7 +74,7 @@ pub fn Coachmark(props: CoachmarkProps, cx: Scope<CoachmarkEvent>) -> impl IntoE
         if done.get() || reduce_motion() {
             ring.set(0.0);
         } else {
-            ring.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).easing(motion::OUT).iterations(Some(PULSES)));
+            ring.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).easing(motion::OUT).infinite());
         }
     });
     let beacon = when(

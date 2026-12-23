@@ -115,6 +115,10 @@ class Checks(unittest.TestCase):
         found = ci.check_hardcoded([parsed(BUTTON + "fn a() { view().p(px(4.0)).bg(rgb(0xffffff)) } // px(3.0)\n")])
         self.assertEqual(len(found), 3)
 
+    def test_a_color_built_by_hand_is_reported_and_a_return_type_is_not(self):
+        self.assertEqual(ci.check_hardcoded([parsed(BUTTON + "fn a(c: AdaptiveColor) -> Hsla {\n    color(c)\n}\n")]), [])
+        self.assertEqual(len(ci.check_hardcoded([parsed(BUTTON + "fn a() -> Hsla {\n    Hsla { h: 0.0, s: 0.0, l: 0.0, a: 1.0 }\n}\n")])), 1)
+
     def test_the_industrial_look_is_reported_and_dropzones_keep_their_dashes(self):
         found = ci.check_leftovers([parsed(BUTTON.replace("a press target", "a vermilion press target") + "fn a() { view().border_dashed() }\n")], [])
         self.assertEqual([f.split(": ")[1] for f in found], ["工业风用语", "虚线"])
@@ -124,6 +128,12 @@ class Checks(unittest.TestCase):
     def test_an_interactive_component_without_a_touch_target_is_reported(self):
         lacking = parsed(BUTTON.replace(".hit_slop(touch_slop(size))", ""))
         self.assertEqual(ci.check_access([lacking]), ["button.rs: 0001 Button 缺 44pt 触控目标"])
+
+    def test_only_an_imported_helper_that_brings_role_and_keys_counts(self):
+        def using(helper):
+            return parsed("use crate::{\n    styled::{\n        chart_legend::{%s},\n    },\n};\n" % helper + BUTTON.replace("nsh_base::button()", helper + "()"))
+        self.assertEqual(ci.check_access([using("pick")]), [])
+        self.assertEqual(ci.check_access([using("picked_name")]), ["button.rs: 0001 Button 缺 role", "button.rs: 0001 Button 缺 键盘"])
 
     def test_a_boolean_look_and_a_non_default_zero_value_are_reported(self):
         found = ci.check_props([parsed(BUTTON.replace("    #[default]\n", "").replace("pub label: Prop<SharedString>", "pub rounded: Prop<bool>"))])
