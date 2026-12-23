@@ -19,6 +19,10 @@ function page(): Plugin {
     name: "page",
     transformIndexHtml(html) {
       const copy = JSON.parse(readFileSync(join(HERE, "src/copy.json"), "utf8")) as Record<string, string>;
+      // What the ring and the wheel show first, for who reads the page before it moves.
+      const [{ number, name, description }] = JSON.parse(readFileSync(join(HERE, "../manifest.json"), "utf8")) as Record<string, string>[];
+      const { themes } = JSON.parse(readFileSync(join(HERE, "../style/themes.json"), "utf8")) as { themes: Record<string, { name: string }> };
+      Object.assign(copy, { first_number: number, first_name: name, first_description: description, first_open: copy.spectrum_open.replace("{name}", name), first_theme: themes.neutral.name });
       const { cssVars } = JSON.parse(readFileSync(join(HERE, "../crates/ely-shadcn/themes/neutral.json"), "utf8")) as Theme;
       const filled = html.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
         if (!(key in copy)) throw new Error(`no copy for ${key}`);

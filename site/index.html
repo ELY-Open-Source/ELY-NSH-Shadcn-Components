@@ -73,9 +73,9 @@
             </div>
             <div class="reading">
               <p class="nm"><span data-reading="nm">380</span><small>nm</small></p>
-              <h3 data-reading="name"></h3>
-              <p class="description" data-reading="description"></p>
-              <a class="button quiet" data-reading="open" href="/gallery/"></a>
+              <h3 data-reading="name">{{first_name}}</h3>
+              <p class="description" data-reading="description">{{first_description}}</p>
+              <a class="button quiet" data-reading="open" href="/gallery/#{{first_number}}">{{first_open}}</a>
             </div>
             <div class="slot"></div>
             <div class="scale" role="slider" tabindex="0" aria-label="{{spectrum_title}}" aria-valuemin="1" aria-valuemax="360" aria-valuenow="1">
@@ -128,7 +128,7 @@
                 </div>
                 <div class="reading">
                   <p class="nm"><span data-angle>0</span><span class="degree">°</span></p>
-                  <h3 data-name></h3>
+                  <h3 data-name>{{first_theme}}</h3>
                   <p class="note"><span class="mouse">{{themes_hint}}</span><span class="touch">{{themes_hint_touch}}</span></p>
                 </div>
                 <div class="wheel" data-grip role="slider" tabindex="0" aria-label="{{themes_a11y}}" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div>

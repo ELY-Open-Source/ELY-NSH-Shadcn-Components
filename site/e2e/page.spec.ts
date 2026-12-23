@@ -55,11 +55,14 @@ for (const viewport of SCREENS) {
   }
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`the page has no accessibility fault a checker finds, ${colorScheme}`, async ({ page, browserName }) => {
+for (const [colorScheme, script] of [["light", true], ["dark", true], ["light", false]] as const) {
+  test(`the page has no accessibility fault a checker finds, ${colorScheme}${script ? "" : ", before its script runs"}`, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "the same page in every engine");
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    if (!script) await page.route(/\/main-.*\.js/, (route) => route.abort());
     await open(page);
+    // The scene is set up by the script.
+    if (script) await expect(page.locator("#space[data-engine]")).toBeAttached();
     // The components in the frames have tests of their own.
     const { violations } = await new AxeBuilder({ page }).exclude("iframe").analyze();
     expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target.join(" ")).join(", ")}`)).toEqual([]);
