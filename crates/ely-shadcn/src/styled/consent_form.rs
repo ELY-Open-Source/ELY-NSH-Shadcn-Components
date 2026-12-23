@@ -160,11 +160,11 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
                         .flex_row()
                         .justify_end()
                         .gap(space::S2)
-                        .child(button().label(props.decline).variant(ButtonVariant::Quiet).on_press(move || cx.emit(ConsentFormEvent::Decline)))
+                        .child(button().label(props.decline).variant(ButtonVariant::Ghost).on_press(move || cx.emit(ConsentFormEvent::Decline)))
                         .child(
                             button()
                                 .label(props.accept)
-                                .variant(ButtonVariant::Primary)
+                                .variant(ButtonVariant::Default)
                                 .disabled(Prop::bind(move || !(read.get() && agreed.get())))
                                 .on_press(move || cx.emit(ConsentFormEvent::Accept(extra.get_untracked()))),
                         ),

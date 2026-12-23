@@ -41,7 +41,7 @@ export function Demo() {
         <HStack>
           <Icon glyph="power" label={copy.icon.power} />
           <Icon glyph="power" label={copy.icon.power} variant="muted" />
-          <Icon glyph="power" label={copy.icon.power} variant="accent" />
+          <Icon glyph="power" label={copy.icon.power} variant="primary" />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>

@@ -142,7 +142,7 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
                     icon_button()
                         .glyph(IconGlyph::Trash)
                         .label(Prop::bind(move || SharedString::from(name(1).replace("{name}", &file()))))
-                        .variant(IconButtonVariant::Quiet)
+                        .variant(IconButtonVariant::Ghost)
                         .size(Size::Small)
                         .on_press(move || cx.emit(FileListEvent::Remove(i as u32))),
                 )

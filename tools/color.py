@@ -53,17 +53,23 @@ def luminance(text):
     return sum(weight * min(1, max(0, c)) for weight, c in zip((0.2126, 0.7152, 0.0722), rgb))
 
 
+def over(text, background, alpha):
+    """`text` at `alpha` over an opaque `background`, blended as screens do: in sRGB."""
+    channels = zip(parse(text)[0], parse(background)[0])
+    return to_hex([to_linear(to_srgb(a) * alpha + to_srgb(b) * (1 - alpha)) for a, b in channels])
+
+
 def contrast(a, b):
     low, high = sorted((luminance(a), luminance(b)))
     return (high + 0.05) / (low + 0.05)
 
 
-def fit(text, backgrounds, minimum):
-    """`text` itself, or the nearest OKLCH lightness of its hue and chroma that holds `minimum` on every background."""
+def fit(text, backgrounds, minimum, alpha=1.0):
+    """`text` itself, or the nearest OKLCH lightness of its hue and chroma that holds `minimum` on every background, drawn at `alpha`."""
     light, chroma, hue = to_oklch(parse(text)[0])
     step = -STEP if luminance(backgrounds[0]) > 0.18 else STEP
     candidate = to_hex(parse(text)[0])
-    while min(contrast(candidate, b) for b in backgrounds) < minimum:
+    while min(contrast(over(candidate, b, alpha), b) for b in backgrounds) < minimum:
         light += step
         if not 0 <= light <= 1:
             raise ValueError(f"{text} cannot reach {minimum} on {backgrounds}")

@@ -202,7 +202,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                                 .label(SharedString::default())
                                 .items(Prop::bind(move || vec![word(0), word(1), word(2)]))
                                 .value(format)
-                                .variant(SegmentedControlVariant::Solid)
+                                .variant(SegmentedControlVariant::Default)
                                 .size(Size::Small)
                                 .on_change(move |i: &u32| format.set(*i)),
                         )

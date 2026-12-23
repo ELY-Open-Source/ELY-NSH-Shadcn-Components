@@ -137,7 +137,7 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
                 icon_button()
                     .glyph(IconGlyph::ChevronUp)
                     .label(Prop::bind(move || SharedString::from(action(UP, name()))))
-                    .variant(IconButtonVariant::Quiet)
+                    .variant(IconButtonVariant::Ghost)
                     .size(Size::Small)
                     .disabled(Prop::bind(move || index.get() == 0))
                     .on_press(move || shift(id, -1)),
@@ -146,7 +146,7 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
                 icon_button()
                     .glyph(IconGlyph::ChevronDown)
                     .label(Prop::bind(move || SharedString::from(action(DOWN, name()))))
-                    .variant(IconButtonVariant::Quiet)
+                    .variant(IconButtonVariant::Ghost)
                     .size(Size::Small)
                     .disabled(Prop::bind(move || index.get() + 1 >= count()))
                     .on_press(move || shift(id, 1)),
@@ -155,7 +155,7 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
                 icon_button()
                     .glyph(IconGlyph::Close)
                     .label(Prop::bind(move || SharedString::from(action(REMOVE, name()))))
-                    .variant(IconButtonVariant::Quiet)
+                    .variant(IconButtonVariant::Ghost)
                     .size(Size::Small)
                     .on_press(move || {
                         list.update(|l| l.retain(|i| i.id != id));
@@ -194,7 +194,7 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
                 .items_center()
                 .gap(space::S3)
                 .child(
-                    button().label(props.add).variant(ButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(full)).on_press(move || {
+                    button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(full)).on_press(move || {
                         let id = next.get_untracked();
                         next.set(id + 1);
                         list.update(|l| l.push(Item { id, text: String::new() }));

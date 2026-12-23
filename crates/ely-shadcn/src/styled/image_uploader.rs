@@ -7,7 +7,6 @@ use crate::{
     motion::animate,
     styled::{
         button::{ButtonVariant, button},
-        dialog::hatched,
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
@@ -90,9 +89,9 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .gap(space::S2)
         .p(space::S3)
         .style_when(move || filled(), |s| s.hidden())
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(hatched()))
+        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(view().absolute().inset(space::S0).bg(color::muted)))
         .child(view().p(space::S2).bg(color::background).border(stroke::BORDER).border_color(color::foreground).child(icon().glyph(IconGlyph::Upload).size(Size::Large)))
-        .child(button().label(Prop::bind(move || name(0))).variant(ButtonVariant::Primary).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
+        .child(button().label(Prop::bind(move || name(0))).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
         .child(view().px(space::S1).bg(color::background).child(typeset(text(move || name(3)), text::CAPTION).text_color(color::muted_foreground)));
     let lift = view()
         .absolute()
@@ -127,7 +126,7 @@ pub fn ImageUploader(props: ImageUploaderProps, cx: Scope<ImageUploaderEvent>) -
         .bg(color::card)
         .bind_transform(TransformKind::TranslateY, &bar)
         .style_when(move || !filled() || sending(), |s| s.hidden())
-        .child(button().label(Prop::bind(move || name(1))).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
+        .child(button().label(Prop::bind(move || name(1))).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Choose)))
         .child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(ImageUploaderEvent::Remove)));
     let frame = view()
         .relative()

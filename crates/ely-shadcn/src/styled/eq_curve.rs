@@ -282,7 +282,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
                     toggle_button()
                         .label(Prop::bind(move || word(1)))
                         .pressed(Prop::bind(move || bypass.get()))
-                        .variant(ToggleButtonVariant::Accent)
+                        .variant(ToggleButtonVariant::Outline)
                         .size(Size::Small)
                         .on_change(move |_: &bool| flip()),
                 ),

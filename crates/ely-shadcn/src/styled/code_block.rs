@@ -74,7 +74,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
         copy_button()
             .value(props.code)
             .label(props.copy)
-            .variant(if quiet { CopyButtonVariant::Quiet } else { CopyButtonVariant::Outline })
+            .variant(if quiet { CopyButtonVariant::Ghost } else { CopyButtonVariant::Outline })
             .size(Size::Small)
             .on_copy(move || cx.emit(CodeBlockEvent::Copy))
     };
@@ -109,7 +109,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
         .child(
             view()
                 .relative()
-                .py(space::S3)
+                .py(space::S4)
                 .bg(move || if panel() { color::card() } else { color::muted() })
                 .child(
                     scroll().horizontal().w_full().child(
@@ -119,6 +119,6 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
                             .child(each(move || props.code.with(|c| c.split('\n').map(str::to_string).enumerate().collect::<Vec<_>>()), |row: &(usize, String)| row.clone(), line)),
                     ),
                 )
-                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S1).right(space::S1).child(copier(true))))),
+                .child(dynamic(move || (!panel()).then(|| view().absolute().top(space::S2).right(space::S2).child(copier(true))))),
         )
 }

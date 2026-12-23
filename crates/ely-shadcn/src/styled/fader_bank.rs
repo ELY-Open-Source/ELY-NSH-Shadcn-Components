@@ -96,7 +96,7 @@ pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoE
                     .step(0.5)
                     .label(move || name())
                     .size(props.size)
-                    .variant(if main { FaderVariant::Accent } else { FaderVariant::Outline })
+                    .variant(if main { FaderVariant::Filled } else { FaderVariant::Default })
                     .on_change(move |v: &f32| {
                         levels.update(|l| {
                             if l.len() <= i {

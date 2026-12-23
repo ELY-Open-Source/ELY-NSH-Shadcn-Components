@@ -6,7 +6,7 @@ use crate::{
     IconButtonVariant, icon_button, menu_item,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{icon::IconGlyph, select::{popup, popup_away}, text::typeset},
+    styled::{icon::IconGlyph, look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -134,12 +134,12 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
         .popup_style(popup)
         .popup_starting_style(popup_away)
         .popup_ending_style(popup_away)
-        .trigger(icon_button().glyph(IconGlyph::Menu).label(props.menu).variant(IconButtonVariant::Quiet))
+        .trigger(icon_button().glyph(IconGlyph::Menu).label(props.menu).variant(IconButtonVariant::Ghost))
         .child(dynamic(move || {
             view().min_w(space::S16 * 3.0).py(space::S1).children((0..props.items.with(Vec::len)).map(move |i| menu_item().label(move || name(i)).on_select(move || go(i))))
         }));
     let key = move |glyph: IconGlyph, said: Prop<SharedString>, event: NavBarEvent| {
-        icon_button().glyph(glyph).label(said).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(event.clone())).style_when(move || said.with(|s| s.is_empty()), |s| s.hidden())
+        icon_button().glyph(glyph).label(said).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(event.clone())).style_when(move || said.with(|s| s.is_empty()), |s| s.hidden())
     };
     view()
         .accessible(true)

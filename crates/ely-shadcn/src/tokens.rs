@@ -195,6 +195,22 @@ pub mod scope {
     pub const ROWS: u32 = 8;
 }
 
+/// Strengths of a color or an element.
+pub mod opacity {
+    /// A disabled control.
+    pub const DISABLED: f32 = 0.5;
+    /// A filled control under a pointer.
+    pub const HOVER: f32 = 0.9;
+    /// The focus ring around its border.
+    pub const RING: f32 = 0.5;
+    /// The ring around a wrong value.
+    pub const ERROR_RING: f32 = 0.2;
+    /// A status color behind its mark or words.
+    pub const TINT: f32 = 0.1;
+    /// The primary color behind a chosen card.
+    pub const CHOSEN: f32 = 0.04;
+}
+
 /// Durations in milliseconds, easings and springs.
 pub mod motion {
     use super::*;
@@ -226,8 +242,6 @@ pub mod motion {
     pub const SNAP: Spring = Spring { stiffness: 520.0, damping: 38.0, mass: 1.0, velocity: None, frame_rate: None };
     /// Panels, cards, reordered rows.
     pub const GENTLE: Spring = Spring { stiffness: 220.0, damping: 26.0, mass: 1.0, velocity: None, frame_rate: None };
-    /// A disabled control.
-    pub const DISABLED_OPACITY: f32 = 0.5;
     /// Values that move in `count` steps.
     pub const fn steps(count: u32) -> Easing {
         Easing::Steps(count, StepPosition::JumpEnd)

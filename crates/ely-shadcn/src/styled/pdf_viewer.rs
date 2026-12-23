@@ -124,9 +124,9 @@ pub fn PdfViewer(props: PdfViewerProps, cx: Scope<PdfViewerEvent>) -> impl IntoE
         .child(typeset(text(counter), text::LABEL).text_color(color::foreground).min_w(space::S16))
         .child(icon_button().glyph(IconGlyph::Next).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || page.get() as usize + 1 >= total())).on_press(move || go(page.get_untracked() + 1)))
         .child(view().flex_1())
-        .child(icon_button().glyph(IconGlyph::Minus).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || zoom.get() <= ZOOM.0)).on_press(move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
+        .child(icon_button().glyph(IconGlyph::Minus).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || zoom.get() <= ZOOM.0)).on_press(move || set_zoom(zoom.get_untracked().saturating_sub(ZOOM.2))))
         .child(typeset(text(move || SharedString::from(format!("{:03}%", zoom.get()))), text::LABEL).text_color(color::foreground))
-        .child(icon_button().glyph(IconGlyph::Plus).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || zoom.get() >= ZOOM.1)).on_press(move || set_zoom(zoom.get_untracked() + ZOOM.2)))
+        .child(icon_button().glyph(IconGlyph::Plus).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || zoom.get() >= ZOOM.1)).on_press(move || set_zoom(zoom.get_untracked() + ZOOM.2)))
         .child(button().label(Prop::bind(move || name(5))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || set_zoom(100)));
     let rail = dynamic(move || {
         scroll().w(space::S16).children((0..total()).map(move |i| {

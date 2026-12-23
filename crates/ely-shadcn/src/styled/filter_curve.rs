@@ -233,7 +233,7 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
             .label(Prop::bind(move || word(legend)))
             .value(Prop::bind(move || value.get()))
             .step(NUDGE)
-            .variant(Prop::bind(move || if inverse() { KnobVariant::Inverse } else { KnobVariant::Outline }))
+            .variant(Prop::bind(move || if inverse() { KnobVariant::Filled } else { KnobVariant::Default }))
             .size(Size::Small)
             .on_change(move |v: &f32| if cut { commit(*v, other.get_untracked()) } else { commit(other.get_untracked(), *v) })
     };
@@ -253,7 +253,7 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
                         .label(props.label)
                         .items(props.types)
                         .value(Prop::bind(move || kind.get()))
-                        .variant(SegmentedControlVariant::Solid)
+                        .variant(SegmentedControlVariant::Default)
                         .size(Size::Small)
                         .on_change(move |i: &u32| {
                             kind.set(*i);

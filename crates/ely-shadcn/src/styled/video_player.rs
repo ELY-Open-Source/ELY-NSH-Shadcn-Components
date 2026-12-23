@@ -115,7 +115,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .gap(space::S1)
             .bind_opacity(&shown)
             .child(icon_button().glyph(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }).label(Prop::bind(move || name(if muted.get() { 7 } else { 6 }))).variant(IconButtonVariant::Primary).on_press(move || muted.update(|m| *m = !*m)))
-            .child(icon_button().glyph(IconGlyph::Captions).label(Prop::bind(move || name(if captions.get() { 10 } else { 11 }))).variant(move || if captions.get() { IconButtonVariant::Accent } else { IconButtonVariant::Primary }).on_press(move || captions.update(|c| *c = !*c)))
+            .child(icon_button().glyph(IconGlyph::Captions).label(Prop::bind(move || name(if captions.get() { 10 } else { 11 }))).variant(move || if captions.get() { IconButtonVariant::Primary } else { IconButtonVariant::Ghost }).on_press(move || captions.update(|c| *c = !*c)))
             .child(icon_button().glyph(if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }).label(Prop::bind(move || name(if fullscreen { 9 } else { 8 }))).variant(IconButtonVariant::Primary).on_press(move || {
                 let next = !full.get_untracked();
                 full.set(next);

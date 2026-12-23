@@ -119,8 +119,8 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
         .flex_row()
         .gap(space::S1)
         .justify_end()
-        .child(icon_button().glyph(IconGlyph::Download).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(FileCardEvent::Download)))
-        .child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(FileCardEvent::Remove)));
+        .child(icon_button().glyph(IconGlyph::Download).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FileCardEvent::Download)))
+        .child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FileCardEvent::Remove)));
     view()
         .p(space::S3)
         .gap(space::S2)

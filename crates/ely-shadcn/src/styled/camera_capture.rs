@@ -165,7 +165,7 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .child(icon().glyph(IconGlyph::Camera).variant(IconVariant::Muted).size(Size::Large))
         .child(typeset(text(move || name(5)), text::LABEL).text_color(color::card_foreground))
         .child(typeset(text(move || name(6)), text::BODY).text_center().text_color(color::border));
-    let modes = [IconButtonVariant::Primary, IconButtonVariant::Accent, IconButtonVariant::Outline];
+    let modes = [IconButtonVariant::Ghost, IconButtonVariant::Primary, IconButtonVariant::Outline];
     let shutter = state_transition(nsh_base::button())
         .accessibility_label(move || Some(name(0)))
         .disabled(move || !live())

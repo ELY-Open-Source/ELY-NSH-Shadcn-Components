@@ -78,7 +78,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
             .py(space::S2)
             .accessible(true)
             .label(move || format!("{}, {}: {}", author(i), props.times.with(|t| t.get(i).cloned().unwrap_or_default()), props.comments.with(|c| c.get(i).cloned().unwrap_or_default())))
-            .child(when(move || !margin(), move || avatar().name(move || author(i)).variant(AvatarVariant::Square).size(if root { Size::Default } else { Size::Small })))
+            .child(when(move || !margin(), move || avatar().name(move || author(i)).variant(AvatarVariant::Round).size(if root { Size::Default } else { Size::Small })))
             .child(
                 view()
                     .flex_1()
@@ -131,7 +131,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
             .gap(space::S2)
             .pt(space::S2)
             .child(text_area().label(Prop::bind(move || word(4))).value(Prop::bind(move || SharedString::from(draft.get()))).variant(TextAreaVariant::Grow).on_change(move |t: &String| draft.set(t.clone())))
-            .child(view().flex_row().justify_end().child(button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Primary).size(Size::Small).disabled(Prop::bind(move || draft.with(|d| d.trim().is_empty()))).on_press(send)))
+            .child(view().flex_row().justify_end().child(button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Default).size(Size::Small).disabled(Prop::bind(move || draft.with(|d| d.trim().is_empty()))).on_press(send)))
     };
     let keys = move || view()
         .flex_row()
@@ -140,7 +140,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
         .pt(space::S2)
         .border_t(stroke::BORDER)
         .border_color(color::border)
-        .child(when(move || !replying.get(), move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || replying.set(true))))
+        .child(when(move || !replying.get(), move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || replying.set(true))))
         .child(view().flex_1())
         .child(button().label(Prop::bind(move || word(1))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
             resolved.set(true);
@@ -164,7 +164,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
                     .bind_transform(TransformKind::Rotate, &stamp.interpolate(&[0.0, 1.0], &[0.0, -0.06])),
             )
             .child(typeset(text(move || props.comments.with(|c| c.first().cloned().unwrap_or_default())), text::BODY).flex_1().number_of_lines(1).text_color(color::muted_foreground))
-            .child(button().label(Prop::bind(move || word(3))).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {
+            .child(button().label(Prop::bind(move || word(3))).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                 resolved.set(false);
                 cx.emit(CommentThreadEvent::Reopen);
             }))

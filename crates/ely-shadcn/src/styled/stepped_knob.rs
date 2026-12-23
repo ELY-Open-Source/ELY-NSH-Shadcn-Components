@@ -18,9 +18,9 @@ use crate::{
 pub enum SteppedKnobVariant {
     /// Bone face, ink detents.
     #[default]
-    Outline,
+    Default,
     /// Ink face, light detents.
-    Inverse,
+    Filled,
 }
 
 /// The props of [`SteppedKnob`].
@@ -73,7 +73,7 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
     let sweep = dial::SWEEP_DEGREES.to_radians();
     let angle = knob.travel.interpolate(&[0.0, knob.span.get_untracked()], &[start() + sweep, start()]);
     let name = move |i: usize| props.positions.with(|p| p.get(i).cloned().unwrap_or_default());
-    let inverse = move || props.variant.get() == SteppedKnobVariant::Inverse;
+    let inverse = move || props.variant.get() == SteppedKnobVariant::Filled;
     let r = move || face(props.size.get()) / 2.0;
     let total = move || face(props.size.get()) + 2.0 * space::S16.0;
     let spot = move |i: usize| start() + if last() > 0.0 { i as f32 / last() * sweep } else { 0.0 };

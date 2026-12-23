@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        select::{popup, popup_away},
+        look::{popup, popup_away},
         text::typeset,
         tree_select::picker,
     },
@@ -128,7 +128,7 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
         .style_when(bare, |s| s.border(space::S0).bg(AdaptiveColor::TRANSPARENT))
         .child(typeset(text(props.label), text::CAPTION).text_color(color::muted_foreground))
         .child(typeset(text(name).number_of_lines(1), text::LABEL).flex_shrink(1.0))
-        .child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Accent).size(Size::Small)));
+        .child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Primary).size(Size::Small)));
     nsh_base::popover()
         .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {

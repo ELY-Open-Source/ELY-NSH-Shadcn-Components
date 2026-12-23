@@ -11,7 +11,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           <Switch label={copy.switch.label} hint={copy.switch.hint} on={copy.switch.on} off={copy.switch.off} checked />
-          <Switch label={copy.switch.label} on={copy.switch.on} off={copy.switch.off} variant="dot" />
+          <Switch label={copy.switch.label} on={copy.switch.on} off={copy.switch.off} variant="row" />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>

@@ -139,7 +139,7 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
             .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(tone).bind_opacity(&lamps[k]))
             .children(rim.map(|r| view().absolute().inset(px(-stroke::BORDER.0)).rounded(radius::FULL).border(stroke::BORDER).border_color(tone).bind_opacity(&r)))
     };
-    let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || go(by));
+    let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || go(by));
     let now = move || SharedString::from(word(0).replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &total().to_string()));
     view()
         .role(AccessibilityRole::Group)

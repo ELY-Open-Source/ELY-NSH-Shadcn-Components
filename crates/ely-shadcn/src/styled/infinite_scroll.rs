@@ -7,7 +7,6 @@ use crate::{
     adaptive::touch_height,
     styled::{
         button::{ButtonVariant, button},
-        dialog::hatched,
         text::typeset,
     },
     tokens::{color, motion, size, space, stroke, text},
@@ -97,7 +96,7 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
         .h(touch_height(size::CONTROL_LARGE))
         .overflow_hidden()
         .style_when(move || !props.done.get() || props.loading.get() || failed(), |s| s.hidden())
-        .child(hatched())
+        .child(view().absolute().inset(space::S0).bg(color::muted))
         .child(typeset(text(move || word(1)), text::LABEL).px(space::S2).bg(color::background).text_color(color::foreground));
     let fault = view()
         .flex_row()

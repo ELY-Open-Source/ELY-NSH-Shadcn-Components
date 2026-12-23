@@ -96,7 +96,7 @@ pub fn PadGrid(props: PadGridProps, cx: Scope<PadGridEvent>) -> impl IntoElement
     let field = drum_pad()
         .pads(props.pads)
         .labels(move || vec![word(1), SharedString::from(word(0).replace("{bank}", &bank_name(bank.get())))])
-        .variant(move || if props.variant.get() == PadGridVariant::Ink { DrumPadVariant::Ink } else { DrumPadVariant::Rubber })
+        .variant(move || if props.variant.get() == PadGridVariant::Ink { DrumPadVariant::Filled } else { DrumPadVariant::Default })
         .size(props.size)
         .on_hit(move |e: &DrumPadEvent| {
             let DrumPadEvent::Hit(pad, velocity) = e;

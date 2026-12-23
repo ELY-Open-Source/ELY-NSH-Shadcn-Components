@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     ButtonVariant, button,
-    styled::{dialog::hatched, text::typeset},
+    styled::{look::scrim, text::typeset},
     tokens::{color, motion, radius, space, stroke, text},
 };
 
@@ -99,7 +99,7 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
                         .border_t(stroke::BORDER)
                         .border_color(color::border)
                         .child(button().label(props.cancel).variant(ButtonVariant::Outline).on_press(move || cx.emit(AlertDialogEvent::Cancel)))
-                        .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Accent } else { ButtonVariant::Primary }).on_press(move || cx.emit(AlertDialogEvent::Confirm))),
+                        .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Destructive } else { ButtonVariant::Default }).on_press(move || cx.emit(AlertDialogEvent::Confirm))),
                 );
             nsh_base::dialog()
                 .label(props.title)
@@ -107,7 +107,7 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
                 .close_on_backdrop_press(false)
                 .animation(move || if reduce_motion() { ModalAnimation::None } else { ModalAnimation::Fade })
                 .on_cancel(move || cx.emit(AlertDialogEvent::Cancel))
-                .child(view().flex_1().items_center().justify_center().p(space::S4).child(hatched()).child(panel))
+                .child(view().flex_1().items_center().justify_center().p(space::S4).child(scrim()).child(panel))
         },
     )
 }

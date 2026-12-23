@@ -15,7 +15,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <KeyboardShortcutHelp groups={s.groups.split(" | ")} members={MEMBERS} actions={s.actions.split(" | ")} keys={s.keys.split(" | ")} labels={LABELS} variant="card" />
-          <Button label={s.title} variant="primary" onPress={() => open.set(true)} />
+          <Button label={s.title} variant="default" onPress={() => open.set(true)} />
           <KeyboardShortcutHelp groups={s.groups.split(" | ")} members={MEMBERS} actions={s.actions.split(" | ")} keys={s.keys.split(" | ")} labels={LABELS} open={open()} onClose={() => open.set(false)} />
         </View>
       </Section>

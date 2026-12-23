@@ -18,7 +18,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <ChatThread label={c.label} authors={AUTHORS.slice(0, count())} messages={MESSAGES.slice(0, count())} times={TIMES.slice(0, count())} me={AUTHORS[1]} labels={LABELS} />
-          <Button label={copy.composer.send} variant="primary" onPress={more} />
+          <Button label={copy.composer.send} variant="default" onPress={more} />
           <ChatThread label={c.label} authors={[...AUTHORS, ""]} messages={[...MESSAGES, c.system]} times={[...TIMES, TIMES[7]]} me={AUTHORS[1]} labels={LABELS} variant="log" size="small" />
         </View>
       </Section>

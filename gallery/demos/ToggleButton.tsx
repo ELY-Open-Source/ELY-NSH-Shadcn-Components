@@ -5,7 +5,7 @@ import { copy, fill } from "../copy/buttons";
 import { Section } from "../section";
 
 /** A toggle with its state written below. */
-function Labeled(props: { label: string; variant?: "ink" | "accent"; size?: "small" | "default" | "large"; disabled?: boolean }) {
+function Labeled(props: { label: string; variant?: "default" | "outline"; size?: "small" | "default" | "large"; disabled?: boolean }) {
   const on = signal(false);
   return (
     <View class="items-start gap-2">
@@ -31,7 +31,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           <Labeled label={copy.toggle.mute} />
-          <Labeled label={copy.toggle.solo} variant="accent" />
+          <Labeled label={copy.toggle.solo} variant="outline" />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>

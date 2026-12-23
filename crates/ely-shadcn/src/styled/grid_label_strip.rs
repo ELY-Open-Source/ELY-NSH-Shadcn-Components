@@ -160,7 +160,7 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
             )
             .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S1).h(stroke::BORDER).bg(move || tint(at())))
     };
-    let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || turn(by));
+    let key = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || turn(by));
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)

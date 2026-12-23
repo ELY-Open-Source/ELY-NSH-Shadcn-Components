@@ -193,7 +193,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
             .min(low)
             .max(high)
             .step(step)
-            .variant(Prop::bind(move || if inverse() { KnobVariant::Inverse } else { KnobVariant::Outline }))
+            .variant(Prop::bind(move || if inverse() { KnobVariant::Filled } else { KnobVariant::Default }))
             .size(Size::Small)
             .on_change(move |v: &f32| {
                 value.set(*v);
@@ -211,7 +211,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
                 .label(props.label)
                 .items(props.shapes)
                 .value(Prop::bind(move || shape.get()))
-                .variant(SegmentedControlVariant::Solid)
+                .variant(SegmentedControlVariant::Default)
                 .size(Size::Small)
                 .on_change(move |i: &u32| {
                     shape.set(*i);
@@ -236,7 +236,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
                             toggle_button()
                                 .label(Prop::bind(move || word(2)))
                                 .pressed(Prop::bind(move || sync.get()))
-                                .variant(ToggleButtonVariant::Accent)
+                                .variant(ToggleButtonVariant::Outline)
                                 .size(Size::Small)
                                 .on_change(move |on: &bool| {
                                     sync.set(*on);

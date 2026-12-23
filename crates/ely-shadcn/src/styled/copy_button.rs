@@ -20,7 +20,7 @@ pub enum CopyButtonVariant {
     #[default]
     Outline,
     /// Muted border and glyph, beside the value it copies.
-    Quiet,
+    Ghost,
 }
 
 /// The props of [`CopyButton`].
@@ -55,7 +55,7 @@ pub fn CopyButton(props: CopyButtonProps, cx: Scope<CopyButtonEvent>) -> impl In
         .label(props.label)
         .variant(move || match props.variant.get() {
             CopyButtonVariant::Outline => IconButtonVariant::Outline,
-            CopyButtonVariant::Quiet => IconButtonVariant::Quiet,
+            CopyButtonVariant::Ghost => IconButtonVariant::Ghost,
         })
         .size(props.size)
         .on_press(move || {

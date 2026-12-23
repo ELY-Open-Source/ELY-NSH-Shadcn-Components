@@ -133,6 +133,7 @@ mod heading;
 mod highlight;
 mod hold_button;
 pub(crate) mod icon;
+mod icon_paths;
 pub(crate) mod icon_button;
 mod icon_picker;
 mod image;
@@ -148,6 +149,7 @@ mod link;
 mod list_box;
 mod loading_button;
 mod logo;
+mod look;
 mod masked_input;
 mod mono_readout;
 mod multi_select;
@@ -345,7 +347,7 @@ pub use counter::{Counter, CounterElement, CounterProps, CounterVariant, counter
 pub use data_table::{
     DataTable, DataTableElement, DataTableEvent, DataTableProps, DataTableVariant, data_table,
 };
-pub use dialog::{Dialog, DialogBackdrop, DialogElement, DialogEvent, DialogProps, DialogVariant, dialog};
+pub use dialog::{Dialog, DialogElement, DialogEvent, DialogProps, DialogVariant, dialog};
 pub use divider::{Divider, DividerElement, DividerProps, DividerVariant, divider};
 pub use empty_state::{EmptyState, EmptyStateElement, EmptyStateEvent, EmptyStateProps, EmptyStateVariant, empty_state};
 pub use fader::{Fader, FaderElement, FaderEvent, FaderProps, FaderVariant, fader};

@@ -6,7 +6,7 @@ use crate::{
     MenuItemVariant, Size, menu_item,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, select::{popup, popup_away}, text::typeset},
+    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -80,7 +80,7 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
                         .label(name)
                         .shortcut(move || props.shortcuts.with(|t| t.get(g).and_then(|row| row.get(i)).map(|s| SharedString::from(s.trim().to_string())).unwrap_or_default()))
                         .disabled(move || props.disabled.with(|d| d.contains(&name())))
-                        .variant(move || if props.danger.with(|d| d.contains(&name())) { MenuItemVariant::Destructive } else { MenuItemVariant::Plain })
+                        .variant(move || if props.danger.with(|d| d.contains(&name())) { MenuItemVariant::Destructive } else { MenuItemVariant::Default })
                         .on_select(move || cx.emit(MenuEvent::Select(g as u32, i as u32)))
                 }))
         }))

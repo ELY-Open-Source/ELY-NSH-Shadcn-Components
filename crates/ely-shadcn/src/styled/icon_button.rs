@@ -1,4 +1,4 @@
-//! 0002 IconButton: a square press target holding one glyph, in Button's looks (reference image 2).
+//! 0002 IconButton: a square press target holding one glyph, in Button's looks.
 
 use nsh_core::prelude::*;
 
@@ -9,24 +9,24 @@ use crate::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
     },
-    tokens::radius,
+    tokens::{radius, shadow},
 };
 
 /// The look of an [`IconButton`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum IconButtonVariant {
-    /// Bone fill, ink border.
+    /// A border over the page.
     #[default]
     Outline,
-    /// Ink fill.
+    /// Filled in the primary color.
     Primary,
-    /// Accent fill.
-    Accent,
-    /// Muted border and glyph.
-    Quiet,
-    /// Alias 0007 FloatingActionButton: a round accent button one size up, for the screen's main action.
+    /// A quiet fill.
+    Secondary,
+    /// No fill until a pointer is on it.
+    Ghost,
+    /// Alias 0007 FloatingActionButton: a round primary button one size up, raised over the page.
     Floating,
-    /// Alias 0012 CloseButton: the close glyph, muted, whatever `glyph` says.
+    /// Alias 0012 CloseButton: the close glyph, whatever `glyph` says.
     Close,
 }
 
@@ -41,10 +41,10 @@ pub struct IconButtonProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<IconButtonVariant>,
-    /// The side: 32, 40 or 48 pt (one step up when floating).
+    /// The side: 32, 36 or 40 pt (one step up when floating).
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn gray with a dashed border.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -60,9 +60,9 @@ pub enum IconButtonEvent {
 fn look(variant: IconButtonVariant) -> ButtonVariant {
     match variant {
         IconButtonVariant::Outline => ButtonVariant::Outline,
-        IconButtonVariant::Primary => ButtonVariant::Primary,
-        IconButtonVariant::Accent | IconButtonVariant::Floating => ButtonVariant::Accent,
-        IconButtonVariant::Quiet | IconButtonVariant::Close => ButtonVariant::Quiet,
+        IconButtonVariant::Primary | IconButtonVariant::Floating => ButtonVariant::Default,
+        IconButtonVariant::Secondary => ButtonVariant::Secondary,
+        IconButtonVariant::Ghost | IconButtonVariant::Close => ButtonVariant::Ghost,
     }
 }
 
@@ -79,6 +79,7 @@ fn side(variant: IconButtonVariant, size: Size) -> Points {
 #[component]
 pub fn IconButton(props: IconButtonProps, cx: Scope<IconButtonEvent>) -> impl IntoElement {
     let variant = props.variant;
+    let floating = move || variant.get() == IconButtonVariant::Floating;
     let side = move || side(variant.get(), props.size.get());
     let button = nsh_base::button()
         .disabled(props.disabled)
@@ -89,10 +90,11 @@ pub fn IconButton(props: IconButtonProps, cx: Scope<IconButtonEvent>) -> impl In
         .justify_center()
         .size(side);
     face(button, move || look(variant.get()))
-        .rounded(move || if variant.get() == IconButtonVariant::Floating { radius::FULL } else { radius::MD })
+        .rounded(move || if floating() { radius::FULL } else { radius::MD })
+        .style_when(floating, |s| s.shadow(shadow::LG))
         .child(
             icon()
                 .glyph(move || if variant.get() == IconButtonVariant::Close { IconGlyph::Close } else { props.glyph.get() })
-                .size(move || if variant.get() == IconButtonVariant::Floating { Size::Large } else { props.size.get() }),
+                .size(move || if floating() { Size::Default } else { Size::Small }),
         )
 }

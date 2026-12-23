@@ -11,7 +11,7 @@ use crate::{
     styled::{
         calendar::{ITEM, cell, day, item},
         icon::{IconGlyph, IconVariant, icon, side},
-        select::{glyph_size, popup, popup_away, turn},
+        look::{popup, popup_away, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
         time_picker::{SEGMENT, digits, segment, separator},
@@ -123,7 +123,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                     .text_color(move || if empty() { color::muted_foreground() } else { color::card_foreground() }),
             )
             .child(dynamic(move || (!empty() && key(2).is_some()).then(|| view().w(space::S6))))
-            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(glyph_size(at))));
+            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
         let glyph = side(Size::Small);
         nsh_base::date_picker()
             .relative()

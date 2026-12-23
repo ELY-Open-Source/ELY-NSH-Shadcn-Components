@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, icon},
-        select::turn,
+        look::turn,
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},

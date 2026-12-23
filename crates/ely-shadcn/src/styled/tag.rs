@@ -20,9 +20,9 @@ pub enum TagVariant {
     #[default]
     Outline,
     /// Ink chip, bone type.
-    Ink,
+    Primary,
     /// Muted chip with a vermilion left rail, a category mark.
-    Rail,
+    Secondary,
 }
 
 /// The props of [`Tag`].
@@ -65,7 +65,7 @@ fn metrics(size: Size) -> (Points, TypeStyle) {
 pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let gone = animated_value(1.0);
-    let ink = move || variant.get() == TagVariant::Ink;
+    let ink = move || variant.get() == TagVariant::Primary;
     let tone = move || if disabled.get() { color::muted_foreground() } else if ink() { color::background() } else { color::foreground() };
     let key = move || {
         state_transition(nsh_base::button())
@@ -94,16 +94,16 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         .pr(move || if props.remove.with(|r| r.is_empty()) { space::S2 } else { stroke::BORDER })
         .rounded(radius::SM)
         .border(stroke::BORDER)
-        .border_l(move || if variant.get() == TagVariant::Rail { stroke::BORDER * 2.0 } else { stroke::BORDER })
+        .border_l(move || if variant.get() == TagVariant::Secondary { stroke::BORDER * 2.0 } else { stroke::BORDER })
         .border_color(move || match variant.get() {
             _ if disabled.get() => color::muted_foreground(),
-            TagVariant::Rail => color::primary(),
+            TagVariant::Secondary => color::primary(),
             _ => color::foreground(),
         })
         .bg(move || match variant.get() {
             TagVariant::Outline => color::card(),
-            TagVariant::Ink => color::foreground(),
-            TagVariant::Rail => color::muted(),
+            TagVariant::Primary => color::foreground(),
+            TagVariant::Secondary => color::muted(),
         })
         .bind_transform(TransformKind::Scale, &gone)
         .bind_opacity(&gone)

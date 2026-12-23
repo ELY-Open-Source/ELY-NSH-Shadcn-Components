@@ -27,7 +27,7 @@ export function Demo() {
           <UploadProgress label={u.label} files={FILES} progress={progress()} states={states()} labels={LABELS} variant="summary" onRetry={({ index }) => retry(index)} />
           <View class="flex-row flex-wrap gap-2">
             <Button label={u.uploading} variant="outline" onPress={tick} />
-            <Button label={u.retry} variant="quiet" onPress={() => { progress.set(START.progress); states.set(START.states); }} />
+            <Button label={u.retry} variant="ghost" onPress={() => { progress.set(START.progress); states.set(START.states); }} />
           </View>
         </View>
       </Section>

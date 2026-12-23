@@ -126,7 +126,7 @@ pub fn Coachmark(props: CoachmarkProps, cx: Scope<CoachmarkEvent>) -> impl IntoE
                 .bind_transform(TransformKind::TranslateY, &rise)
                 .child(typeset(text(props.title), text::LABEL).role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
                 .child(typeset(text(props.body), text::BODY).text_color(move || if ink() { color::background() } else { color::muted_foreground() }))
-                .child(view().self_end().child(button().label(props.dismiss).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || {
+                .child(view().self_end().child(button().label(props.dismiss).variant(ButtonVariant::Default).size(Size::Small).on_press(move || {
                     done.set(true);
                     cx.emit(CoachmarkEvent::Dismiss);
                 }))),

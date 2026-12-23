@@ -16,7 +16,7 @@ use crate::{
 pub enum EmptyStateVariant {
     /// The plate above the words, centered.
     #[default]
-    Plate,
+    Default,
     /// A small plate beside the words, for a panel.
     Inline,
 }
@@ -84,7 +84,7 @@ pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl In
         align(view().gap(space::S2), inline())
             .child(typeset(text(props.title), text::TITLE).text_color(color::foreground))
             .child(typeset(text(props.body), text::BODY).max_w(space::S16 * 5.0).text_color(color::muted_foreground))
-            .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).variant(ButtonVariant::Primary).size(Size::Default).on_press(move || cx.emit(EmptyStateEvent::Action)))))
+            .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).variant(ButtonVariant::Default).size(Size::Default).on_press(move || cx.emit(EmptyStateEvent::Action)))))
     };
     dynamic(move || {
         if inline() {

@@ -70,6 +70,10 @@ class Color(unittest.TestCase):
         self.assertAlmostEqual(color.contrast("#ffffff", "#000000"), 21)
         self.assertAlmostEqual(color.contrast("#737373", "#ffffff"), 4.74, places=2)
 
+    def test_a_ring_drawn_at_half_strength_is_fitted_as_drawn(self):
+        fitted = color.fit("#a1a1a1", ["#ffffff"], 3, 0.5)
+        self.assertGreaterEqual(color.contrast(color.over(fitted, "#ffffff", 0.5), "#ffffff"), 3)
+
     def test_fit_keeps_a_passing_color_and_darkens_a_failing_one(self):
         self.assertEqual(color.fit("#111111", ["#ffffff"], 4.5), "#111111")
         fitted = color.fit("#a1a1a1", ["#ffffff", "#f5f5f5"], 4.5)
@@ -90,6 +94,12 @@ class Checks(unittest.TestCase):
         self.assertEqual(ci.check_hardcoded([parsed()]), [])
         found = ci.check_hardcoded([parsed(BUTTON + "fn a() { view().p(px(4.0)).bg(rgb(0xffffff)) } // px(3.0)\n")])
         self.assertEqual(len(found), 3)
+
+    def test_the_industrial_look_is_reported_and_dropzones_keep_their_dashes(self):
+        found = ci.check_leftovers([parsed(BUTTON.replace("a press target", "a vermilion press target") + "fn a() { view().border_dashed() }\n")], [])
+        self.assertEqual([f.split(": ")[1] for f in found], ["工业风用语", "虚线"])
+        dropzone = source.parse(source.SRC / "styled" / "dropzone.rs", BUTTON + "fn a() { view().border_dashed() }\n")
+        self.assertEqual(ci.check_leftovers([dropzone], []), [])
 
     def test_an_interactive_component_without_a_touch_target_is_reported(self):
         lacking = parsed(BUTTON.replace(".hit_slop(touch_slop(size))", ""))

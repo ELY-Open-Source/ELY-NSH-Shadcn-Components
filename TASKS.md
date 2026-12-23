@@ -10,7 +10,7 @@
 - A3 只建 GitHub 仓库和部署网站，不发布 crates.io：用户未要求。
 - A4 平台验证只跑本机能跑的 web 与 windows。其余平台由 NSH 提供，未实测的在 README 写明。
 - A5 主题取 shadcn v4 注册表现有的全部 24 套（2026-12-23 读取 `apps/v4/registry/themes.ts`；经典 12 套里的 slate、gray 已不在其中）。24 × 15° = 360°，滤光轮直接使用。
-- A6 `muted-foreground`、`ring` 在 shadcn 原值下不满足 4.5:1 与 3:1，保色相只调明度（中性主题 #737373→#707070、#a1a1a1→#949494）。`primary` 与输入框边框保持 shadcn 原值，不要求 3:1。图表五色全主题共用，经 dataviz 校验器验证明暗两组。
+- A6 `muted-foreground`、`ring` 在 shadcn 原值下不满足 4.5:1 与 3:1，保色相只调明度（中性主题 #737373→#707070；焦点环以 50% 强度绘制，按混合后的颜色算 3:1，浅色 #2a2a2a、深色 #b0b0b0）。`primary` 与输入框边框保持 shadcn 原值，不要求 3:1。图表五色全主题共用，经 dataviz 校验器验证明暗两组。
 - A7 不用 Vercel 的标志。品牌用 ELY 自己的标记。
 - A8 HTML-in-Canvas 按 Chrome 155 起的接口写（`content="drawable"`、`texElementSubImage2D`、`updateElementGeometry`），运行时检测，不申请 origin trial。
 - A9 项目没有登录与权限，`/auth-implementation-patterns` 不适用。
@@ -29,8 +29,8 @@
 - [x] T01 移植：上游基础组件、行为层、headless 测试、demo 进 `crates/ely-shadcn` 与 `gallery/`，导入名改为 `"ely/shadcn"`；清单裁到 360 条；`tools/` 去掉相似度、组合、Omarchy、帧测、快照；编译与测试通过；GitHub Actions 从这里开始跑。
 - [x] T02 探针与首次部署：画廊部署到正式域名（域名、25 MiB 上限）；三个探针：1 个与 3 个真实 iframe 下的滚动 p95，图表与滚动列表的纹理捕获，三引擎的 `matrix3d` 叠放与点击。
 - [x] T03 Token：`style/tokens.json`（色彩、字号、间距、圆角、描边、阴影、动效）、生成器、Geist 字体、24 套主题、对比度校验；同一次提交迁移全部调用处。
-- [ ] T04 样式原语与检查：排版、表面、焦点环、禁用态、浮层进出场、弹簧、Lucide 图标；`tools/ci.py` 加残留、文件长度、注释检查。
-- [ ] T05 标杆组件：Button、IconButton、Badge、Card、TextField、Select、Checkbox、Switch、Tabs、Dialog、Tooltip、Kbd；共享变体改名；`docs/conventions.md`；截图工具（Playwright）。
+- [x] T04 样式原语与检查：排版、表面、焦点环、禁用态、浮层进出场、弹簧、Lucide 图标；`tools/ci.py` 加残留、文件长度、注释检查。
+- [x] T05 标杆组件：Button、IconButton、Badge、Card、TextField、Select、Checkbox、Switch、Tabs、Dialog、Tooltip、Kbd；共享变体改名；`docs/conventions.md`；截图工具（Playwright）。
 - [ ] T06 说明文案：360 个组件各一句说明（writer）。
 - [ ] T07 画廊：外壳、搜索、主题、预览/代码/API 三个页签（数据由 demo 源码与 Rust props 生成）、供落地页嵌入的 stage 模式。
 

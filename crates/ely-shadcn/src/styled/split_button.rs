@@ -60,8 +60,8 @@ pub fn SplitButton(props: SplitButtonProps, cx: Scope<SplitButtonEvent>) -> impl
     let variant = props.variant;
     let look = move || match variant.get() {
         SplitButtonVariant::Outline => ButtonVariant::Outline,
-        SplitButtonVariant::Primary => ButtonVariant::Primary,
-        SplitButtonVariant::Accent => ButtonVariant::Accent,
+        SplitButtonVariant::Primary => ButtonVariant::Default,
+        SplitButtonVariant::Accent => ButtonVariant::Default,
     };
     let inner = move || height(props.size.get()) - stroke::BORDER - stroke::BORDER;
     let corner = radius::MD - stroke::BORDER;

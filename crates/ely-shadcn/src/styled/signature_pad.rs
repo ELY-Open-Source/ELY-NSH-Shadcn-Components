@@ -199,7 +199,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                         .bind_opacity(&empty.interpolate(&[0.0, 1.0], &[1.0, 0.0])),
                 )
                 .child(
-                    button().label(props.undo).variant(ButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || count() == 0)).on_press(move || {
+                    button().label(props.undo).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || count() == 0)).on_press(move || {
                         strokes.update(|s| {
                             s.pop();
                         });

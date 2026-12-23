@@ -5,9 +5,9 @@ import { Section } from "../section";
 
 const TABS = copy.tabs.items.split(" | ");
 const BODIES = copy.tabs.bodies.split(" | ");
-const LOOKS = ["underline", "folder", "block"] as const;
+const LOOKS = ["default", "line"] as const;
 
-/** 0113 Tab: the underline draws out, the folder tab rises into its panel, the block fills up behind the label. */
+/** 0113 Tab: raised on a muted track, or underlined. */
 export function Demo() {
   const on = signal(0);
   return (
@@ -15,7 +15,7 @@ export function Demo() {
       {LOOKS.map((look) => (
         <Section title={look.toUpperCase()}>
           <View>
-            <View class="flex-row border-b border-border" role="tablist" accessibilityLabel={copy.tabs.label}>
+            <View class={look === "line" ? "flex-row gap-2 border-b border-border" : "flex-row self-start rounded-lg bg-muted p-1"} role="tablist" accessibilityLabel={copy.tabs.label}>
               {TABS.map((name, i) => (
                 <Tab label={name} variant={look} selected={on() === i} onPress={() => on.set(i)} />
               ))}

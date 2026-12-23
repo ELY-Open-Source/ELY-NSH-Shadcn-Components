@@ -132,7 +132,7 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
                         .label(props.label)
                         .items(Prop::bind(names))
                         .value(Prop::bind(move || modes().iter().position(|m| *m == mode()).unwrap_or(0) as u32))
-                        .variant(SegmentedControlVariant::Solid)
+                        .variant(SegmentedControlVariant::Default)
                         .size(Size::Small)
                         .on_change(move |i: &u32| chosen.set(modes().get(*i as usize).copied())),
                 )

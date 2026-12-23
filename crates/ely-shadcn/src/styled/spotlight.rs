@@ -97,7 +97,7 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
         toggle_button()
             .label(Prop::bind(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default())))
             .pressed(move || only.get() == Some(c))
-            .variant(ToggleButtonVariant::Accent)
+            .variant(ToggleButtonVariant::Outline)
             .size(Size::Small)
             .on_change(move |on: &bool| {
                 only.set(on.then_some(c));

@@ -129,13 +129,13 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
                 .border_t(stroke::BORDER)
                 .border_color(color::foreground)
                 .bg(color::background)
-                .child(view().flex_1().child(button().label(move || word(0)).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(OnboardingPagerEvent::Skip))).style_when(last, |s| s.opacity(0.0)).pointer_events(move || if last() { PointerEvents::None } else { PointerEvents::Auto }))
+                .child(view().flex_1().child(button().label(move || word(0)).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(OnboardingPagerEvent::Skip))).style_when(last, |s| s.opacity(0.0)).pointer_events(move || if last() { PointerEvents::None } else { PointerEvents::Auto }))
                 .child(marks)
                 .child(
                     view().flex_1().items_end().child(
                         button()
                             .label(move || if last() { word(2) } else { word(1) })
-                            .variant(move || if last() { ButtonVariant::Accent } else { ButtonVariant::Primary })
+                            .variant(ButtonVariant::Default)
                             .on_press(move || if last() { cx.emit(OnboardingPagerEvent::Start) } else { go(at.get_untracked() + 1) }),
                     ),
                 ),

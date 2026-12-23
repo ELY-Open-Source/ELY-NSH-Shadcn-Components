@@ -1,100 +1,101 @@
-//! 0109 Card: a module card with a meta line, title, body and an action key; the pointer pulls four vermilion corner brackets in onto it (reference image 7 mode cards, image 6 agent cards).
+//! 0109 Card: a titled surface with a line of description, content and an action.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    Size,
-    motion::animate,
+    motion::state_transition,
     styled::{
         button::{ButtonVariant, button},
+        look,
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, space, text},
 };
 
-/// The look of a [`Card`]; `outline` is the zero value.
+/// The look of a [`Card`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CardVariant {
-    /// Card face in a hairline frame.
+    /// The card surface.
     #[default]
-    Outline,
-    /// Ink face, bone type.
-    Ink,
-    /// Card face with a vermilion rail down its left side.
-    Rail,
+    Default,
+    /// A quiet fill, for a card inside another surface.
+    Muted,
+    /// Filled in the primary color, for the one card that matters.
+    Primary,
 }
 
 /// The props of [`Card`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CardProps {
-    /// The title, upper case.
+    /// The title.
     pub title: Prop<SharedString>,
     /// The line under the title.
     #[prop(default)]
     pub body: Prop<SharedString>,
-    /// The readout above the title; empty shows none.
+    /// A short readout across from the title; empty shows none.
     #[prop(default)]
     pub meta: Prop<SharedString>,
-    /// The action key's legend; empty shows no key.
+    /// The action button's label; empty shows no button.
     #[prop(default)]
     pub action: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<CardVariant>,
-    /// Content between the body and the key.
+    /// Content between the description and the action.
     pub children: Prop<Children>,
 }
 
 /// What a [`Card`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum CardEvent {
-    /// The action key was pressed.
+    /// The action was pressed.
     Action,
 }
 
-/// `e` set on one corner of the card, drawn along its two outer sides.
-fn bracket<E: Styled>(e: E, top: bool, left: bool) -> E {
-    let e = if top { e.top(-stroke::BORDER).border_t(stroke::BORDER) } else { e.bottom(-stroke::BORDER).border_b(stroke::BORDER) };
-    if left { e.left(-stroke::BORDER).border_l(stroke::BORDER) } else { e.right(-stroke::BORDER).border_r(stroke::BORDER) }
+/// The fill, title and secondary text colors of `variant`.
+fn colors(variant: CardVariant) -> (AdaptiveColor, AdaptiveColor, AdaptiveColor) {
+    match variant {
+        CardVariant::Default => (color::card(), color::card_foreground(), color::muted_foreground()),
+        CardVariant::Muted => (color::muted(), color::foreground(), color::muted_foreground()),
+        CardVariant::Primary => (color::primary(), color::primary_foreground(), color::primary_foreground()),
+    }
 }
 
-/// A card; the brackets close in from 8 pt out over `BASE` while the pointer is on it.
+/// A card; its parts stand 24 pt from its edges and from each other.
 #[component]
 pub fn Card(props: CardProps, cx: Scope<CardEvent>) -> impl IntoElement {
     let variant = props.variant;
-    let ink = move || variant.get() == CardVariant::Ink;
-    let near = animated_value(0.0);
-    let corner = move |top: bool, left: bool| {
-        let (dx, dy) = (if left { -space::S2.0 } else { space::S2.0 }, if top { -space::S2.0 } else { space::S2.0 });
-        bracket(view().absolute().size(space::S3), top, left)
-            .border_color(color::primary)
-            .bind_opacity(&near)
-            .bind_transform(TransformKind::TranslateX, &near.interpolate(&[0.0, 1.0], &[dx, 0.0]))
-            .bind_transform(TransformKind::TranslateY, &near.interpolate(&[0.0, 1.0], &[dy, 0.0]))
-    };
-    view()
-        .relative()
+    let filled = move || variant.get() == CardVariant::Primary;
+    let quiet = move || colors(variant.get()).2;
+    state_transition(look::card(view()))
         .w_full()
-        .gap(space::S2)
-        .p(space::S4)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_l(move || if variant.get() == CardVariant::Rail { stroke::BORDER * 2.0 } else { stroke::BORDER })
-        .border_color(move || if variant.get() == CardVariant::Rail { color::primary() } else { color::foreground() })
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .on_mouse_enter(move |_: &MouseEvent| animate(&near, 1.0, motion::BASE, motion::OUT))
-        .on_mouse_leave(move |_: &MouseEvent| animate(&near, 0.0, motion::BASE, motion::OUT))
-        .child(corner(true, true))
-        .child(corner(true, false))
-        .child(corner(false, true))
-        .child(corner(false, false))
-        .child(dynamic(move || (!props.meta.with(|m| m.is_empty())).then(|| typeset(text(props.meta), text::CAPTION).text_color(move || if ink() { color::primary() } else { color::primary() }))))
-        .child(typeset(text(props.title), text::TITLE).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
-        .child(typeset(text(props.body), text::BODY).text_color(move || if ink() { color::card_foreground() } else { color::muted_foreground() }))
+        .gap(space::S6)
+        .p(space::S6)
+        .bg(move || colors(variant.get()).0)
+        .style_when(move || variant.get() != CardVariant::Default, |s| s.shadow_none().border_color(AdaptiveColor::TRANSPARENT))
+        .child(
+            view()
+                .gap(space::S1_5)
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(space::S4)
+                        .child(typeset(text(props.title), text::TITLE).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(move || colors(variant.get()).1))
+                        .child(dynamic(move || (!props.meta.with(|m| m.is_empty())).then(|| typeset(text(props.meta).number_of_lines(1), text::CAPTION).tabular_nums().text_color(quiet)))),
+                )
+                .child(dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(quiet)))),
+        )
         .child(props.children)
         .child(dynamic(move || {
             (!props.action.with(|a| a.is_empty())).then(|| {
-                button().label(props.action).variant(if ink() { ButtonVariant::Accent } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || cx.emit(CardEvent::Action)).self_start()
+                view().flex_row().child(
+                    button()
+                        .label(props.action)
+                        .variant(move || if filled() { ButtonVariant::Secondary } else { ButtonVariant::Outline })
+                        .on_press(move || cx.emit(CardEvent::Action)),
+                )
             })
         }))
 }

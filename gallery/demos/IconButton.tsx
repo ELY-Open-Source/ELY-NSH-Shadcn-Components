@@ -15,8 +15,8 @@ export function Demo() {
         <HStack>
           <IconButton glyph="plus" label={copy.iconButton.add} onPress={press} />
           <IconButton glyph="menu" label={copy.iconButton.settings} variant="primary" onPress={press} />
-          <IconButton glyph="play" label={copy.iconButton.play} variant="accent" onPress={press} />
-          <IconButton glyph="power" label={copy.iconButton.power} variant="quiet" onPress={press} />
+          <IconButton glyph="play" label={copy.iconButton.play} variant="primary" onPress={press} />
+          <IconButton glyph="power" label={copy.iconButton.power} variant="ghost" onPress={press} />
           <IconButton glyph="plus" label={copy.fab.create} variant="floating" onPress={press} />
           <IconButton label={copy.close.label} variant="close" onPress={() => closed.set(true)} />
         </HStack>

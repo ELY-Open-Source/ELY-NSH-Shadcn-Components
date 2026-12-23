@@ -140,7 +140,7 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
             .text_color(move || if over() { color::destructive() } else { color::muted_foreground() })
             .style_when(move || props.max.get() == 0, |s| s.hidden())
     };
-    let tool = move |glyph: IconGlyph, at: usize, event: fn() -> ComposerEvent| icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(event()));
+    let tool = move |glyph: IconGlyph, at: usize, event: fn() -> ComposerEvent| icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(event()));
     let frame = view()
         .w_full()
         .rounded(radius::MD)

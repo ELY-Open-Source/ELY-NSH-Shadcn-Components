@@ -128,7 +128,7 @@ pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
                 .child(
                     button()
                         .label(Prop::bind(move || SharedString::from(props.fresh.with(|f| f.replace("{n}", &props.unread.get().to_string())))))
-                        .variant(ButtonVariant::Accent)
+                        .variant(ButtonVariant::Default)
                         .size(Size::Small)
                         .on_press(move || cx.emit(FeedEvent::Reveal)),
                 ),

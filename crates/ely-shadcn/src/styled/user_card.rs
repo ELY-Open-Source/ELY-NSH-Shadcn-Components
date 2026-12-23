@@ -6,7 +6,6 @@ use crate::{
     ButtonVariant, Size, StatusDotVariant, button,
     styled::{
         avatar::{AvatarVariant, avatar},
-        dialog::hatched,
         status_dot::status_dot,
         text::{measure, typeset},
     },
@@ -75,7 +74,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
         3 => StatusDotVariant::Offline,
         _ => StatusDotVariant::Online,
     };
-    let face = move |size: Size| view().p(stroke::BORDER).bg(color::card).child(avatar().name(props.name).src(props.src).variant(AvatarVariant::Square).size(size));
+    let face = move |size: Size| view().p(stroke::BORDER).bg(color::card).child(avatar().name(props.name).src(props.src).variant(AvatarVariant::Round).size(size));
     let who = move || {
         view()
             .gap(space::S1)
@@ -95,7 +94,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
         view()
             .flex_row()
             .gap(space::S2)
-            .child(view().flex_1().child(button().label(Prop::bind(move || word(3))).variant(ButtonVariant::Primary).on_press(move || cx.emit(UserCardEvent::Message))))
+            .child(view().flex_1().child(button().label(Prop::bind(move || word(3))).variant(ButtonVariant::Default).on_press(move || cx.emit(UserCardEvent::Message))))
             .child(view().flex_1().child(button().label(Prop::bind(move || word(4))).variant(ButtonVariant::Outline).on_press(move || cx.emit(UserCardEvent::Call))))
     };
     let room = signal(f32::INFINITY);
@@ -139,7 +138,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
                     .overflow_hidden()
                     .border_b(stroke::BORDER)
                     .border_color(color::foreground)
-                    .child(view().absolute().inset(space::S0).bind_transform(TransformKind::TranslateX, &arrive.interpolate(&[0.0, 1.0], &[-space::S16.0, 0.0])).child(hatched())),
+                    .child(view().absolute().inset(space::S0).bind_transform(TransformKind::TranslateX, &arrive.interpolate(&[0.0, 1.0], &[-space::S16.0, 0.0])).child(view().absolute().inset(space::S0).bg(color::muted))),
             )
             .child(
                 view()

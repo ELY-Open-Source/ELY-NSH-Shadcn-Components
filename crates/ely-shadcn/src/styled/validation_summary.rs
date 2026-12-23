@@ -120,7 +120,7 @@ pub fn ValidationSummary(props: ValidationSummaryProps, cx: Scope<ValidationSumm
                         .py(space::S2)
                         .bg(move || if banner() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                         .text_color(move || if banner() { color::primary_foreground() } else { color::destructive() })
-                        .child(icon().glyph(IconGlyph::Alert).variant(move || if banner() { IconVariant::Current } else { IconVariant::Accent }).size(Size::Small))
+                        .child(icon().glyph(IconGlyph::Alert).variant(move || if banner() { IconVariant::Current } else { IconVariant::Primary }).size(Size::Small))
                         .child(typeset(text(move || props.heading.with(|h| h.replace("{n}", &count().to_string()))), text::LABEL)),
                 )
                 .child(each(props.items, SharedString::clone, line))

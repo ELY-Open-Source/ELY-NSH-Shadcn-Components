@@ -253,7 +253,7 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
                         .label(props.label)
                         .items(props.modes)
                         .value(Prop::bind(move || mode.get()))
-                        .variant(SegmentedControlVariant::Solid)
+                        .variant(SegmentedControlVariant::Default)
                         .size(Size::Small)
                         .on_change(move |i: &u32| {
                             mode.set(*i);
@@ -265,7 +265,7 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
                     toggle_button()
                         .label(Prop::bind(move || word(1)))
                         .pressed(Prop::bind(move || frozen.get()))
-                        .variant(ToggleButtonVariant::Accent)
+                        .variant(ToggleButtonVariant::Outline)
                         .size(Size::Small)
                         .on_change(move |on: &bool| {
                             frozen.set(*on);

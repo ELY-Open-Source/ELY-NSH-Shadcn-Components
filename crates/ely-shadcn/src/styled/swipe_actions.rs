@@ -228,7 +228,7 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         .style_when(move || last.get().is_none(), |s| s.hidden())
         .child(view().w(space::S1).h(space::S6).bg(color::destructive))
         .child(typeset(text(move || last.get().map(|i| word(3).replace("{title}", &title(i))).unwrap_or_default()), text::BODY).flex_1().text_color(color::card_foreground))
-        .child(button().label(move || word(4)).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || {
+        .child(button().label(move || word(4)).variant(ButtonVariant::Default).size(Size::Small).on_press(move || {
             if let Some(i) = last.get_untracked() {
                 gone.update(|g| g.retain(|&n| n != i));
                 last.set(None);

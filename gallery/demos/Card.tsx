@@ -10,8 +10,8 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-6 px-2">
           <Card title={copy.module.title} body={copy.module.body} meta={copy.module.meta} action={copy.module.action} />
-          <Card title={copy.module.title} body={copy.module.body} meta={copy.module.meta} action={copy.module.action} variant="ink" />
-          <Card title={copy.module.title} body={copy.module.body} variant="rail">
+          <Card title={copy.module.title} body={copy.module.body} meta={copy.module.meta} action={copy.module.action} variant="muted" />
+          <Card title={copy.module.title} body={copy.module.body} variant="primary">
             <Tag label={copy.module.meta} />
           </Card>
         </View>

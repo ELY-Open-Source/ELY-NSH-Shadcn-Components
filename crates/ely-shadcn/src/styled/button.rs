@@ -1,40 +1,51 @@
-//! 0001 Button: `nsh_base::Button`'s behavior in the look of reference image 2.
+//! 0001 Button: a press target in shadcn's six looks and three heights, with an icon before its label.
 
 use nsh_core::prelude::*;
 
 use crate::{
-    Size, adaptive::{touch_min, touch_slop}, motion::state_transition,
-    tokens::{color, radius, size, space, stroke, text},
+    Size,
+    adaptive::{touch_min, touch_slop},
+    motion::control_transition,
+    styled::{
+        icon::{IconGlyph, icon},
+        look::{dimmed, raised, ringed},
+        text::typeset,
+    },
+    tokens::{color, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`Button`]; `outline` is the zero value.
+/// The look of a [`Button`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ButtonVariant {
-    /// Bone fill, ink border (image 2 LEARN MORE).
+    /// Filled in the primary color: the main action.
     #[default]
+    Default,
+    /// Filled in the destructive color: deletes or cannot be undone.
+    Destructive,
+    /// A border over the page.
     Outline,
-    /// Ink fill (image 2 CONFIRM ACTION).
-    Primary,
-    /// Accent fill (image 2 CREATE NEW).
-    Accent,
-    /// Muted border and text (image 2 CANCEL).
-    Quiet,
-    /// Alias 0006 LinkButton: underlined text, no fill or border.
+    /// A quiet fill.
+    Secondary,
+    /// No fill until a pointer is on it.
+    Ghost,
+    /// Alias 0006 LinkButton: text, underlined under a pointer.
     Link,
 }
 
 /// The props of [`Button`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ButtonProps {
-    /// The label, shown upper case.
+    /// The label.
     pub label: Prop<SharedString>,
+    /// An icon before the label.
+    pub icon: Prop<Option<IconGlyph>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ButtonVariant>,
-    /// The height: 32, 40 or 48 pt.
+    /// The height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn gray with a dashed border (R7).
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -46,87 +57,85 @@ pub enum ButtonEvent {
     Press,
 }
 
+/// How far a button sinks while pressed.
+const PRESSED: f32 = 0.98;
+
 /// The fill, border and text colors of `variant` at rest.
 pub(crate) fn colors(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor, AdaptiveColor) {
+    let clear = AdaptiveColor::TRANSPARENT;
     match variant {
-        ButtonVariant::Outline => (color::card(), color::border(), color::card_foreground()),
-        ButtonVariant::Primary => (color::primary(), color::primary(), color::primary_foreground()),
-        ButtonVariant::Accent => (color::primary(), color::primary(), color::primary_foreground()),
-        ButtonVariant::Quiet => (color::card(), color::muted_foreground(), color::muted_foreground()),
-        ButtonVariant::Link => (AdaptiveColor::TRANSPARENT, AdaptiveColor::TRANSPARENT, color::foreground()),
-    }
-}
-
-/// The fill and text colors of `variant` while pressed (R6).
-fn pressed(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor) {
-    match variant {
-        ButtonVariant::Primary => (color::primary(), color::primary_foreground()),
-        ButtonVariant::Link => (AdaptiveColor::TRANSPARENT, color::destructive()),
-        _ => (color::primary(), color::primary_foreground()),
+        ButtonVariant::Default => (color::primary(), clear, color::primary_foreground()),
+        ButtonVariant::Destructive => (color::destructive_fill(), clear, color::destructive_foreground()),
+        ButtonVariant::Outline => (raised(), color::input(), color::foreground()),
+        ButtonVariant::Secondary => (color::secondary(), clear, color::secondary_foreground()),
+        ButtonVariant::Ghost | ButtonVariant::Link => (clear, clear, color::foreground()),
     }
 }
 
 /// The fill of `variant` under a pointer.
 fn hovered(variant: ButtonVariant) -> AdaptiveColor {
     match variant {
-        ButtonVariant::Outline | ButtonVariant::Quiet => color::muted(),
-        _ => colors(variant).0,
+        ButtonVariant::Default | ButtonVariant::Destructive | ButtonVariant::Secondary => colors(variant).0.opacity(opacity::HOVER),
+        ButtonVariant::Outline | ButtonVariant::Ghost => color::accent(),
+        ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
     }
 }
 
-/// The height of a press target: 32, 40 or 48 pt.
+/// The height of a press target: 32, 36 or 40 pt.
 pub(crate) fn height(size: Size) -> Points {
     match size {
-        Size::Small => size::CONTROL,
-        Size::Default => size::CONTROL_LARGE,
-        Size::Large => space::S12,
+        Size::Small => size::CONTROL_SMALL,
+        Size::Default => size::CONTROL,
+        Size::Large => size::CONTROL_LARGE,
     }
 }
 
-/// The look of a press target in `variant`: fill, 2 pt border, label type, and its hover, press, focus and disabled states.
+/// The look of a press target in `variant`: fill, border, label type, and its hover, press, focus and disabled states.
 pub(crate) fn face<E: ComponentBuilder + Styled>(element: E, variant: impl Fn() -> ButtonVariant + Copy + 'static) -> E {
-    let label = text::LABEL;
-    let element = element
+    let element = typeset(element, text::LABEL)
         .rounded(radius::MD)
         .border(stroke::BORDER)
         .bg(move || colors(variant()).0)
         .border_color(move || colors(variant()).1)
         .text_color(move || colors(variant()).2)
-        .font_family(label.font)
-        .font_weight(FontWeight(label.weight))
-        .text_size(label.size)
-        .line_height(label.line_height)
+        .style_when(move || !matches!(variant(), ButtonVariant::Ghost | ButtonVariant::Link), |s| s.shadow(shadow::XS))
         .hover(|s| s.bg(move || hovered(variant())))
-        .active(|s| s.bg(move || pressed(variant()).0).border_color(move || pressed(variant()).0).text_color(move || pressed(variant()).1))
-        .focus(|s| s.border_color(color::ring))
-        .disabled_style(|s| s.bg(color::background).border(stroke::BORDER).border_dashed().border_color(color::muted_foreground).text_color(color::muted_foreground));
-    state_transition(element)
+        .active(|s| s.bg(move || hovered(variant())).scale(PRESSED))
+        .focus_visible(ringed)
+        .disabled_style(dimmed);
+    control_transition(element)
 }
 
-/// A press target labeled in upper case mono, in four looks and three sizes.
+/// A press target labeled in medium type.
 #[component]
 pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
-    let variant = props.variant;
+    let (variant, size) = (props.variant, props.size);
     let button = nsh_base::button()
         .disabled(props.disabled)
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(props.size.get()))))
+        .accessibility_label(move || Some(props.label.get()))
+        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
         .on_press(move || cx.emit(ButtonEvent::Press))
+        .group()
         .flex_row()
         .items_center()
         .justify_center()
-        .h(move || height(props.size.get()));
+        .gap(space::S2)
+        .h(move || height(size.get()))
+        .px(move || match size.get() {
+            Size::Small => space::S3,
+            Size::Default => space::S4,
+            Size::Large => space::S6,
+        });
+    let underline = move || if variant.get() == ButtonVariant::Link { color::foreground() } else { AdaptiveColor::TRANSPARENT };
     face(button, move || variant.get())
+        .child(dynamic(move || props.icon.get().map(|glyph| icon().glyph(glyph).size(Size::Small))))
         .child(
-            view()
-                .h_full()
-                .justify_center()
-                .px(move || if props.size.get() == Size::Small { space::S3 } else { space::S4 })
-                .child(
-                    text(props.label)
-                        .number_of_lines(1)
-                        .underline()
-                        .text_decoration_color(move || if variant.get() == ButtonVariant::Link { colors(ButtonVariant::Link).2 } else { AdaptiveColor::TRANSPARENT }),
-                ),
+            text(props.label)
+                .number_of_lines(1)
+                .underline()
+                .underline_offset(space::S1)
+                .text_decoration_color(AdaptiveColor::TRANSPARENT)
+                .group_hover(move |s| s.text_decoration_color(underline)),
         )
 }

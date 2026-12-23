@@ -81,7 +81,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             let key = icon_button()
                 .glyph(IconGlyph::ArrowRight)
                 .label(Prop::bind(move || SharedString::from(props.shift.with(|s| s.replace("{card}", &name(i)).replace("{column}", &title(to))))))
-                .variant(IconButtonVariant::Quiet)
+                .variant(IconButtonVariant::Ghost)
                 .size(Size::Small)
                 .on_press(move || shift(i, to));
             view().rotate(Radians(if back { std::f32::consts::PI } else { 0.0 })).child(key)
@@ -146,7 +146,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
                     view().gap(space::S2).children(here.into_iter().map(move |i| card(i, c))).into_element()
                 }
             }))
-            .child(dynamic(move || (!props.add.with(|a| a.is_empty())).then(|| button().label(props.add).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(KanbanEvent::Add(c as u32))))))
+            .child(dynamic(move || (!props.add.with(|a| a.is_empty())).then(|| button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(KanbanEvent::Add(c as u32))))))
     };
     scroll()
         .horizontal()

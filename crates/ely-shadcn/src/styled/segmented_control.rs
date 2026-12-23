@@ -1,29 +1,34 @@
-//! 0033 SegmentedControl: segments in one frame, an ink block sliding and stretching under the chosen one (reference image 2 segment rows, image 4 mode switch).
+//! 0033 SegmentedControl: segments on one track, a raised thumb springing under the chosen one.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{button::height, text::measure, text_field::caption},
-    tokens::{color, motion, radius, space, stroke, text},
+    motion::{spring, state_transition},
+    styled::{
+        button::height,
+        look::{dimmed, raised, ringed},
+        text::{measure, typeset},
+        text_field::caption,
+    },
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`SegmentedControl`]; `outline` is the zero value.
+/// The look of a [`SegmentedControl`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SegmentedControlVariant {
-    /// An ink frame; the chosen segment turns ink.
+    /// A muted track; the chosen segment is raised off it.
     #[default]
+    Default,
+    /// Joined segments in one border; the chosen one is filled.
     Outline,
-    /// A muted track; the chosen segment is a framed card on it.
-    Solid,
 }
 
 /// The props of [`SegmentedControl`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SegmentedControlProps {
-    /// The heading above it, shown upper case; screen readers name the group by it.
+    /// The heading above it; screen readers name the group by it.
     pub label: Prop<SharedString>,
     /// The segments' labels, in order.
     #[prop(default)]
@@ -34,10 +39,10 @@ pub struct SegmentedControlProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<SegmentedControlVariant>,
-    /// The height: 32, 24 or 40 pt.
+    /// The height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No choosing; drawn gray.
+    /// No choosing.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -50,22 +55,36 @@ pub enum SegmentedControlEvent {
     Change(u32),
 }
 
-/// Segments the arrow keys move through and choose, narrowing to the width given; the block slides and stretches to the chosen one over `BASE`.
+/// How far the thumb of a track stands from the track's edges.
+const INSET: Points = space::S1;
+
+/// Segments the arrow keys move through and choose, narrowing to the width given; the thumb springs and stretches to the chosen one.
 #[component]
 pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControlEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
-    let solid = move || variant.get() == SegmentedControlVariant::Solid;
+    let outline = move || variant.get() == SegmentedControlVariant::Outline;
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let wide = signal(0.0_f32);
     let frames = signal(Vec::<(f32, f32)>::new());
-    let (shift, stretch) = (animated_value(0.0), animated_value(0.0));
+    let thumb = signal((0.0_f32, 0.0_f32));
+    let (shift, stretch) = (animated_value(0.0), animated_value(1.0));
     effect(move || {
         let (x, w) = frames.with(|f| f.get(chosen.get() as usize).copied().unwrap_or_default());
-        animate(&shift, x, motion::BASE, motion::OUT);
-        animate(&stretch, if wide.get() > 0.0 { w / wide.get() } else { 0.0 }, motion::BASE, motion::OUT);
+        let (_, before) = thumb.get_untracked();
+        if (x, w) == thumb.get_untracked() || w <= 0.0 {
+            return;
+        }
+        thumb.set((x, w));
+        if before > 0.0 {
+            stretch.set(before / w);
+            spring(&shift, x, motion::SNAP);
+        } else {
+            shift.set(x);
+        }
+        spring(&stretch, 1.0, motion::SNAP);
     });
-    let inner = move || touch_height(height(size.get())) - stroke::BORDER - stroke::BORDER;
+    let inset = move || if outline() { space::S0 } else { INSET };
+    let inner = move || touch_height(height(size.get()) - inset() * 2.0 - stroke::BORDER * 2.0);
     let label = text::LABEL;
     let widest = signal(0.0_f32);
     effect(move || widest.set(props.items.with(|v| v.iter().map(|w| measure(w, label)).fold(0.0, f32::max))));
@@ -74,24 +93,13 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
         if room.get() > 0.0 && room.get() < (widest.get() + space::S3.0 * 2.0) * props.items.with(Vec::len) as f32 {
             space::S1
         } else if size.get() == Size::Small {
-            space::S2
+            space::S2_5
         } else {
             space::S3
         }
     };
     let segment = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let on = move || chosen.get() as usize == index.get();
-        let ink = move || {
-            if disabled.get() {
-                color::muted_foreground()
-            } else if on() && !solid() {
-                color::primary_foreground()
-            } else if on() {
-                color::foreground()
-            } else {
-                color::muted_foreground()
-            }
-        };
         state_transition(
             nsh_base::radio()
                 .checked(move || on())
@@ -104,7 +112,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 })
                 .flex_grow(1.0)
                 .flex_shrink(1.0)
-                .min_w(move || px(name.with(|n| measure(n, label)) + pad().0 * 2.0 + stroke::BORDER.0))
+                .min_w(move || px(name.with(|n| measure(n, label)) + pad().0 * 2.0 + stroke::BORDER.0 * 2.0))
                 .h(inner)
                 .on_layout(move |frame: &Bounds<Points>| {
                     let at = index.get_untracked();
@@ -118,19 +126,13 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 .items_center()
                 .justify_center()
                 .px(pad)
-                .border_l(move || if index.get() > 0 && !solid() { stroke::BORDER } else { space::S0 })
-                .border_color(color::border)
-                .text_color(ink)
-                .hover(move |s| s.text_color(move || if on() && !solid() { color::primary_foreground() } else { color::foreground() }))
-                .focus_visible(|s| s.text_color(color::ring))
-                .child(
-                    text(name)
-                        .number_of_lines(1)
-                        .font_family(label.font)
-                        .font_weight(FontWeight(label.weight))
-                        .text_size(label.size)
-                        ,
-                ),
+                .rounded(radius::MD)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed)
+                .child(typeset(text(name).number_of_lines(1), label)),
         )
     };
     let block = view()
@@ -138,38 +140,24 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
         .top(space::S0)
         .left(space::S0)
         .h(inner)
-        .w(move || px(wide.get()))
+        .w(move || px(thumb.get().1))
         .origin_left()
-        .bg(move || {
-            if disabled.get() {
-                color::muted()
-            } else if solid() {
-                color::card()
-            } else {
-                color::primary()
-            }
-        })
-        .border(move || if solid() { stroke::BORDER } else { space::S0 })
-        .border_color(color::foreground)
-        .rounded(move || if solid() { radius::SM } else { radius::NONE })
+        .rounded(radius::MD)
+        .bg(move || if outline() { color::accent() } else { raised() })
+        .style_when(move || !outline(), |s| s.shadow(shadow::SM))
         .bind_transform(TransformKind::TranslateX, &shift)
         .bind_transform(TransformKind::ScaleX, &stretch);
     view().gap(space::S2).flex_shrink(1.0).min_h(auto()).child(caption(text(props.label).number_of_lines(1))).child(
         view()
-            .rounded(radius::MD)
+            .self_start()
+            .max_w(relative(1.0))
+            .p(inset)
+            .rounded(radius::LG)
             .border(stroke::BORDER)
-            .border_color(move || {
-                if disabled.get() {
-                    color::muted_foreground()
-                } else if solid() {
-                    color::muted()
-                } else {
-                    color::foreground()
-                }
-            })
-            .bg(move || if solid() { color::muted() } else { color::card() })
-            .overflow_hidden()
-            .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0 - stroke::BORDER.0 * 2.0))
+            .border_color(move || if outline() { color::input() } else { AdaptiveColor::TRANSPARENT })
+            .bg(move || if outline() { raised() } else { color::muted() })
+            .style_when(move || disabled.get(), dimmed)
+            .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0 - (inset() + stroke::BORDER).0 * 2.0))
             .child(
                 scroll().horizontal().child(
                     nsh_base::radio_group()
@@ -177,7 +165,6 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                         .relative()
                         .flex_row()
                         .min_w(relative(1.0))
-                        .on_layout(move |frame: &Bounds<Points>| wide.set(frame.size.width.0))
                         .child(block)
                         .child(each(props.items, SharedString::clone, segment)),
                 ),

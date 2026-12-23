@@ -70,7 +70,7 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .border_color(color::foreground)
         .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary))
         .child(typeset(text(props.title), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground))
-        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(DrawerEvent::Close)));
+        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(DrawerEvent::Close)));
     nsh_base::sheet()
         .open(move || Some(props.open.get()))
         .side(side)

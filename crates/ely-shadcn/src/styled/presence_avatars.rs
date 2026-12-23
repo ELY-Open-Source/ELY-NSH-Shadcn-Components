@@ -123,7 +123,7 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
                     .bg(color::background)
                     .rounded(radius::SM)
                     .style_when(move || status(i) == 3, |s| s.opacity(0.5))
-                    .child(avatar().name(move || name(i)).variant(AvatarVariant::Square).size(props.size))
+                    .child(avatar().name(move || name(i)).variant(AvatarVariant::Round).size(props.size))
                     .child(when(move || !roster(), move || view().absolute().right(-stroke::BORDER).bottom(-stroke::BORDER).size(space::S2).border(stroke::BORDER).border_color(color::background).bg(move || corner(status(i))))),
             )
             .child(when(roster, move || {

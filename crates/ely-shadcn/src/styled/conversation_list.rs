@@ -116,7 +116,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
                     .items_center()
                     .gap(space::S2)
                     .child(typeset(text(move || preview(i)), text::BODY).flex_1().number_of_lines(1).text_color(faint))
-                    .child(when(move || unread(i) > 0, move || view().bind_transform(TransformKind::Scale, &pop).child(badge().label(move || SharedString::from(unread(i).to_string())).variant(move || if muted() { BadgeVariant::Outline } else { BadgeVariant::Accent }).size(Size::Small))))
+                    .child(when(move || unread(i) > 0, move || view().bind_transform(TransformKind::Scale, &pop).child(badge().label(move || SharedString::from(unread(i).to_string())).variant(move || if muted() { BadgeVariant::Outline } else { BadgeVariant::Default }).size(Size::Small))))
             }));
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(SharedString::from(said())))
@@ -142,7 +142,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
                 if dense() {
                     view().size(space::S2).bg(move || if unread(i) > 0 { color::primary() } else { color::border() }).into_element()
                 } else {
-                    avatar().name(move || name(i)).variant(AvatarVariant::Square).size(Size::Default).into_element()
+                    avatar().name(move || name(i)).variant(AvatarVariant::Round).size(Size::Default).into_element()
                 }
             }))
             .child(lines)

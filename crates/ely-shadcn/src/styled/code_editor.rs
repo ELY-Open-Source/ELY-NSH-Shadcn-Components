@@ -122,7 +122,7 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
             .bind_opacity(&stamp)
             .bind_transform(TransformKind::TranslateX, &stamp.interpolate(&[0.0, 1.0], &[space::S4.0, 0.0]))
     };
-    let copier = move |quiet: bool| copy_button().value(move || SharedString::from(source.get())).label(move || word(2)).variant(if quiet { CopyButtonVariant::Quiet } else { CopyButtonVariant::Outline }).size(Size::Small).on_copy(copied);
+    let copier = move |quiet: bool| copy_button().value(move || SharedString::from(source.get())).label(move || word(2)).variant(if quiet { CopyButtonVariant::Ghost } else { CopyButtonVariant::Outline }).size(Size::Small).on_copy(copied);
     view()
         .w_full()
         .rounded(radius::MD)

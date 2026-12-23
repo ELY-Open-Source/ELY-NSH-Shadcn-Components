@@ -114,7 +114,7 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             .bind_transform(TransformKind::Scale, &enter.interpolate(&[0.0, 1.0], &[0.96, 1.0]))
             .child(dynamic(move || {
                 if source(i).is_empty() {
-                    avatar().name(move || name(i)).variant(AvatarVariant::Ink).size(if large { Size::Large } else { Size::Default }).into_element()
+                    avatar().name(move || name(i)).variant(AvatarVariant::Solid).size(if large { Size::Large } else { Size::Default }).into_element()
                 } else {
                     video(move || source(i).to_string()).absolute().inset(space::S0).muted(true).repeat(true).into_element()
                 }
@@ -140,7 +140,7 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
                     icon_button()
                         .glyph(IconGlyph::Pin)
                         .label(Prop::bind(move || SharedString::from(format!("{} {}", if pinned.get() == Some(i) { word(3) } else { word(2) }, name(i)))))
-                        .variant(IconButtonVariant::Quiet)
+                        .variant(IconButtonVariant::Ghost)
                         .size(Size::Small)
                         .on_press(move || {
                             let on = pinned.get_untracked() != Some(i);

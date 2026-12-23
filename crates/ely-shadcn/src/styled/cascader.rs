@@ -9,7 +9,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        select::{glyph_size, popup, popup_away, turn},
+        look::{popup, popup_away, turn},
         text_field::{caption, field_height},
         tree_select::{find, picker, shown},
     },
@@ -197,7 +197,7 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
                     .accessibility_label(move || Some(props.label.get()))
                     .focus(|s| s.border_color(color::ring))
                     .child(shown(text(move || if path.with(|s| s.is_empty()) { props.placeholder.get() } else { path.get() }).number_of_lines(1), size.get(), move || chosen.with(Vec::is_empty), props.disabled))
-                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(move || glyph_size(size.get())))),
+                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))),
             )
             .child(columns())
     });

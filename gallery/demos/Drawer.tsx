@@ -14,7 +14,7 @@ export function Demo() {
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap gap-3">
-          <Button label={copy.drawer.open} variant="primary" onPress={() => side.set("right")} />
+          <Button label={copy.drawer.open} variant="default" onPress={() => side.set("right")} />
           <Button label={copy.drawer.open} variant="outline" onPress={() => side.set("left")} />
           <Button label={copy.sheet.open} variant="outline" onPress={() => side.set("bottom")} />
         </View>
@@ -26,7 +26,7 @@ export function Demo() {
             <Text class="font-mono text-xs text-foreground">{VALUES[i]}</Text>
           </View>
         ))}
-        <Button label={copy.drawer.action} variant="primary" onPress={close} />
+        <Button label={copy.drawer.action} variant="default" onPress={close} />
       </Drawer>
       <Drawer open={side() === "bottom"} title={copy.sheet.title} close={copy.drawer.close_a11y} grabber={copy.sheet.grabber_a11y} variant="bottom" onClose={close}>
         <Text class="text-sm text-foreground">{copy.sheet.body}</Text>

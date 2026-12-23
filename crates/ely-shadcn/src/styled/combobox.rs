@@ -8,7 +8,7 @@ use crate::{
     adaptive::{touch_height, touch_slop},
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        select::{ROW, glyph_size, turn, heading, popup, popup_away, row},
+        look::{ROW, heading, popup, popup_away, row, turn},
         text_field::{caption, entry_type, field_box, field_height},
     },
     tokens::{color, space, text},
@@ -98,7 +98,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
             .trigger_button(
                 view()
                     .hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))
-                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(move || glyph_size(size.get())))),
+                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))),
             )
             .empty(
                 text(props.empty)

@@ -11,8 +11,8 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <ProgressBar label={copy.progress.label} value={value()} format={copy.progress.value} />
-          <ProgressBar label={copy.progress.label} value={value()} format={copy.progress.value} variant="cells" />
-          <ProgressBar label={copy.progress.scan} variant="scan" />
+          <ProgressBar label={copy.progress.label} value={value()} format={copy.progress.value} variant="segments" />
+          <ProgressBar label={copy.progress.scan} variant="indeterminate" />
           <Button label={copy.progress.label} variant="outline" onPress={() => value.set((value() + 20) % 120)} />
         </View>
       </Section>

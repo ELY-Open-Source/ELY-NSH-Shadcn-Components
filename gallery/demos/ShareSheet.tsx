@@ -14,7 +14,7 @@ export function Demo() {
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="gap-4 items-start">
-          <Button label={s.title} variant="primary" onPress={() => open.set(true)} />
+          <Button label={s.title} variant="default" onPress={() => open.set(true)} />
           <ShareSheet title={s.title} targets={TARGETS} link={s.link} labels={LABELS} variant="inline" />
         </View>
       </Section>

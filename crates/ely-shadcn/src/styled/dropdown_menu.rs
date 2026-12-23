@@ -6,7 +6,7 @@ use crate::{
     Size,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, select::{popup, popup_away}, text::typeset},
+    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 

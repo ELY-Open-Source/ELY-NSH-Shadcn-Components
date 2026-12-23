@@ -333,8 +333,8 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         .gap(space::S1)
         .child(caption(text(props.label).number_of_lines(1)).flex_1())
         .child(typeset(text(move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0)), text::LABEL).text_color(color::muted_foreground))
-        .child(icon_button().glyph(IconGlyph::Grid).label(move || word(3)).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len())))
-        .child(icon_button().glyph(IconGlyph::Trash).label(move || word(1)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || chosen.get().is_none())).on_press(remove))
+        .child(icon_button().glyph(IconGlyph::Grid).label(move || word(3)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len())))
+        .child(icon_button().glyph(IconGlyph::Trash).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || chosen.get().is_none())).on_press(remove))
         .child(icon_button().glyph(IconGlyph::Plus).label(move || word(0)).variant(IconButtonVariant::Outline).size(Size::Small).on_press(add));
     view()
         .w_full()

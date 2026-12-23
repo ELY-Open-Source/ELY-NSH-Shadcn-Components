@@ -189,7 +189,7 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
                 .label(props.label)
                 .items(props.modes)
                 .value(Prop::bind(move || mode.get()))
-                .variant(SegmentedControlVariant::Solid)
+                .variant(SegmentedControlVariant::Default)
                 .size(Size::Small)
                 .on_change(move |i: &u32| {
                     mode.set(*i);
@@ -219,7 +219,7 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
                             .label(Prop::bind(move || word(0)))
                             .positions(Prop::bind(move || (1..=4).map(|o: u32| SharedString::from(o.to_string())).collect::<Vec<_>>()))
                             .value(Prop::bind(move || octaves.get() - 1))
-                            .variant(Prop::bind(move || if ink() { SteppedKnobVariant::Inverse } else { SteppedKnobVariant::Outline }))
+                            .variant(Prop::bind(move || if ink() { SteppedKnobVariant::Filled } else { SteppedKnobVariant::Default }))
                             .size(props.size)
                             .on_change(move |i: &u32| {
                                 octaves.set(i + 1);
@@ -235,7 +235,7 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
                             .min(0.05)
                             .max(1.0)
                             .step(0.05)
-                            .variant(Prop::bind(move || if ink() { KnobVariant::Inverse } else { KnobVariant::Outline }))
+                            .variant(Prop::bind(move || if ink() { KnobVariant::Filled } else { KnobVariant::Default }))
                             .size(props.size)
                             .on_change(move |g: &f32| {
                                 gate.set(*g);

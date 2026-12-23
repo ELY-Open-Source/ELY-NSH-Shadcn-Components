@@ -5,7 +5,7 @@ import { copy, fill } from "../copy/controls";
 import { Section } from "../section";
 
 /** A knob with its readout below. */
-function Labeled(props: { label: string; variant?: "outline" | "inverse"; size?: "small" | "default" | "large"; disabled?: boolean }) {
+function Labeled(props: { label: string; variant?: "default" | "filled"; size?: "small" | "default" | "large"; disabled?: boolean }) {
   const value = signal(0.5);
   return (
     <View class="items-center gap-2">
@@ -29,7 +29,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           <Labeled label={copy.knob.gain} />
-          <Labeled label={copy.knob.reso} variant="inverse" />
+          <Labeled label={copy.knob.reso} variant="filled" />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>

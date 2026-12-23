@@ -12,7 +12,7 @@ use crate::{
     adaptive::touch_height,
     menu_item,
     motion::{animate, state_transition},
-    styled::{select::{popup, popup_away}, text::typeset},
+    styled::{look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -125,7 +125,7 @@ pub fn TrayMenu(props: TrayMenuProps, cx: Scope<TrayMenuEvent>) -> impl IntoElem
                     .child(
                         menu_item()
                             .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
-                            .variant(if last { MenuItemVariant::Destructive } else { MenuItemVariant::Plain })
+                            .variant(if last { MenuItemVariant::Destructive } else { MenuItemVariant::Default })
                             .on_select(move || cx.emit(TrayMenuEvent::Select(i as u32))),
                     )
             }))

@@ -237,7 +237,7 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
         icon_button()
             .glyph(glyph)
             .label(Prop::bind(move || word(name)))
-            .variant(Prop::bind(move || if mode.get() == m && m != STOP { IconButtonVariant::Accent } else { IconButtonVariant::Outline }))
+            .variant(Prop::bind(move || if mode.get() == m && m != STOP { IconButtonVariant::Primary } else { IconButtonVariant::Outline }))
             .on_press(move || go(m))
     };
     let deck = state_transition(view())
@@ -275,7 +275,7 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
                         .label(props.label)
                         .items(props.speeds)
                         .value(Prop::bind(move || speed.get()))
-                        .variant(SegmentedControlVariant::Solid)
+                        .variant(SegmentedControlVariant::Default)
                         .size(Size::Small)
                         .on_change(move |i: &u32| {
                             let pos = now_at();

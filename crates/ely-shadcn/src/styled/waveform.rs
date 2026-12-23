@@ -274,7 +274,7 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
         .child(view().absolute().top(space::S0).h_full().w(stroke::BORDER).bg(lit).bind_transform(TransformKind::TranslateX, &head))
         .child(view().absolute().left(space::S0).right(space::S0).top(move || px(tall() / 2.0)).h(stroke::BORDER).bg(move || if ink() { color::border() } else { color::border() }));
     let readout = move || region.get().map(|(s, e)| SharedString::from(word(1).replace("{start}", &clock((s * length()) as f64)).replace("{end}", &clock((e * length()) as f64))));
-    let quiet = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || rezoom(by));
+    let quiet = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || rezoom(by));
     view()
         .w_full()
         .gap(space::S2)

@@ -106,7 +106,7 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
                 kbd()
                     .keys(move || props.keys.with(|k| k.get(i).map(|c| c.split('+').map(|p| SharedString::from(p.trim().to_string())).collect::<Vec<_>>()).unwrap_or_default()))
                     .action(move || props.actions.with(|a| a.get(i).cloned().unwrap_or_default()))
-                    .variant(move || if on() { KbdVariant::Ink } else { KbdVariant::Outline }),
+                    .variant(move || if on() { KbdVariant::Default } else { KbdVariant::Outline }),
             )
     };
     let group = move |g: usize| {

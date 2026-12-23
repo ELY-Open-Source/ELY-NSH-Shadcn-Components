@@ -13,7 +13,7 @@ export function Demo() {
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap gap-3">
-          <Button label={copy.actionsheet.open} variant="primary" onPress={() => open.set("grouped")} />
+          <Button label={copy.actionsheet.open} variant="default" onPress={() => open.set("grouped")} />
           <Button label={copy.actionsheet.open} variant="outline" onPress={() => open.set("joined")} />
         </View>
       </Section>

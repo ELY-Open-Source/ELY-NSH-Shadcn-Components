@@ -109,14 +109,14 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
                 .child(
                     button()
                         .label(props.back)
-                        .variant(ButtonVariant::Quiet)
+                        .variant(ButtonVariant::Ghost)
                         .disabled(Prop::bind(move || at.get() == 0))
                         .on_press(move || go(at.get_untracked().saturating_sub(1))),
                 )
                 .child(
                     button()
                         .label(Prop::bind(move || if last() { props.finish.get() } else { props.next.get() }))
-                        .variant(Prop::bind(move || if last() { ButtonVariant::Accent } else { ButtonVariant::Primary }))
+                        .variant(ButtonVariant::Default)
                         .on_press(move || if last() { cx.emit(FormWizardEvent::Finish) } else { go(at.get_untracked() + 1) }),
                 ),
         )

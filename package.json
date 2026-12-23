@@ -1,0 +1,9 @@
+{
+  "name": "ely-nsh-shadcn-site",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.28.3",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

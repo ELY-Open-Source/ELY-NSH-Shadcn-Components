@@ -10,12 +10,12 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <View class="flex-row items-center">
-            <Tag label={copy.spacer.start} variant="ink" />
+            <Tag label={copy.spacer.start} variant="primary" />
             <Spacer />
             <Tag label={copy.spacer.end} />
           </View>
           <View class="flex-row items-center">
-            <Tag label={copy.spacer.start} variant="ink" />
+            <Tag label={copy.spacer.start} variant="primary" />
             <Spacer variant="dimension" />
             <Tag label={copy.spacer.end} />
           </View>

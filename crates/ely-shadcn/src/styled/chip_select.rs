@@ -20,7 +20,7 @@ pub enum ChipSelectVariant {
     #[default]
     Outline,
     /// Chosen chips turn vermilion.
-    Accent,
+    Solid,
 }
 
 /// The props of [`ChipSelect`].
@@ -74,7 +74,7 @@ pub fn ChipSelect(props: ChipSelectProps, cx: Scope<ChipSelectEvent>) -> impl In
         effect(move || animate(&check, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
         let fill = move || match variant.get() {
             ChipSelectVariant::Outline => (color::primary(), color::primary_foreground()),
-            ChipSelectVariant::Accent => (color::primary(), color::primary_foreground()),
+            ChipSelectVariant::Solid => (color::primary(), color::primary_foreground()),
         };
         state_transition(
             nsh_base::toggle()

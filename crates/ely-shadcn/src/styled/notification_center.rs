@@ -6,7 +6,7 @@ use crate::{
     ButtonVariant, NotificationVariant, Size, button, notification,
     adaptive::touch_height,
     motion::state_transition,
-    styled::{icon::{IconGlyph, icon}, select::{popup, popup_away}, text::typeset},
+    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -80,11 +80,11 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
                     .border_b(stroke::BORDER)
                     .border_color(color::foreground)
                     .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
-                    .child(button().label(Prop::bind(move || action(0))).variant(ButtonVariant::Quiet).size(Size::Small).disabled(move || unread() == 0).on_press(move || {
+                    .child(button().label(Prop::bind(move || action(0))).variant(ButtonVariant::Ghost).size(Size::Small).disabled(move || unread() == 0).on_press(move || {
                         read.set(live());
                         cx.emit(NotificationCenterEvent::MarkAll);
                     }))
-                    .child(button().label(Prop::bind(move || action(1))).variant(ButtonVariant::Quiet).size(Size::Small).disabled(move || live().is_empty()).on_press(move || {
+                    .child(button().label(Prop::bind(move || action(1))).variant(ButtonVariant::Ghost).size(Size::Small).disabled(move || live().is_empty()).on_press(move || {
                         gone.set((0..props.items.with(Vec::len)).collect());
                         cx.emit(NotificationCenterEvent::Clear);
                     })),

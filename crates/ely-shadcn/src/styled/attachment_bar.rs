@@ -117,7 +117,7 @@ pub fn AttachmentBar(props: AttachmentBarProps, cx: Scope<AttachmentBarEvent>) -
                             icon_button()
                                 .glyph(IconGlyph::Close)
                                 .label(Prop::bind(move || SharedString::from(name(1).replace("{name}", &file()))))
-                                .variant(IconButtonVariant::Quiet)
+                                .variant(IconButtonVariant::Ghost)
                                 .size(Size::Small)
                                 .on_press(move || {
                                     animate(&squeeze, 0.0, motion::FAST, motion::IN);

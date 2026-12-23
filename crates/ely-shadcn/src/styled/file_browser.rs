@@ -113,7 +113,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         icon_button()
             .glyph(if as_grid { IconGlyph::Grid } else { IconGlyph::Menu })
             .label(Prop::bind(move || name(if as_grid { 3 } else { 2 })))
-            .variant(Prop::bind(move || if grid.get() == as_grid { IconButtonVariant::Primary } else { IconButtonVariant::Quiet }))
+            .variant(Prop::bind(move || if grid.get() == as_grid { IconButtonVariant::Primary } else { IconButtonVariant::Ghost }))
             .size(Size::Small)
             .on_press(move || grid.set(as_grid))
     };
@@ -135,7 +135,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         let r = k.saturating_sub(folders);
         let title = if folder { props.folders.with(|f| f.get(k).cloned().unwrap_or_default()) } else { cell(r, 0) };
         let press = move || if folder { cx.emit(FileBrowserEvent::Enter(k as u32)) } else { cx.emit(FileBrowserEvent::Open(r as u32)) };
-        let glyph = icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Accent } else { IconVariant::Muted }).size(Size::Small);
+        let glyph = icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Primary } else { IconVariant::Muted }).size(Size::Small);
         let detail = move |c: usize| typeset(text(if folder || c == 0 { SharedString::default() } else if c == 1 { size(r) } else { cell(r, c) }), text::CAPTION).text_color(color::muted_foreground).flex_1().number_of_lines(1);
         let stamp = view()
             .w_full()
@@ -146,7 +146,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
             .border(stroke::BORDER)
             .border_color(color::border)
             .bg(color::muted)
-            .child(icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Accent } else { IconVariant::Current }).size(Size::Large))
+            .child(icon().glyph(if folder { IconGlyph::Folder } else { IconGlyph::File }).variant(if folder { IconVariant::Primary } else { IconVariant::Current }).size(Size::Large))
             .child(typeset(text(if folder { String::new() } else { extension(&title) }), text::CAPTION).text_color(color::muted_foreground));
         state_transition(nsh_base::button())
             .accessibility_label(Some(title.clone()))

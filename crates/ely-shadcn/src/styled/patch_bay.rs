@@ -200,7 +200,7 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(move || if ink() { color::card() } else { color::card() })
-        .child(view().flex_row().justify_between().items_center().gap(space::S4).child(legend(0)).child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || word(4))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || {
+        .child(view().flex_row().justify_between().items_center().gap(space::S4).child(legend(0)).child(icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || word(4))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || {
             links.set(Vec::new());
             armed.set(None);
             newest.set(None);

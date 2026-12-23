@@ -265,7 +265,7 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
                         .label(props.label)
                         .items(props.modes)
                         .value(Prop::bind(move || mode.get()))
-                        .variant(SegmentedControlVariant::Solid)
+                        .variant(SegmentedControlVariant::Default)
                         .size(Size::Small)
                         .on_change(move |i: &u32| {
                             mode.set(*i);

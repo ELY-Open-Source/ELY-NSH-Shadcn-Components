@@ -15,9 +15,9 @@ use crate::{
 pub enum DrumPadVariant {
     /// Bone pads lighting in accent.
     #[default]
-    Rubber,
+    Default,
     /// Ink pads lighting in signal color.
-    Ink,
+    Filled,
 }
 
 /// The props of [`DrumPad`].
@@ -64,7 +64,7 @@ pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let name = move |i: usize| props.pads.with(|p| p.get(i).cloned().unwrap_or_default());
     let last = signal(None::<(usize, u32)>);
-    let ink = move || props.variant.get() == DrumPadVariant::Ink;
+    let ink = move || props.variant.get() == DrumPadVariant::Filled;
     let lit = move || if ink() { color::success() } else { color::primary() };
     let (focused, strike) = (signal(0_u32), signal(None::<(usize, u64)>));
     effect(move || {

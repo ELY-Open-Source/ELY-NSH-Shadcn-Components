@@ -25,10 +25,10 @@ fn presses_report_unless_disabled() {
 }
 
 #[test]
-fn touch_idiom_widens_a_40pt_button_to_44pt() {
+fn touch_idiom_widens_a_36pt_button_to_44pt() {
     let (app, seen) = start::<Probe>();
     let tall = slop(&app, &seen, "tall");
-    assert_eq!((tall.top, tall.bottom), (px(2.0), px(2.0)));
+    assert_eq!((tall.top, tall.bottom), (px(4.0), px(4.0)));
 }
 
 #[test]

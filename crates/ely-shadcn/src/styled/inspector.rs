@@ -6,7 +6,7 @@ use crate::{
     IconGlyph, Size, icon,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{dialog::hatched, text::typeset},
+    styled::{text::typeset},
     tokens::{color, motion, size, space, stroke, text},
 };
 
@@ -158,7 +158,7 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
                     .items_center()
                     .justify_center()
                     .p(space::S4)
-                    .child(hatched())
+                    .child(view().absolute().inset(space::S0).bg(color::muted))
                     .child(typeset(text(props.empty), text::BODY).text_center().px(space::S2).bg(color::card).text_color(color::muted_foreground))
                     .into_element()
             } else {

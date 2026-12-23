@@ -6,7 +6,7 @@ use crate::{
     ButtonVariant, Size, button,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{select::{popup, popup_away}, text::typeset},
+    styled::{look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -90,12 +90,12 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap(space::S2)
-                    .child(view().flex_1().items_start().child(button().label(Prop::bind(move || key(2))).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {
+                    .child(view().flex_1().items_start().child(button().label(Prop::bind(move || key(2))).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                         at.set(None);
                         cx.emit(TourEvent::Skip);
                     })))
                     .child(button().label(Prop::bind(move || key(0))).variant(ButtonVariant::Outline).size(Size::Small).disabled(move || i == 0).on_press(move || go(i.saturating_sub(1))))
-                    .child(button().label(Prop::bind(move || if last() { key(3) } else { key(1) })).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || {
+                    .child(button().label(Prop::bind(move || if last() { key(3) } else { key(1) })).variant(ButtonVariant::Default).size(Size::Small).on_press(move || {
                         if last() {
                             at.set(None);
                             cx.emit(TourEvent::Finish);
@@ -143,7 +143,7 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
     view()
         .w_full()
         .gap(space::S3)
-        .child(view().self_start().child(button().label(props.start).variant(ButtonVariant::Primary).on_press(move || go(0))))
+        .child(view().self_start().child(button().label(props.start).variant(ButtonVariant::Default).on_press(move || go(0))))
         .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S3).children((0..total()).map(stop))))
         .child(view().h(stroke::BORDER).bg(color::border).child(view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &progress)))
 }

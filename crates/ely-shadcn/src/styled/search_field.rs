@@ -20,7 +20,7 @@ pub enum SearchFieldVariant {
     #[default]
     Outline,
     /// A borderless row over a hairline, at the top of a palette or list (image 3 COMMANDPALETTE).
-    Quiet,
+    Ghost,
 }
 
 /// The props of [`SearchField`].
@@ -64,7 +64,7 @@ pub enum SearchFieldEvent {
 #[component]
 pub fn SearchField(props: SearchFieldProps, cx: Scope<SearchFieldEvent>) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
-    let quiet = move || variant.get() == SearchFieldVariant::Quiet;
+    let quiet = move || variant.get() == SearchFieldVariant::Ghost;
     let typed = signal(props.value.get_untracked().to_string());
     effect(move || typed.set(props.value.get().to_string()));
     let empty = computed(move || typed.with(String::is_empty));

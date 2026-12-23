@@ -1,6 +1,6 @@
-//! Motion from the `motion` tokens (R3, R4), off while the system reduces motion.
+//! Motion from the `motion` tokens, off while the system reduces motion.
 
-use nsh_core::prelude::*;
+use nsh_core::{element::Spring, prelude::*};
 
 use crate::tokens::motion;
 
@@ -30,13 +30,28 @@ pub fn animate(value: &AnimatedValue, to: f32, ms: f32, easing: Easing) {
     }
 }
 
-/// Colors of a discrete state change (hover, press, focus) over `FAST` along `OUT` (R4).
+/// Springs `value` to `to`; sets it at once under reduce motion.
+pub fn spring(value: &AnimatedValue, to: f32, physics: Spring) {
+    if reduce_motion() {
+        value.set(to);
+    } else {
+        value.spring(to, physics);
+    }
+}
+
+/// Colors of a discrete state change (hover, press, focus) over `FAST`.
 pub fn state_transition<S: Styled>(element: S) -> S {
-    let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
-        unreachable!("motion::OUT is a cubic Bézier")
+    eased(element.transition_colors())
+}
+
+/// [`state_transition`] with opacity, shadow and transform; not for an element whose transform is bound to a value.
+pub fn control_transition<S: Styled>(element: S) -> S {
+    eased(element.transition())
+}
+
+fn eased<S: Styled>(element: S) -> S {
+    let Easing::Bezier(x1, y1, x2, y2) = motion::STANDARD else {
+        unreachable!("motion::STANDARD is a cubic Bézier")
     };
-    element
-        .transition_colors()
-        .duration(duration(motion::FAST))
-        .ease_bezier(x1, y1, x2, y2)
+    element.duration(duration(motion::FAST)).ease_bezier(x1, y1, x2, y2)
 }

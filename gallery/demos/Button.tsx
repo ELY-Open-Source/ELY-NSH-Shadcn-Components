@@ -12,10 +12,10 @@ export function Demo() {
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="gap-2 items-start">
-          <Button label={copy.button.accent} variant="accent" onPress={press} />
-          <Button label={copy.button.primary} variant="primary" onPress={press} />
+          <Button label={copy.button.accent} variant="default" onPress={press} />
+          <Button label={copy.button.primary} variant="default" onPress={press} />
           <Button label={copy.button.outline} onPress={press} />
-          <Button label={copy.button.quiet} variant="quiet" onPress={press} />
+          <Button label={copy.button.quiet} variant="ghost" onPress={press} />
           <Button label={copy.link.docs} variant="link" onPress={press} />
           <Button label={copy.link.changelog} variant="link" onPress={press} />
         </View>

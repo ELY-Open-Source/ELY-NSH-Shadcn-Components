@@ -6,7 +6,7 @@ use crate::{
     IconButtonVariant, ImageVariant, icon_button, image,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{dialog::hatched, icon::IconGlyph, text::typeset},
+    styled::{look::scrim, icon::IconGlyph, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -15,9 +15,9 @@ use crate::{
 pub enum LightboxVariant {
     /// An ink ground with bone type.
     #[default]
-    Ink,
+    Dark,
     /// The hatched ground of the dialogs.
-    Hatch,
+    Blur,
 }
 
 /// The props of [`Lightbox`].
@@ -59,7 +59,7 @@ pub enum LightboxEvent {
 /// A lightbox: each picture slides in from the side it was stepped from; the strip's vermilion frame follows.
 #[component]
 pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElement {
-    let hatch = move || props.variant.get() == LightboxVariant::Hatch;
+    let hatch = move || props.variant.get() == LightboxVariant::Blur;
     let at = signal(props.current.get_untracked() as usize);
     effect(move || at.set(props.current.get() as usize));
     let from = signal(0.0_f32);
@@ -112,7 +112,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             let layer = view()
                 .flex_1()
                 .bg(move || if hatch() { AdaptiveColor::TRANSPARENT } else { color::foreground() })
-                .child(hatched().style_when(move || !hatch(), |s| s.hidden()))
+                .child(scrim().style_when(move || !hatch(), |s| s.hidden()))
                 .child(
                     view()
                         .flex_row()
@@ -120,7 +120,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                         .justify_between()
                         .p(space::S2)
                         .child(typeset(text(move || props.counter.with(|c| c.replace("{n}", &(at.get() + 1).to_string()).replace("{total}", &total().to_string()))), text::LABEL).px(space::S2).text_color(ink))
-                        .child(icon_button().glyph(IconGlyph::Close).label(Prop::bind(move || control(2))).variant(IconButtonVariant::Accent).on_press(move || cx.emit(LightboxEvent::Close))),
+                        .child(icon_button().glyph(IconGlyph::Close).label(Prop::bind(move || control(2))).variant(IconButtonVariant::Primary).on_press(move || cx.emit(LightboxEvent::Close))),
                 )
                 .child(
                     view()

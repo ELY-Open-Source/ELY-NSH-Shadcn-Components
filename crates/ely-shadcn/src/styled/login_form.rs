@@ -160,6 +160,6 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
                                 .child(typeset(text(Prop::bind(label(FORGOT))), text::LABEL).underline()),
                         ),
                 )
-                .child(loading_button().label(props.submit).loading(props.loading).variant(LoadingButtonVariant::Primary).size(Size::Large).on_press(move || submit())),
+                .child(loading_button().label(props.submit).loading(props.loading).variant(LoadingButtonVariant::Default).size(Size::Large).on_press(move || submit())),
         )
 }

@@ -1,28 +1,29 @@
-//! 0041 Checkbox: a sharp 1 pt box that fills vermilion and pops its check in; a locked box shows a cross (reference image 2 TRISTATECHECKBOX).
+//! 0041 Checkbox: a rounded box that fills and pops its check in, its label and help beside it.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
+        look::{dimmed, raised, ringed, wrong},
         radio_group::{hint, ring},
         text_field::{hint_line, shake},
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
 /// The props of [`Checkbox`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CheckboxProps {
-    /// What the box turns on, shown upper case beside it.
+    /// What the box turns on.
     pub label: Prop<SharedString>,
     /// A line under the label; empty shows nothing.
     #[prop(default)]
     pub hint: Prop<SharedString>,
-    /// The error under the box; empty means none, any other text turns the box vermilion and shakes it once.
+    /// The error under the box; empty means none, any other text gives the box the error color and shakes it once.
     #[prop(default)]
     pub error: Prop<SharedString>,
     /// Checked or not; the box keeps what was pressed until the app sets another value.
@@ -31,7 +32,7 @@ pub struct CheckboxProps {
     /// The box and type size.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; a checked box shows a cross, all drawn gray.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -43,30 +44,33 @@ pub enum CheckboxEvent {
     Change(bool),
 }
 
-/// The look of a check box at `size` inside a `group`: sharp, 1 pt stroke, vermilion fill with an ink mark while `on`, the error color while `invalid`, gray while `disabled`, the ring while the group has the keyboard focus.
+/// The look of a check box at `size` inside a `group`: filled while `on`, the error color while `invalid`, faded while `disabled`, ringed while the group has the keyboard focus.
 pub(crate) fn check_box<E: Styled>(element: E, size: Prop<Size>, on: impl Fn() -> bool + Copy + 'static, invalid: impl Fn() -> bool + Copy + 'static, disabled: Prop<bool>) -> E {
     state_transition(element)
         .size(move || ring(size.get()).0)
         .flex_shrink(0.0)
         .items_center()
         .justify_center()
-        .rounded(radius::NONE)
+        .rounded(radius::SM)
         .border(stroke::BORDER)
-        .border_color(move || if disabled.get() { color::muted_foreground() } else if invalid() { color::destructive() } else if on() { color::primary() } else { color::foreground() })
-        .bg(move || if on() && !disabled.get() { color::primary() } else { color::card() })
-        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::primary_foreground() })
-        .group_hover(|s| s.border_color(color::foreground))
-        .group_focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
+        .shadow(shadow::XS)
+        .border_color(move || if on() { color::primary() } else { color::input() })
+        .bg(move || if on() { color::primary() } else { raised() })
+        .text_color(color::primary_foreground)
+        .group_focus_visible(ringed)
+        .style_when(invalid, wrong)
+        .style_when(move || disabled.get(), dimmed)
 }
 
-/// The label type at `size`, upper case, gray while `disabled`.
+/// The label type at `size`, faded while `disabled`.
 pub(crate) fn option_label<E: Styled>(element: E, size: Prop<Size>, disabled: Prop<bool>) -> E {
     element
         .font_family(move || ring(size.get()).1.font)
         .font_weight(FontWeight(text::LABEL.weight))
         .text_size(move || ring(size.get()).1.size)
         .line_height(move || ring(size.get()).1.line_height)
-        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
+        .text_color(color::foreground)
+        .style_when(move || disabled.get(), dimmed)
 }
 
 /// One option: Space or a press flips it; an error line under it is read after its name.
@@ -77,14 +81,14 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
     effect(move || on.set(props.checked.get()));
     let invalid = computed(move || props.error.with(|e| !e.is_empty()));
     let (pop, nudge) = (animated_value(if on.get_untracked() { 1.0 } else { 0.0 }), animated_value(0.0));
-    effect(move || animate(&pop, if on.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
+    effect(move || spring(&pop, if on.get() { 1.0 } else { 0.0 }, motion::SNAP));
     effect(move || {
         if invalid.get() {
             shake(&nudge);
         }
     });
     view()
-        .gap(space::S1)
+        .gap(space::S2)
         .child(
             nsh_base::checkbox()
                 .checked(move || on.get())
@@ -102,17 +106,16 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
                 .min_h(move || touch_height(ring(size.get()).0))
                 .group()
                 .bind_transform(TransformKind::TranslateX, &nudge)
-                .child(
-                    check_box(view(), size, move || on.get(), move || invalid.get(), disabled).child(
-                        view()
-                            .bind_transform(TransformKind::Scale, &pop)
-                            .child(icon().glyph(move || if disabled.get() { IconGlyph::Close } else { IconGlyph::Check }).size(Size::Small)),
+                .indicator(
+                    view().h(move || ring(size.get()).1.line_height).justify_center().child(
+                        check_box(view(), size, move || on.get(), move || invalid.get(), disabled)
+                            .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Check).size(Size::Small))),
                     ),
                 )
                 .child(
                     view()
                         .flex_shrink(1.0)
-                        .gap(space::S0)
+                        .gap(space::S0_5)
                         .child(option_label(text(props.label), size, disabled))
                         .child(dynamic(move || props.hint.with(|h| (!h.is_empty()).then(|| hint(text(h.clone())))))),
                 ),

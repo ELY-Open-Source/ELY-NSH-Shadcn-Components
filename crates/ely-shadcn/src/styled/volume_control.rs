@@ -83,7 +83,7 @@ pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -
     let key = icon_button()
         .glyph(move || if shown() == 0.0 { IconGlyph::VolumeOff } else { IconGlyph::Volume })
         .label(Prop::bind(move || if muted.get() { props.unmute.get() } else { props.mute.get() }))
-        .variant(IconButtonVariant::Quiet)
+        .variant(IconButtonVariant::Ghost)
         .size(props.size)
         .on_press(move || {
             let next = !muted.get_untracked();

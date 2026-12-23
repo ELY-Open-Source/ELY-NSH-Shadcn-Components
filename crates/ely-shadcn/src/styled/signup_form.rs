@@ -171,7 +171,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
         .child(
             button()
                 .label(props.submit)
-                .variant(ButtonVariant::Primary)
+                .variant(ButtonVariant::Default)
                 .size(Size::Large)
                 .disabled(Prop::bind(move || !ready()))
                 .on_press(move || cx.emit(SignupFormEvent::Submit(name.get_untracked(), email.get_untracked(), password.get_untracked()))),

@@ -13,7 +13,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <SegmentedControl label={copy.segment.label} items={ZOOM} value={1} />
-          <SegmentedControl label={copy.segment.views_label} items={VIEWS} variant="solid" />
+          <SegmentedControl label={copy.segment.views_label} items={VIEWS} variant="default" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

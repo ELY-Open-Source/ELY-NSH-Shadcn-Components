@@ -27,7 +27,7 @@ export function Demo() {
           <SurveyQuestion question={copy.survey.scale} options={[copy.survey.scale_low, copy.survey.scale_high]} progress={fill(copy.survey.progress, { n: 3, total: TOTAL })} variant="scale" />
         </View>
       </Section>
-      <Button label={copy.wizard.next} variant="primary" onPress={() => tried.set(true)} />
+      <Button label={copy.wizard.next} variant="default" onPress={() => tried.set(true)} />
     </View>
   );
 }

@@ -69,7 +69,7 @@ pub fn KeyCap(props: KeyCapProps, cx: Scope<KeyCapEvent>) -> impl IntoElement {
         .px(space::S3);
     face(key, move || match variant.get() {
         KeyCapVariant::Outline => ButtonVariant::Outline,
-        KeyCapVariant::Primary => ButtonVariant::Primary,
+        KeyCapVariant::Primary => ButtonVariant::Default,
     })
     .rounded(radius::SM)
     .border(stroke::BORDER)

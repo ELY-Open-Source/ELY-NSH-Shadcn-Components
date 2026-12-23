@@ -69,7 +69,7 @@ pub fn SplitPane(props: SplitPaneProps, cx: Scope<SplitPaneEvent>) -> impl IntoE
                     .py(space::S2)
                     .border_b(stroke::BORDER)
                     .border_color(color::border)
-                    .child(progress_bar().label(title).value(move || f64::from(share(i))).format("{value}%").variant(ProgressBarVariant::Cells).size(Size::Small)),
+                    .child(progress_bar().label(title).value(move || f64::from(share(i))).format("{value}%").variant(ProgressBarVariant::Segments).size(Size::Small)),
             )
             .child(typeset(text(body), text::BODY).p(space::S3).text_color(color::card_foreground))
     };

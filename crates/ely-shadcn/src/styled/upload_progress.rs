@@ -144,7 +144,7 @@ pub fn UploadProgress(props: UploadProgressProps, cx: Scope<UploadProgressEvent>
                 icon_button()
                     .glyph(IconGlyph::Close)
                     .label(Prop::bind(move || SharedString::from(name(5).replace("{name}", &file(i)))))
-                    .variant(IconButtonVariant::Quiet)
+                    .variant(IconButtonVariant::Ghost)
                     .size(Size::Small)
                     .on_press(move || cx.emit(UploadProgressEvent::Cancel(i as u32)))
                     .style_when(move || state(i) >= DONE, |s| s.hidden()),

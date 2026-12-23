@@ -14,9 +14,9 @@ use crate::{
 pub enum ToggleButtonVariant {
     /// Ink fill while on.
     #[default]
-    Ink,
+    Default,
     /// Accent fill while on (image 2 ON).
-    Accent,
+    Outline,
 }
 
 /// The props of [`ToggleButton`].
@@ -51,8 +51,8 @@ pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> i
     let (on, variant) = (props.pressed, props.variant);
     let look = move || match (on.get(), variant.get()) {
         (false, _) => ButtonVariant::Outline,
-        (true, ToggleButtonVariant::Ink) => ButtonVariant::Primary,
-        (true, ToggleButtonVariant::Accent) => ButtonVariant::Accent,
+        (true, ToggleButtonVariant::Default) => ButtonVariant::Default,
+        (true, ToggleButtonVariant::Outline) => ButtonVariant::Default,
     };
     let width = signal(px(0.0));
     let toggle = nsh_base::toggle()

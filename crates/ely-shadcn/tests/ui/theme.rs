@@ -16,7 +16,7 @@ fn Probe() -> impl IntoElement {
         .child(button().label("to-cobalt").on_press(|| theme::apply("blue").unwrap()))
         .child(button().label("to-dark").on_press(|| set_color_scheme(Appearance::Dark)))
         .child(text(|| if dark() { "scheme dark" } else { "scheme light" }))
-        .child(stack().variant(StackVariant::Row).child(button().label("primary").variant(ButtonVariant::Primary)).child(button().label("outline")))
+        .child(stack().variant(StackVariant::Row).child(button().label("primary").variant(ButtonVariant::Default)).child(button().label("outline")))
 }
 
 fn structural(seen: &Seen) -> Vec<MountItem> {

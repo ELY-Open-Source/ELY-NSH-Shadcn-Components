@@ -161,8 +161,8 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
         view()
             .flex_row()
             .gap(space::S1)
-            .child(copy_button().value(move || SharedString::from(transcript.get())).label(move || word(1)).variant(if quiet { CopyButtonVariant::Quiet } else { CopyButtonVariant::Outline }).size(Size::Small))
-            .child(icon_button().glyph(IconGlyph::Trash).label(move || word(0)).variant(if quiet { IconButtonVariant::Quiet } else { IconButtonVariant::Outline }).size(Size::Small).on_press(clear))
+            .child(copy_button().value(move || SharedString::from(transcript.get())).label(move || word(1)).variant(if quiet { CopyButtonVariant::Ghost } else { CopyButtonVariant::Outline }).size(Size::Small))
+            .child(icon_button().glyph(IconGlyph::Trash).label(move || word(0)).variant(if quiet { IconButtonVariant::Ghost } else { IconButtonVariant::Outline }).size(Size::Small).on_press(clear))
     };
     let screen = view()
         .relative()
@@ -195,7 +195,7 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
                 .bind_opacity(&glow)
                 .bind_transform(TransformKind::TranslateY, &sweep),
         )
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).bind_opacity(&dim).child(crate::styled::dialog::hatched().absolute().inset(space::S0)))
+        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).bind_opacity(&dim).child(view().absolute().inset(space::S0).bg(color::muted).absolute().inset(space::S0)))
         .child(when(move || !panel(), move || view().absolute().top(space::S2).right(space::S2).flex_row().items_center().gap(space::S2).child(lamp()).child(keys(true))));
     view()
         .w_full()

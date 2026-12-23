@@ -7,7 +7,6 @@ use crate::{
     motion::animate,
     styled::{
         button::{ButtonVariant, button},
-        dialog::hatched,
         file_list::extension,
         image::{ImageVariant, image},
         text::typeset,
@@ -89,7 +88,7 @@ pub fn FilePreview(props: FilePreviewProps, cx: Scope<FilePreviewEvent>) -> impl
         .style_when(move || plate(), |s| s.bg(AdaptiveColor::TRANSPARENT).px(space::S0))
         .child(typeset(text(props.name), text::LABEL).flex_1().number_of_lines(1).text_color(move || if plate() { color::foreground() } else { color::card_foreground() }))
         .child(view().px(space::S1).border(stroke::BORDER).rounded(radius::MD).border_color(color::primary).child(typeset(text(kind_name), text::CAPTION).text_color(color::primary)))
-        .child(button().label(Prop::bind(move || name(3))).variant(Prop::bind(move || if plate() { ButtonVariant::Outline } else { ButtonVariant::Accent })).size(Size::Small).on_press(move || cx.emit(FilePreviewEvent::Download)));
+        .child(button().label(Prop::bind(move || name(3))).variant(Prop::bind(move || if plate() { ButtonVariant::Outline } else { ButtonVariant::Default })).size(Size::Small).on_press(move || cx.emit(FilePreviewEvent::Download)));
     let lines = dynamic(move || {
         let body = props.text.get();
         let rows: Vec<String> = body.lines().map(str::to_string).collect();
@@ -114,14 +113,14 @@ pub fn FilePreview(props: FilePreviewProps, cx: Scope<FilePreviewEvent>) -> impl
         .gap(space::S2)
         .p(space::S4)
         .overflow_hidden()
-        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(hatched()))
+        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(view().absolute().inset(space::S0).bg(color::muted)))
         .child(view().px(space::S4).py(space::S2).bg(color::background).border(stroke::BORDER).border_color(color::foreground).child(typeset(text(move || SharedString::from(extension(&props.name.get()))), text::STAT).text_color(color::foreground)))
         .child(view().items_center().gap(space::S1).px(space::S3).py(space::S2).bg(color::background).style_when(move || sort().is_some(), |s| s.hidden())
             .child(typeset(text(move || name(1)), text::TITLE).text_color(color::foreground))
             .child(typeset(text(move || name(2)), text::BODY).text_color(color::muted_foreground).text_center()));
     let body = view()
         .w_full()
-        .child(when(move || sort() == Some(0), move || image().src(props.src).alt(props.name).variant(ImageVariant::Plate)))
+        .child(when(move || sort() == Some(0), move || image().src(props.src).alt(props.name).variant(ImageVariant::Contain)))
         .child(view().style_when(move || sort() != Some(1), |s| s.hidden()).bg(color::card).px(space::S3).child(scroll().max_h(space::S16 * 6.0).child(lines)))
         .child(when(move || sort() == Some(3), move || video(move || props.src.get().to_string()).muted(true).repeat(true).w_full().aspect_ratio(16.0 / 9.0).bg(color::card)))
         .child(view().style_when(move || matches!(sort(), Some(0) | Some(1) | Some(3)), |s| s.hidden()).child(stamp));

@@ -11,7 +11,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           <Badge label={copy.badge.new} />
-          <Badge label={copy.badge.beta} variant="accent" />
+          <Badge label={copy.badge.beta} variant="default" />
           <Badge label="12" announce={fill(copy.badge.count, { n: 12 })} variant="outline" />
           <Badge label={copy.badge.live} variant="live" />
         </HStack>

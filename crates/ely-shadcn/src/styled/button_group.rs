@@ -51,7 +51,7 @@ pub fn ButtonGroup(props: ButtonGroupProps, cx: Scope<ButtonGroupEvent>) -> impl
     let variant = props.variant;
     let look = move || match variant.get() {
         ButtonGroupVariant::Outline => ButtonVariant::Outline,
-        ButtonGroupVariant::Primary => ButtonVariant::Primary,
+        ButtonGroupVariant::Primary => ButtonVariant::Default,
     };
     let segment = move |label: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let segment = nsh_base::button()

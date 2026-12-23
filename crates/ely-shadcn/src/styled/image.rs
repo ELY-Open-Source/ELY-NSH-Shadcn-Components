@@ -15,7 +15,7 @@ pub enum ImageVariant {
     #[default]
     Frame,
     /// Ink plate around it, caption on the plate beside a vermilion index tick.
-    Plate,
+    Contain,
     /// The picture alone, edge to edge.
     Bleed,
 }
@@ -239,21 +239,21 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
         .w_full()
         .gap(space::S2)
         .p(move || {
-            if variant.get() == ImageVariant::Plate {
+            if variant.get() == ImageVariant::Contain {
                 space::S2
             } else {
                 space::S0
             }
         })
         .rounded(move || {
-            if variant.get() == ImageVariant::Plate {
+            if variant.get() == ImageVariant::Contain {
                 radius::MD
             } else {
                 radius::NONE
             }
         })
         .bg(move || {
-            if variant.get() == ImageVariant::Plate {
+            if variant.get() == ImageVariant::Contain {
                 color::card()
             } else {
                 AdaptiveColor::TRANSPARENT
@@ -267,7 +267,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
                     .items_center()
                     .gap(space::S2)
                     .child(dynamic(move || {
-                        (variant.get() == ImageVariant::Plate).then(|| {
+                        (variant.get() == ImageVariant::Contain).then(|| {
                             view()
                                 .w(space::S2)
                                 .h(stroke::BORDER)
@@ -275,7 +275,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
                         })
                     }))
                     .child(dynamic(move || {
-                        if variant.get() == ImageVariant::Plate {
+                        if variant.get() == ImageVariant::Contain {
                             typeset(text(props.caption), text::BODY)
                                 .flex_shrink(1.0)
                                 .text_color(color::card_foreground)

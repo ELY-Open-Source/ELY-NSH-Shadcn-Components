@@ -112,7 +112,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                 .items_center()
                 .gap(space::S1)
                 .pl(space::S8)
-                .child(icon().glyph(IconGlyph::Alert).variant(IconVariant::Accent).size(Size::Small))
+                .child(icon().glyph(IconGlyph::Alert).variant(IconVariant::Primary).size(Size::Small))
                 .child(typeset(text(move || SharedString::from(name(4).replace("{name}", &file()).replace("{limit}", &shown(props.limit.get())))), text::CAPTION).text_color(color::primary));
             view()
                 .origin_top()
@@ -143,7 +143,7 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
                             icon_button()
                                 .glyph(IconGlyph::Close)
                                 .label(Prop::bind(move || SharedString::from(name(3).replace("{name}", &file()))))
-                                .variant(IconButtonVariant::Quiet)
+                                .variant(IconButtonVariant::Ghost)
                                 .size(Size::Small)
                                 .on_press(move || {
                                     animate(&fold, 0.0, motion::FAST, motion::IN);

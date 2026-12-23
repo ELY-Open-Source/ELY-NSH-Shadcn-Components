@@ -155,7 +155,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
                 .h(move || touch_height(field_height(size.get())))
                 .bind_transform(TransformKind::TranslateX, &offset)
                 .child(entry(field, size, invalid))
-                .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Accent).size(Size::Small))))
+                .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Primary).size(Size::Small))))
                 .child(state_transition(eye)),
         )
         .child(dynamic(move || {

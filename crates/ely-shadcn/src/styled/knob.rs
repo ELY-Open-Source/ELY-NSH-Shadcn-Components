@@ -16,9 +16,9 @@ use crate::{
 pub enum KnobVariant {
     /// Bone face, accent pointer (image 4 01 / GAIN).
     #[default]
-    Outline,
+    Default,
     /// Ink face, accent pointer (image 4 03 / RESO).
-    Inverse,
+    Filled,
 }
 
 /// The props of [`Knob`].
@@ -90,7 +90,7 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
     let knob = canvas(move || {
         let (r, mid) = (face(props.size.get()) / 2.0, total() / 2.0);
         let off = props.disabled.get();
-        let inverse = props.variant.get() == KnobVariant::Inverse;
+        let inverse = props.variant.get() == KnobVariant::Filled;
         let (fill, line) = if inverse {
             (color::card(), color::border())
         } else {

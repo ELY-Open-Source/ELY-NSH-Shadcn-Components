@@ -12,7 +12,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <Kbd keys={KEYS} action={copy.kbd.action} />
-          <Kbd keys={KEYS} action={copy.kbd.action} variant="ink" />
+          <Kbd keys={KEYS} action={copy.kbd.action} variant="default" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

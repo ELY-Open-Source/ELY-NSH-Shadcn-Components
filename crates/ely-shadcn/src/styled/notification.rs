@@ -78,7 +78,7 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
         view().style_when(move || name().is_empty(), |s| s.hidden()).child(
             button()
                 .label(Prop::bind(name))
-                .variant(if i == 0 { ButtonVariant::Primary } else { ButtonVariant::Quiet })
+                .variant(if i == 0 { ButtonVariant::Default } else { ButtonVariant::Ghost })
                 .size(Size::Small)
                 .on_press(move || cx.emit(NotificationEvent::Action(i as u32))),
         )
@@ -119,7 +119,7 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
                         )
                         .child(typeset(text(props.title), text::LABEL).flex_1().text_color(color::foreground))
                         .child(typeset(text(props.time), text::CAPTION).text_color(color::muted_foreground))
-                        .child(view().style_when(move || props.dismiss.with(|d| d.is_empty()), |s| s.hidden()).child(icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(NotificationEvent::Dismiss)))),
+                        .child(view().style_when(move || props.dismiss.with(|d| d.is_empty()), |s| s.hidden()).child(icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(NotificationEvent::Dismiss)))),
                 )
                 .child(typeset(text(props.body), text::BODY).text_color(color::muted_foreground))
                 .child(view().flex_row().gap(space::S2).style_when(move || props.actions.with(Vec::is_empty), |s| s.hidden()).child(action(0)).child(action(1))),

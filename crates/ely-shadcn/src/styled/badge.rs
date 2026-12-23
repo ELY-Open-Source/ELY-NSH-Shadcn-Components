@@ -1,31 +1,33 @@
-//! 0073 Badge: a small status mark in ink, vermilion or hairline, and a live look with a pulsing LED (reference image 7 [LIVE] tags, image 2 status chips).
+//! 0073 Badge: a small rounded status mark, and a live look with a pulsing dot.
 
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
     styled::text::typeset,
-    tokens::{TypeStyle, color, dot, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
-/// The look of a [`Badge`]; `ink` is the zero value.
+/// The look of a [`Badge`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum BadgeVariant {
-    /// Ink block, bone type.
+    /// Filled in the primary color.
     #[default]
-    Ink,
-    /// Vermilion block, bone type.
-    Accent,
-    /// Hairline frame, ink type (image 7 [M5]).
+    Default,
+    /// A quiet fill.
+    Secondary,
+    /// Filled in the destructive color.
+    Destructive,
+    /// A border over the page.
     Outline,
-    /// Hairline frame with a vermilion LED that pulses (image 7 [LIVE]).
+    /// A border and a green dot that pulses.
     Live,
 }
 
 /// The props of [`Badge`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct BadgeProps {
-    /// The word or count, shown upper case.
+    /// The word or count.
     pub label: Prop<SharedString>,
     /// What screen readers say in its place; empty reads the label.
     #[prop(default)]
@@ -33,28 +35,41 @@ pub struct BadgeProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<BadgeVariant>,
-    /// The height: 16, 12 or 20 pt.
+    /// The height: 18, 22 or 26 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// The height and type at `size`.
-fn metrics(size: Size) -> (Points, TypeStyle) {
+/// The room above and below the words, beside them, and their type at `size`.
+fn metrics(size: Size) -> (Points, Points, TypeStyle) {
+    let caption = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
     match size {
-        Size::Small => (space::S3, text::CAPTION),
-        Size::Default => (space::S4, text::CAPTION),
-        Size::Large => (space::S4 + space::S1, text::LABEL),
+        Size::Small => (space::S0, space::S1_5, caption),
+        Size::Default => (space::S0_5, space::S2, caption),
+        Size::Large => (space::S0_5, space::S2_5, text::LABEL),
     }
 }
 
-/// A badge; the live LED pulses over `PULSE` until motion is reduced.
+/// The fill, border and text colors of `variant`.
+fn colors(variant: BadgeVariant) -> (AdaptiveColor, AdaptiveColor, AdaptiveColor) {
+    let clear = AdaptiveColor::TRANSPARENT;
+    match variant {
+        BadgeVariant::Default => (color::primary(), clear, color::primary_foreground()),
+        BadgeVariant::Secondary => (color::secondary(), clear, color::secondary_foreground()),
+        BadgeVariant::Destructive => (color::destructive_fill(), clear, color::destructive_foreground()),
+        BadgeVariant::Outline | BadgeVariant::Live => (clear, color::border(), color::foreground()),
+    }
+}
+
+/// A badge; the live dot pulses over `PULSE` unless motion is reduced.
 #[component]
 pub fn Badge(props: BadgeProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
+    let live = move || variant.get() == BadgeVariant::Live;
     let pulse = animated_value(1.0);
     effect(move || {
-        if variant.get() == BadgeVariant::Live && !reduce_motion() {
-            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(0.2), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
+        if live() && !reduce_motion() {
+            pulse.keyframes([Keyframe::new(1.0), Keyframe::new(0.3), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         } else {
             pulse.set(1.0);
         }
@@ -64,26 +79,14 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
         .label(move || if props.announce.with(|a| a.is_empty()) { props.label.get() } else { props.announce.get() })
         .flex_row()
         .items_center()
-        .gap(space::S1)
-        .h(move || metrics(size.get()).0)
-        .px(space::S1)
-        .rounded(radius::SM)
+        .self_start()
+        .gap(space::S1_5)
+        .py(move || metrics(size.get()).0)
+        .px(move || metrics(size.get()).1)
+        .rounded(radius::FULL)
         .border(stroke::BORDER)
-        .border_color(move || match variant.get() {
-            BadgeVariant::Accent => color::primary(),
-            _ => color::foreground(),
-        })
-        .bg(move || match variant.get() {
-            BadgeVariant::Ink => color::foreground(),
-            BadgeVariant::Accent => color::primary(),
-            _ => color::card(),
-        })
-        .child(dynamic(move || (variant.get() == BadgeVariant::Live).then(|| view().size(dot::DIAMETER).rounded(radius::FULL).bg(color::primary).bind_opacity(&pulse))))
-        .child(dynamic(move || {
-            typeset(text(props.label).number_of_lines(1), metrics(size.get()).1).text_color(move || match variant.get() {
-                BadgeVariant::Ink => color::background(),
-                BadgeVariant::Accent => color::primary_foreground(),
-                _ => color::foreground(),
-            })
-        }))
+        .border_color(move || colors(variant.get()).1)
+        .bg(move || colors(variant.get()).0)
+        .child(dynamic(move || live().then(|| view().size(space::S1_5).rounded(radius::FULL).bg(color::success).bind_opacity(&pulse))))
+        .child(dynamic(move || typeset(text(props.label).number_of_lines(1), metrics(size.get()).2).text_color(move || colors(variant.get()).2)))
 }

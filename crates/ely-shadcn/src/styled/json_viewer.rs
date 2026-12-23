@@ -195,7 +195,7 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
                     copy_button()
                         .value(props.source)
                         .label(props.copy)
-                        .variant(CopyButtonVariant::Quiet)
+                        .variant(CopyButtonVariant::Ghost)
                         .on_copy(move || {
                             shown.set(true);
                             set_timeout(Duration::from_millis(motion::HOLD as u64), move || shown.set(false));

@@ -14,9 +14,9 @@ use crate::{
 pub enum FaderVariant {
     /// Ink cap (image 4 FADERBANK CH 01).
     #[default]
-    Outline,
+    Default,
     /// Accent cap (image 4 FADERBANK CH 03).
-    Accent,
+    Filled,
 }
 
 /// The props of [`Fader`].
@@ -110,8 +110,8 @@ pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
     let line = view().w_full().h(stroke::BORDER).bg(move || {
         match (props.disabled.get(), props.variant.get()) {
             (true, _) => color::background(),
-            (false, FaderVariant::Outline) => color::primary_foreground(),
-            (false, FaderVariant::Accent) => color::primary_foreground(),
+            (false, FaderVariant::Default) => color::primary_foreground(),
+            (false, FaderVariant::Filled) => color::primary_foreground(),
         }
     });
     let thumb = view()
@@ -125,8 +125,8 @@ pub fn Fader(props: FaderProps, cx: Scope<FaderEvent>) -> impl IntoElement {
         .px(space::S1)
         .bg(move || match (props.disabled.get(), props.variant.get()) {
             (true, _) => color::muted_foreground(),
-            (false, FaderVariant::Outline) => color::primary(),
-            (false, FaderVariant::Accent) => color::primary(),
+            (false, FaderVariant::Default) => color::primary(),
+            (false, FaderVariant::Filled) => color::primary(),
         })
         .border(stroke::BORDER)
         .border_color(move || {

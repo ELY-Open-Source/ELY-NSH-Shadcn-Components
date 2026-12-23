@@ -1,4 +1,4 @@
-//! 0027 Select: the box opens the list, a row chooses its value, the clear key empties it; the chosen row keeps its ink while focused.
+//! 0027 Select: the box opens the list, a row chooses its value, the clear button empties it; the focused row is highlighted.
 
 use ely_nsh_shadcn::select;
 use ely_nsh_shadcn::SelectItem;
@@ -42,7 +42,7 @@ fn Chosen() -> impl IntoElement {
 }
 
 #[test]
-fn the_chosen_row_keeps_its_ink_while_focused() {
+fn the_focused_row_is_highlighted_until_the_focus_moves_on() {
     let (mut app, _) = start::<Chosen>();
     app.press("label:output").unwrap();
     assert!(app.settle());
@@ -52,5 +52,8 @@ fn the_chosen_row_keeps_its_ink_while_focused() {
     let resting = app.screen().view_style(&row).unwrap().unwrap().background_color;
     app.press_key("down").unwrap();
     assert!(app.settle());
-    assert_eq!(app.screen().view_style(&row).unwrap().unwrap().background_color, resting, "the focused chosen row turns gray under its paper text");
+    assert_ne!(app.screen().view_style(&row).unwrap().unwrap().background_color, resting, "the focused row looks like the others");
+    app.press_key("up").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().view_style(&row).unwrap().unwrap().background_color, resting, "a row stays highlighted after the focus left it");
 }

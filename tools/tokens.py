@@ -23,6 +23,11 @@ def const(name):
     return re.sub(r"[^A-Z0-9]", "_", name.upper())
 
 
+def alpha(tokens, rule, name):
+    """The strength a role is drawn at: a token of `opacity` when the rule names one."""
+    return tokens["opacity"][rule["blended"][name]]["value"] if name in rule.get("blended", {}) else 1.0
+
+
 def theme_roles(tokens, themes, theme, mode):
     """The roles of `theme` in `mode` as hex: shadcn's values over the base theme's, moved in lightness where contrast fails."""
     values = {**themes[BASE][mode], **tokens["extra"][mode], **themes[theme][mode]}
@@ -30,7 +35,7 @@ def theme_roles(tokens, themes, theme, mode):
     for kind in ("graphic", "text"):
         rule = tokens["contrast"][kind]
         for name, backgrounds in rule["pairs"].items():
-            roles[name] = color.fit(roles[name], [roles[b] for b in backgrounds], rule["minimum"])
+            roles[name] = color.fit(roles[name], [roles[b] for b in backgrounds], rule["minimum"], alpha(tokens, rule, name))
     return roles
 
 
@@ -43,7 +48,7 @@ def css_vars(tokens, themes, theme):
 def failures(tokens, roles):
     """The contrast pairs of one mode's `roles` under their minimum."""
     return [f"{name} on {b}: {ratio:.2f} < {rule['minimum']}" for rule in tokens["contrast"].values() for name, backgrounds in rule["pairs"].items()
-            for b in backgrounds if (ratio := color.contrast(roles[name], roles[b])) < rule["minimum"]]
+            for b in backgrounds if (ratio := color.contrast(color.over(roles[name], roles[b], alpha(tokens, rule, name)), roles[b])) < rule["minimum"]]
 
 
 def points(name, value, doc):
@@ -82,6 +87,7 @@ def rust(tokens):
     out += module("dial", "Knobs and gauges.", number("sweep-degrees", dial["sweep-degrees"]["value"], dial["sweep-degrees"]["doc"])
                   + number("tick-degrees", dial["tick-degrees"]["value"], dial["tick-degrees"]["doc"]) + points("travel", dial["travel"]["value"], dial["travel"]["doc"]))
     out += module("scope", "Scope graticules.", [line for key, t in tokens["scope"].items() for line in number(key, t["value"], t["doc"], "u32")], imports=False)
+    out += module("opacity", "Strengths of a color or an element.", [line for key, t in tokens["opacity"].items() for line in number(key, t["value"], t["doc"])], imports=False)
     motion = tokens["motion"]
     lines = [line for key, t in motion["duration"].items() for line in number(key, t["value"], t["doc"])]
     for key, t in motion["easing"].items():
@@ -89,7 +95,6 @@ def rust(tokens):
         lines += [f"    /// {t['doc']}", f"    pub const {const(key)}: Easing = {easing};"]
     for key, t in motion["spring"].items():
         lines += [f"    /// {t['doc']}", f"    pub const {const(key)}: Spring = Spring {{ stiffness: {float(t['stiffness'])!r}, damping: {float(t['damping'])!r}, mass: 1.0, velocity: None, frame_rate: None }};"]
-    lines += number("disabled-opacity", motion["disabled-opacity"]["value"], motion["disabled-opacity"]["doc"])
     lines += ["    /// Values that move in `count` steps.", "    pub const fn steps(count: u32) -> Easing {", "        Easing::Steps(count, StepPosition::JumpEnd)", "    }"]
     out += module("motion", "Durations in milliseconds, easings and springs.", lines)
     lines = ["", "    fn role(name: &str) -> AdaptiveColor {", '        nsh_base::theme().color(name).unwrap_or_else(|| panic!("theme lacks color token `{name}`"))', "    }"]

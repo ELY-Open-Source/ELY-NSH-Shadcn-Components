@@ -186,7 +186,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
         .bind_transform(TransformKind::TranslateY, &flip)
     };
     let step = move |glyph: IconGlyph, at: usize, command: nsh_base::EditorCommand| {
-        icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || api(&|a| a.run(command)))
+        icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || api(&|a| a.run(command)))
     };
     let find_row = view()
         .flex_row()
@@ -224,7 +224,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
             .child(field(1, replacement, false))
             .child(button().label(move || word(6)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || api(&|a| a.replace(replacement.get_untracked()))))
             .child(
-                button().label(move || word(7)).variant(ButtonVariant::Primary).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || {
+                button().label(move || word(7)).variant(ButtonVariant::Default).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || {
                     api(&|a| {
                         let done = a.replace_all(replacement.get_untracked());
                         log::info!(target: "ely::find", "replaced {} matches", done.count);

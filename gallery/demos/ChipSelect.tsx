@@ -15,7 +15,7 @@ export function Demo() {
         <View class="gap-4">
           <ChipSelect label={copy.chip.label} items={TYPES} value={START} onChange={({ value }) => picked.set(value.length)} />
           <Text class="font-mono text-xs text-foreground">{fill(copy.chip.count, { n: picked(), total: TYPES.length })}</Text>
-          <ChipSelect label={copy.chip.label} items={TYPES} value={START} variant="accent" />
+          <ChipSelect label={copy.chip.label} items={TYPES} value={START} variant="solid" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

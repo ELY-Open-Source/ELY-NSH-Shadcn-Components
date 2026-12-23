@@ -74,7 +74,7 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
             tag()
                 .label(name)
                 .remove(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &name.get())))))
-                .variant(Prop::bind(move || if tray() { TagVariant::Ink } else { TagVariant::Outline }))
+                .variant(Prop::bind(move || if tray() { TagVariant::Primary } else { TagVariant::Outline }))
                 .size(Size::Small)
                 .on_remove(move || cx.emit(FilterBarEvent::Remove(index.get_untracked() as u32))),
         )
@@ -96,7 +96,7 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
         .border_color(move || if tray() { color::foreground() } else { color::border() })
         .bg(move || if tray() { color::muted() } else { AdaptiveColor::TRANSPARENT })
         .child(each(props.filters, SharedString::clone, chip))
-        .child(button().label(props.add).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
+        .child(button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
         .child(dynamic(move || {
             (!props.filters.with(Vec::is_empty)).then(|| button().label(props.clear).variant(ButtonVariant::Link).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Clear)))
         }))

@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     IconButtonVariant, Size, icon_button, menu_item,
-    styled::{button::height, icon::IconGlyph, select::{popup, popup_away}},
+    styled::{button::height, icon::IconGlyph, look::{popup, popup_away}},
     tokens::{color, radius, space, stroke},
 };
 
@@ -70,7 +70,7 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
         icon_button()
             .glyph(move || props.glyphs.with(|g| g.get(i).copied().unwrap_or_default()))
             .label(Prop::bind(move || name(i)))
-            .variant(move || if keys() { IconButtonVariant::Outline } else { IconButtonVariant::Quiet })
+            .variant(move || if keys() { IconButtonVariant::Outline } else { IconButtonVariant::Ghost })
             .size(props.size)
             .on_press(move || cx.emit(ToolbarEvent::Use(i as u32)))
     };
@@ -96,7 +96,7 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
             .popup_style(popup)
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
-            .trigger(icon_button().glyph(IconGlyph::ChevronDown).label(props.more).variant(IconButtonVariant::Quiet).size(props.size))
+            .trigger(icon_button().glyph(IconGlyph::ChevronDown).label(props.more).variant(IconButtonVariant::Ghost).size(props.size))
             .child(view().min_w(space::S16 * 3.0).py(space::S1).children(hidden.into_iter().map(move |i| menu_item().label(move || name(i)).on_select(move || cx.emit(ToolbarEvent::Use(i as u32))))))
     };
     view()

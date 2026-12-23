@@ -66,10 +66,10 @@ pub fn FullscreenModal(props: FullscreenModalProps, cx: Scope<FullscreenModalEve
                 .bg(move || if ink() { color::foreground() } else { color::card() })
                 .border_b(stroke::BORDER)
                 .border_color(color::foreground)
-                .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(FullscreenModalEvent::Close)))
+                .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(FullscreenModalEvent::Close)))
                 .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary))
                 .child(typeset(text(props.title), text::TITLE).flex_1().number_of_lines(1).role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
-                .child(view().style_when(move || props.action.with(|a| a.is_empty()), |s| s.hidden()).child(button().label(props.action).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || cx.emit(FullscreenModalEvent::Action))));
+                .child(view().style_when(move || props.action.with(|a| a.is_empty()), |s| s.hidden()).child(button().label(props.action).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(FullscreenModalEvent::Action))));
             nsh_base::dialog()
                 .label(props.title)
                 .presentation(ModalPresentation::FullScreen)

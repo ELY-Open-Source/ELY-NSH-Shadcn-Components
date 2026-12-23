@@ -13,7 +13,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <SteppedKnob label={k.label} positions={POSITIONS} />
-          <SteppedKnob label={k.label} positions={POSITIONS} value={2} variant="inverse" />
+          <SteppedKnob label={k.label} positions={POSITIONS} value={2} variant="filled" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

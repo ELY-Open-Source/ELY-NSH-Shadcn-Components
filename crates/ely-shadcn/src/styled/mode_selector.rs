@@ -7,7 +7,7 @@ use crate::{
     adaptive::touch_height,
     motion::{animate, state_transition},
     styled::{
-        button::{ButtonVariant, button},
+        button::button,
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -127,7 +127,7 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
             .children((0..count()).map(legend))
             .into_element()
     };
-    let key = button().label(Prop::bind(move || word(0))).variant(Prop::bind(move || if ink() { ButtonVariant::Accent } else { ButtonVariant::Primary })).on_press(move || pick(mode.get_untracked() + 1));
+    let key = button().label(Prop::bind(move || word(0))).on_press(move || pick(mode.get_untracked() + 1));
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)

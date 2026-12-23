@@ -11,16 +11,16 @@ const CONTROLS = [copy.lightbox.prev_a11y, copy.lightbox.next_a11y, copy.lightbo
 
 /** 0188 Lightbox: each picture slides in from the side it was stepped from; the arrow keys step too. */
 export function Demo() {
-  const open = signal<"" | "ink" | "hatch">("");
+  const open = signal<"" | "dark" | "blur">("");
   return (
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap gap-3">
-          <Button label={copy.lightbox.open} variant="primary" onPress={() => open.set("ink")} />
-          <Button label={copy.lightbox.open} variant="outline" onPress={() => open.set("hatch")} />
+          <Button label={copy.lightbox.open} variant="default" onPress={() => open.set("dark")} />
+          <Button label={copy.lightbox.open} variant="outline" onPress={() => open.set("blur")} />
         </View>
       </Section>
-      <Lightbox open={open() !== ""} images={[take1, take2, take3]} captions={CAPTIONS} controls={CONTROLS} counter={copy.lightbox.counter} variant={open() === "hatch" ? "hatch" : undefined} onClose={() => open.set("")} />
+      <Lightbox open={open() !== ""} images={[take1, take2, take3]} captions={CAPTIONS} controls={CONTROLS} counter={copy.lightbox.counter} variant={open() === "blur" ? "blur" : undefined} onClose={() => open.set("")} />
     </View>
   );
 }

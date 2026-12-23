@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     adaptive::touch_height,
     motion::state_transition,
-    styled::{dialog::hatched, text::typeset},
+    styled::{look::scrim, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -128,7 +128,7 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
                         .on_layout(move |b: &Bounds<Points>| narrow.set(b.size.width.0 < space::S16.0 * 9.0))
                         .style_when(move || narrow.get(), |s| s.justify_end())
                         // Closes on a press but stays out of the Tab order and away from screen readers, as Dialog's does.
-                        .child(hatched().focusable(false).accessibility_elements_hidden(true).on_press(move || cx.emit(ActionSheetEvent::Cancel)))
+                        .child(scrim().focusable(false).accessibility_elements_hidden(true).on_press(move || cx.emit(ActionSheetEvent::Cancel)))
                         .child(panel),
                 )
         },

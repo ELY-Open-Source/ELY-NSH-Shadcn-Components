@@ -14,7 +14,7 @@ use crate::{
 pub enum MenuItemVariant {
     /// Ink words.
     #[default]
-    Plain,
+    Default,
     /// Destructive-color words, for an action that erases.
     Destructive,
 }

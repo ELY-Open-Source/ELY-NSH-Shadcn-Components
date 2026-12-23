@@ -9,7 +9,7 @@ export function Demo() {
   const region = (variant?: "hatch") => (
     <Overlay open={busy() === (variant ?? "dim")} message={copy.overlay.message} detail={copy.overlay.detail} dismiss={copy.overlay.dismiss_a11y} variant={variant} onDismiss={() => busy.set("")}>
       <View class="w-80 h-48 border border-border p-4 gap-2">
-        <Button label={copy.overlay.open} variant="primary" onPress={() => busy.set(variant ?? "dim")} />
+        <Button label={copy.overlay.open} variant="default" onPress={() => busy.set(variant ?? "dim")} />
         <Text class="text-sm text-muted-foreground">{copy.overlay.detail}</Text>
       </View>
     </Overlay>

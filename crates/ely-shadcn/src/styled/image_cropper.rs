@@ -251,7 +251,7 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
             }),
         )
         .child(
-            button().label(Prop::bind(move || name(6))).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {
+            button().label(Prop::bind(move || name(6))).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                 aspect.set(0);
                 turns.set(0);
                 cx.emit(ImageCropperEvent::Rotate(0));

@@ -166,7 +166,7 @@ pub fn ChatThread(props: ChatThreadProps) -> impl IntoElement {
                 .bind_opacity(&pill)
                 .bind_transform(TransformKind::TranslateY, &pill.interpolate(&[0.0, 1.0], &[space::S4.0, 0.0]))
                 .style_when(move || at_foot.get(), |s| s.pointer_events(PointerEvents::None))
-                .child(when(move || unseen.get() > 0, move || button().label(Prop::bind(move || SharedString::from(word(4).replace("{n}", &unseen.get().to_string())))).variant(ButtonVariant::Accent).size(Size::Small).on_press(jump)))
+                .child(when(move || unseen.get() > 0, move || button().label(Prop::bind(move || SharedString::from(word(4).replace("{n}", &unseen.get().to_string())))).variant(ButtonVariant::Default).size(Size::Small).on_press(jump)))
                 .child(icon_button().glyph(IconGlyph::ChevronDown).label(move || word(5)).variant(IconButtonVariant::Outline).size(Size::Small).on_press(jump)),
         )
 }

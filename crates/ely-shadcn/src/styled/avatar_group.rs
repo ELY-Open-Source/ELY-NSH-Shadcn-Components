@@ -86,7 +86,7 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                     .map(|i| {
                         let shift = fan.interpolate(&[0.0, 1.0], &[-(i as f32) * pitch.0 / 2.0, 0.0]);
                         let face = if i < shown() {
-                            avatar().name(props.names.with(|names| names[i].clone())).variant(AvatarVariant::Square).size(size.get()).into_element()
+                            avatar().name(props.names.with(|names| names[i].clone())).variant(AvatarVariant::Round).size(size.get()).into_element()
                         } else {
                             typeset(text(move || SharedString::from(props.overflow.with(|o| o.replace("{n}", &rest().to_string())))), metrics(size.get()).1)
                                 .size(side())

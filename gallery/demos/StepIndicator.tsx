@@ -36,8 +36,8 @@ export function Demo() {
         </View>
       </Section>
       <HStack>
-        <Button label={copy.steps.back} variant="quiet" onPress={() => at.set(Math.max(0, at() - 1))} />
-        <Button label={copy.steps.next} variant="primary" onPress={() => at.set(Math.min(STEPS.length, at() + 1))} />
+        <Button label={copy.steps.back} variant="ghost" onPress={() => at.set(Math.max(0, at() - 1))} />
+        <Button label={copy.steps.next} variant="default" onPress={() => at.set(Math.min(STEPS.length, at() + 1))} />
       </HStack>
     </View>
   );

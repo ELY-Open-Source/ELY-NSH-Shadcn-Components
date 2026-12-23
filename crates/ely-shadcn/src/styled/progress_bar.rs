@@ -14,11 +14,11 @@ use crate::{
 pub enum ProgressBarVariant {
     /// A vermilion fill that slides to the value, quarter ticks above it.
     #[default]
-    Fill,
+    Default,
     /// Twenty cells, lit up to the value (image 6 CONTEXTWINDOWMETER).
-    Cells,
+    Segments,
     /// The end is unknown: a window of lit cells scans along the track; screen readers hear no value.
-    Scan,
+    Indeterminate,
 }
 
 /// The props of [`ProgressBar`].
@@ -63,18 +63,18 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
     let track = dynamic(move || {
         let h = weight(size.get());
         match variant.get() {
-            ProgressBarVariant::Fill => view()
+            ProgressBarVariant::Default => view()
                 .gap(stroke::BORDER)
                 .child(view().w_full().flex_row().justify_between().children((0..5).map(|_| view().w(stroke::BORDER).h(space::S1).bg(color::muted_foreground)).collect::<Vec<_>>()))
                 .child(view().w_full().h(h).bg(color::muted).border(stroke::BORDER).border_color(color::border).child(view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &fill)))
                 .into_element(),
-            ProgressBarVariant::Cells => view()
+            ProgressBarVariant::Segments => view()
                 .w_full()
                 .flex_row()
                 .gap(stroke::BORDER)
                 .children((0..CELLS).map(|i| state_transition(view()).flex_grow(1.0).h(h).bg(move || if share() * CELLS as f32 > i as f32 { color::foreground() } else { color::muted() })).collect::<Vec<_>>())
                 .into_element(),
-            ProgressBarVariant::Scan => view()
+            ProgressBarVariant::Indeterminate => view()
                 .w_full()
                 .flex_row()
                 .gap(stroke::BORDER)
@@ -94,7 +94,7 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
     });
     nsh_base::progress()
         .value(move || props.value.get().clamp(0.0, 100.0) as f32)
-        .indeterminate(move || variant.get() == ProgressBarVariant::Scan)
+        .indeterminate(move || variant.get() == ProgressBarVariant::Indeterminate)
         .accessibility_label(move || Some(props.label.get()))
         .track_style(|s| s.h(space::S0).overflow_hidden())
         .gap(space::S2)
@@ -104,7 +104,7 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
                 .justify_between()
                 .items_end()
                 .child(caption(text(props.label).number_of_lines(1)))
-                .child(dynamic(move || (variant.get() != ProgressBarVariant::Scan && !props.format.with(|f| f.is_empty())).then(|| typeset(text(readout), text::LABEL).text_color(color::foreground)))),
+                .child(dynamic(move || (variant.get() != ProgressBarVariant::Indeterminate && !props.format.with(|f| f.is_empty())).then(|| typeset(text(readout), text::LABEL).text_color(color::foreground)))),
         )
         .child(track)
 }

@@ -80,7 +80,7 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                     .label(name)
                     .items(Prop::bind(move || props.options.with(|o| o.get(at()).map(|g| g.split(SPLIT).map(|o| SharedString::from(o.to_string())).collect()).unwrap_or_default())))
                     .value(Prop::bind(move || chosen.with(|c| c.get(at()).map(|g| g.iter().map(|o| SharedString::from(o.clone())).collect()).unwrap_or_default())))
-                    .variant(Prop::bind(move || if rail() { ChipSelectVariant::Accent } else { ChipSelectVariant::Outline }))
+                    .variant(Prop::bind(move || if rail() { ChipSelectVariant::Solid } else { ChipSelectVariant::Outline }))
                     .size(Size::Small)
                     .on_change(move |picked: &Vec<String>| {
                         chosen.update(|c| {
@@ -133,7 +133,7 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                 .border_t(stroke::BORDER)
                 .border_color(color::foreground)
                 .child(
-                    button().label(props.reset).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {
+                    button().label(props.reset).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                         chosen.set(Vec::new());
                         cx.emit(FilterPanelEvent::Reset);
                     }),
@@ -141,7 +141,7 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                 .child(
                     button()
                         .label(Prop::bind(move || SharedString::from(props.apply.with(|a| a.replace("{n}", &props.results.get().to_string())))))
-                        .variant(ButtonVariant::Primary)
+                        .variant(ButtonVariant::Default)
                         .size(Size::Small)
                         .on_press(move || cx.emit(FilterPanelEvent::Apply(all()))),
                 ),

@@ -123,7 +123,7 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap(space::S2)
-                    .child(view().flex_row().children(faces.into_iter().enumerate().map(|(i, name)| view().ml(if i == 0 { space::S0 } else { -space::S2 }).p(stroke::BORDER).bg(color::background).child(avatar().name(name).variant(AvatarVariant::Square).size(Size::Small))).collect::<Vec<_>>()))
+                    .child(view().flex_row().children(faces.into_iter().enumerate().map(|(i, name)| view().ml(if i == 0 { space::S0 } else { -space::S2 }).p(stroke::BORDER).bg(color::background).child(avatar().name(name).variant(AvatarVariant::Round).size(Size::Small))).collect::<Vec<_>>()))
                     .child(dots())
                     .child(words)
                     .into_element()

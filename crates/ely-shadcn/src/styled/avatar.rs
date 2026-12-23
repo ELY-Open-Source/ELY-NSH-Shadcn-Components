@@ -13,11 +13,11 @@ use crate::{
 pub enum AvatarVariant {
     /// Ruled square with a corner notch.
     #[default]
-    Square,
-    /// Ruled circle.
     Round,
+    /// Ruled circle.
+    Square,
     /// Ink square, bone initials.
-    Ink,
+    Solid,
 }
 
 /// The props of [`Avatar`].
@@ -59,7 +59,7 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
         props.src.with(|_| ());
         failed.set(false);
     });
-    let ink = move || variant.get() == AvatarVariant::Ink;
+    let ink = move || variant.get() == AvatarVariant::Solid;
     let side = move || metrics(size.get()).0;
     view()
         .accessible(true)
@@ -69,7 +69,7 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
         .size(side)
         .items_center()
         .justify_center()
-        .rounded(move || if variant.get() == AvatarVariant::Round { radius::FULL } else { radius::SM })
+        .rounded(move || if variant.get() == AvatarVariant::Square { radius::FULL } else { radius::SM })
         .border(stroke::BORDER)
         .border_color(color::foreground)
         .bg(move || if ink() { color::foreground() } else { color::card() })
@@ -88,5 +88,5 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
                     })
             })
         }))
-        .child(dynamic(move || (variant.get() == AvatarVariant::Square).then(|| view().absolute().top(space::S0).right(space::S0).size(space::S1).bg(color::primary))))
+        .child(dynamic(move || (variant.get() == AvatarVariant::Round).then(|| view().absolute().top(space::S0).right(space::S0).size(space::S1).bg(color::primary))))
 }

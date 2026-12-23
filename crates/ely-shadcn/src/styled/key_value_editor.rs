@@ -134,7 +134,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
                 icon_button()
                     .glyph(IconGlyph::Close)
                     .label(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &pair.get().key)))))
-                    .variant(IconButtonVariant::Quiet)
+                    .variant(IconButtonVariant::Ghost)
                     .size(Size::Small)
                     .on_press(move || {
                         rows.update(|r| r.retain(|p| p.id != id));
@@ -172,7 +172,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             any_repeat().then(|| typeset(text(props.duplicate), text::BODY).text_color(color::destructive).bind_transform(TransformKind::TranslateX, &offset))
         }))
         .child(
-            view().flex_row().child(button().label(props.add).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {
+            view().flex_row().child(button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                 let id = next.get_untracked();
                 next.set(id + 1);
                 rows.update(|r| r.push(Pair { id, key: String::new(), value: String::new() }));

@@ -10,7 +10,7 @@ export function Demo() {
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap gap-3">
-          <Button label={copy.fullscreen.open} variant="primary" onPress={() => open.set("card")} />
+          <Button label={copy.fullscreen.open} variant="default" onPress={() => open.set("card")} />
           <Button label={copy.fullscreen.open} variant="outline" onPress={() => open.set("ink")} />
         </View>
       </Section>

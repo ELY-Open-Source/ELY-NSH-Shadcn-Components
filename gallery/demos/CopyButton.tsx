@@ -14,7 +14,7 @@ export function Demo() {
         <HStack>
           <Text class="font-mono text-sm text-foreground">{copy.copy.value}</Text>
           <CopyButton value={copy.copy.value} label={copy.copy.label} onCopy={done} />
-          <CopyButton value={copy.copy.value} label={copy.copy.label} variant="quiet" onCopy={done} />
+          <CopyButton value={copy.copy.value} label={copy.copy.label} variant="ghost" onCopy={done} />
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>

@@ -6,7 +6,7 @@ use crate::{
     menu_item,
     adaptive::touch_height,
     motion::state_transition,
-    styled::{select::{popup, popup_away}, text::typeset},
+    styled::{look::{popup, popup_away}, text::typeset},
     tokens::{color, radius, size, space, stroke, text},
 };
 

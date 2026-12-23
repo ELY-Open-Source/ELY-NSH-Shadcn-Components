@@ -107,10 +107,10 @@ pub fn Alert(props: AlertProps, cx: Scope<AlertEvent>) -> impl IntoElement {
                         .items_center()
                         .gap(space::S2)
                         .child(dynamic(move || {
-                            (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).variant(if danger() { ButtonVariant::Accent } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || cx.emit(AlertEvent::Action)))
+                            (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).variant(if danger() { ButtonVariant::Default } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || cx.emit(AlertEvent::Action)))
                         }))
                         .child(dynamic(move || {
-                            (!props.dismiss.with(|d| d.is_empty())).then(|| icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || cx.emit(AlertEvent::Dismiss)))
+                            (!props.dismiss.with(|d| d.is_empty())).then(|| icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(AlertEvent::Dismiss)))
                         })),
                 ),
         )

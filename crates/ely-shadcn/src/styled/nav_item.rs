@@ -90,7 +90,7 @@ pub fn NavItem(props: NavItemProps, cx: Scope<NavItemEvent>) -> impl IntoElement
                 badge()
                     .label(props.count.get().to_string())
                     .announce(props.count_label.with(|l| l.replace("{n}", &props.count.get().to_string())))
-                    .variant(BadgeVariant::Accent)
+                    .variant(BadgeVariant::Default)
                     .size(Size::Small)
                     .style_when(bar, |s| s.absolute().top(space::S1).right(space::S1))
             })

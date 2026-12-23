@@ -131,13 +131,13 @@ pub fn Toast(props: ToastProps, cx: Scope<ToastEvent>) -> impl IntoElement {
                     )
                     .child(dynamic(move || {
                         (!props.action.with(|a| a.is_empty())).then(|| {
-                            button().label(props.action).variant(if ink() { ButtonVariant::Accent } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || {
+                            button().label(props.action).variant(if ink() { ButtonVariant::Default } else { ButtonVariant::Outline }).size(Size::Small).on_press(move || {
                                 cx.emit(ToastEvent::Action);
                                 close();
                             })
                         })
                     }))
-                    .child(view().style_when(snack, |s| s.hidden()).child(icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(close))),
+                    .child(view().style_when(snack, |s| s.hidden()).child(icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(close))),
             )
             .child(view().w_full().h(stroke::BORDER).bg(move || if ink() { color::primary() } else { color::foreground() }).origin_left().bind_transform(TransformKind::ScaleX, &life))
     };

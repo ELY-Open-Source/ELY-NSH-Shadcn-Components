@@ -148,7 +148,7 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
                         )
                         .child(entry(field, size, invalid).w_full()),
                 )
-                .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Accent).size(Size::Small)))),
+                .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Primary).size(Size::Small)))),
         )
         .child(dynamic(move || {
             (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))

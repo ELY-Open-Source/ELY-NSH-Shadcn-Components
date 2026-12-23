@@ -238,9 +238,9 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
             .items_center()
             .justify_center()
             .gap(space::S3)
-            .child(icon_button().glyph(IconGlyph::Previous).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Quiet).size(Size::Large).on_press(move || cx.emit(AudioPlayerEvent::Previous)))
+            .child(icon_button().glyph(IconGlyph::Previous).label(Prop::bind(move || name(2))).variant(IconButtonVariant::Ghost).size(Size::Large).on_press(move || cx.emit(AudioPlayerEvent::Previous)))
             .child(play_key(space::S12, toggle.clone()))
-            .child(icon_button().glyph(IconGlyph::Next).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Quiet).size(Size::Large).on_press(move || cx.emit(AudioPlayerEvent::Next)))
+            .child(icon_button().glyph(IconGlyph::Next).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Ghost).size(Size::Large).on_press(move || cx.emit(AudioPlayerEvent::Next)))
             .child(
                 state_transition(nsh_base::toggle())
                     .pressed(looped)

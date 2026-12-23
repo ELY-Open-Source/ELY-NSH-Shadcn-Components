@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{select::{popup, popup_away}, text::typeset},
+    styled::{look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 

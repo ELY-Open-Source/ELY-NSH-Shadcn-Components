@@ -16,9 +16,7 @@ pub enum LoadingButtonVariant {
     #[default]
     Outline,
     /// Ink fill.
-    Primary,
-    /// Accent fill.
-    Accent,
+    Default,
 }
 
 /// The props of [`LoadingButton`].
@@ -55,8 +53,7 @@ pub fn LoadingButton(props: LoadingButtonProps, cx: Scope<LoadingButtonEvent>) -
     let variant = props.variant;
     let look = move || match variant.get() {
         LoadingButtonVariant::Outline => ButtonVariant::Outline,
-        LoadingButtonVariant::Primary => ButtonVariant::Primary,
-        LoadingButtonVariant::Accent => ButtonVariant::Accent,
+        LoadingButtonVariant::Default => ButtonVariant::Default,
     };
     let width = signal(px(0.0));
     let dot = move |i: u32| {

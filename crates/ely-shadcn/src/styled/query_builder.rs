@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        select::{popup, popup_away, turn},
+        look::{popup, popup_away, turn},
         text::typeset,
         text_field::{entry, field_box},
         tree_select::picker,
@@ -176,7 +176,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                         icon_button()
                             .glyph(IconGlyph::Close)
                             .label(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{n}", &(index.get() + 1).to_string())))))
-                            .variant(IconButtonVariant::Quiet)
+                            .variant(IconButtonVariant::Ghost)
                             .size(Size::Small)
                             .disabled(Prop::bind(move || rules.with(Vec::len) == 1))
                             .on_press(move || {
@@ -221,7 +221,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
         )
         .child(view().child(each(rules, |r: &Rule| r.id, rule_row)))
         .child(
-            view().flex_row().child(button().label(props.add).variant(ButtonVariant::Quiet).size(Size::Small).on_press(move || {
+            view().flex_row().child(button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                 let id = next.get_untracked();
                 next.set(id + 1);
                 rules.update(|r| r.push(Rule { id, field: 0, op: 0, value: String::new() }));

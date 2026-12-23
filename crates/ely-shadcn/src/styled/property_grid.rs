@@ -106,7 +106,7 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
                         icon_button()
                             .glyph(IconGlyph::Close)
                             .label(Prop::bind(move || props.reset.get()))
-                            .variant(IconButtonVariant::Quiet)
+                            .variant(IconButtonVariant::Ghost)
                             .size(Size::Small)
                             .on_press(move || set(i, props.values.with(|d| d.get(i).cloned().unwrap_or_default())))
                     })
@@ -149,7 +149,7 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
                 .border_b(stroke::BORDER)
                 .border_color(color::foreground)
                 .child(typeset(text(props.title), text::TITLE).text_color(color::foreground))
-                .child(search_field().label(props.title).placeholder(props.placeholder).variant(SearchFieldVariant::Quiet).size(Size::Small).on_change(move |t: &String| query.set(t.clone()))),
+                .child(search_field().label(props.title).placeholder(props.placeholder).variant(SearchFieldVariant::Ghost).size(Size::Small).on_change(move |t: &String| query.set(t.clone()))),
         )
         .child(dynamic(move || view().children((0..props.groups.with(Vec::len)).map(group))))
 }

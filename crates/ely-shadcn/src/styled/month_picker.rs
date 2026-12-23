@@ -158,9 +158,9 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(view().rotate(Radians(PI)).child(icon_button().glyph(IconGlyph::ArrowRight).label(Prop::bind(move || control(0))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || turn(-1))))
+                .child(view().rotate(Radians(PI)).child(icon_button().glyph(IconGlyph::ArrowRight).label(Prop::bind(move || control(0))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || turn(-1))))
                 .child(typeset(text(move || if years() { format!("{} – {}", first(), first() + CELLS - 1) } else { page.get().to_string() }), text::TITLE).flex_1().text_center().text_color(color::foreground))
-                .child(icon_button().glyph(IconGlyph::ArrowRight).label(Prop::bind(move || control(1))).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || turn(1))),
+                .child(icon_button().glyph(IconGlyph::ArrowRight).label(Prop::bind(move || control(1))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || turn(1))),
         )
         .child(view().overflow_hidden().child(grid))
 }

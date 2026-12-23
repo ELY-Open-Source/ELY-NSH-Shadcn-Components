@@ -106,13 +106,13 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
                 icon_button()
                     .glyph(if back { IconGlyph::TurnBack } else { IconGlyph::Turn })
                     .label(Prop::bind(move || name(if back { 2 } else { 3 })))
-                    .variant(IconButtonVariant::Quiet)
+                    .variant(IconButtonVariant::Ghost)
                     .size(Size::Large)
                     .on_press(move || seek(at.get_untracked() + if back { -SKIP } else { SKIP })),
             )
             .child(typeset(text(format!("{SKIP:.0}")), text::CAPTION).absolute().pointer_events(nsh_core::PointerEvents::None).text_color(color::muted_foreground))
     };
-    let settings = icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Quiet).on_press(move || cx.emit(MediaControlsEvent::Settings));
+    let settings = icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(MediaControlsEvent::Settings));
     let rail = scrubber()
         .label(Prop::bind(move || name(5)))
         .value(at)

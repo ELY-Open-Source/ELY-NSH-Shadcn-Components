@@ -216,7 +216,7 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
         .child(
             button()
                 .label(props.submit)
-                .variant(ButtonVariant::Accent)
+                .variant(ButtonVariant::Default)
                 .size(Size::Large)
                 .on_press(move || {
                     tried.set(true);

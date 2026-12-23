@@ -14,8 +14,8 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           <Avatar name={NAMES[0]} />
-          <Avatar name={NAMES[1]} variant="round" />
-          <Avatar name={NAMES[2]} variant="ink" />
+          <Avatar name={NAMES[1]} variant="square" />
+          <Avatar name={NAMES[2]} variant="solid" />
           <Avatar name={NAMES[0]} src={take} />
         </HStack>
       </Section>

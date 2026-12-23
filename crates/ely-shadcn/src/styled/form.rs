@@ -132,8 +132,8 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
                         .bind_transform(TransformKind::TranslateX, &offset),
                 )
                 .child(dynamic(move || {
-                    (!props.reset.with(|r| r.is_empty())).then(|| button().label(props.reset).variant(ButtonVariant::Quiet).on_press(move || cx.emit(FormEvent::Reset)))
+                    (!props.reset.with(|r| r.is_empty())).then(|| button().label(props.reset).variant(ButtonVariant::Ghost).on_press(move || cx.emit(FormEvent::Reset)))
                 }))
-                .child(loading_button().label(props.submit).loading(loading).variant(LoadingButtonVariant::Accent).on_press(move || cx.emit(FormEvent::Submit))),
+                .child(loading_button().label(props.submit).loading(loading).variant(LoadingButtonVariant::Default).on_press(move || cx.emit(FormEvent::Submit))),
         )
 }

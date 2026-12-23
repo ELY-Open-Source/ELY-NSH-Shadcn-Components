@@ -376,9 +376,9 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
                 .child(view().flex_row().p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::MD).accessible(true).role(AccessibilityRole::Toolbar).label(props.label).children((0..TOOLS.len()).map(key)))
                 .child(typeset(text(move || props.tools.with(|t| t.get(tool.get()).cloned().unwrap_or_default())), text::LABEL).px(space::S2).text_color(color::primary))
                 .child(view().flex_1())
-                .child(icon_button().glyph(IconGlyph::Undo).label(move || word(0)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || past.with(Vec::is_empty))).on_press(undo))
-                .child(icon_button().glyph(IconGlyph::Redo).label(move || word(1)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || future.with(Vec::is_empty))).on_press(redo))
-                .child(icon_button().glyph(IconGlyph::Search).label(move || word(3)).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len())))
+                .child(icon_button().glyph(IconGlyph::Undo).label(move || word(0)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || past.with(Vec::is_empty))).on_press(undo))
+                .child(icon_button().glyph(IconGlyph::Redo).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || future.with(Vec::is_empty))).on_press(redo))
+                .child(icon_button().glyph(IconGlyph::Search).label(move || word(3)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len())))
                 .child(button().label(move || word(2)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || shapes.with(Vec::is_empty))).on_press(move || {
                     save();
                     shapes.set(Vec::new());

@@ -9,7 +9,7 @@ use crate::{
     motion::duration,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        select::{ROW, row},
+        look::{ROW, row},
         text::{measure, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},

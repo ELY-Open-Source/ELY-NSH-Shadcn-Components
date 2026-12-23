@@ -167,7 +167,7 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
                         .label(props.label)
                         .items(props.grids)
                         .value(Prop::bind(move || grid.get()))
-                        .variant(SegmentedControlVariant::Solid)
+                        .variant(SegmentedControlVariant::Default)
                         .size(Size::Small)
                         .on_change(move |i: &u32| {
                             grid.set(*i);

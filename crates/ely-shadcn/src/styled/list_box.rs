@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        select::row,
+        look::row,
         text_field::{caption, field_height},
     },
     tokens::{color, radius, space, stroke},

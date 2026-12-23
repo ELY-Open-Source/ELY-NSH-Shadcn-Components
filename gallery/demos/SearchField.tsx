@@ -22,7 +22,7 @@ export function Demo() {
             )}
           </View>
           <Text class="font-mono text-xs text-muted-foreground">{fill(copy.search.count, { n: found().length })}</Text>
-          <SearchField label={copy.search.label} placeholder={copy.search.placeholder} clear={copy.search.clear} variant="quiet" />
+          <SearchField label={copy.search.label} placeholder={copy.search.placeholder} clear={copy.search.clear} variant="ghost" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

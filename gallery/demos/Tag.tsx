@@ -14,14 +14,14 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           {items().map((item, i) => (
-            <Tag label={item} remove={copy.tagchip.remove} variant={(["outline", "ink", "rail"] as const)[i % 3]} onRemove={() => items.set(items().filter((x) => x !== item))} />
+            <Tag label={item} remove={copy.tagchip.remove} variant={(["outline", "primary", "secondary"] as const)[i % 3]} onRemove={() => items.set(items().filter((x) => x !== item))} />
           ))}
         </HStack>
       </Section>
       <Section title={copy.sections.sizes}>
         <HStack>
           <Tag label={ITEMS[0]} size="small" />
-          <Tag label={ITEMS[1]} size="large" variant="ink" />
+          <Tag label={ITEMS[1]} size="large" variant="primary" />
         </HStack>
       </Section>
       <Section title={copy.sections.states}>

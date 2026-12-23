@@ -309,8 +309,8 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
                     })
                 }))
                 .child(view().flex_1())
-                .child(icon_button().glyph(IconGlyph::Minus).label(move || word(3)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || chosen.get().is_none_or(|i| i == 0 || i + 1 == points.with(Vec::len)))).on_press(remove))
-                .child(icon_button().glyph(IconGlyph::Plus).label(move || word(2)).variant(IconButtonVariant::Quiet).size(Size::Small).disabled(Prop::bind(move || points.with(Vec::len) >= MAX)).on_press(move || {
+                .child(icon_button().glyph(IconGlyph::Minus).label(move || word(3)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || chosen.get().is_none_or(|i| i == 0 || i + 1 == points.with(Vec::len)))).on_press(remove))
+                .child(icon_button().glyph(IconGlyph::Plus).label(move || word(2)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || points.with(Vec::len) >= MAX)).on_press(move || {
                     let mut next = points.get_untracked();
                     let (gap, at) = next.windows(2).enumerate().map(|(k, w)| (w[1].0 - w[0].0, k)).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
                     if gap <= 0.0 {

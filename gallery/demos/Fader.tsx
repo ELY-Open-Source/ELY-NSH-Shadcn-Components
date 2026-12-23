@@ -7,7 +7,7 @@ import { Section } from "../section";
 const CHANNELS = ["01", "02", "03", "04", "05", "06"];
 
 /** A channel fader from -48 to +6 dB with its readout below. */
-function Channel(props: { n: string; variant?: "outline" | "accent"; size?: "small" | "default" | "large"; disabled?: boolean }) {
+function Channel(props: { n: string; variant?: "default" | "filled"; size?: "small" | "default" | "large"; disabled?: boolean }) {
   const db = signal(0);
   const label = fill(copy.fader.channel, { n: props.n });
   return (
@@ -35,7 +35,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <HStack>
           {CHANNELS.map((n) => (
-            <Channel n={n} variant={n === "06" ? "accent" : "outline"} />
+            <Channel n={n} variant={n === "06" ? "filled" : "default"} />
           ))}
         </HStack>
       </Section>

@@ -13,7 +13,7 @@ export function Demo() {
     <View class="gap-6">
       <Section title={copy.sections.variants}>
         <View class="gap-4 items-start">
-          <Button label={i.title} variant="primary" onPress={() => open.set(true)} />
+          <Button label={i.title} variant="default" onPress={() => open.set(true)} />
           <InviteDialog title={i.title} body={i.body} labels={LABELS} variant="inline" />
         </View>
       </Section>

@@ -6,7 +6,7 @@ use crate::{
     IconButtonVariant, Size, icon_button,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, select::{popup, popup_away}, text::typeset},
+    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -104,7 +104,7 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
                         .border_color(move || if ink() { color::background() } else { color::foreground() })
                         .child(view().size(space::S2).bg(color::primary))
                         .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
-                        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Quiet).size(Size::Small).on_press(move || set(false))),
+                        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || set(false))),
                 )
                 .child(view().p(space::S3).gap(space::S2).text_color(move || if ink() { color::background() } else { color::foreground() }).child(props.children)),
         )

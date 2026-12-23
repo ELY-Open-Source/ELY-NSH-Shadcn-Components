@@ -149,7 +149,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
                     icon_button()
                         .glyph(IconGlyph::ArrowRight)
                         .label(Prop::bind(move || props.toggle.with(|t| t.get(usize::from(folded.get())).cloned().unwrap_or_default())))
-                        .variant(IconButtonVariant::Quiet)
+                        .variant(IconButtonVariant::Ghost)
                         .on_press(move || folded.update(|f| *f = !*f)),
                 ),
             ),

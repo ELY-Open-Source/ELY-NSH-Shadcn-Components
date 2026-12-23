@@ -96,7 +96,7 @@ pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -
                 .flex_row()
                 .items_center()
                 .gap(space::S1)
-                .child(view().style_when(move || (rate.get() - 1.0).abs() > f64::EPSILON, |s| s.hidden()).child(badge().label(props.normal).variant(BadgeVariant::Ink).size(Size::Small)))
+                .child(view().style_when(move || (rate.get() - 1.0).abs() > f64::EPSILON, |s| s.hidden()).child(badge().label(props.normal).variant(BadgeVariant::Secondary).size(Size::Small)))
                 .child(typeset(text(move || times(rate.get())), text::LABEL).text_color(color::primary)),
         );
     let body = dynamic(move || {

@@ -71,7 +71,7 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
         tab()
             .label(name)
             .selected(Prop::bind(move || scope.get() == index.get() as u32))
-            .variant(TabVariant::Underline)
+            .variant(TabVariant::Line)
             .size(Size::Small)
             .on_press(move || scope.set(index.get_untracked() as u32))
     };
@@ -138,7 +138,7 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
                             .on_clear(move || query.set(String::new())),
                     ),
                 )
-                .child(button().label(props.submit).variant(ButtonVariant::Primary).size(Size::Small).on_press(move || search())),
+                .child(button().label(props.submit).variant(ButtonVariant::Default).size(Size::Small).on_press(move || search())),
         )
         .child(
             view()

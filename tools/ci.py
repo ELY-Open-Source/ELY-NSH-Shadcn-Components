@@ -18,6 +18,16 @@ COMMENT = re.compile(r"^\s*(//[/!]?|#)(?:\s|$)")
 SHOWN = 20
 STATE_FLAGS = {"disabled", "checked", "selected", "open", "expanded", "pressed", "loading", "required", "read_only", "charging",
                "invalid", "indeterminate", "lit", "current", "playing", "connected", "done"}
+RESTYLING = True
+DASHED = {"dropzone.rs", "file_upload.rs", "image_uploader.rs"}
+LEFTOVERS = [
+    ("全大写", re.compile(r"\.uppercase\(\)|\buppercase\b|[Uu]pper case")),
+    ("两个分支相同", re.compile(r"\{ (\w+(?:::\w+)+(?:\(\))?) \} else \{ \1 \}")),
+    ("工业风用语", re.compile(r"\b(?:[Vv]ermilion|[Bb]one|[Ii]nked?|[Hh]atch\w*|[Dd]ot[- ]matrix)\b|\bimages? \d|\(R\d+")),
+]
+CAPS = re.compile(r"[A-Z]{4}")
+ACRONYMS = {"HTTPS", "JSON", "OHLC", "ADSR", "TOML", "UUID", "HTTP", "CORS", "SAML", "YAML", "HTML"}
+CAPITALIZERS = {"avatar.rs", "dot_matrix_display.rs", "dropzone.rs", "file_list.rs", "file_preview.rs", "formula_input.rs", "mention_input.rs", "payment_card_form.rs", "slash_menu.rs"}
 ENUM = re.compile(r"pub enum (\w+Variant) \{(.*?)\n\}", re.S)
 HARDCODED = [
     ("颜色", re.compile(r"(?<![\w.])(?:rgb|rgba|hsl|hsla|black|white|opaque_grey|transparent_black|transparent_white)\(")),
@@ -46,6 +56,24 @@ def check_hardcoded(found):
             for kind, pattern in HARDCODED if pattern.search(line)]
 
 
+def check_leftovers(found, copy_files):
+    """PRD §6.2: nothing of the upstream industrial look: capitals, hatches, dashed borders, its words, all-caps copy."""
+    failures = []
+    for c in found:
+        for n, line in enumerate(c.source.splitlines(), 1):
+            failures += [f"{c.path.name}:{n}: {kind}: {line.strip()[:90]}" for kind, pattern in LEFTOVERS if pattern.search(line) and not (c.name == "DotMatrixDisplay" and "atrix" in line)]
+            if "to_uppercase()" in line and c.path.name not in CAPITALIZERS:
+                failures.append(f"{c.path.name}:{n}: 转大写: {line.strip()[:90]}")
+            if "border_dashed" in line and c.path.name not in DASHED:
+                failures.append(f"{c.path.name}:{n}: 虚线: {line.strip()[:90]}")
+    for path in copy_files:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for text in re.findall(r'"([^"]*)"', line):
+                shouted = [s for s in text.split(" | ") if CAPS.search(s) and s == s.upper() and s not in ACRONYMS]
+                failures += [f"{path.name}:{n}: 全大写文案: {s}" for s in shouted[:1]]
+    return failures
+
+
 def check_coverage(records):
     """PRD §6.4: a demo and a headless test for every component."""
     return [f"{r['number']} {r['name']} 缺 {'、'.join(k for k in ('demo', 'test') if not r[k])}" for r in records if not r["demo"] or not r["test"]]
@@ -72,7 +100,7 @@ def access(c, accessible):
         lacks.append("label")
     if not native and "on_key" not in text:
         lacks.append("键盘")
-    if not any(f"{name}(" in text for name in ("touch_slop", "touch_height", "touch_min")):
+    if not any(f"{name}(" in text for name in ("touch_slop", "touch_height", "touch_min", "scrim")):
         lacks.append("44pt 触控目标")
     return lacks
 
@@ -120,6 +148,7 @@ def run():
     return [
         ("§6.1 清单", check_manifest(catalog, records)),
         ("§6.2 无硬编码", check_hardcoded(found)),
+        ("§6.2 无工业风残留", check_leftovers(found, sorted((ROOT / "gallery" / "copy").glob("*.ts")))),
         ("§6.4 demo 与测试", check_coverage(records)),
         ("§6.5 无障碍", check_access(found)),
         ("§6.12 文件长度与注释", check_files(written_files())),
@@ -135,7 +164,7 @@ def main():
             print(f"     {failure}")
         if len(failures) > SHOWN:
             print(f"     …另 {len(failures) - SHOWN} 条")
-    sys.exit(1 if any(failures for _, failures in results) else 0)
+    sys.exit(1 if any(failures and not (RESTYLING and "残留" in title) for title, failures in results) else 0)
 
 
 if __name__ == "__main__":

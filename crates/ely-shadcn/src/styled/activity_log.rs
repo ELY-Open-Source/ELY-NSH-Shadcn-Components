@@ -134,7 +134,7 @@ pub fn ActivityLog(props: ActivityLogProps, cx: Scope<ActivityLogEvent>) -> impl
                 .label(props.label)
                 .items(Prop::bind(move || (0..FILTERS).map(word).collect::<Vec<_>>()))
                 .value(Prop::bind(move || filter.get()))
-                .variant(SegmentedControlVariant::Solid)
+                .variant(SegmentedControlVariant::Default)
                 .size(Size::Small)
                 .on_change(move |f: &u32| {
                     filter.set(*f);

@@ -9,7 +9,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        select::{ROW, glyph_size, turn, heading, popup, popup_away, row},
+        look::{ROW, heading, popup, popup_away, row, turn},
         text_field::{caption, entry_type, field_box, field_height},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -193,7 +193,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
             .trigger_button(
                 view()
                     .hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))
-                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(move || glyph_size(size.get())))),
+                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))),
             )
             .render_item(|e: &SelectEntry| text(e.title.clone()).number_of_lines(1))
             .on_open_change(move |e: &nsh_base::ComboboxEvent| {

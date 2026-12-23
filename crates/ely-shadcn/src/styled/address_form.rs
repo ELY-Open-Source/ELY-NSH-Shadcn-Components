@@ -114,7 +114,7 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
                             .label(Prop::bind(label(COUNTRY)))
                             .items(Prop::bind(move || props.countries.with(|c| c.iter().map(|n| SelectItem::new(n.clone(), n.clone())).collect())))
                             .value(Prop::bind(move || parts.with(|p| (!p[COUNTRY].is_empty()).then(|| SharedString::from(p[COUNTRY].clone())))))
-                            .variant(SelectVariant::Outline)
+                            .variant(SelectVariant::Default)
                             .on_change(move |c: &String| set(COUNTRY, c.clone())),
                     ),
                 ),

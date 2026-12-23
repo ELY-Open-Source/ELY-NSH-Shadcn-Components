@@ -7,7 +7,6 @@ use crate::{
     motion::animate,
     styled::{
         button::{ButtonVariant, button},
-        dialog::hatched,
         icon::{IconGlyph, IconVariant, icon},
         text::typeset,
     },
@@ -128,7 +127,7 @@ pub fn Dropzone(props: DropzoneProps, cx: Scope<DropzoneEvent>) -> impl IntoElem
         .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::card)
-        .child(view().absolute().inset(space::S0).bind_opacity(&hatch).child(hatched()))
+        .child(view().absolute().inset(space::S0).bind_opacity(&hatch).child(view().absolute().inset(space::S0).bg(color::muted)))
         .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).border(stroke::BORDER).border_color(color::primary).bind_opacity(&pulse))
         .child(mark(true, true))
         .child(mark(true, false))

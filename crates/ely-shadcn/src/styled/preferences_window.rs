@@ -171,7 +171,7 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
                 let c = category.get() as u32;
                 view().children((0..props.rows.with(Vec::len)).filter(move |r| props.members.with(|m| m.get(*r).copied() == Some(c))).map(row)).into_element()
             }))
-            .child(view().flex_row().justify_end().py(space::S3).child(button().label(move || word(1)).variant(ButtonVariant::Quiet).on_press(reset)))
+            .child(view().flex_row().justify_end().py(space::S3).child(button().label(move || word(1)).variant(ButtonVariant::Ghost).on_press(reset)))
     };
     let strip = move || {
         view()

@@ -14,7 +14,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-4">
           <DrumPad pads={PADS} labels={LABELS} />
-          <DrumPad pads={PADS} labels={LABELS} variant="ink" />
+          <DrumPad pads={PADS} labels={LABELS} variant="filled" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>

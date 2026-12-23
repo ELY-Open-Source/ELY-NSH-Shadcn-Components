@@ -123,7 +123,7 @@ pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> i
                 .current(current)
                 .controls(Prop::bind(move || vec![name(2), name(3), name(1)]))
                 .counter("{n} / {total}")
-                .variant(LightboxVariant::Ink)
+                .variant(LightboxVariant::Dark)
                 .on_change(move |i: &u32| current.set(*i))
                 .on_close(move || open.set(false)),
         )

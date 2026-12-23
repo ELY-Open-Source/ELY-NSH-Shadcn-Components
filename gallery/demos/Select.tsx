@@ -16,7 +16,7 @@ export function Demo() {
         <View class="gap-4">
           <Select label={copy.select.label} items={ITEMS} value={output()} placeholder={copy.select.placeholder} clear={copy.select.clear} onChange={({ value }) => output.set(value)} />
           <Text class="font-mono text-xs text-foreground">{fill(copy.select.value, { value: output() })}</Text>
-          <Select label={copy.select.label} items={ITEMS} placeholder={copy.select.placeholder} clear={copy.select.clear} variant="quiet" />
+          <Select label={copy.select.label} items={ITEMS} placeholder={copy.select.placeholder} clear={copy.select.clear} variant="ghost" />
           <Select label={copy.native.label} items={RATES} value={RATES[1].value} variant="native" />
         </View>
       </Section>

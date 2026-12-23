@@ -11,7 +11,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        select::{ROW, glyph_size, popup, popup_away, row, turn},
+        look::{ROW, popup, popup_away, row, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
     },
@@ -131,7 +131,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
             )
             .child(dynamic(move || chosen.get().map(|name| readout(name, entry).bind_transform(TransformKind::TranslateY, &roll).bind_opacity(&roll.interpolate(&[-space::S2.0, 0.0], &[0.0, 1.0])))))
             .child(dynamic(move || (cleanable() && chosen.with(Option::is_some)).then(|| view().w(space::S6))))
-            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(glyph_size(at))));
+            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
         let glyph = side(Size::Small);
         nsh_base::select()
             .relative()

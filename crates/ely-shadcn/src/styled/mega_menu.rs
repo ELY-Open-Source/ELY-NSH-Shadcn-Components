@@ -6,7 +6,7 @@ use crate::{
     ButtonVariant, Size, button,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, select::{popup, popup_away}, text::typeset},
+    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
@@ -114,7 +114,7 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
                     .child(view().w(space::S4).h(stroke::BORDER).bg(color::primary))
                     .child(typeset(text(move || note(0)), text::TITLE).text_color(color::background))
                     .child(typeset(text(move || note(1)), text::BODY).text_color(color::background))
-                    .child(button().label(Prop::bind(move || note(2))).variant(ButtonVariant::Accent).size(Size::Small).on_press(move || cx.emit(MegaMenuEvent::Feature))),
+                    .child(button().label(Prop::bind(move || note(2))).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(MegaMenuEvent::Feature))),
             )
     };
     let entry = move |t: usize| {

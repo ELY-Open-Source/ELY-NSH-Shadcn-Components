@@ -105,7 +105,7 @@ pub fn MiniPlayer(props: MiniPlayerProps, cx: Scope<MiniPlayerEvent>) -> impl In
             playing.set(next);
             cx.emit(MiniPlayerEvent::Play(next));
         });
-    let close = icon_button().glyph(IconGlyph::Close).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Quiet).on_press(move || {
+    let close = icon_button().glyph(IconGlyph::Close).label(Prop::bind(move || name(3))).variant(IconButtonVariant::Ghost).on_press(move || {
         animate(&shown, 0.0, motion::FAST, motion::IN);
         set_timeout(std::time::Duration::from_millis(if reduce_motion() { 0 } else { motion::FAST as u64 }), move || cx.emit(MiniPlayerEvent::Close));
     });

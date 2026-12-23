@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     ButtonVariant, Size, SpinnerVariant, button, spinner,
-    styled::{dialog::hatched, text::typeset},
+    styled::{look::scrim, text::typeset},
     tokens::{color, radius, space, stroke, text},
 };
 
@@ -67,7 +67,7 @@ pub fn Overlay(props: OverlayProps, cx: Scope<OverlayEvent>) -> impl IntoElement
                 .accessible(false)
                 .on_press(|| {})
                 .child(view().absolute().inset(space::S0).bg(color::background).opacity(0.85).style_when(hatch, |s| s.hidden()))
-                .child(hatched().style_when(move || !hatch(), |s| s.hidden()))
+                .child(scrim().style_when(move || !hatch(), |s| s.hidden()))
                 .child(
                     view()
                         .on_layout(move |frame: &Bounds<Points>| card.set(frame.size.height))

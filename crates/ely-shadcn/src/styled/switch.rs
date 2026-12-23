@@ -1,40 +1,42 @@
-//! 0043 Switch: a pill track whose thumb slides and fills vermilion, or a hollow track with a sliding ink dot (reference image 2 PILL TOGGLE SWITCHES).
+//! 0043 Switch: a pill track whose thumb springs across as it fills, its label and help beside it.
 
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
     adaptive::touch_slop,
-    motion::{duration, state_transition},
+    motion::state_transition,
     styled::{
         checkbox::option_label,
+        look::{dimmed, ringed},
         radio_group::hint,
+        text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`Switch`]; `fill` is the zero value.
+/// The look of a [`Switch`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SwitchVariant {
-    /// A round thumb; the track fills vermilion while on (image 2 OFF / ON).
+    /// The switch before its label.
     #[default]
-    Fill,
-    /// A hollow track with a small ink dot (image 2 IDLE / ACTIVE).
-    Dot,
+    Default,
+    /// A settings row: the label first, the switch at the far end.
+    Row,
 }
 
 /// The props of [`Switch`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SwitchProps {
-    /// What the switch turns on; screen readers name it by this, shown upper case above the track.
+    /// What the switch turns on; screen readers name it by this.
     pub label: Prop<SharedString>,
-    /// A line under the switch; empty shows nothing.
+    /// A line under the label; empty shows nothing.
     #[prop(default)]
     pub hint: Prop<SharedString>,
-    /// The state word beside the track while on.
+    /// The word after the switch while on.
     #[prop(default)]
     pub on: Prop<SharedString>,
-    /// The state word beside the track while off.
+    /// The word after the switch while off.
     #[prop(default)]
     pub off: Prop<SharedString>,
     /// On or off; the switch keeps what was pressed until the app sets another value.
@@ -43,10 +45,10 @@ pub struct SwitchProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<SwitchVariant>,
-    /// The track size: 40 × 20, 32 × 16 or 48 × 24 pt.
+    /// The track: 32 × 18, 28 × 16 or 40 × 22 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn with a dashed gray track.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -58,87 +60,74 @@ pub enum SwitchEvent {
     Change(bool),
 }
 
-/// The track height at `size`; the track is twice as wide.
-fn track(size: Size) -> Points {
+/// The thumb's side at `size` and how far it travels.
+fn thumb(size: Size) -> (Points, Points) {
     match size {
-        Size::Small => space::S4,
-        Size::Default => space::S6 - space::S1,
-        Size::Large => space::S6,
+        Size::Small => (space::S3 + space::S0_5, space::S3),
+        Size::Default => (space::S4, space::S4 - space::S0_5),
+        Size::Large => (space::S5, space::S4 + space::S0_5),
     }
 }
 
-/// A press or Space flips it; the thumb slides over `BASE` along `OUT` and the track fills over `FAST`.
+/// A press or Space flips it; the thumb springs over and the track fills over `FAST`.
 #[component]
 pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
     let (variant, disabled) = (props.variant, props.disabled);
-    let at = props.size.get_untracked();
+    let (side, travel) = thumb(props.size.get_untracked());
     let on = signal(props.checked.get_untracked());
     effect(move || on.set(props.checked.get()));
-    let dot = move || variant.get() == SwitchVariant::Dot;
-    let high = track(at);
-    let inset = stroke::BORDER * 2.0;
-    let (inner_w, inner_h) = (high * 2.0 - inset * 2.0, high - inset * 2.0);
-    let knob = move || if dot() { high / 3.0 } else { inner_h };
-    let pad = move || (inner_h - knob()) / 2.0;
-    let travel = move || inner_w - knob() - pad() * 2.0;
-    let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
-        unreachable!("motion::OUT is a cubic Bézier")
-    };
-    let state = text::LABEL;
-    view()
-        .gap(space::S1)
-        .child(option_label(text(props.label), props.size, disabled))
-        .child(
-            nsh_base::switch()
-                .checked(move || on.get())
-                .disabled(disabled)
-                .accessibility_label(move || Some(props.label.get()))
-                .accessibility_hint(move || props.hint.with(|h| (!h.is_empty()).then(|| h.clone())))
-                .hit_slop(touch_slop(nsh_core::Size::new(high * 2.0, high)))
-                .on_change(move |next: &bool| {
-                    on.set(*next);
-                    cx.emit(SwitchEvent::Change(*next));
-                })
-                .group()
+    let row = move || variant.get() == SwitchVariant::Row;
+    let (wide, high) = (side + travel + stroke::BORDER * 2.0, side + stroke::BORDER * 2.0);
+    let word = move || if on.get() { props.on.get() } else { props.off.get() };
+    let control = nsh_base::switch()
+        .checked(move || on.get())
+        .disabled(disabled)
+        .accessibility_label(move || Some(props.label.get()))
+        .accessibility_hint(move || props.hint.with(|h| (!h.is_empty()).then(|| h.clone())))
+        .hit_slop(touch_slop(nsh_core::Size::new(wide, high)))
+        .on_change(move |next: &bool| {
+            on.set(*next);
+            cx.emit(SwitchEvent::Change(*next));
+        })
+        .group()
+        .flex_row()
+        .items_center()
+        .gap(space::S2)
+        .disabled_style(dimmed)
+        .track_style(move |s| {
+            state_transition(s)
+                .w(wide)
+                .h(high)
+                .flex_shrink(0.0)
                 .flex_row()
                 .items_center()
-                .gap(space::S2)
-                .track_style(move |s| {
-                    state_transition(s)
-                        .w(high * 2.0)
-                        .h(high)
-                        .flex_shrink(0.0)
-                        .flex_row()
-                        .items_center()
-                        .p(stroke::BORDER)
-                        .rounded(radius::FULL)
-                        .border(stroke::BORDER)
-                        .border_color(move || if disabled.get() { color::muted_foreground() } else if on.get() && !dot() { color::primary() } else { color::foreground() })
-                        .bg(move || if on.get() && !dot() && !disabled.get() { color::primary() } else { color::card() })
-                        .group_hover(|s| s.border_color(color::foreground))
-                        .group_focus_visible(|s| s.border_color(color::ring))
-                })
-                .thumb_style(move |s| {
-                    s.size(knob)
-                        .ml(pad)
-                        .rounded(radius::FULL)
-                        .border(move || if dot() { space::S0 } else { stroke::BORDER })
-                        .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
-                        .bg(move || if disabled.get() { color::muted_foreground() } else if dot() { color::foreground() } else { color::card() })
-                        .translate_x(move || if on.get() { travel() } else { space::S0 })
-                        .transition_transform()
-                        .duration(duration(motion::BASE))
-                        .ease_bezier(x1, y1, x2, y2)
-                })
-                .child(
-                    text(move || if on.get() { props.on.get() } else { props.off.get() })
-                        .font_family(state.font)
-                        .font_weight(FontWeight(state.weight))
-                        .text_size(state.size)
-                        .line_height(state.line_height)
-                        .min_w(size::HEADER)
-                        .text_color(move || if disabled.get() { color::muted_foreground() } else if on.get() { color::foreground() } else { color::muted_foreground() }),
-                ),
-        )
-        .child(dynamic(move || props.hint.with(|h| (!h.is_empty()).then(|| hint(text(h.clone()))))))
+                .rounded(radius::FULL)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .shadow(shadow::XS)
+                .bg(move || if on.get() { color::primary() } else { color::input() })
+                .group_focus_visible(ringed)
+        })
+        .thumb_style(move |s| {
+            s.size(side)
+                .rounded(radius::FULL)
+                .bg(move || if on.get() { color::primary_foreground() } else { AdaptiveColor { light: color::background().light, dark: color::foreground().dark } })
+                .shadow(shadow::SM)
+                .translate_x(move || if on.get() { travel } else { space::S0 })
+                .transition_transform()
+                .ease_spring(motion::SNAP)
+        })
+        .child(dynamic(move || (!word().is_empty()).then(|| typeset(text(word), text::BODY).text_color(color::muted_foreground))));
+    let words = view()
+        .flex_shrink(1.0)
+        .gap(space::S0_5)
+        .child(option_label(text(props.label), props.size, disabled))
+        .child(dynamic(move || props.hint.with(|h| (!h.is_empty()).then(|| hint(text(h.clone()))))));
+    view()
+        .flex_row()
+        .items_center()
+        .gap(move || if row() { space::S6 } else { space::S2 })
+        .style_when(row, |s| s.w_full().flex_row_reverse().justify_between())
+        .child(control)
+        .child(words)
 }

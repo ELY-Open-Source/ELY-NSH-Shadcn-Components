@@ -9,7 +9,7 @@ use crate::{
     motion::{duration, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        select::{ROW, glyph_size, turn, popup, popup_away, row},
+        look::{ROW, popup, popup_away, row, turn},
         text_field::{caption, entry_type, field_height},
     },
     tokens::{color, motion, radius, space, stroke},
@@ -122,7 +122,7 @@ pub fn TreeSelect(props: TreeSelectProps, cx: Scope<TreeSelectEvent>) -> impl In
             .accessibility_label(move || Some(props.label.get()))
             .focus(|s| s.border_color(color::ring))
             .child(shown(text(move || title.get().unwrap_or_else(|| props.placeholder.get())).number_of_lines(1), at, move || title.with(Option::is_none), props.disabled))
-            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(move || glyph_size(size.get()))));
+            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
         nsh_base::popover()
             .open(move || Some(open.get()))
             .on_open_change(move |e: &nsh_base::PopoverEvent| {

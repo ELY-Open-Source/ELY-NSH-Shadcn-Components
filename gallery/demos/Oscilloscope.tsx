@@ -36,12 +36,12 @@ export function Demo() {
         <View class="gap-4 items-start">
           <HStack size="small">
             {(Object.keys(WAVES) as Wave[]).map((w) => (
-              <Button label={copy.scope[w]} size="small" variant={wave() === w ? "primary" : "outline"} onPress={() => wave.set(w)} />
+              <Button label={copy.scope[w]} size="small" variant={wave() === w ? "default" : "outline"} onPress={() => wave.set(w)} />
             ))}
             <Button
               label={running() ? copy.scope.hold : copy.scope.run}
               size="small"
-              variant="accent"
+              variant="default"
               onPress={() => running.set(!running())}
             />
           </HStack>

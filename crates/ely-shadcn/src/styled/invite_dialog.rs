@@ -140,12 +140,12 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                     .pt(space::S3)
                     .border_t(stroke::BORDER)
                     .border_color(color::border)
-                    .child(button().label(Prop::bind(move || word(7))).variant(ButtonVariant::Quiet).on_press(move || cx.emit(InviteDialogEvent::Cancel)))
+                    .child(button().label(Prop::bind(move || word(7))).variant(ButtonVariant::Ghost).on_press(move || cx.emit(InviteDialogEvent::Cancel)))
                     .child(
                         view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[-1.0, 0.0, 1.0], &[space::S1.0, 0.0, -space::S1.0])).child(
                             button()
                                 .label(Prop::bind(move || SharedString::from(word(6).replace("{n}", &emails.with(Vec::len).to_string()))))
-                                .variant(ButtonVariant::Accent)
+                                .variant(ButtonVariant::Default)
                                 .disabled(Prop::bind(move || emails.with(Vec::is_empty)))
                                 .on_press(move || {
                                     let sent = emails.get_untracked().join(",");
@@ -172,7 +172,7 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                 .child(form())
                 .into_element()
         } else {
-            dialog().open(props.open).title(props.title).variant(DialogVariant::Outline).size(Size::Default).on_close(move || cx.emit(InviteDialogEvent::Cancel)).child(form()).into_element()
+            dialog().open(props.open).title(props.title).variant(DialogVariant::Default).size(Size::Default).on_close(move || cx.emit(InviteDialogEvent::Cancel)).child(form()).into_element()
         }
     })
 }

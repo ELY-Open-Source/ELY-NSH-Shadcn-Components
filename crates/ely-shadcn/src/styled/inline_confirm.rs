@@ -90,11 +90,11 @@ pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -
                 .bg(color::card)
                 .bind_transform(TransformKind::TranslateX, &enter)
                 .child(typeset(text(props.prompt), text::BODY).text_color(color::foreground))
-                .child(button().label(props.cancel).variant(ButtonVariant::Quiet).size(props.size).on_press(move || {
+                .child(button().label(props.cancel).variant(ButtonVariant::Ghost).size(props.size).on_press(move || {
                     stage.set(Stage::Idle);
                     cx.emit(InlineConfirmEvent::Cancel);
                 }))
-                .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Accent } else { ButtonVariant::Primary }).size(props.size).on_press(move || {
+                .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Destructive } else { ButtonVariant::Default }).size(props.size).on_press(move || {
                     stage.set(Stage::Done);
                     cx.emit(InlineConfirmEvent::Confirm);
                 }))

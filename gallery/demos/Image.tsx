@@ -11,7 +11,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-8 px-3">
           <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} />
-          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} variant="plate" />
+          <Image src={panel} alt={copy.image.alt} caption={copy.image.caption} variant="contain" />
           <Image src={panel} alt={copy.image.alt} variant="bleed" ratio={2} />
         </View>
       </Section>

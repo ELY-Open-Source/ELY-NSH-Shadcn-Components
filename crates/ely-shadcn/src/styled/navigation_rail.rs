@@ -109,7 +109,7 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
         .border_color(color::foreground)
         .child(
             view().items_center().child(
-                icon_button().glyph(IconGlyph::Menu).label(props.menu).variant(IconButtonVariant::Quiet).on_press(move || wide.update(|w| *w = !*w)),
+                icon_button().glyph(IconGlyph::Menu).label(props.menu).variant(IconButtonVariant::Ghost).on_press(move || wide.update(|w| *w = !*w)),
             ),
         )
         .child(action)

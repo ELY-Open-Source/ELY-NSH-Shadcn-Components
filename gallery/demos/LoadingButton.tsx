@@ -12,8 +12,8 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <View class="gap-2 items-start">
           <LoadingButton label={copy.loading.submit} loading={loading()} onPress={() => done.set(true)} />
-          <LoadingButton label={copy.loading.sync} loading={loading()} variant="primary" onPress={() => done.set(true)} />
-          <LoadingButton label={copy.loading.processing} loading={loading()} variant="accent" onPress={() => done.set(true)} />
+          <LoadingButton label={copy.loading.sync} loading={loading()} variant="default" onPress={() => done.set(true)} />
+          <LoadingButton label={copy.loading.processing} loading={loading()} variant="default" onPress={() => done.set(true)} />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
@@ -24,7 +24,7 @@ export function Demo() {
       </Section>
       <Section title={copy.sections.states}>
         <View class="gap-2 items-start">
-          <Button label={copy.loading.toggle} variant="quiet" onPress={() => loading.set(!loading())} />
+          <Button label={copy.loading.toggle} variant="ghost" onPress={() => loading.set(!loading())} />
           {done() ? <Text class="font-mono text-xs text-foreground">{copy.loading.done}</Text> : <View />}
         </View>
       </Section>
