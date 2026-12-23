@@ -7,7 +7,7 @@ use crate::{
     motion::state_transition,
     styled::{
         file_list::{button_gap, dotted, extension, file_name, glyph, ringed_inside, shaded},
-        file_upload::{bytes, word},
+        file_upload::{bytes, named, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
@@ -44,7 +44,7 @@ pub struct FileCardProps {
     /// A picture of it; empty shows an icon and the extension.
     #[prop(default)]
     pub src: Prop<SharedString>,
-    /// The texts, in order: open (`{name}`), download (`{name}`), delete (`{name}`), the size units split on `" | "`.
+    /// The texts, in order: open (`{name}`), download (`{name}`), delete (`{name}`), the size units split on `" | "`; a card without the first does not open, a button without its text is not shown.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -71,17 +71,18 @@ const BESIDE: f32 = space::S16.0 * 6.0;
 
 /// The picture of a file, `row` a small square one: `src`, else the file's glyph over its extension.
 fn cover(name: Prop<SharedString>, src: Prop<SharedString>, row: bool) -> View {
-    let (ratio, size) = if row { (1.0, Size::Default) } else { (RATIO, Size::Large) };
+    let (ratio, size, gap) = if row { (1.0, Size::Small, space::S0) } else { (RATIO, Size::Large, space::S1) };
     let blank = move || {
-        let stamp = || typeset(text(move || SharedString::from(name.with(|n| extension(n)))), text::CAPTION).text_color(color::muted_foreground);
         view()
             .absolute()
             .inset(space::S0)
             .items_center()
             .justify_center()
-            .gap(space::S1)
+            .gap(gap)
             .child(icon().glyph(Prop::bind(move || name.with(|n| glyph(n)))).variant(IconVariant::Muted).size(size))
-            .child((!row).then(stamp))
+            .child(when(move || name.with(|n| !extension(n).is_empty()), move || {
+                typeset(text(move || SharedString::from(name.with(|n| extension(n)))).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground)
+            }))
     };
     view()
         .relative()
@@ -91,10 +92,15 @@ fn cover(name: Prop<SharedString>, src: Prop<SharedString>, row: bool) -> View {
         .child(when(move || src.with(|s| !s.is_empty()), move || image().src(src).ratio(ratio).variant(ImageVariant::Bleed)).otherwise(blank))
 }
 
+/// How a card's picture and words lie, in a row or one over the other.
+fn laid<E: Styled>(element: E, row: bool) -> E {
+    if row { element.flex_1().flex_row().items_center().gap(space::S3).p(space::S2).rounded_l(radius::XL) } else { element.rounded_t(radius::XL) }
+}
+
 /// A card a press, Return or Space opens, with its download and delete buttons.
 #[component]
 pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElement {
-    let named = move |at: usize| SharedString::from(word(props.labels, at).replace("{name}", &props.name.get()));
+    let of = move |at: usize| SharedString::from(word(props.labels, at).replace("{name}", &props.name.get()));
     let size = move || if props.bytes.get() > 0.0 { bytes(props.bytes.get(), &word(props.labels, 3)) } else { String::new() };
     let row = move || props.variant.get() == FileCardVariant::Row;
     let quiet = |e: Text| typeset(e.number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground);
@@ -110,27 +116,28 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
             .child(when(move || !about().is_empty(), move || quiet(text(about))))
             .child(when(move || row() && slim.get() && dated(), move || quiet(text(props.modified))))
     };
-    let action = move |glyph: IconGlyph, at: usize, event: FileCardEvent| {
-        icon_button()
-            .glyph(glyph)
-            .label(Prop::bind(move || named(at)))
-            .variant(IconButtonVariant::Ghost)
-            .size(Size::Small)
-            .on_press(move || cx.emit(event.clone()))
+    let action = move |glyph: IconGlyph, at: usize, event: fn() -> FileCardEvent| {
+        let button = move || icon_button().glyph(glyph).label(Prop::bind(move || of(at))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(event()));
+        named(move || word(props.labels, at), button)
     };
     let actions = move || {
         view()
             .flex_row()
             .gap(button_gap())
-            .child(action(IconGlyph::Download, 1, FileCardEvent::Download))
-            .child(action(IconGlyph::Trash, 2, FileCardEvent::Remove))
+            .child(action(IconGlyph::Download, 1, || FileCardEvent::Download))
+            .child(action(IconGlyph::Trash, 2, || FileCardEvent::Remove))
     };
-    let open = move || {
-        nsh_base::button()
-            .accessibility_label(move || Some(named(0)))
+    let opens = computed(move || !word(props.labels, 0).is_empty());
+    let front = move |row: bool, content: Vec<AnyElement>| {
+        if !opens.get() {
+            return laid(view(), row).children(content).into_element();
+        }
+        let target = nsh_base::button()
+            .accessibility_label(move || Some(of(0)))
             .accessibility_description(move || details(true))
             .on_press(move || cx.emit(FileCardEvent::Open))
-            .focus_visible(ringed_inside)
+            .focus_visible(ringed_inside);
+        laid(target, row).children(content).into_element()
     };
     dynamic(move || {
         let card = state_transition(look::card(view()))
@@ -139,21 +146,8 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
             .hover(shaded)
             .on_layout(move |b: &Bounds<Points>| slim.set(b.size.width.0 < BESIDE));
         if row() {
-            card.flex_row()
-                .items_center()
-                .pr(space::S2)
-                .child(
-                    open()
-                        .flex_1()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S3)
-                        .p(space::S2)
-                        .rounded_l(radius::XL)
-                        .child(cover(props.name, props.src, true).w(space::S12).flex_shrink_0().rounded(radius::MD))
-                        .child(words()),
-                )
-                .child(actions())
+            let picture = cover(props.name, props.src, true).w(space::S12).flex_shrink_0().rounded(radius::MD);
+            card.flex_row().items_center().gap(button_gap() / 2.0).pr(space::S2).child(front(true, vec![picture.into_element(), words().into_element()])).child(actions())
         } else {
             let foot = view()
                 .flex_row()
@@ -165,13 +159,8 @@ pub fn FileCard(props: FileCardProps, cx: Scope<FileCardEvent>) -> impl IntoElem
                 .pb(space::S1_5)
                 .child(quiet(text(props.modified)).flex_1())
                 .child(actions());
-            card.child(
-                open()
-                    .rounded_t(radius::XL)
-                    .child(cover(props.name, props.src, false).border_b(stroke::BORDER).border_color(color::border))
-                    .child(view().p(space::S3).pb(space::S0).child(words())),
-            )
-            .child(foot)
+            let picture = cover(props.name, props.src, false).border_b(stroke::BORDER).border_color(color::border);
+            card.child(front(false, vec![picture.into_element(), view().p(space::S3).pb(space::S0).child(words()).into_element()])).child(foot)
         }
     })
 }

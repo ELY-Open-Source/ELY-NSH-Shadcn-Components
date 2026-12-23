@@ -1,9 +1,9 @@
 //! 0253 ImageUploader: the empty frame asks for a picture and takes a dropped one; an upload shows its share; a filled frame replaces and removes.
 
 use ely_nsh_shadcn::{ImageUploaderVariant, image_uploader};
-use nsh_core::{platform::Os, prelude::*};
+use nsh_core::{EventKind, EventPayload, platform::Os, prelude::*};
 
-use crate::start;
+use crate::{file_list::nameless, listens, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -59,4 +59,45 @@ fn a_dropped_picture_reports() {
     app.drop_files("text:png only", vec!["file:///c/me.png".into()]).unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:drop file:///c/me.png"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Starting() -> impl IntoElement {
+    view().w(px(300.0)).child(image_uploader().label("one").src("a.png").progress(Some(f64::NAN)).labels(names("upload,swap,clear,png only,the panel,sending")))
+}
+
+#[test]
+fn a_share_that_is_no_number_is_nothing_yet() {
+    let (app, _) = start::<Starting>();
+    assert!(app.shows("0%") && app.shows("sending") && !app.shows("swap"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn files_held_over_the_frame_change_more_than_its_color() {
+    let (mut app, seen) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    let frames: Vec<_> = app.screen().layout_nodes().iter().map(|n| n.id).filter(|&id| listens(&seen.lock().unwrap(), id, EventKind::FileDragEnter)).collect();
+    assert_eq!(frames.len(), 3);
+    for frame in frames {
+        let shapes = |app: &nsh_testing::Headless| app.screen().layout_nodes().iter().map(|n| (n.kind, n.bounds.size)).collect::<Vec<_>>();
+        let before = shapes(&app);
+        app.engine().control().dispatch_event(frame, EventKind::FileDragEnter, EventPayload::FileDrop(vec!["file:///c/me.png".into()]));
+        assert!(app.settle(), "the app never settled");
+        assert_ne!(shapes(&app), before, "nothing but colors says that a drop is taken");
+        app.engine().control().dispatch_event(frame, EventKind::FileDragLeave, EventPayload::None);
+        assert!(app.settle());
+        assert_eq!(shapes(&app), before);
+    }
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().w(px(200.0)).child(image_uploader().label("empty")).child(image_uploader().label("full").src("b.png"))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:button"), Ok(0));
 }

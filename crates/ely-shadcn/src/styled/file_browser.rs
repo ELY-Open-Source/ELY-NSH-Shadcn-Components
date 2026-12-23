@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         file_list::{boxed, dotted, extension, file_name, glyph, ringed_inside, shaded},
-        file_upload::{bytes, word},
+        file_upload::{bytes, named, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::icon_button,
         look::{raised, ringed},
@@ -38,10 +38,10 @@ pub struct FileBrowserProps {
     /// The folders in the one shown.
     #[prop(default)]
     pub folders: Prop<Vec<SharedString>>,
-    /// The files in the one shown, each its name, size in bytes, date and kind; missing cells stay empty.
+    /// The files in the one shown, each its name, size in bytes, date and kind; missing cells stay empty, a file without a name is left out.
     #[prop(default)]
     pub rows: Prop<Vec<Vec<SharedString>>>,
-    /// The texts, in order: the four column names split on `" | "`, the folder above, list view, grid view, an empty folder, the size units split on `" | "`.
+    /// The texts, in order: the four column names split on `" | "`, the folder above, list view, grid view, an empty folder, the size units split on `" | "`; a button without its text is not shown, the switch needs both of its names.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The view it opens in; the user switches it.
@@ -105,6 +105,12 @@ const COLUMNS: f32 = space::S16.0 * 8.0;
 /// The narrowest a tile gets.
 const TILE: f32 = space::S16.0 * 2.0;
 
+/// The gap between tiles.
+const GAP: Points = space::S3;
+
+/// How many tiles go side by side before the first layout says: on desktop and on phones.
+const ACROSS: (usize, usize) = (5, 2);
+
 /// The widths of the size, date and kind columns.
 const WIDTHS: [Points; 3] = [space::S16, px(space::S16.0 * 1.75), px(space::S16.0 * 1.75)];
 
@@ -115,8 +121,13 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
     let grid = signal(props.variant.get_untracked() == FileBrowserVariant::Grid);
     effect(move || grid.set(props.variant.get() == FileBrowserVariant::Grid));
     let depth = move || props.path.with(Vec::len);
-    let width = signal(if is_desktop() { f32::MAX } else { 0.0 });
-    let wide = computed(move || width.get() >= COLUMNS);
+    let width = signal(None::<f32>);
+    let wide = computed(move || width.get().map_or(is_desktop(), |w| w >= COLUMNS));
+    let across = computed(move || match width.get() {
+        Some(width) => (((width + GAP.0) / (TILE + GAP.0)) as usize).max(1),
+        None if is_desktop() => ACROSS.0,
+        None => ACROSS.1,
+    });
     let (slide, shown, last) = (animated_value(0.0), animated_value(1.0), stored(untracked(depth)));
     effect(move || {
         let (before, now) = (last.replace(depth()), depth());
@@ -131,7 +142,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         let units = word(5);
         let folders = props.folders.with(|f| f.iter().enumerate().map(|(i, name)| Entry::folder(i, name)).collect::<Vec<_>>());
         let files = props.rows.with(|rows| rows.iter().enumerate().map(|(i, cells)| Entry::file(i, cells, &units)).collect::<Vec<_>>());
-        [folders, files].concat()
+        [folders, files].concat().into_iter().filter(|e| !e.name.is_empty()).collect::<Vec<_>>()
     });
     let count = computed(move || entries.with(Vec::len));
     let quiet = |e: Text, style: TypeStyle| typeset(e.number_of_lines(1), style).tabular_nums().text_color(color::muted_foreground);
@@ -139,12 +150,9 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         let here = move || at.get() + 1 == depth();
         let link = nsh_base::link()
             .current(here)
+            .disabled(Prop::bind(here))
             .accessibility_label(move || Some(part.get()))
-            .on_press(move || {
-                if !untracked(here) {
-                    cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1));
-                }
-            })
+            .on_press(move || cx.emit(FileBrowserEvent::Navigate(at.get_untracked() as u32 + 1)))
             .min_w(touch_min())
             .min_h(touch_min())
             .justify_center()
@@ -200,29 +208,31 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
                 .on_layout(move |_: &Bounds<Points>| trail.scroll_to_end(!reduce_motion()))
                 .child(each(props.path, SharedString::clone, crumb)),
         );
+    let up = move || {
+        icon_button()
+            .glyph(IconGlyph::ArrowLeft)
+            .label(Prop::bind(move || word(1)))
+            .size(Size::Small)
+            .disabled(Prop::bind(move || depth() < 2))
+            .on_press(move || cx.emit(FileBrowserEvent::Navigate(depth().saturating_sub(1) as u32)))
+    };
+    let switch = move || {
+        nsh_base::radio_group()
+            .accessibility_label(move || Some(props.label.get()))
+            .flex_row()
+            .p(space::S0_5)
+            .rounded(radius::LG)
+            .bg(color::muted)
+            .child(choice(false))
+            .child(choice(true))
+    };
     let bar = view()
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .child(
-            icon_button()
-                .glyph(IconGlyph::ArrowLeft)
-                .label(Prop::bind(move || word(1)))
-                .size(Size::Small)
-                .disabled(Prop::bind(move || depth() < 2))
-                .on_press(move || cx.emit(FileBrowserEvent::Navigate(depth().saturating_sub(1) as u32))),
-        )
+        .child(named(move || word(1), up))
         .child(path)
-        .child(
-            nsh_base::radio_group()
-                .accessibility_label(move || Some(props.label.get()))
-                .flex_row()
-                .p(space::S0_5)
-                .rounded(radius::LG)
-                .bg(color::muted)
-                .child(choice(false))
-                .child(choice(true)),
-        );
+        .child(when(move || !word(2).is_empty() && !word(3).is_empty(), switch));
     let press = move |entry: ReadSignal<Entry>| {
         nsh_base::button()
             .accessibility_label(move || Some(entry.with(|e| e.name.clone())))
@@ -285,7 +295,8 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
             .px(space::S0_5)
             .child(name(entry))
             .child(when(move || entry.with(|e| !e.size.is_empty()), move || quiet(part(entry, |e| e.size.clone()), text::CAPTION)));
-        state_transition(press(entry))
+        let tile = state_transition(press(entry))
+            .flex_1()
             .gap(space::S2)
             .p(space::S2)
             .rounded(radius::LG)
@@ -294,7 +305,8 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
             .hover(shaded)
             .focus_visible(ringed)
             .child(cover)
-            .child(words)
+            .child(words);
+        view().role(AccessibilityRole::Cell).child(tile)
     };
     let key = |e: &Entry| (e.folder, e.name.clone());
     let rows = move || {
@@ -320,15 +332,11 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         };
         boxed(view().child(when(wide, head)).child(view().role(AccessibilityRole::List).label(props.label).child(each(entries, key, row))))
     };
-    let tiles = move || {
-        view()
-            .role(AccessibilityRole::List)
-            .label(props.label)
-            .grid()
-            .grid_template_columns(SharedString::from(format!("repeat(auto-fill, minmax({TILE}px, 1fr))")))
-            .gap(space::S3)
-            .child(each(entries, key, tile))
+    let lines = computed(move || entries.with(|e| e.chunks(across.get()).map(<[Entry]>::to_vec).collect::<Vec<_>>()));
+    let line = move |line: ReadSignal<Vec<Entry>>, _: ReadSignal<usize>| {
+        view().role(AccessibilityRole::Row).grid().grid_cols(move || across.get() as u16).gap(GAP).child(each(line, key, tile))
     };
+    let tiles = move || view().role(AccessibilityRole::Grid).label(props.label).gap(GAP).child(each(lines, |_| (), line));
     let blank = move || {
         boxed(
             view()
@@ -350,7 +358,7 @@ pub fn FileBrowser(props: FileBrowserProps, cx: Scope<FileBrowserEvent>) -> impl
         .label(props.label)
         .gap(space::S3)
         .text_color(color::foreground)
-        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+        .on_layout(move |b: &Bounds<Points>| width.set(Some(b.size.width.0)))
         .child(bar)
         .child(view().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&shown).child(listing))
 }

@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{PdfViewerVariant, pdf_viewer};
 use nsh_core::{Command, MountItem, platform::Os, prelude::*};
 
-use crate::{Seen, start, start_desktop};
+use crate::{Seen, file_list::nameless, start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -130,6 +130,42 @@ fn an_app_that_sets_the_reported_page_leaves_the_scroll_alone() {
 }
 
 #[component]
+fn Small() -> impl IntoElement {
+    view().w(px(320.0)).child(pdf_viewer().label("doc").pages(names("p1.png,p2.png,p3.png,p4.png")).ratio(0.85).labels(labels()))
+}
+
+/// The page that shows the most of itself in the pages' window, the first of equals.
+fn most_visible(app: &nsh_testing::Headless) -> String {
+    let nodes = app.screen().layout_nodes();
+    let window = nodes.iter().find(|n| n.scroll.as_ref().is_some_and(|s| !s.horizontal)).unwrap().bounds;
+    let shown = |name: String| {
+        let id = app.screen().id(&format!("role:image[{name}]")).unwrap();
+        let page = nodes.iter().find(|n| n.id == id).unwrap().bounds;
+        let bottom = (page.origin.y + page.size.height).0.min((window.origin.y + window.size.height).0);
+        (name, bottom - page.origin.y.0.max(window.origin.y.0))
+    };
+    (1..=4).map(|n| shown(format!("page {n} of 4"))).reduce(|a, b| if b.1 > a.1 + 1.0 { b } else { a }).unwrap().0
+}
+
+#[test]
+fn the_counted_page_is_in_view_at_every_zoom() {
+    let (mut app, _) = start::<Small>();
+    let mut zoom = |app: &mut nsh_testing::Headless, button: &str, times: usize, to: &str| {
+        for _ in 0..times {
+            app.press(&format!("label:{button}")).unwrap();
+        }
+        assert!(app.settle() && app.shows(to), "{:?}", app.screen().texts());
+        assert!(app.shows(&most_visible(app)), "at {to} {} shows the most: {:?}", most_visible(app), app.screen().texts());
+    };
+    zoom(&mut app, "smaller", 2, "50%");
+    app.scroll("role:group[doc]", px(11.0)).unwrap();
+    zoom(&mut app, "bigger", 6, "200%");
+    app.scroll("role:group[doc]", px(900.0)).unwrap();
+    zoom(&mut app, "smaller", 6, "50%");
+    zoom(&mut app, "bigger", 2, "100%");
+}
+
+#[component]
 fn Late() -> impl IntoElement {
     let pages = signal(Vec::<SharedString>::new());
     view()
@@ -179,4 +215,17 @@ fn the_rail_goes_to_a_page() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:[2]"), "{:?}", app.screen().texts());
     assert!(app.screen().selected("role:button[page 3 of 4]").unwrap());
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(pdf_viewer().label("doc").pages(names("p1.png,p2.png")))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    let app = start_desktop::<Wordless>();
+    assert_eq!(app.screen().count("role:button"), Ok(2), "the thumbnails keep the numbers they show: {:?}", app.screen().texts());
 }

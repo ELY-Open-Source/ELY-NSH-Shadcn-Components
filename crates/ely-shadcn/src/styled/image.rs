@@ -37,12 +37,23 @@ pub struct ImageProps {
     /// The words in place of a picture that fails to load, or when `src` is empty.
     #[prop(default)]
     pub fallback: Prop<SharedString>,
-    /// Width over height.
-    #[prop(default = 1.5)]
+    /// Width over height; 1.5 where it is no number over 0.
+    #[prop(default = RATIO)]
     pub ratio: Prop<f32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ImageVariant>,
+}
+
+/// The ratio of a picture that names none.
+const RATIO: f32 = 1.5;
+
+/// The narrowest and the widest shape a box takes.
+const SHAPES: (f32, f32) = (0.05, 20.0);
+
+/// `ratio` held to what a box can have, `or` where it is no number over 0.
+pub(crate) fn shape(ratio: f32, or: f32) -> f32 {
+    if ratio.is_finite() && ratio > 0.0 { ratio.clamp(SHAPES.0, SHAPES.1) } else { or }
 }
 
 /// A picture as wide as its container; it fades in over `SLOW` once loaded.
@@ -87,7 +98,7 @@ pub fn Image(props: ImageProps) -> impl IntoElement {
         .label(props.alt)
         .relative()
         .w_full()
-        .aspect_ratio(props.ratio)
+        .aspect_ratio(move || shape(props.ratio.get(), RATIO))
         .overflow_hidden()
         .rounded(move || if variant.get() == ImageVariant::Bleed { radius::NONE } else { radius::LG })
         .bg(color::muted)
