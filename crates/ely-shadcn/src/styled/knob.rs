@@ -71,6 +71,9 @@ const TICK_GAP: Points = space::S0_5;
 /// The length of a tick.
 const TICK: Points = space::S1;
 
+/// The distance of a pointer from the edge of its cap and its length, as shares of the cap.
+const POINTER: (f32, f32) = (0.1, 0.3);
+
 /// The even parts of the ring a knob without steps marks.
 const QUARTERS: u32 = 4;
 
@@ -119,8 +122,8 @@ pub(crate) fn cap(side: impl Fn() -> Points + Copy + 'static, filled: impl Fn() 
 
 /// The mark near the edge of a cap, `turn` degrees clockwise from its top.
 pub(crate) fn pointer(turn: &AnimatedNode, filled: impl Fn() -> bool + Copy + 'static) -> View {
-    view().absolute().inset(space::S0).items_center().pt(relative(0.1)).bind_transform(TransformKind::Rotate, turn).child(
-        view().w(stroke::RING).h(relative(0.3)).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }),
+    view().absolute().inset(space::S0).items_center().pt(relative(POINTER.0)).bind_transform(TransformKind::Rotate, turn).child(
+        view().w(stroke::RING).h(relative(POINTER.1)).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }),
     )
 }
 

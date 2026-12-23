@@ -26,3 +26,13 @@ fn a_legend_jumps_the_knob() {
     assert!(app.settle());
     assert!(app.shows("said:change 2"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(stepped_knob().label("wave").positions(vec!["sine".into(), "".into()]))
+}
+
+#[test]
+fn no_position_button_without_a_name() {
+    start::<Bare>();
+}

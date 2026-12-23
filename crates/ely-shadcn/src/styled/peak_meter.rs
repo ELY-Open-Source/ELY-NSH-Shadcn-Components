@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::Owner, prelude::*};
 
 use crate::{
     Size,
@@ -11,7 +11,8 @@ use crate::{
     styled::{
         button::{ButtonVariant, face, height},
         fader_bank::{over, signed},
-        look::card,
+        look::{card, named},
+        stat_card::spoken,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
@@ -38,7 +39,7 @@ pub struct PeakMeterProps {
     /// Each channel's level in dBFS; the columns run from -60 to 0, which clips.
     #[prop(default)]
     pub values: Prop<Vec<f32>>,
-    /// The words over the peak and beside the clip lamp, what screen readers call the button that resets both, then the peak: `{value}` is the highest level since the last reset.
+    /// The words over the peak and beside the clip lamp, what screen readers call the button that resets both (empty: no button), then the peak: `{value}` is the highest level since the last reset.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -114,6 +115,8 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
         let start = untracked(now);
         let (fill, line) = (animated_value(start), animated_value(start));
         let (last, peak, wait) = (stored(start), stored(start), stored(None::<Spawned<()>>));
+        // The timer is the column's: one of the effect's would end with the next level.
+        let own = Owner::current();
         effect(move || {
             let to = now();
             let rises = to > last.replace(to);
@@ -123,9 +126,11 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
             }
             peak.replace(to);
             line.set(to);
-            let drop = set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
-                peak.replace(0.0);
-                animate(&line, last.get(), motion::EMPHASIS, motion::IN);
+            let drop = own.run(|| {
+                set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
+                    peak.replace(0.0);
+                    animate(&line, last.get(), motion::EMPHASIS, motion::IN);
+                })
             });
             if let Some(before) = wait.replace(Some(drop)) {
                 before.cancel();
@@ -163,9 +168,9 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
         let name = typeset(text(move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default())).number_of_lines(1), caption).text_color(color::muted_foreground);
         view().items_center().gap(space::S2).child(bar).child(name)
     };
+    let count = computed(move || props.values.with(Vec::len).max(props.channels.with(Vec::len)));
     let columns = dynamic(move || {
-        let count = props.values.with(Vec::len).max(props.channels.with(Vec::len));
-        view().flex_row().gap(space::S2).children((0..count).map(column))
+        view().flex_row().gap(space::S2).children((0..count.get()).map(column))
     });
     let scale = dynamic(move || {
         let high = tall(props.size.get());
@@ -181,32 +186,34 @@ pub fn PeakMeter(props: PeakMeterProps, cx: Scope<PeakMeterEvent>) -> impl IntoE
     let meter = view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), readout(), if clipped() { word(1) } else { SharedString::default() }).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), readout(), if clipped() { word(1) } else { SharedString::default() }])))
         .flex_row()
         .gap(space::S2)
         .child(scale)
         .child(columns);
-    let reset = nsh_base::button()
-        .accessibility_label(move || Some(word(2)))
-        .on_press(move || {
-            round.update(|r| *r += 1);
-            cx.emit(PeakMeterEvent::Reset);
-        })
-        .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(Size::Small))))
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .gap(space::S1_5)
-        .h(height(Size::Small))
-        .px(space::S3);
-    let reset = face(reset, || ButtonVariant::Outline)
-        .style_when(clipped, |s| s.bg(|| color::destructive().opacity(opacity::TINT)).border_color(color::destructive).text_color(color::destructive))
-        .child(over(clipped, color::input))
-        .child(typeset(text(move || word(1)).number_of_lines(1), text::LABEL));
+    let reset = move || {
+        let reset = nsh_base::button()
+            .accessibility_label(move || Some(word(2)))
+            .on_press(move || {
+                round.update(|r| *r += 1);
+                cx.emit(PeakMeterEvent::Reset);
+            })
+            .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(Size::Small))))
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .gap(space::S1_5)
+            .h(height(Size::Small))
+            .px(space::S3);
+        face(reset, || ButtonVariant::Outline)
+            .style_when(clipped, |s| s.bg(|| color::destructive().opacity(opacity::TINT)).border_color(color::destructive).text_color(color::destructive))
+            .child(over(clipped, color::input))
+            .child(typeset(text(move || word(1)).number_of_lines(1), text::LABEL))
+    };
     let peak = view()
-        .child(typeset(text(move || word(0)).number_of_lines(1), text::BODY).text_color(color::muted_foreground))
-        .child(typeset(text(readout).number_of_lines(1), text::H3).tabular_nums().text_color(color::card_foreground));
-    let body = card(view()).flex_row().gap(space::S6).p(space::S5).child(meter).child(view().justify_between().items_start().gap(space::S4).child(peak).child(reset));
+        .child(typeset(text(move || word(0)).number_of_lines(1), text::BODY).text_color(color::muted_foreground).style_when(move || word(0).is_empty(), |s| s.hidden()))
+        .child(typeset(text(readout).number_of_lines(1), text::H3).tabular_nums().text_color(color::card_foreground).style_when(move || word(3).is_empty(), |s| s.hidden()));
+    let body = card(view()).flex_row().gap(space::S6).p(space::S5).child(meter).child(view().justify_between().items_start().gap(space::S4).child(peak).child(named(move || word(2), reset)));
     // Hugs the meter in a column without leaving the middle of a row.
     view().items_start().child(body)
 }

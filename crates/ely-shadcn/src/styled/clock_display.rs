@@ -12,6 +12,7 @@ use crate::{
         icon::{IconGlyph, icon},
         look::ringed,
         segment_display::{digits, screen, tall, tones},
+        stat_card::spoken,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, space, text},
@@ -110,7 +111,8 @@ pub fn ClockDisplay(props: ClockDisplayProps, cx: Scope<ClockDisplayEvent>) -> i
     let filled = move || props.variant.get() == ClockDisplayVariant::Filled;
     let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
     let caption = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
-    let period = typeset(text(move || if twelve.get() { half() } else { mode() }).number_of_lines(1), caption).text_color(move || if twelve.get() { tones(filled()).0 } else { quiet() });
+    let beside = move || if twelve.get() { half() } else { mode() };
+    let period = typeset(text(beside).number_of_lines(1), caption).style_when(move || beside().is_empty(), |s| s.hidden()).text_color(move || if twelve.get() { tones(filled()).0 } else { quiet() });
     let server = dynamic(move || {
         (!word(2).is_empty()).then(|| {
             let kept = move || props.connected.get();
@@ -126,10 +128,7 @@ pub fn ClockDisplay(props: ClockDisplayProps, cx: Scope<ClockDisplayEvent>) -> i
     let clock = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || {
-            let parts = [props.label.get(), shown().into(), half(), mode()];
-            SharedString::from(parts.iter().filter(|p| !p.is_empty()).map(|p| p.as_ref()).collect::<Vec<&str>>().join(" "))
-        })
+        .label(move || SharedString::from(spoken([props.label.get(), shown().into(), half(), mode()])))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(flip)
@@ -146,7 +145,7 @@ pub fn ClockDisplay(props: ClockDisplayProps, cx: Scope<ClockDisplayEvent>) -> i
         .hover(move |s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
         .focus_visible(ringed)
         .child(digits(shown, || 0, move || tall(props.size.get()), move || tones(filled()), colon))
-        .child(view().gap(space::S1).child(period).child(server));
+        .child(view().gap(space::S1).style_when(move || beside().is_empty() && word(2).is_empty(), |s| s.hidden()).child(period).child(server));
     // Hugs the clock in a column without leaving the middle of a row.
     view().items_start().flex_shrink(1.0).min_h(auto()).child(clock)
 }

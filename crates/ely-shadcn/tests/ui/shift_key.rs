@@ -33,3 +33,13 @@ fn latch_then_select() {
     assert!(app.settle());
     assert!(app.shows("said:select 1"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(shift_key().secondary(vec!["fine".into(), "".into()]))
+}
+
+#[test]
+fn no_key_or_function_without_a_name() {
+    start::<Bare>();
+}

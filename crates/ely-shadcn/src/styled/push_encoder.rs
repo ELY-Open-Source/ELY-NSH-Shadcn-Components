@@ -74,6 +74,9 @@ const MARKS: usize = 16;
 /// The rows kept above and below the ones that show.
 const SPARE: usize = 6;
 
+/// The side of the button in the cap, as a share of the cap.
+const BUTTON: f32 = 0.56;
+
 /// How far the button in the cap sinks as it is pushed.
 const PUSHED: f32 = 0.92;
 
@@ -116,7 +119,7 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
         view().absolute().inset(space::S0).items_center().pt(stroke::RING).bind_transform(TransformKind::Rotate, &turn).child(marks.absolute().inset(space::S0)).child(mark)
     });
     let button = view()
-        .size(relative(0.56))
+        .size(relative(BUTTON))
         .rounded(radius::FULL)
         .border(stroke::BORDER)
         .border_color(color::border)

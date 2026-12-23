@@ -6,7 +6,11 @@ use crate::{
     Size,
     adaptive::touch_min,
     motion::{spring, state_transition},
-    styled::{knob::paint, look::ringed, text::typeset},
+    styled::{
+        knob::paint,
+        look::{named, ringed},
+        text::typeset,
+    },
     tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
@@ -23,7 +27,7 @@ pub enum ToggleLeverVariant {
 /// The props of [`ToggleLever`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ToggleLeverProps {
-    /// The levers' names, in order.
+    /// The levers' names, in order; an empty one leaves its lever out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The names of each lever's positions, from the top down.
@@ -93,7 +97,9 @@ fn bat(travel: AnimatedValue, pitch: f32, tall: f32) -> View {
 }
 
 /// A slot with a block that slides over the position at `travel`.
-fn rocker(travel: AnimatedValue, pitch: f32) -> View {
+fn rocker(travel: AnimatedValue, pitch: f32, tall: f32) -> View {
+    let far = tall - pitch;
+    let held = travel.interpolate(&[0.0, far.max(stroke::BORDER.0)], &[0.0, far]);
     let block = view()
         .absolute()
         .top(INSET)
@@ -105,7 +111,7 @@ fn rocker(travel: AnimatedValue, pitch: f32) -> View {
         .rounded(radius::SM)
         .bg(color::primary)
         .shadow(shadow::SM)
-        .bind_translate_y(&travel)
+        .bind_translate_y(&held)
         .child(view().w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(color::primary_foreground));
     view().rounded(radius::MD).child(block)
 }
@@ -147,7 +153,7 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
         });
         let slot = dynamic(move || {
             let (pitch, tall) = (pitch(), pitch() * count() as f32);
-            let slot = if props.variant.get() == ToggleLeverVariant::Rocker { rocker(travel, pitch) } else { bat(travel, pitch, tall) };
+            let slot = if props.variant.get() == ToggleLeverVariant::Rocker { rocker(travel, pitch, tall) } else { bat(travel, pitch, tall) };
             state_transition(slot.w(SLOT).h(px(tall)).border(stroke::BORDER).border_color(color::border).bg(color::muted).group_focus_visible(ringed))
         });
         let spoken = move || {
@@ -181,5 +187,5 @@ pub fn ToggleLever(props: ToggleLeverProps, cx: Scope<ToggleLeverEvent>) -> impl
             .child(typeset(text(name), text::LABEL).text_color(color::foreground))
             .child(view().flex_row().gap(space::S3).child(control).child(view().child(each(names, SharedString::clone, legend))))
     };
-    view().flex_row().flex_wrap().gap(space::S10).child(dynamic(move || (0..props.labels.with(Vec::len)).map(lever).collect::<Vec<_>>()))
+    view().flex_row().flex_wrap().gap(space::S10).child(dynamic(move || (0..props.labels.with(Vec::len)).map(|i| named(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()), move || lever(i))).collect::<Vec<_>>()))
 }

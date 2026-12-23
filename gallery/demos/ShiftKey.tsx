@@ -18,10 +18,10 @@ export function Demo() {
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="flex-row flex-wrap items-center gap-4">
-          <ShiftKey labels={[s.key, s.latched]} size="small" />
-          <ShiftKey labels={[s.key, s.latched]} />
-          <ShiftKey labels={[s.key, s.latched]} size="large" />
+        <View class="gap-6">
+          <ShiftKey labels={[s.key, s.latched]} secondary={FUNCTIONS} size="small" />
+          <ShiftKey labels={[s.key, s.latched]} secondary={FUNCTIONS} />
+          <ShiftKey labels={[s.key, s.latched]} secondary={FUNCTIONS} size="large" />
         </View>
       </Section>
     </View>

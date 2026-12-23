@@ -356,11 +356,8 @@ const UNSIZED: &[&str] = &[
     "query_builder",
     "reaction_bar",
     "status_bar",
-    "stepped_knob",
     "tabbed_document",
     "time_picker",
-    "toggle_lever",
-    "touch_strip",
     "window_title_bar",
 ];
 

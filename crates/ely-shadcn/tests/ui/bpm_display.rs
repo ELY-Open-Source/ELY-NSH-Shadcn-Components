@@ -33,3 +33,13 @@ fn taps_set_the_tempo() {
     app.run_for(Duration::from_millis(20)).unwrap();
     assert!(app.shows("said:change 120"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(bpm_display().label("tempo"))
+}
+
+#[test]
+fn no_tap_button_without_a_name() {
+    start_on::<Bare>(Clock::manual(SystemTime::UNIX_EPOCH));
+}

@@ -8,11 +8,11 @@ use nsh_core::{
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
-        look::raised,
+        look::{named, raised},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
@@ -31,7 +31,7 @@ pub enum TransportKeyVariant {
 /// The props of [`TransportKey`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TransportKeyProps {
-    /// The buttons' names: play, pause, stop, record, rewind, forward, loop, then what screen readers call the record button while it is armed.
+    /// The buttons' names, a button without one is not there: play, pause, stop, record, rewind, forward, loop, then what screen readers call the record button while it is armed.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// It is playing; the transport keeps what was pressed until the app sets another value.
@@ -99,30 +99,35 @@ fn tall(size: Size) -> Points {
 /// How faint the mark of an armed record button gets as it pulses.
 const FAINT: f32 = 0.4;
 
-/// `part` as a button, joined to its neighbors in a `strip` or over its name; `mark` is how strongly its glyph shows.
-fn control(part: Part, strip: bool, size: Prop<Size>, mark: AnimatedValue, press: impl Fn() + 'static) -> View {
-    let state = move || part.state.get();
-    let button = nsh_base::button()
-        .selected(move || state() != State::Off)
-        .accessibility_label(move || Some(part.spoken.get()))
-        .on_press(press)
-        .items_center()
-        .justify_center()
-        .h(move || touch_height(tall(size.get())))
-        .w(move || touch_height(tall(size.get()) + space::S2));
-    let button = face(button, move || match (state(), strip) {
-        (State::Running, _) => ButtonVariant::Default,
-        (_, true) => ButtonVariant::Ghost,
-        (_, false) => ButtonVariant::Outline,
-    })
-    .style_when(move || state() == State::On, |s| s.bg(color::accent).border_color(color::primary))
-    .style_when(move || state() == State::Armed, |s| s.bg(|| color::destructive().opacity(opacity::TINT)).border_color(color::destructive).text_color(color::destructive))
-    .child(view().bind_opacity(&mark).child(icon().glyph(part.glyph)));
-    if strip {
-        return view().child(button);
-    }
-    let name = typeset(text(part.name).number_of_lines(1), text::CAPTION).text_color(move || if state() == State::Off { color::muted_foreground() } else { color::foreground() });
-    view().items_center().gap(space::S1_5).min_w(space::S12 + space::S2).child(button).child(name)
+/// `part` as a button, joined to its neighbors in a `strip` or over its name, nothing without one; `mark` is how strongly its glyph shows.
+fn control(part: Part, strip: bool, size: Prop<Size>, mark: AnimatedValue, press: impl Fn() + Copy + 'static) -> AnyElement {
+    named(
+        move || part.name.get(),
+        move || {
+            let state = move || part.state.get();
+            let button = nsh_base::button()
+                .selected(move || state() != State::Off)
+                .accessibility_label(move || Some(part.spoken.get()))
+                .on_press(press)
+                .items_center()
+                .justify_center()
+                .h(move || touch_height(tall(size.get())))
+                .w(move || touch_height(tall(size.get()) + space::S2));
+            let button = face(button, move || match (state(), strip) {
+                (State::Running, _) => ButtonVariant::Default,
+                (_, true) => ButtonVariant::Ghost,
+                (_, false) => ButtonVariant::Outline,
+            })
+            .style_when(move || state() == State::On, |s| s.bg(color::accent).border_color(color::primary))
+            .style_when(move || state() == State::Armed, |s| s.bg(|| color::destructive().opacity(opacity::TINT)).border_color(color::destructive).text_color(color::destructive))
+            .child(view().bind_opacity(&mark).child(icon().glyph(part.glyph)));
+            if strip {
+                return view().flex_shrink(1.0).min_w(touch_min()).child(button.max_w(relative(1.0)));
+            }
+            let name = typeset(text(part.name).number_of_lines(1), text::CAPTION).text_color(move || if state() == State::Off { color::muted_foreground() } else { color::foreground() });
+            view().items_center().gap(space::S1_5).min_w(space::S12 + space::S2).child(button).child(name)
+        },
+    )
 }
 
 /// Six buttons; while one has the focus, P plays or pauses, R arms record and L turns loop on or off.

@@ -9,7 +9,7 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         button::{ButtonVariant, face, height},
-        crossfader::choice,
+        crossfader::{choice, choosable},
         fader_bank::signed,
         icon::{IconGlyph, icon},
         look::{raised, ringed},
@@ -192,7 +192,7 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(1.0), now: Some(at.get()), text: Some(shown().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(1.0), now: Some(at.get()), text: Some(shown()).filter(|t| !t.is_empty()).map(Into::into), ..Default::default() }))
         .accessibility_actions(vec![action("increment"), action("decrement")])
         .on_accessibility_action(move |name: &str| match name {
             "increment" => nudge(NUDGE),
@@ -226,7 +226,8 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
             settle(long.get() * MIDDLE);
         }
     };
-    let modes = choice(move || props.label.get(), move || props.modes.with(|m| m.iter().take(MODES).cloned().collect()), move || mode.get() as usize, pick);
+    let names = move || props.modes.with(|m| m.iter().take(MODES).cloned().collect::<Vec<_>>());
+    let modes = choice(move || props.label.get(), names, move || mode.get() as usize, pick);
     let readout = dynamic(move || (!word(1).is_empty()).then(|| typeset(text(move || SharedString::from(shown())).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)));
     let head = view()
         .flex_row()
@@ -234,6 +235,7 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
         .items_center()
         .justify_between()
         .gap(space::S2)
+        .style_when(move || !choosable(&names()) && word(0).is_empty() && word(1).is_empty(), |s| s.hidden())
         .child(modes)
         .child(view().flex_row().items_center().gap(space::S3).child(readout).child(hold(move || word(0), held)));
     view().w_full().gap(space::S3).child(head).child(strip)

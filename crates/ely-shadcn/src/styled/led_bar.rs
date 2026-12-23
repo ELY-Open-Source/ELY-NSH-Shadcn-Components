@@ -71,14 +71,13 @@ pub fn LedBar(props: LedBarProps) -> impl IntoElement {
             let corner = move || if dot() { radius::FULL } else { space::S0_5 };
             // The first light of a louder zone carries its mark.
             let mark = (i > 0 && zone(to) > zone(from)).then(|| view().absolute().bottom(-space::S2).left(space::S0).right(space::S0).h(stroke::LINE).rounded(radius::FULL).bg(tone));
-            view()
-                .w(move || side(props.size.get()))
+            let lamp = view()
+                .w(relative(1.0))
                 .aspect_square()
-                .flex_shrink(1.0)
-                .min_w(space::S0)
                 .child(view().absolute().inset(space::S0).rounded(corner).bg(color::input))
                 .child(view().absolute().inset(space::S0).rounded(corner).bg(tone).bind_opacity(&level.interpolate(&[from, to], &[0.0, 1.0])))
-                .child(mark)
+                .child(mark);
+            view().w(move || side(props.size.get())).flex_shrink(1.0).min_w(space::S0).child(lamp)
         };
         view().flex_row().flex_shrink(1.0).min_w(space::S0).gap(move || if dot() { space::S1_5 } else { space::S0_5 }).children((0..count).map(light))
     });

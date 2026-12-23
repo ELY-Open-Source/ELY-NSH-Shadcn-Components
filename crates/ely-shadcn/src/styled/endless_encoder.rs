@@ -151,7 +151,7 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
         })
         .child(lights)
         .child(cap(side, || false).child(pointer(&turn, || false)));
-    let mark = move || (TRACK / count().max(1) as f32).max(space::S2.0);
+    let mark = move || if count() > 0 { (TRACK / count() as f32).max(space::S2.0) } else { 0.0 };
     let place = view().w(px(TRACK)).h(space::S1).rounded(radius::FULL).bg(color::muted).child(
         view()
             .h_full()

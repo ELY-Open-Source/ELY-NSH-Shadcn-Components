@@ -190,7 +190,7 @@ impl Dial {
             min: Some(self.min.get()),
             max: Some(self.max.get()),
             now: Some(now),
-            text: Some(text(now).into()),
+            text: Some(text(now)).filter(|t| !t.is_empty()).map(Into::into),
             ..Default::default()
         }
     }

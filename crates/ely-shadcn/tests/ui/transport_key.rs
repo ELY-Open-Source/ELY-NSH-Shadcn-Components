@@ -33,3 +33,26 @@ fn play_turns_into_pause() {
     assert!(app.settle());
     assert!(app.shows("said:record true"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(transport_key().labels(vec!["play".into(), "pause".into()]))
+}
+
+#[test]
+fn no_button_without_a_name() {
+    start::<Bare>();
+}
+
+#[component]
+fn Strip() -> impl IntoElement {
+    let words = ["play", "pause", "stop", "rec", "rew", "ffwd", "loop"].map(SharedString::from).to_vec();
+    view().w(px(288.0)).child(transport_key().labels(words).variant(ely_nsh_shadcn::TransportKeyVariant::Strip).size(ely_nsh_shadcn::Size::Large))
+}
+
+#[test]
+fn a_strip_fits_a_small_phone() {
+    let (app, _) = start::<Strip>();
+    let past: Vec<_> = app.screen().layout_nodes().into_iter().map(|n| n.bounds.origin.x.0 + n.bounds.size.width.0).filter(|right| *right > 288.5 && *right < 389.0).collect();
+    assert!(past.is_empty(), "{past:?}");
+}

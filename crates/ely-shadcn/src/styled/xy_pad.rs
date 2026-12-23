@@ -7,7 +7,12 @@ use crate::{
     adaptive::touch_min,
     behavior::dial::follow,
     motion::{spring, state_transition},
-    styled::{knob::paint, look::ringed, text::typeset, touch_strip::hold},
+    styled::{
+        knob::paint,
+        look::ringed,
+        text::{fill, typeset},
+        touch_strip::hold,
+    },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
@@ -146,7 +151,7 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
             .child(puck)
     });
     let axis = move |i: usize| typeset(text(move || word(i)).number_of_lines(1), text::CAPTION).absolute().text_color(move || if filled() { tone() } else { color::muted_foreground() });
-    let line = move |v: (f32, f32)| SharedString::from(word(2).replace("{x}", &format!("{:.2}", v.0)).replace("{y}", &format!("{:.2}", v.1)));
+    let line = move |v: (f32, f32)| fill(&word(2), &[("x", &format!("{:.2}", v.0)), ("y", &format!("{:.2}", v.1))]);
     let shown = move || (live_x.get().map_or_else(|| at.get().0, share), live_y.get().map_or_else(|| at.get().1, |to| 1.0 - share(to)));
     let pad = state_transition(view())
         .size(move || field(props.size.get()))
@@ -188,7 +193,7 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
         .child(axis(0).right(space::S2).bottom(space::S1_5))
         .child(marks);
     let readout = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || line(shown())).number_of_lines(1), text::BODY).tabular_nums().text_color(color::foreground)));
-    let foot = view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).child(readout).child(hold(move || word(3), held));
+    let foot = view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).style_when(move || word(2).is_empty() && word(3).is_empty(), |s| s.hidden()).child(readout).child(hold(move || word(3), held));
     // Hugs the field in a column without leaving the middle of a row.
     view().items_start().child(view().w(move || field(props.size.get())).gap(space::S3).child(pad).child(foot))
 }

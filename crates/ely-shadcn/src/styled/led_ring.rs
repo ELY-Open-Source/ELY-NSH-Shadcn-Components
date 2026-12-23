@@ -8,6 +8,7 @@ use crate::{
     styled::{
         knob::{SWING, spot},
         look::ringed,
+        stat_card::spoken,
         text::{resized, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
@@ -159,10 +160,7 @@ pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement
         .group()
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
-        .label(move || {
-            let parts = [props.label.get(), name(), reading()];
-            SharedString::from(parts.iter().filter(|p| !p.is_empty()).map(|p| p.as_ref()).collect::<Vec<&str>>().join(" "))
-        })
+        .label(move || SharedString::from(spoken([props.label.get(), name(), reading()])))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || {

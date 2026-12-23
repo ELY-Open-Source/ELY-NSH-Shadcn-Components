@@ -30,3 +30,36 @@ fn a_press_throws_the_lever() {
     assert!(app.settle());
     assert!(app.shows("said:change 1 0"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(toggle_lever().labels(vec!["".into(), "slope".into()]).positions(vec![vec![], vec!["12".into(), "24".into()]]))
+}
+
+#[test]
+fn no_lever_without_a_name() {
+    start::<Bare>();
+}
+
+/// Whether a view is moved by the value a drag drives itself, which runs on past both ends.
+fn runs_away(seen: &crate::Seen) -> bool {
+    use nsh_core::{MountItem, animation::AnimationProp};
+    let items = seen.lock().unwrap();
+    let dragged: Vec<_> = items.iter().filter_map(|i| match i {
+        MountItem::Gestures { values, .. } => values.pan_x.or(values.pan_y),
+        _ => None,
+    }).collect();
+    assert!(!dragged.is_empty(), "nothing takes a drag");
+    items.iter().any(|i| matches!(i, MountItem::AnimationBindings { bindings, .. } if bindings.iter().any(|(prop, node)| matches!(prop, AnimationProp::Transform(_)) && dragged.contains(node))))
+}
+
+#[component]
+fn Rocker() -> impl IntoElement {
+    view().child(toggle_lever().labels(vec!["slope".into()]).positions(vec![vec!["12".into(), "24".into()]]).variant(ely_nsh_shadcn::ToggleLeverVariant::Rocker))
+}
+
+#[test]
+fn the_block_stays_in_its_slot() {
+    let (_app, seen) = start::<Rocker>();
+    assert!(!runs_away(&seen));
+}

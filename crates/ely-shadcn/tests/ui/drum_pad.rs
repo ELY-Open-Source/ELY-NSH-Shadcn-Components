@@ -32,3 +32,13 @@ fn a_press_hits_the_pad() {
     assert!(app.shows("said:hit 0"), "{:?}", app.screen().texts());
     assert!(app.shows("kick · vel 100"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(drum_pad().pads(vec!["kick".into(), "".into()]))
+}
+
+#[test]
+fn no_pad_without_a_name() {
+    start::<Bare>();
+}

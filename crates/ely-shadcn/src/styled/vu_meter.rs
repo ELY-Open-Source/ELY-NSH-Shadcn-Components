@@ -147,9 +147,9 @@ pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
         screen(filled).child(inside)
     };
     let line = move || SharedString::from(props.readout.with(|r| r.replace("{value}", &signed(loudest(), 1))));
+    let count = computed(move || props.values.with(Vec::len).max(props.channels.with(Vec::len)));
     let dials = dynamic(move || {
-        let count = props.values.with(Vec::len).max(props.channels.with(Vec::len));
-        view().flex_row().flex_wrap().gap(space::S3).children((0..count).map(dial))
+        view().flex_row().flex_wrap().gap(space::S3).children((0..count.get()).map(dial))
     });
     let readout = dynamic(move || (!props.readout.with(|r| r.is_empty())).then(|| typeset(text(line).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)));
     view().accessible(true).role(AccessibilityRole::Image).label(move || SharedString::from(format!("{} {}", props.label.get(), line()).trim().to_string())).gap(space::S2).child(dials).child(readout)

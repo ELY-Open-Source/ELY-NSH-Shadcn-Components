@@ -31,3 +31,19 @@ fn a_fader_reports_its_channel() {
     assert!(app.settle());
     assert!(app.shows("said:change 0 0.5"), "{:?}", app.screen().texts());
 }
+
+/// The adjustable controls without a name.
+fn unnamed(seen: &crate::Seen) -> usize {
+    seen.lock().unwrap().iter().filter(|i| matches!(i, nsh_core::MountItem::ViewProps { props, .. } if props.accessibility.role == nsh_core::AccessibilityRole::Adjustable && props.accessibility.label.as_ref().is_none_or(|l| l.is_empty()))).count()
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(fader_bank().label("bank").channels(vec!["ch 01".into()]))
+}
+
+#[test]
+fn no_dial_without_a_name() {
+    let (_app, seen) = start::<Bare>();
+    assert_eq!(unnamed(&seen), 0);
+}

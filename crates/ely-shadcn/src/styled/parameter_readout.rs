@@ -10,7 +10,8 @@ use crate::{
         icon::{IconGlyph, icon},
         look::ringed,
         segment_display::{screen, tones},
-        text::typeset,
+        stat_card::spoken,
+        text::{fill as filled_in, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
@@ -92,7 +93,7 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
     let of = move |list: Prop<Vec<f32>>| list.with(|l| l.get(at.get()).copied().unwrap_or_default().max(0.0).min(1.0));
     let (amount, saved) = (move || of(props.values), move || of(props.stored));
     let edited = computed(move || percent(amount()) != percent(saved()));
-    let reading = move || SharedString::from(word(0).replace("{name}", &props.names.with(|n| n.get(at.get()).cloned().unwrap_or_default())).replace("{value}", &percent(amount()).to_string()));
+    let reading = move || filled_in(&word(0), &[("name", &props.names.with(|n| n.get(at.get()).cloned().unwrap_or_default())), ("value", &percent(amount()).to_string())]);
     let slide = animated_value(0.0);
     let step = move |by: i64| {
         if count() < 2 {
@@ -161,7 +162,7 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
     let readout = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), reading(), if edited.get() { word(1) } else { SharedString::default() }).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), reading(), if edited.get() { word(1) } else { SharedString::default() }])))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || step(1))

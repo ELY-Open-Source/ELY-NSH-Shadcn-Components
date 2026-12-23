@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     motion::spring,
-    styled::text::typeset,
+    styled::text::{fill, typeset},
     tokens::{color, motion, radius, space, text},
 };
 
@@ -82,7 +82,7 @@ pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
         };
         view().flex_row().items_end().h(tall).gap(gap).children((0..count).map(bar))
     });
-    let spoken = move || word(1).replace("{bars}", &lit().to_string()).replace("{total}", &total().to_string());
+    let spoken = move || fill(&word(1), &[("bars", &lit().to_string()), ("total", &total().to_string())]);
     let none = dynamic(move || (lit() == 0 && !word(0).is_empty()).then(|| typeset(text(move || word(0)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)));
     view()
         .accessible(true)

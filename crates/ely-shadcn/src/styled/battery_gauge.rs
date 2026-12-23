@@ -7,6 +7,7 @@ use crate::{
     motion::animate,
     styled::{
         icon::{IconGlyph, icon},
+        stat_card::spoken,
         text::typeset,
     },
     tokens::{color, motion, radius, space, stroke, text},
@@ -135,14 +136,14 @@ pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
         glyph.map(|glyph| view().text_color(tone).child(icon().glyph(glyph).size(Size::Small)))
     });
     let line = dynamic(move || (!state().is_empty()).then(|| typeset(text(state).number_of_lines(1), text::CAPTION).text_color(move || if low() { color::destructive() } else { color::muted_foreground() })));
-    let reading = view().flex_row().items_center().gap(space::S1).child(typeset(text(readout).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)).child(mark);
+    let reading = view().flex_row().items_center().gap(space::S1).child(typeset(text(readout).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground).style_when(move || word(2).is_empty(), |s| s.hidden())).child(mark);
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), readout(), state()).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), readout(), state()])))
         .flex_row()
         .items_center()
         .gap(space::S3)
         .child(battery)
-        .child(view().child(reading).child(line))
+        .child(view().style_when(move || word(2).is_empty() && !charging() && !low(), |s| s.hidden()).child(reading).child(line))
 }

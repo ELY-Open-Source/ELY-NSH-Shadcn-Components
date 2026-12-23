@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         knob::{GAP, SWING, cap, face, paint, pointer, radians, spot},
-        look::ringed,
+        look::{named, ringed},
         text::{measure, typeset},
     },
     tokens::{TypeStyle, color, dial, radius, space, stroke, text},
@@ -151,24 +151,26 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
     let legend = move |i: usize| {
         let on = move || chosen() == i;
         let (y, x) = radians(degrees(i, count())).sin_cos();
-        let word = state_transition(nsh_base::button())
-            .accessibility_label(move || Some(name(i)))
-            .selected(move || on())
-            .on_press(move || pick(i))
-            .flex_shrink_0()
-            .min_w(touch_min())
-            .h(height)
-            .justify_center()
-            .px(space::S1)
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(AdaptiveColor::TRANSPARENT)
-            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
-            .hover(|s| s.text_color(color::foreground))
-            .focus_visible(ringed)
-            .translate_x(relative(x / 2.0))
-            .translate_y(relative(y / 2.0))
-            .child(typeset(text(move || name(i)).whitespace_nowrap(), text::CAPTION).style_when(on, |s| s.font_weight(FontWeight(NAME.weight))).self_center());
+        let word = move || {
+            state_transition(nsh_base::button())
+                .accessibility_label(move || Some(name(i)))
+                .selected(move || on())
+                .on_press(move || pick(i))
+                .flex_shrink_0()
+                .min_w(touch_min())
+                .h(height)
+                .justify_center()
+                .px(space::S1)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed)
+                .translate_x(relative(x / 2.0))
+                .translate_y(relative(y / 2.0))
+                .child(typeset(text(move || name(i)).whitespace_nowrap(), text::CAPTION).style_when(on, |s| s.font_weight(FontWeight(NAME.weight))).self_center())
+        };
         let from = move |a: Around, along: f32| px(a.r * along);
         view()
             .absolute()
@@ -177,7 +179,7 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
             .size(space::S0)
             .items_center()
             .justify_center()
-            .child(word)
+            .child(named(move || name(i), word))
     };
     let names = dynamic(move || around.with(Option::is_some).then(|| view().absolute().inset(space::S0).children((0..count()).map(legend))));
     let under = dynamic(move || around.with(Option::is_none).then(|| typeset(text(move || name(chosen())).number_of_lines(1), text::LABEL).text_color(color::foreground)));

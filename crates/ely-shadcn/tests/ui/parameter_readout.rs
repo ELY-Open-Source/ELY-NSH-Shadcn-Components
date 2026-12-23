@@ -31,3 +31,14 @@ fn press_selects_next_and_edited_is_spoken() {
     assert!(app.shows("said:select 1") && app.shows("RES: 25"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:voice RES: 25 EDITED").unwrap());
 }
+
+#[component]
+fn Braced() -> impl IntoElement {
+    view().child(parameter_readout().label("voice").names(vec!["{value}".into()]).values(vec![0.5]).stored(vec![0.5]).labels(vec!["{name}: {value}".into()]))
+}
+
+#[test]
+fn a_name_that_reads_like_a_key_stays_as_it_is() {
+    let (app, _) = start::<Braced>();
+    assert!(app.shows("{value}: 50"), "{:?}", app.screen().texts());
+}

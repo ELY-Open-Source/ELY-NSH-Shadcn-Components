@@ -73,7 +73,12 @@ const LEVEL: Points = space::S1;
 /// The type of a choice.
 const CHOICE: crate::tokens::TypeStyle = text::LABEL;
 
-/// Buttons on a muted track of which one is on, a raised thumb springing under it: the short choices beside a control; none shows nothing.
+/// Whether `names` make a choice: there are some, and each is a name.
+pub(crate) fn choosable(names: &[SharedString]) -> bool {
+    !names.is_empty() && names.iter().all(|n| !n.is_empty())
+}
+
+/// Buttons on a muted track of which one is on, a raised thumb springing under it: the short choices beside a control; names that are not [`choosable`] show nothing.
 pub(crate) fn choice(label: impl Fn() -> SharedString + 'static, names: impl Fn() -> Vec<SharedString> + 'static, at: impl Fn() -> usize + Copy + 'static, choose: impl Fn(usize) + Copy + 'static) -> impl IntoElement {
     let names = computed(names);
     let count = move || names.with(Vec::len);
@@ -102,7 +107,7 @@ pub(crate) fn choice(label: impl Fn() -> SharedString + 'static, names: impl Fn(
         )
     };
     dynamic(move || {
-        (count() > 0).then(|| {
+        names.with(|n| choosable(n)).then(|| {
             let thumb = view()
                 .absolute()
                 .top(space::S0)
@@ -146,22 +151,24 @@ pub fn Crossfader(props: CrossfaderProps, cx: Scope<CrossfaderEvent>) -> impl In
     };
     let marks = view().absolute().top(space::S0).bottom(space::S0).left(CAP / 2.0).right(CAP / 2.0).children([(0.0, false), (0.25, false), (0.5, true), (0.75, false), (1.0, false)].map(|(share, long)| mark(share, long)));
     let slot = view().absolute().left(CAP / 2.0).right(CAP / 2.0).h(space::S1_5).rounded(radius::FULL).bg(color::muted);
-    let cap = view()
-        .absolute()
-        .left(space::S0)
-        .w(CAP)
-        .h(size::CONTROL_SMALL)
-        .items_center()
-        .justify_center()
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if filled() { color::primary() } else { color::input() })
-        .bg(move || if filled() { color::primary() } else { color::card() })
-        .shadow(shadow::SM)
-        .group_hover(|s| s.shadow(shadow::MD))
-        .group_focus_visible(ringed)
-        .bind_transform(TransformKind::TranslateX, &dial.travel)
-        .child(view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }));
+    let cap = move || {
+        state_transition(view())
+            .absolute()
+            .left(space::S0)
+            .w(CAP)
+            .h(size::CONTROL_SMALL)
+            .items_center()
+            .justify_center()
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(move || if filled() { color::primary() } else { color::input() })
+            .bg(move || if filled() { color::primary() } else { color::card() })
+            .shadow(shadow::SM)
+            .group_hover(|s| s.shadow(shadow::MD))
+            .group_focus_visible(ringed)
+            .bind_transform(TransformKind::TranslateX, &dial.travel.interpolate(&[0.0, span().max(1.0)], &[0.0, span()]))
+            .child(view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }))
+    };
     let rail = view()
         .group()
         .h(touch_height(size::CONTROL_LARGE))
@@ -170,13 +177,14 @@ pub fn Crossfader(props: CrossfaderProps, cx: Scope<CrossfaderEvent>) -> impl In
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(marks)
         .child(slot)
-        .child(state_transition(cap));
-    let spoken = move |v: f32| if v.abs() < STEP / 2.0 { word(2).to_string() } else { format!("{v:+.2}") };
+        .child(dynamic(cap));
+    let spoken = move |v: f32| if v.abs() < STEP / 2.0 { Some(word(2).to_string()).filter(|w| !w.is_empty()).unwrap_or_else(|| "0.00".to_string()) } else { format!("{v:+.2}") };
     let rail = dial.control(rail, props.label, Prop::from(false), spoken, move |v| cx.emit(CrossfaderEvent::Change(v)));
     let pick = move |i: usize| {
         curve.set(i as u32);
         cx.emit(CrossfaderEvent::Curve(i as u32));
     };
-    let curves = choice(move || props.label.get(), move || props.curves.with(|c| c.iter().take(CURVES).cloned().collect()), move || curve.get() as usize, pick);
-    view().w_full().gap(space::S3).child(view().flex_row().gap(space::S6).child(deck(true)).child(deck(false))).child(rail).child(view().items_center().child(curves))
+    let names = move || props.curves.with(|c| c.iter().take(CURVES).cloned().collect::<Vec<_>>());
+    let curves = choice(move || props.label.get(), names, move || curve.get() as usize, pick);
+    view().w_full().gap(space::S3).child(view().flex_row().gap(space::S6).child(deck(true)).child(deck(false))).child(rail).child(view().items_center().style_when(move || !choosable(&names()), |s| s.hidden()).child(curves))
 }

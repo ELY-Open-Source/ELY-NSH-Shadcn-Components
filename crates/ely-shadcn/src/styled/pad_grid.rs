@@ -5,8 +5,9 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     styled::{
-        crossfader::choice,
-        drum_pad::{DrumPadEvent, DrumPadVariant, drum_pad},
+        crossfader::{choice, choosable},
+        drum_pad::board,
+        text::fill,
     },
     tokens::{motion, space},
 };
@@ -75,16 +76,16 @@ pub fn PadGrid(props: PadGridProps, cx: Scope<PadGridEvent>) -> impl IntoElement
         }
         cx.emit(PadGridEvent::Bank(i as u32));
     };
-    let pads = drum_pad()
-        .pads(props.pads)
-        .labels(move || vec![word(1), SharedString::from(word(0).replace("{bank}", &props.banks.with(|b| b.get(bank.get()).cloned().unwrap_or_default())))])
-        .variant(move || if props.variant.get() == PadGridVariant::Filled { DrumPadVariant::Filled } else { DrumPadVariant::Default })
-        .size(props.size)
-        .on_hit(move |DrumPadEvent::Hit(pad, velocity): &DrumPadEvent| {
-            let before = bank.get() as u32 * props.pads.with(Vec::len) as u32;
-            cx.emit(PadGridEvent::Hit(before + pad, *velocity));
-        });
+    let spoken = move |name: SharedString| {
+        let bank = props.banks.with(|b| b.get(bank.get()).cloned().unwrap_or_default());
+        if word(0).is_empty() { name } else { fill(&word(0), &[("name", &name), ("bank", &bank)]) }
+    };
+    let hit = move |pad: u32, velocity: u32| {
+        let before = bank.get() as u32 * props.pads.with(Vec::len) as u32;
+        cx.emit(PadGridEvent::Hit(before + pad, velocity));
+    };
+    let pads = board(props.pads, move || word(1), spoken, move || props.variant.get() == PadGridVariant::Filled, props.size, hit);
     let field = view().bind_transform(TransformKind::TranslateX, &slide).bind_opacity(&slide.interpolate(&[-SLIDE, 0.0, SLIDE], &[0.0, 1.0, 0.0])).child(pads);
     let banks = choice(move || props.label.get(), move || props.banks.get(), move || bank.get(), pick);
-    view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S3).child(view().items_start().child(banks)).child(field)
+    view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S3).child(view().items_start().style_when(move || !props.banks.with(|b| choosable(b)), |s| s.hidden()).child(banks)).child(field)
 }

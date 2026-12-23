@@ -7,7 +7,9 @@ use crate::{
     motion::spring,
     styled::{
         knob::{paint, radians, spot},
+        line_chart::figure as number,
         segment_display::{screen, tones},
+        stat_card::spoken,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
@@ -58,6 +60,9 @@ const SHORT: usize = 2;
 /// The needle's spring: heavy enough to swing past a new reading and come back.
 const NEEDLE: Spring = Spring { damping: motion::GENTLE.damping * 0.7, ..motion::GENTLE };
 
+/// The radius of the scale, as a share of the face's width.
+const RADIUS: f32 = 0.4;
+
 /// The side of the hub the needle turns on.
 const HUB: Points = space::S3;
 
@@ -93,11 +98,11 @@ pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
     effect(move || spring(&needle, angle(), NEEDLE));
     let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
     let tone = move || tones(filled()).0;
-    let shown = move || format!("{:.1}", props.value.get());
+    let shown = move || number(props.value.get().into(), 1, "");
     let face = dynamic(move || {
         let size = props.size.get();
         let wide = width(size);
-        let (mid, r) = (wide / 2.0, wide * 0.4);
+        let (mid, r) = (wide / 2.0, wide * RADIUS);
         let hub = r + space::S4.0;
         let down = hub - mid;
         let scale = canvas(move || {
@@ -154,7 +159,7 @@ pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
     let face = screen(filled)
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), shown(), word(0)).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), shown(), word(0)])))
         .overflow_hidden()
         .child(face);
     // Hugs the gauge in a column without leaving the middle of a row.
