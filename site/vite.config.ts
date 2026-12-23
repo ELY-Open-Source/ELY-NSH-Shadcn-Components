@@ -1,0 +1,54 @@
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join } from "node:path";
+import { defineConfig, type Plugin } from "vite";
+
+const HERE = import.meta.dirname;
+const GALLERY = join(HERE, "../.nsh/out/ELY NSH Shadcn");
+const TYPES: Record<string, string> = { ".html": "text/html", ".css": "text/css", ".webmanifest": "application/manifest+json", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".mp4": "video/mp4", ".wav": "audio/wav" };
+
+type Theme = { cssVars: Record<"light" | "dark", Record<string, unknown>> };
+
+/** The page's text and first colors, written into its HTML: it reads and looks right before any script runs. */
+function page(): Plugin {
+  const variables = (roles: Record<string, unknown>) =>
+    Object.entries(roles)
+      .filter(([, value]) => typeof value === "string")
+      .map(([name, value]) => `--${name}:${value}`)
+      .join(";");
+  return {
+    name: "page",
+    transformIndexHtml(html) {
+      const copy = JSON.parse(readFileSync(join(HERE, "src/copy.json"), "utf8")) as Record<string, string>;
+      const { cssVars } = JSON.parse(readFileSync(join(HERE, "../crates/ely-shadcn/themes/neutral.json"), "utf8")) as Theme;
+      const filled = html.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+        if (!(key in copy)) throw new Error(`no copy for ${key}`);
+        return copy[key].replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+      });
+      return { html: filled, tags: [{ tag: "style", children: `:root{${variables(cssVars.light)}}:root[data-scheme=dark]{${variables(cssVars.dark)}}`, injectTo: "head-prepend" }] };
+    },
+  };
+}
+
+/** The packaged gallery at /gallery/ while developing; a build has it beside the page. */
+function gallery(): Plugin {
+  return {
+    name: "gallery",
+    configureServer(server) {
+      server.middlewares.use("/gallery", (request, response, next) => {
+        const path = new URL(request.url ?? "/", "http://localhost").pathname;
+        const file = join(GALLERY, path === "/" ? "index.html" : path);
+        if (!existsSync(file) || !statSync(file).isFile()) return next();
+        response.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");
+        createReadStream(file).pipe(response);
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  root: HERE,
+  plugins: [page(), gallery()],
+  build: { outDir: "../dist", emptyOutDir: true, target: "es2024", assetsInlineLimit: 0 },
+  worker: { format: "es" },
+  server: { fs: { allow: [".."] } },
+});

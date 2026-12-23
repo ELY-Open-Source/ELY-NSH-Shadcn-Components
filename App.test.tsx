@@ -5,8 +5,8 @@ const SEARCH = "label:Search components...";
 /** The gallery in a desktop browser, at component `page`. */
 const at = (page: string, options: OpenOptions = {}): OpenOptions => ({ width: 1280, height: 800, platform: "web", host: host({ page }), ...options });
 
-/** The page around the gallery, asking for `asked`. */
-const host = (asked: object) => ({ handlers: { stage: () => asked, home: () => null } });
+/** The page around the gallery, asking for `asked` and hearing into `heard`. */
+const host = (asked: object, heard: unknown[] = []) => ({ handlers: { stage: () => asked, home: () => null, report: (detail: unknown) => void heard.push(detail) } });
 
 describe("the list", () => {
   test("opens at the component of the address and marks it", async () => {
@@ -104,6 +104,17 @@ test("alone, a component has nothing around it", async () => {
   const app = await open("./App.tsx", { host: host({ bare: true, page: "0113" }) });
   await app.waitFor("id:stage");
   expect(app.shows("id:gallery")).toBe(false);
+});
+
+test("a specimen is the first part of a demo, and the page around hears what shows", async () => {
+  const heard: unknown[] = [];
+  const app = await open("./App.tsx", { width: 640, height: 360, host: host({ bare: true, clear: true, specimen: true, page: "0043" }, heard) });
+  await app.waitFor("Auto-deploy main branch");
+  expect(app.shows("Variants")).toBe(false);
+  expect(app.shows("Sizes")).toBe(false);
+  await app.host.send("stage", { page: "0235" });
+  await app.waitFor("role:button");
+  expect(heard).toEqual([{ shown: "0043" }, { shown: "0235" }]);
 });
 
 test("requests of an embedding page never undo a later one", async () => {
