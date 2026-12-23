@@ -1,16 +1,16 @@
 import { View } from "nsh";
 import { PdfViewer } from "ely/shadcn";
-import take1 from "../assets/take1.png?url";
-import take2 from "../assets/take2.png?url";
-import take3 from "../assets/take3.png?url";
-import take4 from "../assets/take4.png?url";
+import page1 from "../assets/invoice-1.webp?url";
+import page2 from "../assets/invoice-2.webp?url";
+import page3 from "../assets/invoice-3.webp?url";
+import page4 from "../assets/invoice-4.webp?url";
 import { copy } from "../copy/files";
 import { Section } from "../section";
 
 const v = copy.pdfviewer;
 const LABELS = [v.page, v.prev_a11y, v.next_a11y, v.zoom_in_a11y, v.zoom_out_a11y, v.fit, v.loading, v.error_title, v.error_body, v.thumbs_a11y];
-const PAGES = [take1, take2, take3, take4];
-const RATIO = 4 / 3;
+const PAGES = [page1, page2, page3, page4];
+const RATIO = 3 / 4;
 
 /** 0252 PdfViewer: the app draws each page as a picture; every page in one scroll, or one at a time. */
 export function Demo() {

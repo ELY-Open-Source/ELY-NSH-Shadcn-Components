@@ -8,7 +8,7 @@ use crate::start;
 #[component]
 fn Probe() -> impl IntoElement {
     let said = signal(String::new());
-    view().child(lightbox().open(true).images(vec!["asset:/gallery/assets/take1.png".into(), "asset:/gallery/assets/take2.png".into()]).captions(vec!["front".into(), "rear".into()]).controls(vec!["prev".into(), "next".into(), "close".into()]).counter("{n} of {total}").on_change(move |i: &u32| said.set(format!("at {i}")))).child(text(move || format!("said:{}", said.get())))
+    view().child(lightbox().open(true).images(vec!["asset:/gallery/assets/site-store.webp".into(), "asset:/gallery/assets/site-docs.webp".into()]).captions(vec!["front".into(), "rear".into()]).controls(vec!["prev".into(), "next".into(), "close".into()]).counter("{n} of {total}").on_change(move |i: &u32| said.set(format!("at {i}")))).child(text(move || format!("said:{}", said.get())))
 }
 
 #[test]

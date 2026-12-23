@@ -1,14 +1,14 @@
 import { signal, View } from "nsh";
 import { Thumbnail } from "ely/shadcn";
-import take1 from "../assets/take1.png?url";
-import take2 from "../assets/take2.png?url";
-import take3 from "../assets/take3.png?url";
-import take4 from "../assets/take4.png?url";
+import launch from "../assets/site-launch.webp?url";
+import docs from "../assets/site-docs.webp?url";
+import store from "../assets/site-store.webp?url";
+import dashboard from "../assets/site-dashboard.webp?url";
 import { copy } from "../copy/media";
 import { Section } from "../section";
 
 const NAMES = copy.thumb.items.split(" | ");
-const PICTURES = [take1, take2, take3, take4];
+const PICTURES = [launch, docs, store, dashboard];
 const LENGTHS = ["3:12", "2:48", "4:05", "5:31"];
 const SIZES = ["small", "default", "large"] as const;
 

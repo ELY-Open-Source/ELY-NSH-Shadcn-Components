@@ -1,7 +1,7 @@
 import { View } from "nsh";
 import { Button, Frame, Image } from "ely/shadcn";
 import { Grid } from "../../ely/aliases";
-import panel from "../assets/panel.png?url";
+import store from "../assets/site-store.webp?url";
 import { copy } from "../copy/layout";
 import { Section } from "../section";
 
@@ -12,7 +12,7 @@ export function Demo() {
       <Section title={copy.sections.variants}>
         <Grid size="large">
           <Frame tag="acme-web.example.com">
-            <Image src={panel} />
+            <Image src={store} ratio={16 / 9} />
           </Frame>
           <Frame variant="muted">
             <View class="min-h-48 flex-1 items-center justify-center">

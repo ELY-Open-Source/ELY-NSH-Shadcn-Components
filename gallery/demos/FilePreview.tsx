@@ -1,7 +1,7 @@
 import { View } from "nsh";
 import { FilePreview } from "ely/shadcn";
-import panel from "../assets/panel.png?url";
-import scope from "../assets/scope.mp4";
+import panel from "../assets/site-launch.webp?url";
+import scope from "../assets/film.mp4";
 import { copy } from "../copy/files";
 import { Section } from "../section";
 
