@@ -1,6 +1,7 @@
 /* One screen with the card's scene on it, held under both sections while their words pass over it. */
-.bench { position: relative; }
-.bench > .still { margin-bottom: -100svh; }
+.bench { display: grid; }
+.bench > * { grid-area: 1 / 1; min-width: 0; }
+.bench > .still { align-self: start; }
 #anatomy { height: 460svh; }
 #themes { height: 220svh; }
 #anatomy .still > .wrap { height: 100%; display: grid; grid-template: "words slot" auto "layers slot" 1fr / minmax(280px, 430px) minmax(0, 1fr); gap: 24px 48px; padding-block: calc(var(--bar) + clamp(16px, 6vh, 64px)) clamp(24px, 7vh, 72px); }

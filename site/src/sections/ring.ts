@@ -1,5 +1,5 @@
 import { CanvasTexture, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, type Mesh, PlaneGeometry, RedFormat, Shape, Texture, Vector2, Vector3, Vector4 } from "three";
-import colors from "../light/spectrum.json";
+import { colors } from "../light/spectrum.json";
 import { aura, pane, rgb } from "../space/glass.ts";
 import { drawable, gl } from "../space/space.ts";
 

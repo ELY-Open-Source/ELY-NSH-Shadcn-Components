@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="/src/styles/hero.css" />
     <link rel="stylesheet" href="/src/styles/spectrum.css" />
     <link rel="stylesheet" href="/src/styles/card.css" />
+    <link rel="stylesheet" href="/src/styles/finale.css" />
   </head>
   <body>
     <a class="skip" href="#content">{{skip}}</a>
@@ -37,6 +38,7 @@
     <main id="content">
       <section id="hero" class="hero">
         <div class="numerals" aria-hidden="true"><svg></svg></div>
+        <svg class="bead" aria-hidden="true"></svg>
         <div class="hero-words wrap">
           <div>
             <h1>{{hero_title}}</h1>
@@ -75,54 +77,74 @@
       </section>
       <div class="bench">
         <div class="still"></div>
-        <section id="anatomy" aria-labelledby="anatomy-title">
-          <div class="still">
-            <svg class="leaders" aria-hidden="true"></svg>
-            <div class="wrap">
-              <div class="words">
-                <h2 id="anatomy-title">{{anatomy_title}}</h2>
-                <p class="lead">{{anatomy_body}}</p>
-                <p class="note"><span class="mouse">{{anatomy_hint}}</span><span class="touch">{{anatomy_hint_touch}}</span></p>
+        <div>
+          <section id="anatomy" aria-labelledby="anatomy-title">
+            <div class="still">
+              <svg class="leaders" aria-hidden="true"></svg>
+              <div class="wrap">
+                <div class="words">
+                  <h2 id="anatomy-title">{{anatomy_title}}</h2>
+                  <p class="lead">{{anatomy_body}}</p>
+                  <p class="note"><span class="mouse">{{anatomy_hint}}</span><span class="touch">{{anatomy_hint_touch}}</span></p>
+                </div>
+                <ol class="layers">
+                  <li>
+                    <h3>{{anatomy_pixels}}</h3>
+                    <p>{{anatomy_pixels_body}}</p>
+                  </li>
+                  <li>
+                    <h3>{{anatomy_layout}}</h3>
+                    <p>{{anatomy_layout_body}}</p>
+                  </li>
+                  <li>
+                    <h3>{{anatomy_meaning}}</h3>
+                    <p>{{anatomy_meaning_body}}</p>
+                  </li>
+                  <li>
+                    <h3>{{anatomy_touch}}</h3>
+                    <p>{{anatomy_touch_body}}</p>
+                  </li>
+                </ol>
+                <div class="slot"></div>
               </div>
-              <ol class="layers">
-                <li>
-                  <h3>{{anatomy_pixels}}</h3>
-                  <p>{{anatomy_pixels_body}}</p>
-                </li>
-                <li>
-                  <h3>{{anatomy_layout}}</h3>
-                  <p>{{anatomy_layout_body}}</p>
-                </li>
-                <li>
-                  <h3>{{anatomy_meaning}}</h3>
-                  <p>{{anatomy_meaning_body}}</p>
-                </li>
-                <li>
-                  <h3>{{anatomy_touch}}</h3>
-                  <p>{{anatomy_touch_body}}</p>
-                </li>
-              </ol>
-              <div class="slot"></div>
             </div>
-          </div>
-        </section>
-        <section id="themes" aria-labelledby="themes-title">
-          <div class="still">
-            <div class="wrap">
-              <div class="words">
-                <h2 id="themes-title">{{themes_title}}</h2>
-                <p class="lead">{{themes_body}}</p>
+          </section>
+          <section id="themes" aria-labelledby="themes-title">
+            <div class="still">
+              <div class="wrap">
+                <div class="words">
+                  <h2 id="themes-title">{{themes_title}}</h2>
+                  <p class="lead">{{themes_body}}</p>
+                </div>
+                <div class="reading">
+                  <p class="nm"><span data-angle>0</span><span class="degree">°</span></p>
+                  <h3 data-name></h3>
+                  <p class="note">{{themes_hint}}</p>
+                </div>
+                <div class="wheel" role="slider" tabindex="0" aria-label="{{themes_a11y}}" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div>
               </div>
-              <div class="reading">
-                <p class="nm"><span data-angle>0</span><span class="degree">°</span></p>
-                <h3 data-name></h3>
-                <p class="note">{{themes_hint}}</p>
-              </div>
-              <div class="wheel" role="slider" tabindex="0" aria-label="{{themes_a11y}}" aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
+      <section id="finale" class="finale" aria-labelledby="finale-title">
+        <svg class="bead" aria-hidden="true"></svg>
+        <div class="words" data-quiet>
+          <h2 id="finale-title">{{finale_title}}</h2>
+          <p class="lead">{{finale_body}}</p>
+        </div>
+        <a class="button" href="/gallery/">{{finale_primary}}</a>
+        <a class="button quiet" href="https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components">{{finale_secondary}}</a>
+      </section>
+      <footer class="foot">
+        <div class="wrap">
+          <p>{{footer_license}} · {{footer_credits}} {{footer_disclaimer}}</p>
+          <nav>
+            <a href="/gallery/">{{nav_components}}</a>
+            <a href="https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components">{{nav_github}}</a>
+          </nav>
+        </div>
+      </footer>
     </main>
     <div id="over"></div>
     <canvas id="space" content="drawable"></canvas>

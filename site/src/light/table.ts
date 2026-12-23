@@ -90,7 +90,7 @@ void main() {
 
 const SHOW = `#version 300 es
 precision highp float;
-const float HUSH = 0.16;
+const float HUSH = 0.1;
 in vec2 at;
 uniform sampler2D light;
 uniform sampler2D halo;
@@ -108,16 +108,18 @@ void main() {
   vec2 from = at + moved;
   bool shown = all(greaterThanEqual(from, vec2(0.0))) && all(lessThanEqual(from, vec2(1.0)));
   vec3 all = shown ? (texture(light, from).rgb + texture(halo, from).rgb * dark) * exposure : vec3(0.0);
+  float hush = 1.0;
   for (int i = 0; i < quiets; i++) {
     vec2 past = max(abs(gl_FragCoord.xy - quiet[i].xy) - quiet[i].zw, 0.0);
-    all *= mix(HUSH, 1.0, smoothstep(0.0, 1.0, length(past) / feather));
+    hush *= mix(HUSH, 1.0, smoothstep(0.0, 1.0, length(past) / feather));
   }
+  all *= mix(1.0, hush, dark);
   float most = max(max(all.r, all.g), max(all.b, 1e-5));
   vec3 hue = all / most;
   // On dark paper light adds up and pales only where it is very strong; on white paper it can only tint, by its hue, as much as there is of it.
   vec3 strong = mix(hue, vec3(1.0), 0.85 * most / (most + 9.0));
   vec3 added = paper + (1.0 - paper) * strong * (1.0 - exp(-most));
-  vec3 tinted = paper * mix(vec3(1.0), hue, 1.0 - exp(-most * 5.0));
+  vec3 tinted = paper * mix(vec3(1.0), hue, (1.0 - exp(-most * 5.0)) * hush);
   color = vec4(encode(clamp(mix(tinted, added, dark), 0.0, 1.0)) + grain(gl_FragCoord.xy) / 255.0, 1.0);
 }`;
 

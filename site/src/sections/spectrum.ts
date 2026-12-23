@@ -3,7 +3,7 @@ import components from "../../../manifest.json";
 import { calm, clamp, lenis, onFrame, Spring } from "../clock.ts";
 import copy from "../copy.json";
 import { grip } from "../grip.ts";
-import colors from "../light/spectrum.json";
+import { colors } from "../light/spectrum.json";
 import { need, WIDE } from "../space/fit.ts";
 import { Pane } from "../space/pane.ts";
 import { renderer, show, type Show } from "../space/space.ts";

@@ -1,6 +1,6 @@
 import { BoxGeometry, Group, type Mesh, type PerspectiveCamera, PlaneGeometry, type Texture, Vector2, Vector3 } from "three";
 import { clamp, Spring } from "../clock.ts";
-import colors from "../light/spectrum.json";
+import { colors } from "../light/spectrum.json";
 import { pane as glass, PLAIN, rgb } from "../space/glass.ts";
 import type { Pane } from "../space/pane.ts";
 import { LINE, type Mark, Sheet } from "../space/sheet.ts";

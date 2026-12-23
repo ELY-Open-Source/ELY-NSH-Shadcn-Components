@@ -1,5 +1,6 @@
 import { calm, clamp, onFrame, Spring } from "../clock.ts";
 import copy from "../copy.json";
+import { Bead } from "../light/bead.ts";
 import { exhibit } from "../light/bench.ts";
 import { GLASS, measure, outline, type Digit } from "../light/scene.ts";
 import { Surface } from "../surface.ts";
@@ -34,7 +35,7 @@ const panel = new Surface(hero.querySelector(".panel")!, "light", copy.hero_pane
   if (fired) pulse = performance.now();
 });
 
-const lens = { x: new Spring(0, 170, 22), y: new Spring(0, 170, 22), size: new Spring(0, 150, 20) };
+const bead = new Bead(hero, hero.querySelector<SVGElement>(".bead")!);
 let digits: { digit: Digit; x: number; y: number; height: number }[] = [];
 
 /** Sets the digits as large as their frame allows, and draws their outlines. */
@@ -47,23 +48,13 @@ function set() {
     x += measure(digit, size);
     return placed;
   });
-  drawing.innerHTML = `${digits.map(({ digit, x, y, height }) => `<path d="${outline(digit, x, y, height)}"/>`).join("")}<circle r="0"/>`;
+  drawing.innerHTML = digits.map(({ digit, x, y, height }) => `<path d="${outline(digit, x, y, height)}"/>`).join("");
 }
 set();
 new ResizeObserver(set).observe(frame);
 
-const bead = () => drawing.querySelector("circle")!;
-hero.addEventListener("pointermove", ({ pageX, pageY }) => {
-  if (lens.size.target === 0) [lens.x.value, lens.y.value] = [pageX, pageY];
-  [lens.x.target, lens.y.target, lens.size.target] = [pageX, pageY, 34];
-});
-hero.addEventListener("pointerleave", () => (lens.size.target = 0));
-
 onFrame((_, delta) => {
-  for (const spring of [...Object.values(lens), settings.angle, settings.width]) spring.step(delta);
-  const { left, top } = frame.getBoundingClientRect();
-  bead().setAttribute("transform", `translate(${lens.x.value - left} ${lens.y.value - top - scrollY})`);
-  bead().setAttribute("r", String(Math.max(0, lens.size.value)));
+  for (const spring of [settings.angle, settings.width]) spring.step(delta);
 });
 
 /** The part of the light's way to show now. */
@@ -85,8 +76,7 @@ exhibit({
     const [x, y] = [left, top + scrollY];
     for (const { digit, ...at } of digits) scene.digit(digit, x + at.x, y + at.y, at.height, settings.glass);
     for (const { left, top, width, height, radius } of panel.boxes()) scene.rectangle(left, top + scrollY, width, height, radius, GLASS.crown);
-    const size = lens.size.value;
-    if (size > 2) scene.rectangle(lens.x.value - size, lens.y.value - size, size * 2, size * 2, size, GLASS.crown);
+    bead.light(scene);
     const [first] = digits;
     const angle = (settings.angle.value * Math.PI) / 180;
     const meets = { x: x + first.x, y: y + first.y - first.height * (1 - ENTRY) };

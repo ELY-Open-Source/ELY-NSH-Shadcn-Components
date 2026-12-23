@@ -1,4 +1,4 @@
-// Builds crates/spectra to site/src/light/spectra.wasm and writes its colors to spectrum.json: node tools/light.mjs
+// Builds crates/spectra to site/src/light/spectra.wasm and writes its colors and how bright they are to spectrum.json: node tools/light.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,12 +27,13 @@ const { exports } = (await WebAssembly.instantiate(bytes)).instance;
 const at = exports.palette();
 const palette = new Float32Array(exports.memory.buffer, at, NANOMETERS * 3);
 const encode = (linear) => Math.round(255 * (linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055));
-const colors = Array.from({ length: NANOMETERS }, (_, i) => {
-  const nanometer = FIRST + i;
+const [colors, bright] = [[], []];
+for (let nanometer = FIRST; nanometer < FIRST + NANOMETERS; nanometer++) {
   const pure = Math.min(PURE[1], Math.max(PURE[0], nanometer));
   const seen = 1 - Math.abs(nanometer - pure) / (pure === PURE[0] ? 50 : 90);
   const parts = [...palette.subarray((pure - FIRST) * 3, (pure - FIRST) * 3 + 3)];
-  return `#${parts.map((part) => encode((part / Math.max(...parts)) * seen).toString(16).padStart(2, "0")).join("")}`;
-});
-writeFileSync(COLORS, `${JSON.stringify(colors)}\n`);
+  colors.push(`#${parts.map((part) => encode((part / Math.max(...parts)) * seen).toString(16).padStart(2, "0")).join("")}`);
+  bright.push(Number(Math.max(...parts).toFixed(3)));
+}
+writeFileSync(COLORS, `${JSON.stringify({ pure: PURE, colors, bright })}\n`);
 console.log(`site/src/light/spectra.wasm ${bytes.length} bytes`);
