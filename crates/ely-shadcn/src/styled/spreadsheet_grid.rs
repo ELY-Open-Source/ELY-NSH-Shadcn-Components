@@ -1,40 +1,51 @@
-//! 0267 SpreadsheetGrid: a sheet of cells with lettered columns, a formula bar and live formulas; the selection frame glides between cells (reference image 7 ORDERBOOKLADDER grid, image 9 db.query console).
+//! 0267 SpreadsheetGrid: a sheet of cells with formulas, the chosen cell edited in the bar over it and the selection summed under it.
 
-use nsh_core::{AccessibilityValue, TransformKind, keymap::When, prelude::*};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+};
+
+use nsh_core::{AccessibilityValue, RevealOptions, ScrollAlignment, TransformKind, element::linked_signal, keymap::When, prelude::*};
 
 use crate::{
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::spring,
     styled::{
-        formula_input::{cell_name, evaluate, readout},
+        formula_input::{FUNCTION, cell_name, evaluate, readout},
+        look::ringed,
+        rich_text_editor::outline,
         text::typeset,
-        text_field::caption,
+        text_field::{caption, entry},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`SpreadsheetGrid`]; `grid` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SpreadsheetGridVariant {
-    /// Every cell ruled.
+    /// Lines between rows and columns.
     #[default]
     Grid,
-    /// Rows ruled only, every other row tinted.
+    /// Lines between rows only, every other row shaded.
     Ledger,
 }
 
 /// The props of [`SpreadsheetGrid`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SpreadsheetGridProps {
-    /// What screen readers call the sheet.
+    /// The heading above the sheet; screen readers name the sheet by it.
     pub label: Prop<SharedString>,
-    /// The caption of each column, under its letter.
+    /// The name of each column, beside its letter.
     #[prop(default)]
     pub columns: Prop<Vec<SharedString>>,
-    /// The cells, by row: a number, words, or a formula after `=` (`=SUM(B1:B4)`).
+    /// The cells, row by row: a number, words, or a formula after `=`, such as `=SUM(B1:B4)`; the sheet keeps its edits until the app sets others.
     #[prop(default)]
     pub rows: Prop<Vec<Vec<SharedString>>>,
-    /// The words: the sheet tab, the formula field, a cell (`{name}`), the sum and the mean of the selection; the formulas know the last two as functions.
+    /// The chosen cell's row and column, from 0, with two more numbers the far corner of a selection from there; the sheet keeps what is chosen until the app sets another.
+    #[prop(default)]
+    pub selected: Prop<Vec<u32>>,
+    /// The words, in order: the sheet's name, the formula field, a cell with `{name}`, the sum and the mean of the selection; formulas know the last two as their functions.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -48,285 +59,335 @@ pub enum SpreadsheetGridEvent {
     /// A cell was set: its row and column, from 0, and what it holds now.
     #[args(row, column, value)]
     Edit(u32, u32, String),
-    /// Another cell was selected: its row and column, from 0.
+    /// Another cell was chosen: its row and column, from 0.
     #[args(row, column)]
     Select(u32, u32),
 }
 
-/// How deep formulas may refer through other formulas; deeper is a cycle.
-const DEPTH: u32 = 16;
+/// A row and a column, from 0.
+type Place = (usize, usize);
 
-/// A cell's number: its own, or its formula's; `None` for words, an error or a cycle.
-fn number(cells: &[Vec<String>], functions: &[SharedString], row: usize, column: usize, depth: u32) -> Option<f64> {
-    let raw = cells.get(row)?.get(column)?;
-    match raw.strip_prefix('=') {
-        Some(formula) if depth < DEPTH => evaluate(formula, functions, &|c, r| number(cells, functions, r, c, depth + 1)),
-        Some(_) => None,
-        None => raw.trim().parse().ok(),
+/// What a cell is worth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Worth {
+    Number(f64),
+    /// Words, or nothing.
+    Words,
+    /// A formula that cannot be worked out: it is wrong, or it comes back to itself.
+    Broken,
+}
+
+/// The cells with what those worked out so far are worth.
+struct Sheet<'a> {
+    cells: &'a [Vec<String>],
+    functions: &'a [SharedString],
+    known: RefCell<HashMap<Place, Worth>>,
+}
+
+impl Sheet<'_> {
+    fn worth(&self, at: Place) -> Worth {
+        if let Some(worth) = self.known.borrow().get(&at) {
+            return *worth;
+        }
+        let raw = self.cells.get(at.0).and_then(|row| row.get(at.1)).map_or("", String::as_str);
+        let Some(formula) = raw.strip_prefix('=') else {
+            return raw.trim().parse().ok().filter(|n: &f64| n.is_finite()).map_or(Worth::Words, Worth::Number);
+        };
+        // Broken until it is worked out, so that a formula that comes back to itself ends there.
+        self.known.borrow_mut().insert(at, Worth::Broken);
+        let broken = Cell::new(false);
+        let value = evaluate(formula, self.functions, &|column, row| match self.worth((row, column)) {
+            Worth::Number(n) => Some(n),
+            Worth::Words => None,
+            Worth::Broken => {
+                broken.set(true);
+                None
+            }
+        });
+        let worth = value.filter(|_| !broken.get()).map_or(Worth::Broken, Worth::Number);
+        self.known.borrow_mut().insert(at, worth);
+        worth
     }
 }
 
-/// What a cell shows, and whether it is a number.
-fn shown(cells: &[Vec<String>], functions: &[SharedString], row: usize, column: usize) -> (String, bool) {
-    let raw = cells.get(row).and_then(|r| r.get(column)).cloned().unwrap_or_default();
-    match number(cells, functions, row, column, 0) {
-        Some(n) if raw.starts_with('=') => (readout(n), true),
-        Some(_) => (raw, true),
-        None => (raw, false),
-    }
-}
+/// What a cell shows and what it is worth: a formula's result, else what was typed.
+type Shown = (String, Worth);
 
-/// A spreadsheet: arrows move the selection and Shift spreads it, Return edits the cell in the formula bar, Delete clears it; formula results flash when they change and the status line sums the selection.
+/// The least width of a column, and the width of the row numbers.
+const COLUMN: Points = Points(space::S16.0 + space::S8.0);
+const GUTTER: Points = space::S10;
+
+/// The type of a chosen row's or column's name.
+const NAMED: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+
+/// The arrow keys choose a cell and Shift spreads the selection, Return edits it in the bar, Delete clears it; Escape in the bar gives up the edit.
 #[component]
 pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEvent>) -> impl IntoElement {
     let ledger = move || props.variant.get() == SpreadsheetGridVariant::Ledger;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let functions = move || vec![word(3), word(4)];
-    let cells = signal(Vec::<Vec<String>>::new());
-    effect(move || cells.set(props.rows.with(|rows| rows.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect())));
-    let height = move || cells.with(Vec::len).max(1);
-    let width = move || props.columns.with(Vec::len).max(cells.with(|c| c.iter().map(Vec::len).max().unwrap_or(1))).max(1);
-    let (anchor, head) = (signal((0usize, 0usize)), signal((0usize, 0usize)));
-    let draft = signal(String::new());
-    let raw = move |(r, c): (usize, usize)| cells.with(|all| all.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default());
-    effect(move || draft.set(raw(head.get())));
-    let pick = move |at: (usize, usize), spread: bool| {
-        let at = (at.0.min(height() - 1), at.1.min(width() - 1));
-        head.set(at);
+    let cells = linked_signal(move || props.rows.with(|rows| rows.iter().map(|r| r.iter().map(|c| c.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>()));
+    let height = computed(move || cells.with(Vec::len).max(1));
+    let width = computed(move || props.columns.with(Vec::len).max(cells.with(|c| c.iter().map(Vec::len).max().unwrap_or(1))).max(1));
+    let worked = computed(move || {
+        let functions = [word(3), word(4)];
+        cells.with(|cells| {
+            let sheet = Sheet { cells, functions: &functions, known: RefCell::default() };
+            let shown = |r: usize, c: usize| -> Shown {
+                let raw = cells.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default();
+                match sheet.worth((r, c)) {
+                    Worth::Number(n) if raw.starts_with('=') => (readout(n), Worth::Number(n)),
+                    worth => (raw, worth),
+                }
+            };
+            (0..height.get()).map(|r| (0..width.get()).map(|c| shown(r, c)).collect::<Vec<_>>()).collect::<Vec<_>>()
+        })
+    });
+    let within = move |at: Place| (at.0.min(height.get() - 1), at.1.min(width.get() - 1));
+    let corner = move |at: usize| props.selected.with(|s| s.get(at..at + 2).map(|s| (s[0] as usize, s[1] as usize)));
+    let first = linked_signal(move || corner(0).unwrap_or_default());
+    let last = linked_signal(move || corner(2).or(corner(0)).unwrap_or_default());
+    let (anchor, head) = (move || within(first.get()), move || within(last.get()));
+    let raw = move |(r, c): Place| cells.with(|all| all.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default());
+    let draft = linked_signal(move || raw(head()));
+    let pick = move |at: Place, spread: bool| {
+        let at = untracked(|| within(at));
+        last.set(at);
         if !spread {
-            anchor.set(at);
+            first.set(at);
         }
         cx.emit(SpreadsheetGridEvent::Select(at.0 as u32, at.1 as u32));
     };
-    let set = move |(r, c): (usize, usize), value: String| {
+    let set = move |(r, c): Place, value: String| {
         cells.update(|all| {
-            while all.len() <= r {
-                all.push(Vec::new());
-            }
-            while all[r].len() <= c {
-                all[r].push(String::new());
-            }
+            all.resize(all.len().max(r + 1), vec![]);
+            let columns = all[r].len().max(c + 1);
+            all[r].resize(columns, String::new());
             all[r][c] = value.clone();
         });
         cx.emit(SpreadsheetGridEvent::Edit(r as u32, c as u32, value));
     };
-    let span = move || {
-        let ((r0, c0), (r1, c1)) = (anchor.get(), head.get());
+    let span = computed(move || {
+        let ((r0, c0), (r1, c1)) = (anchor(), head());
         (r0.min(r1), c0.min(c1), r0.max(r1), c0.max(c1))
-    };
+    });
     let inside = move |r: usize, c: usize| {
-        let (r0, c0, r1, c1) = span();
+        let (r0, c0, r1, c1) = span.get();
         (r0..=r1).contains(&r) && (c0..=c1).contains(&c)
     };
     let totals = computed(move || {
-        let (r0, c0, r1, c1) = span();
-        let names = functions();
-        let values: Vec<f64> = cells.with(|all| (r0..=r1).flat_map(|r| (c0..=c1).map(move |c| (r, c))).filter_map(|(r, c)| number(all, &names, r, c, 0)).collect());
-        (!values.is_empty()).then(|| (values.iter().sum::<f64>(), values.iter().sum::<f64>() / values.len() as f64))
+        let (r0, c0, r1, c1) = span.get();
+        let numbers: Vec<f64> = worked.with(|rows| rows.iter().take(r1 + 1).skip(r0).flat_map(|row| row.iter().take(c1 + 1).skip(c0)).filter_map(|cell| if let Worth::Number(n) = cell.1 { Some(n) } else { None }).collect());
+        let sum: f64 = numbers.iter().sum();
+        (!numbers.is_empty()).then(|| (sum, sum / numbers.len() as f64))
     });
-    let sheet = element_ref();
-    let bar = element_ref();
-    let focused = signal(false);
+    let (sheet, bar, focused, writing) = (element_ref(), element_ref(), signal(false), signal(false));
     effect(move || {
         if !focused.get() {
             return;
         }
-        for (key, dr, dc, spread) in [("up", -1, 0, false), ("down", 1, 0, false), ("left", 0, -1, false), ("right", 0, 1, false), ("shift+up", -1, 0, true), ("shift+down", 1, 0, true), ("shift+left", 0, -1, true), ("shift+right", 0, 1, true)] {
-            on_key_with(key, KeyOptions { when: When::NotEditing, repeat: true, ..KeyOptions::default() }, move |_| {
-                let (r, c) = head.get_untracked();
-                pick(((r as i32 + dr).max(0) as usize, (c as i32 + dc).max(0) as usize), spread);
+        let keys = KeyOptions { when: When::NotEditing, for_focus: true, ..KeyOptions::default() };
+        for (key, dr, dc) in [("up", -1, 0), ("down", 1, 0), ("left", 0, -1), ("right", 0, 1)] {
+            let go = move |spread: bool| {
+                let (r, c) = untracked(head);
+                pick((r.saturating_add_signed(dr), c.saturating_add_signed(dc)), spread);
+            };
+            on_key_with(key, KeyOptions { repeat: true, ..keys }, move |_| go(false));
+            on_key_with(&format!("shift+{key}"), KeyOptions { repeat: true, ..keys }, move |_| go(true));
+        }
+        on_key_with("enter", keys, move |_| bar.focus());
+        for key in ["delete", "backspace"] {
+            on_key_with(key, keys, move |_| set(untracked(head), String::new()));
+        }
+    });
+    effect(move || {
+        if writing.get() {
+            on_key_with("escape", KeyOptions { when: When::Always, for_focus: true, ..KeyOptions::default() }, move |_| {
+                draft.set(untracked(|| raw(head())));
+                sheet.focus();
             });
         }
-        on_key_with("enter", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| bar.focus());
-        for key in ["delete", "backspace"] {
-            on_key_with(key, KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| set(head.get_untracked(), String::new()));
-        }
     });
-    let column_w = space::S16 + space::S8;
-    let gutter_w = space::S10;
-    let row_h = move || touch_height(size::CONTROL);
-    let (frame_x, frame_y) = (animated_value(0.0), animated_value(0.0));
+    let row_height = touch_height(size::CONTROL_SMALL);
+    // Where each column stands, as laid out: the columns share the width the numbers leave.
+    let places = signal(Vec::<(f32, f32)>::new());
+    let place = move |c: usize| places.with(|p| p.get(c).copied()).unwrap_or((GUTTER.0 + COLUMN.0 * c as f32, COLUMN.0));
+    let start = untracked(|| (place(head().1).0, row_height.0 * (head().0 + 1) as f32));
+    let (frame_x, frame_y) = (animated_value(start.0), animated_value(start.1));
     effect(move || {
-        let (r, c) = head.get();
-        animate(&frame_x, gutter_w.0 + c as f32 * column_w.0, motion::FAST, motion::OUT);
-        animate(&frame_y, row_h().0 * (r + 1) as f32, motion::FAST, motion::OUT);
+        let (r, c) = head();
+        spring(&frame_x, place(c).0, motion::SNAP);
+        spring(&frame_y, row_height.0 * (r + 1) as f32, motion::SNAP);
     });
+    let line = move |c: usize| if ledger() || c + 1 == width.get() { space::S0 } else { stroke::BORDER };
     let cell = move |r: usize, c: usize| {
-        let view_of = computed(move || cells.with(|all| shown(all, &functions(), r, c)));
-        let formula = move || raw((r, c)).starts_with('=');
-        let flash = animated_value(0.0);
-        let seen = signal(None::<String>);
+        let shown = computed(move || worked.with(|w| w.get(r).and_then(|row| row.get(c)).cloned()).unwrap_or((String::new(), Worth::Words)));
+        let here = element_ref();
         effect(move || {
-            let now = view_of.get().0;
-            if seen.get_untracked().is_some_and(|before| before != now) && formula() && !reduce_motion() {
+            if focused.get() && head() == (r, c) {
+                here.reveal(RevealOptions::default().vertical(ScrollAlignment::Nearest));
+            }
+        });
+        let flash = animated_value(0.0);
+        let before = stored(None::<Worth>);
+        effect(move || {
+            let now = shown.get().1;
+            let changed = before.replace(Some(now)).is_some_and(|was| was != now);
+            if changed && !reduce_motion() && untracked(|| raw((r, c))).starts_with('=') {
                 flash.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
             }
-            seen.set(Some(now));
         });
+        let broken = move || shown.with(|s| s.1 == Worth::Broken);
         view()
+            .element_ref(&here)
             .relative()
-            .w(column_w)
-            .h(row_h)
+            .flex_1()
+            .min_w(COLUMN)
+            .h(row_height)
             .px(space::S2)
             .justify_center()
-            .border_r(move || if ledger() { space::S0 } else { stroke::BORDER })
+            .border_r(move || line(c))
             .border_b(stroke::BORDER)
             .border_color(color::border)
-            .bg(move || if inside(r, c) { color::muted() } else if ledger() && r % 2 == 1 { color::background() } else { AdaptiveColor::TRANSPARENT })
+            .bg(move || if inside(r, c) && (r, c) != head() { color::primary().opacity(opacity::TINT) } else if ledger() && r % 2 == 1 { color::muted() } else { AdaptiveColor::TRANSPARENT })
             .accessible(true)
             .role(AccessibilityRole::Cell)
             .label(move || SharedString::from(word(2).replace("{name}", &cell_name(c, r))))
-            .accessibility_value(move || AccessibilityValue { text: Some(view_of.get().0.into()), ..AccessibilityValue::default() })
+            .accessibility_value(move || AccessibilityValue { text: Some(shown.get().0.into()), ..AccessibilityValue::default() })
+            .accessibility_state(move || AccessibilityState { selected: inside(r, c), invalid: broken(), ..AccessibilityState::default() })
+            .focusable(false)
             .on_press(move || {
                 pick((r, c), false);
                 sheet.focus();
             })
-            .child(view().absolute().inset(space::S0).bg(color::primary).opacity(0.0).pointer_events(PointerEvents::None).bind_opacity(&flash))
+            .child(view().absolute().inset(space::S0).bg(|| color::primary().opacity(opacity::ERROR_RING)).pointer_events(PointerEvents::None).bind_opacity(&flash))
             .child(
-                typeset(text(move || view_of.get().0), text::BODY)
+                typeset(text(move || shown.get().0), text::BODY)
                     .number_of_lines(1)
-                    .style_when(move || view_of.get().1, |s| s.text_right())
-                    .text_color(move || if formula() && !view_of.get().1 { color::destructive() } else if formula() { color::primary() } else { color::foreground() }),
+                    .tabular_nums()
+                    .style_when(move || matches!(shown.get().1, Worth::Number(_)), |s| s.text_right())
+                    .style_when(broken, |s| s.underline().text_decoration_wavy())
+                    .text_color(move || if broken() { color::destructive() } else { color::card_foreground() }),
             )
     };
-    let header = move || {
+    let named = |words: Text, on: Prop<bool>| typeset(words.number_of_lines(1), NAMED).text_color(move || if on.get() { color::accent_foreground() } else { color::muted_foreground() });
+    let column = move |c: usize| {
+        let on = Prop::bind(move || (span.get().1..=span.get().3).contains(&c));
+        let letter = cell_name(c, 0).trim_end_matches('1').to_string();
         view()
+            .flex_1()
+            .min_w(COLUMN)
             .flex_row()
-            .h(row_h)
-            .border_b(stroke::BORDER)
-            .border_color(color::foreground)
-            .child(view().w(gutter_w).h_full().border_r(stroke::BORDER).border_color(color::foreground))
-            .child(dynamic(move || {
-                view().flex_row().children((0..width()).map(move |c| {
-                    view()
-                        .w(column_w)
-                        .h_full()
-                        .px(space::S2)
-                        .justify_center()
-                        .border_r(stroke::BORDER)
-                        .border_color(color::border)
-                        .bg(move || if head.get().1 == c { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                        .accessible(true)
-                        .role(AccessibilityRole::ColumnHeader)
-                        .child(typeset(text(cell_name(c, 0).trim_end_matches('1').to_string()), text::CAPTION).text_color(move || if head.get().1 == c { color::primary() } else { color::muted_foreground() }))
-                        .child(typeset(text(move || props.columns.with(|cols| cols.get(c).cloned().unwrap_or_default())), text::LABEL).number_of_lines(1).text_color(color::foreground))
-                }))
-            }))
+            .items_center()
+            .gap(space::S2)
+            .px(space::S2)
+            .border_r(move || line(c))
+            .border_color(color::border)
+            .bg(move || if on.get() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .on_layout(move |b: &Bounds<Points>| {
+                let now = (b.origin.x.0, b.size.width.0);
+                if places.with_untracked(|p| p.get(c) != Some(&now)) {
+                    places.update(|p| {
+                        p.resize(p.len().max(c + 1), (0.0, 0.0));
+                        p[c] = now;
+                    });
+                }
+            })
+            .accessible(true)
+            .role(AccessibilityRole::ColumnHeader)
+            .child(named(text(letter), on))
+            .child(typeset(text(move || props.columns.with(|names| names.get(c).cloned().unwrap_or_default())).number_of_lines(1), NAMED).flex_shrink(1.0).text_color(color::card_foreground))
     };
-    let body = move || {
-        dynamic(move || {
-            view().children((0..height()).map(move |r| {
-                view()
-                    .flex_row()
-                    .accessible(true)
-                    .role(AccessibilityRole::Row)
-                    .child(
-                        typeset(text((r + 1).to_string()), text::BODY)
-                            .w(gutter_w)
-                            .h(row_h)
-                            .pr(space::S2)
-                            .text_right()
-                            .line_height(row_h)
-                            .border_r(stroke::BORDER)
-                            .border_b(stroke::BORDER)
-                            .border_color(move || if head.get().0 == r { color::primary() } else { color::foreground() })
-                            .text_color(move || if head.get().0 == r { color::primary() } else { color::muted_foreground() }),
-                    )
-                    .child(dynamic(move || view().flex_row().children((0..width()).map(move |c| cell(r, c)))))
-            }))
-        })
+    let gutter = || view().w(GUTTER).flex_shrink_0().items_center().justify_center().border_r(stroke::BORDER).border_color(color::border);
+    let top = view().flex_row().h(row_height).border_b(stroke::BORDER).border_color(color::border).child(gutter()).child(dynamic(move || (0..width.get()).map(column).collect::<Vec<_>>()));
+    let row = move |r: usize| {
+        let on = Prop::bind(move || (span.get().0..=span.get().2).contains(&r));
+        let number = gutter().border_b(stroke::BORDER).bg(move || if on.get() { color::accent() } else { AdaptiveColor::TRANSPARENT }).child(named(text((r + 1).to_string()), on).tabular_nums());
+        view().flex_row().accessible(true).role(AccessibilityRole::Row).child(number).child(dynamic(move || (0..width.get()).map(|c| cell(r, c)).collect::<Vec<_>>()))
     };
     let frame = view()
         .absolute()
         .top(space::S0)
         .left(space::S0)
-        .w(column_w)
-        .h(row_h)
-        .border(stroke::BORDER)
-        .border_color(move || if focused.get() { color::ring() } else { color::foreground() })
+        .w(move || px(place(head().1).1))
+        .h(row_height)
+        .border(move || if focused.get() { stroke::LINE } else { stroke::BORDER })
+        .border_color(move || if focused.get() { color::primary() } else { color::muted_foreground() })
         .pointer_events(PointerEvents::None)
         .bind_transform(TransformKind::TranslateX, &frame_x)
-        .bind_transform(TransformKind::TranslateY, &frame_y)
-        .child(view().absolute().right(-space::S1).bottom(-space::S1).size(space::S2).bg(color::primary));
-    let formula_bar = view()
+        .bind_transform(TransformKind::TranslateY, &frame_y);
+    let input = nsh_base::input()
+        .value(move || draft.get())
+        .label(move || word(1))
+        .element_ref(&bar)
+        .auto_capitalize(AutoCapitalize::None)
+        .auto_correct(false)
+        .submit_behavior(SubmitBehavior::BlurAndSubmit)
+        .on_focus(move || writing.set(true))
+        .on_blur(move || writing.set(false))
+        .on_change(move |t: &str| draft.set(t.to_string()))
+        .on_submit(move |t: &str| {
+            let at = untracked(head);
+            set(at, t.to_string());
+            pick((at.0 + 1, at.1), false);
+            sheet.focus();
+        });
+    let formula = view()
         .flex_row()
         .items_center()
-        .gap(space::S2)
         .h(touch_height(size::CONTROL_LARGE))
-        .px(space::S2)
-        .border(stroke::BORDER)
-        .rounded(radius::MD)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .focus_within(|s| s.border_color(color::ring))
-        .child(typeset(text(move || cell_name(head.get().1, head.get().0)), text::LABEL).w(space::S12).text_color(color::primary))
-        .child(view().w(stroke::BORDER).h(space::S6).bg(color::border))
+        .border_b(stroke::BORDER)
+        .border_color(color::border)
         .child(
-            nsh_base::input()
-                .value(draft)
-                .label(move || word(1))
-                .element_ref(&bar)
-                .submit_behavior(SubmitBehavior::BlurAndSubmit)
-                .on_change(move |t: &str| draft.set(t.to_string()))
-                .on_submit(move |t: &str| {
-                    let at = head.get_untracked();
-                    set(at, t.to_string());
-                    pick((at.0 + 1, at.1), false);
-                    sheet.focus();
-                })
-                .on_key_press(move |key: &str| {
-                    if key == "Escape" {
-                        draft.set(raw(head.get_untracked()));
-                        sheet.focus();
-                    }
-                })
-                .flex_1()
-                .min_w(space::S0)
-                .h_full()
-                .font_family(text::INPUT.font)
-                .text_size(text::INPUT.size)
-                .text_color(color::card_foreground)
-                .caret_color(move || nsh_core::prelude::color(color::ring())),
-        );
+            typeset(text(move || cell_name(head().1, head().0)).number_of_lines(1), text::MONO)
+                .min_w(space::S12)
+                .px(space::S3)
+                .text_center(),
+        )
+        .child(view().w(stroke::BORDER).h(space::S4).mr(space::S3).bg(color::border))
+        .child(outline(FUNCTION).text_color(color::muted_foreground))
+        .child(entry(input, Prop::from(Size::Default), Prop::from(false)).px(space::S2).font_family(|| text::CODE.font).text_size(|| text::CODE.size));
+    let total = move |name: usize, of: fn((f64, f64)) -> f64| {
+        view()
+            .flex_row()
+            .gap(space::S1)
+            .child(typeset(text(move || word(name)), text::CAPTION).text_color(color::muted_foreground))
+            .child(typeset(text(move || totals.get().map(|t| readout(of(t))).unwrap_or_default()), NAMED).tabular_nums())
+    };
     let status = view()
         .flex_row()
         .items_center()
         .gap(space::S4)
-        .child(state_transition(typeset(text(move || word(0)), text::LABEL).px(space::S3).py(space::S1).bg(color::card).text_color(color::card_foreground)))
-        .child(view().flex_1())
-        .child(when(
-            move || totals.get().is_some(),
-            move || {
-                view()
-                    .flex_row()
-                    .gap(space::S4)
-                    .child(typeset(text(move || format!("{} {}", word(3), totals.get().map(|t| readout(t.0)).unwrap_or_default())), text::BODY).text_color(color::foreground))
-                    .child(typeset(text(move || format!("{} {}", word(4), totals.get().map(|t| readout(t.1)).unwrap_or_default())), text::BODY).text_color(color::muted_foreground))
-            },
-        ));
-    view()
-        .w_full()
-        .gap(space::S2)
-        .child(caption(text(props.label).number_of_lines(1)))
-        .child(formula_bar)
-        .child(
-            scroll().horizontal().child(
-                view()
-                    .relative()
-                    .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .bg(color::card)
-                    .element_ref(&sheet)
-                    .focusable(true)
-                    .accessible(true)
-                    .role(AccessibilityRole::Grid)
-                    .label(props.label)
-                    .on_focus(move || focused.set(true))
-                    .on_blur(move || focused.set(false))
-                    .child(header())
-                    .child(body())
-                    .child(frame),
-            ),
-        )
-        .child(status)
+        .h(space::S8)
+        .px(space::S3)
+        .child(typeset(text(move || word(0)).number_of_lines(1), NAMED).flex_1())
+        .child(when(move || totals.get().is_some(), move || view().flex_row().gap(space::S4).child(total(3, |t| t.0)).child(total(4, |t| t.1))));
+    view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
+        view()
+            .rounded(radius::LG)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .bg(color::card)
+            .text_color(color::card_foreground)
+            .overflow_hidden()
+            .style_when(move || writing.get(), ringed)
+            .child(formula)
+            .child(
+                scroll().horizontal().child(
+                    view()
+                        .relative()
+                        .min_w(relative(1.0))
+                        .element_ref(&sheet)
+                        .focusable(true)
+                        .accessible(true)
+                        .role(AccessibilityRole::Grid)
+                        .label(props.label)
+                        .on_focus(move || focused.set(true))
+                        .on_blur(move || focused.set(false))
+                        .child(top)
+                        .child(dynamic(move || (0..height.get()).map(row).collect::<Vec<_>>()))
+                        .child(frame),
+                ),
+            )
+            .child(status),
+    )
 }

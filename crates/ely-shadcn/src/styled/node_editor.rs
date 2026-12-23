@@ -1,37 +1,45 @@
-//! 0266 NodeEditor: modules on a board patched output to input with right-angle cables; signal dots run along the cables (reference image 4 schematic lines, image 6 dot grid).
+//! 0266 NodeEditor: steps on a board, wired by dragging a cable from an output to an input.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{TransformKind, canvas::LineJoin, keymap::When, prelude::*};
 
 use crate::{
-    IconButtonVariant, IconGlyph, Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon_button::icon_button, text::typeset, text_field::caption},
-    tokens::{color, dot, motion, space, stroke, text},
+    Size,
+    adaptive::{touch_height, touch_min},
+    motion::{spring, state_transition},
+    styled::{
+        button::{ButtonVariant, face},
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        look::{appear, ringed},
+        text::typeset,
+        text_field::caption,
+        whiteboard_canvas::{grid, layer},
+    },
+    tokens::{color, dot, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`NodeEditor`]; `board` is the zero value.
+/// The look of a [`NodeEditor`]; `dots` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum NodeEditorVariant {
-    /// Bone board with a dot grid.
+    /// A grid of dots.
     #[default]
-    Board,
-    /// Ink board with light cables, a blueprint.
-    Blueprint,
+    Dots,
+    /// Ruled squares.
+    Ruled,
 }
 
 /// The props of [`NodeEditor`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct NodeEditorProps {
-    /// What screen readers call the board.
+    /// The heading above the board.
     pub label: Prop<SharedString>,
-    /// The module kinds; the board starts with one of each patched in a chain, and the add key cycles through them.
+    /// The kinds of steps; the board starts with one of each, wired in a chain, and the add button goes through them.
     #[prop(default)]
     pub nodes: Prop<Vec<SharedString>>,
-    /// The port names, in the order input, output, control input, gate output.
+    /// The names of a step's ports, in order: first input, first output, second input, second output.
     #[prop(default)]
     pub ports: Prop<Vec<SharedString>>,
-    /// The words: add, delete, the patching hint, zoom.
+    /// The words, in order: the add button, the delete button, the hint under the board, the zoom button.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -42,86 +50,127 @@ pub struct NodeEditorProps {
 /// What a [`NodeEditor`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum NodeEditorEvent {
-    /// A cable was patched: from module, its output (0 out, 1 gate), to module, its input (0 in, 1 control).
+    /// A cable was connected: from a step and its output to a step and its input, each port 0 or 1.
     #[args(from, output, to, input)]
     Connect(u32, u32, u32, u32),
-    /// The patch changed: how many modules and cables it has.
+    /// The board changed: how many steps and cables it holds.
     #[args(nodes, cables)]
     Change(u32, u32),
 }
 
-/// A module: its kind and place on the board.
+/// A place on the board in points at full size.
+type Spot = (f32, f32);
+
+/// A step: its kind and its place.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Node {
     id: u32,
     kind: usize,
-    x: f32,
-    y: f32,
+    at: Spot,
 }
 
-/// A cable: module and output to module and input.
+/// One end of a cable: a step and which of its inputs or outputs.
+type Port = (u32, usize);
+
+/// A cable from an output to an input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Wire {
-    from: u32,
-    output: usize,
-    to: u32,
-    input: usize,
+    from: Port,
+    to: Port,
 }
 
-/// Module width.
-const WIDTH: f32 = space::S16.0 * 2.0;
-/// Module header height and port row height.
-const ROW: f32 = space::S8.0;
-/// The zoom steps.
+/// The width of a step.
+const WIDTH: f32 = space::S16.0 * 2.25;
+
+/// The gaps between the steps of the first layout, and the room around them.
+const GAP: Spot = (space::S8.0, space::S6.0);
+const MARGIN: f32 = space::S6.0;
+
+/// The least height of the board.
+const HEIGHT: f32 = space::S16.0 * 4.5;
+
+/// How far a cable goes straight out of a port, and the radius of its bends.
+const LEAD: f32 = space::S3.0;
+const BEND: f32 = space::S2.0;
+
+/// The steps the zoom button goes through.
 const ZOOMS: [f32; 3] = [1.0, 0.75, 0.5];
 
-/// Where port `row` of a module at `n` sits: left for inputs, right for outputs.
-fn port(n: &Node, output: bool, row: usize) -> (f32, f32) {
-    (if output { n.x + WIDTH } else { n.x }, n.y + ROW + ROW * row as f32 + ROW / 2.0)
+/// The height of a step's title and of each row of ports.
+fn row() -> f32 {
+    touch_height(space::S8).0
 }
 
-/// The right-angle route from `a` to `b`: out, across at the middle, in.
-fn route(a: (f32, f32), b: (f32, f32)) -> [(f32, f32); 4] {
-    let mid = if b.0 > a.0 + ROW { (a.0 + b.0) / 2.0 } else { a.0 + ROW / 2.0 };
-    [a, (mid, a.1), (mid, b.1), b]
+/// The height of a step.
+fn tall() -> f32 {
+    row() * 3.0
 }
 
-/// A patch board: a module pops in where it is added, the dragged cable follows the finger in vermilion and lands on the nearest input, and a dot runs each cable from output to input.
+/// Where port `at` of a step is: its inputs on the left, its outputs on the right.
+fn socket_at(n: &Node, output: bool, at: usize) -> Spot {
+    (if output { n.at.0 + WIDTH } else { n.at.0 }, n.at.1 + row() * (at as f32 + 1.5))
+}
+
+/// The way of a cable from `a` to `b`: across at the middle, or around between the two rows when `b` is behind.
+fn route(a: Spot, b: Spot) -> Vec<Spot> {
+    if b.0 >= a.0 + LEAD * 2.0 {
+        let mid = (a.0 + b.0) / 2.0;
+        return vec![a, (mid, a.1), (mid, b.1), b];
+    }
+    let (out, back, mid) = (a.0 + LEAD, b.0 - LEAD, (a.1 + b.1) / 2.0);
+    vec![a, (out, a.1), (out, mid), (back, mid), (back, b.1), b]
+}
+
+/// Draws `way` with its corners rounded.
+fn trace(g: Painter, way: &[Spot]) -> Painter {
+    let at = |p: Spot| point(px(p.0), px(p.1));
+    let long = |a: Spot, b: Spot| (a.0 - b.0).hypot(a.1 - b.1);
+    let g = way.windows(3).fold(g.begin_path().move_to(way[0].0, way[0].1), |g, w| {
+        let bend = BEND.min(long(w[0], w[1]) / 2.0).min(long(w[1], w[2]) / 2.0);
+        g.arc_to(at(w[1]), at(w[2]), px(bend))
+    });
+    let end = way[way.len() - 1];
+    g.line_to(end.0, end.1).stroke()
+}
+
+/// A press on an output, then on an input, connects them too; Delete removes the chosen step, Escape lets go of it and of a cable.
 #[component]
 pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl IntoElement {
-    let blueprint = move || props.variant.get() == NodeEditorVariant::Blueprint;
+    let ruled = move || props.variant.get() == NodeEditorVariant::Ruled;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let port_name = move |at: usize| props.ports.with(|p| p.get(at).cloned().unwrap_or_default());
-    let ink = move || if blueprint() { color::card_foreground() } else { color::foreground() };
-    let width = signal(0.0_f32);
-    let (nodes, wires) = (signal(Vec::<Node>::new()), signal(Vec::<Wire>::new()));
-    let next_id = signal(0u32);
-    let laid = signal(false);
-    effect(move || {
-        let w = width.get();
-        if w <= 0.0 || laid.get_untracked() {
+    let (nodes, wires, next_id) = (signal(Vec::<Node>::new()), signal(Vec::<Wire>::new()), stored(0_u32));
+    let (area, deep) = (signal((0.0_f32, 0.0_f32)), signal(HEIGHT));
+    // Lays the steps out in rows once the width is known; from then on they stay where they are put.
+    let laid = stored(false);
+    let arrange = move |width: f32| {
+        if width <= 0.0 || laid.replace(true) {
             return;
         }
-        laid.set(true);
-        let columns = ((w - space::S4.0) / (WIDTH + space::S8.0)).floor().max(1.0) as usize;
+        let columns = ((width - MARGIN * 2.0 + GAP.0) / (WIDTH + GAP.0)).floor().max(1.0) as usize;
         let kinds = props.nodes.with_untracked(Vec::len);
-        nodes.set((0..kinds).map(|k| Node { id: k as u32, kind: k, x: space::S4.0 + (k % columns) as f32 * (WIDTH + space::S8.0), y: space::S4.0 + (k / columns) as f32 * (ROW * 3.0 + space::S6.0) }).collect());
-        wires.set((1..kinds).map(|k| Wire { from: k as u32 - 1, output: 0, to: k as u32, input: 0 }).collect());
-        next_id.set(kinds as u32);
-    });
+        let place = |k: usize| (MARGIN + (k % columns) as f32 * (WIDTH + GAP.0), MARGIN + (k / columns) as f32 * (tall() + GAP.1));
+        nodes.set((0..kinds).map(|k| Node { id: k as u32, kind: k, at: place(k) }).collect());
+        wires.set((1..kinds).map(|k| Wire { from: (k as u32 - 1, 0), to: (k as u32, 0) }).collect());
+        next_id.replace(kinds as u32);
+        deep.set(HEIGHT.max(place(kinds.saturating_sub(1)).1 + tall() + MARGIN));
+    };
     let report = move || cx.emit(NodeEditorEvent::Change(nodes.with_untracked(Vec::len) as u32, wires.with_untracked(Vec::len) as u32));
-    let (chosen, armed, drag) = (signal(None::<u32>), signal(None::<(u32, usize)>), signal(None::<(f32, f32)>));
-    let zoom = signal(0usize);
-    let scale = animated_value(1.0);
-    effect(move || animate(&scale, ZOOMS[zoom.get()], motion::BASE, motion::OUT));
+    let (chosen, armed, pulled) = (signal(None::<u32>), signal(None::<Port>), signal(None::<Spot>));
+    let fresh = stored(None::<Wire>);
+    let (zoom, scale) = (signal(0_usize), animated_value(ZOOMS[0]));
+    let factor = move || ZOOMS[zoom.get()];
+    effect(move || spring(&scale, factor(), motion::GENTLE));
     let find = move |id: u32| nodes.with(|all| all.iter().find(|n| n.id == id).copied());
-    let connect = move |from: (u32, usize), to: (u32, usize)| {
-        if from.0 == to.0 {
+    let kind = move |id: u32| find(id).map(|n| props.nodes.with(|k| k.get(n.kind).cloned().unwrap_or_default())).unwrap_or_default();
+    let ends = move |wire: Wire| Some((socket_at(&find(wire.from.0)?, true, wire.from.1), socket_at(&find(wire.to.0)?, false, wire.to.1)));
+    let connect = move |from: Port, to: Port| {
+        let wire = Wire { from, to };
+        if from.0 == to.0 || wires.with_untracked(|all| all.contains(&wire)) {
             return;
         }
-        let wire = Wire { from: from.0, output: from.1, to: to.0, input: to.1 };
+        fresh.replace(Some(wire));
         wires.update(|all| {
-            all.retain(|w| !(w.to == wire.to && w.input == wire.input));
+            all.retain(|w| w.to != to);
             all.push(wire);
         });
         cx.emit(NodeEditorEvent::Connect(from.0, from.1 as u32, to.0, to.1 as u32));
@@ -130,241 +179,250 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
     let remove = move || {
         let Some(id) = chosen.get_untracked() else { return };
         nodes.update(|all| all.retain(|n| n.id != id));
-        wires.update(|all| all.retain(|w| w.from != id && w.to != id));
+        wires.update(|all| all.retain(|w| w.from.0 != id && w.to.0 != id));
         chosen.set(None);
         report();
     };
+    // The room for a step's corner on the board at the zoom it is drawn in.
+    let room = move || {
+        let ((w, h), k) = (area.get_untracked(), ZOOMS[zoom.get_untracked()]);
+        ((w / k - WIDTH).max(0.0), (h / k - tall()).max(0.0))
+    };
     let add = move || {
-        let kinds = props.nodes.with_untracked(Vec::len).max(1);
-        let id = next_id.get_untracked();
-        next_id.set(id + 1);
-        let count = nodes.with_untracked(Vec::len) as f32;
-        nodes.update(|all| all.push(Node { id, kind: id as usize % kinds, x: space::S4.0 + (count * space::S6.0) % (width.get_untracked() - WIDTH).max(1.0), y: space::S4.0 + count * space::S3.0 }));
+        let id = next_id.with(|n| {
+            *n += 1;
+            *n - 1
+        });
+        let (kinds, count, room) = (props.nodes.with_untracked(Vec::len).max(1), nodes.with_untracked(Vec::len) as f32, room());
+        let at = ((MARGIN + count * GAP.0) % room.0.max(1.0), (MARGIN + count * GAP.1) % room.1.max(1.0));
+        nodes.update(|all| all.push(Node { id, kind: id as usize % kinds, at }));
         chosen.set(Some(id));
         report();
     };
-    effect(move || {
-        if chosen.get().is_none() {
-            return;
-        }
-        for key in ["delete", "backspace"] {
-            on_key_with(key, KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| remove());
-        }
-    });
     let release = move || {
         chosen.set(None);
         armed.set(None);
-        drag.set(None);
+        pulled.set(None);
     };
     effect(move || {
-        if chosen.get().is_some() || armed.get().is_some() {
-            on_key_with("escape", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| release());
+        let (chosen, held) = (chosen.get().is_some(), armed.get().is_some());
+        let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
+        if chosen {
+            on_key_with("delete", keys, move |_| remove());
+            on_key_with("backspace", keys, move |_| remove());
+        }
+        if chosen || held {
+            on_key_with("escape", keys, move |_| release());
         }
     });
+    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
     let cables = canvas(move || {
-        let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
+        let ((w, h), k) = (area.get(), factor());
+        let (w, h) = (w / k, h / k);
         let mut g = Painter::new();
-        let (w, h) = (width.get(), space::S16.0 * 6.0);
-        g = g.fill_color(paint(if blueprint() { color::border() } else { color::border() }));
-        let mut y = dot::PITCH.0 * 2.0;
-        while y < h {
-            let mut x = dot::PITCH.0 * 2.0;
-            while x < w {
-                g = g.fill_rect(x, y, stroke::BORDER.0, stroke::BORDER.0);
-                x += dot::PITCH.0 * 2.0;
-            }
-            y += dot::PITCH.0 * 2.0;
+        if ruled() {
+            let pitch = dot::PITCH.0 * 3.0;
+            g = g.line_width(stroke::BORDER.0).stroke_color(paint(color::border())).begin_path();
+            g = grid(w, pitch).fold(g, |g, x| g.move_to(x, 0.0).line_to(x, h));
+            g = grid(h, pitch).fold(g, |g, y| g.move_to(0.0, y).line_to(w, y)).stroke();
+        } else {
+            let pitch = dot::PITCH.0 * 2.0;
+            g = g.fill_color(paint(color::muted_foreground().opacity(opacity::DISABLED))).begin_path();
+            g = grid(h, pitch).fold(g, |g, y| grid(w, pitch).fold(g, |g, x| g.rect(bounds(point(px(x), px(y)), nsh_core::Size::new(stroke::BORDER, stroke::BORDER))))).fill();
         }
-        g = g.line_width(stroke::LINE.0).stroke_color(paint(ink()));
+        g = g.line_width(stroke::LINE.0).line_join(LineJoin::Round);
         for wire in wires.get() {
-            let (Some(a), Some(b)) = (find(wire.from), find(wire.to)) else { continue };
-            let lit = chosen.get().is_some_and(|c| c == wire.from || c == wire.to);
-            let pts = route(port(&a, true, wire.output), port(&b, false, wire.input));
-            g = g.stroke_color(paint(if lit { color::primary() } else { ink() })).begin_path().move_to(pts[0].0, pts[0].1);
-            for p in &pts[1..] {
-                g = g.line_to(p.0, p.1);
-            }
-            g = g.stroke();
+            let Some((a, b)) = ends(wire) else { continue };
+            let lit = chosen.get().is_some_and(|id| id == wire.from.0 || id == wire.to.0);
+            g = trace(g.stroke_color(paint(if lit { color::primary() } else { color::muted_foreground().opacity(opacity::DISABLED) })), &route(a, b));
         }
-        if let (Some((id, output)), Some(to)) = (armed.get(), drag.get()) {
-            if let Some(a) = find(id) {
-                let pts = route(port(&a, true, output), to);
-                g = g.stroke_color(paint(color::primary())).line_dash(&[space::S1, space::S1]).begin_path().move_to(pts[0].0, pts[0].1);
-                for p in &pts[1..] {
-                    g = g.line_to(p.0, p.1);
-                }
-                g = g.stroke().line_dash(&[]);
-            }
+        match (armed.get().and_then(|(id, at)| find(id).map(|n| socket_at(&n, true, at))), pulled.get()) {
+            (Some(a), Some(b)) => trace(g.stroke_color(paint(color::primary())).line_dash(&[space::S1_5, space::S1]), &route(a, b)),
+            _ => g,
         }
-        g
     })
     .absolute()
     .inset(space::S0)
     .pointer_events(PointerEvents::None);
-    let pulse = move |wire: Wire| {
-        let (tx, ty) = (animated_value(0.0), animated_value(0.0));
-        effect(move || {
-            let (Some(a), Some(b)) = (find(wire.from), find(wire.to)) else { return };
-            let pts = route(port(&a, true, wire.output), port(&b, false, wire.input));
-            let half = space::S1.0;
-            if reduce_motion() {
-                return;
-            }
-            let timing = KeyframeTiming::new(motion::PULSE * 2.0).easing(motion::LINEAR).infinite();
-            tx.keyframes(pts.map(|p| Keyframe::new(p.0 - half)), timing.clone());
-            ty.keyframes(pts.map(|p| Keyframe::new(p.1 - half)), timing);
-        });
-        view().absolute().top(space::S0).left(space::S0).size(space::S2).bg(color::primary).pointer_events(PointerEvents::None).bind_transform(TransformKind::TranslateX, &tx).bind_transform(TransformKind::TranslateY, &ty)
+    // A dot runs a new cable once, from its output to its input.
+    let pulse = move |wire: ReadSignal<Wire>, _: ReadSignal<usize>| {
+        let wire = wire.get_untracked();
+        let (Some((a, b)), true) = (untracked(|| ends(wire)), fresh.with(|f| *f == Some(wire)) && !reduce_motion()) else { return view().into_element() };
+        fresh.replace(None);
+        let (way, half) = (route(a, b), space::S1.0);
+        let (x, y, seen) = (animated_value(a.0 - half), animated_value(a.1 - half), animated_value(1.0));
+        let total: f32 = way.windows(2).map(|w| (w[0].0 - w[1].0).abs() + (w[0].1 - w[1].1).abs()).sum::<f32>().max(1.0);
+        let mut gone = 0.0;
+        let stops: Vec<(f32, Spot)> = way.iter().enumerate().map(|(i, p)| {
+            gone += if i > 0 { (p.0 - way[i - 1].0).abs() + (p.1 - way[i - 1].1).abs() } else { 0.0 };
+            (gone / total, *p)
+        }).collect();
+        let timing = KeyframeTiming::new(motion::EMPHASIS).easing(motion::LINEAR);
+        x.keyframes(stops.iter().map(|(t, p)| Keyframe::at(*t, p.0 - half)), timing.clone());
+        y.keyframes(stops.iter().map(|(t, p)| Keyframe::at(*t, p.1 - half)), timing.clone());
+        seen.keyframes([Keyframe::new(1.0), Keyframe::at(0.9, 1.0), Keyframe::new(0.0)], timing);
+        view().absolute().top(space::S0).left(space::S0).size(space::S2).rounded(radius::FULL).bg(color::primary).bind_opacity(&seen).bind_transform(TransformKind::TranslateX, &x).bind_transform(TransformKind::TranslateY, &y).into_element()
     };
-    let socket = move |id: u32, output: bool, row: usize| {
-        let name = move || port_name(if output { row * 2 + 1 } else { row * 2 });
-        let hot = move || if output { armed.get() == Some((id, row)) } else { armed.get().is_some_and(|a| a.0 != id) };
-        let origin = signal((0.0_f32, 0.0_f32));
-        state_transition(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .h(px(ROW))
-                .style_when(move || output, |s| s.flex_row_reverse())
-                .accessible(true)
-                .role(AccessibilityRole::Button)
-                .label(move || SharedString::from(format!("{} {}", find(id).map(|n| props.nodes.with(|k| k.get(n.kind).cloned().unwrap_or_default())).unwrap_or_default(), name())))
-                .focusable(true)
-                .on_press(move || {
-                    if output {
-                        armed.set(Some((id, row)));
-                    } else if let Some(from) = armed.get_untracked() {
-                        connect(from, (id, row));
-                        armed.set(None);
-                    }
-                })
-                .claim_touches(TouchClaim::on_move())
-                .on_responder_grant(move |_: &ResponderEvent| {
-                    if output {
-                        armed.set(Some((id, row)));
-                        origin.set(find(id).map(|n| port(&n, true, row)).unwrap_or_default());
-                    }
-                })
-                .on_responder_move(move |e: &ResponderEvent| {
-                    if output && armed.get_untracked().is_some() {
-                        let (x, y) = origin.get_untracked();
-                        drag.set(Some((x + e.gesture.delta.x.0, y + e.gesture.delta.y.0)));
-                    }
-                })
-                .on_responder_release(move |_: &ResponderEvent| {
-                    let (Some(end), Some(from)) = (drag.get_untracked(), armed.get_untracked()) else { return };
-                    drag.set(None);
+    let socket = move |id: u32, output: bool, at: usize| {
+        let name = move || props.ports.with(|p| p.get(at * 2 + usize::from(output)).cloned().unwrap_or_default());
+        let hot = move || if output { armed.get() == Some((id, at)) } else { armed.get().is_some_and(|a| a.0 != id) };
+        let wired = move || wires.with(|all| all.iter().any(|w| if output { w.from == (id, at) } else { w.to == (id, at) }));
+        let nearest = move |end: Spot| {
+            let inputs = nodes.with_untracked(|all| all.iter().flat_map(|n| [0, 1].map(|at| ((n.id, at), socket_at(n, false, at)))).collect::<Vec<_>>());
+            inputs.into_iter().map(|(port, p)| (port, (p.0 - end.0).hypot(p.1 - end.1))).filter(|c| c.1 < row()).min_by(|a, b| a.1.total_cmp(&b.1)).map(|c| c.0)
+        };
+        let half = space::S2_5 / 2.0;
+        let plug = view()
+            .absolute()
+            .top(px(row() / 2.0) - half)
+            .size(space::S2_5)
+            .rounded(radius::FULL)
+            .border(stroke::LINE)
+            .border_color(move || if hot() || wired() { color::primary() } else { color::muted_foreground() })
+            .bg(move || if hot() { color::primary() } else { color::card() })
+            .group_focus_visible(ringed);
+        state_transition(view())
+            .group()
+            .relative()
+            .flex_row()
+            .items_center()
+            .h(px(row()))
+            .min_w(touch_min())
+            .px(space::S3)
+            .when(output, |v| v.justify_end())
+            .accessible(true)
+            .role(AccessibilityRole::Button)
+            .label(move || SharedString::from(format!("{} {}", kind(id), name())))
+            .focusable(true)
+            .text_color(move || if hot() { color::card_foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::card_foreground))
+            .on_press(move || {
+                if output {
+                    armed.set(Some((id, at)));
+                } else if let Some(from) = armed.get_untracked() {
+                    connect(from, (id, at));
                     armed.set(None);
-                    let near = nodes.with_untracked(|all| {
-                        all.iter()
-                            .flat_map(|n| (0..2).map(move |r| (n.id, r, port(n, false, r))))
-                            .map(|(nid, r, p)| (nid, r, (p.0 - end.0).hypot(p.1 - end.1)))
-                            .filter(|c| c.2 < ROW)
-                            .min_by(|a, b| a.2.total_cmp(&b.2))
-                    });
-                    if let Some((to, r, _)) = near {
-                        connect(from, (to, r));
-                    }
-                })
-                .on_responder_terminate(move |_: &ResponderEvent| {
-                    drag.set(None);
-                    armed.set(None);
-                })
-                .child(view().size(space::S3).ml(if output { space::S0 } else { -space::S2 }).mr(if output { -space::S2 } else { space::S0 }).border(stroke::BORDER).border_color(ink).bg(move || if hot() { color::primary() } else if blueprint() { color::card() } else { color::card() }))
-                .child(typeset(text(name), text::CAPTION).text_color(move || if blueprint() { color::border() } else { color::muted_foreground() })),
-        )
+                }
+            })
+            .claim_touches(TouchClaim::on_move())
+            .on_responder_grant(move |_: &ResponderEvent| {
+                if output {
+                    armed.set(Some((id, at)));
+                }
+            })
+            .on_responder_move(move |e: &ResponderEvent| {
+                let Some(from) = armed.get_untracked().filter(|_| output).and_then(|_| untracked(|| find(id))) else { return };
+                let ((x, y), k) = (socket_at(&from, true, at), ZOOMS[zoom.get_untracked()]);
+                pulled.set(Some((x + e.gesture.delta.x.0 / k, y + e.gesture.delta.y.0 / k)));
+            })
+            .on_responder_release(move |_: &ResponderEvent| {
+                let (Some(end), Some(from)) = (pulled.get_untracked(), armed.get_untracked()) else { return };
+                pulled.set(None);
+                armed.set(None);
+                if let Some(to) = nearest(end) {
+                    connect(from, to);
+                }
+            })
+            .on_responder_terminate(move |_: &ResponderEvent| {
+                pulled.set(None);
+                armed.set(None);
+            })
+            .child(if output { plug.right(-half) } else { plug.left(-half) })
+            .child(typeset(text(name).number_of_lines(1), text::CAPTION))
     };
-    let module = move |id: u32| {
-        let pop = animated_value(if reduce_motion() { 1.0 } else { 0.6 });
-        animate(&pop, 1.0, motion::BASE, motion::OUT);
+    let module = move |id: ReadSignal<u32>, _: ReadSignal<usize>| {
+        let id = id.get_untracked();
         let start = signal((0.0_f32, 0.0_f32));
         let lit = move || chosen.get() == Some(id);
-        let kind = move || find(id).map(|n| props.nodes.with(|k| k.get(n.kind).cloned().unwrap_or_default())).unwrap_or_default();
-        view()
-            .absolute()
-            .left(move || px(find(id).map_or(0.0, |n| n.x)))
-            .top(move || px(find(id).map_or(0.0, |n| n.y)))
-            .w(px(WIDTH))
-            .border(stroke::BORDER)
-            .border_color(move || if lit() { color::primary() } else { ink() })
-            .bg(move || if blueprint() { color::card() } else { color::card() })
-            .bind_transform(TransformKind::Scale, &pop)
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .h(px(ROW))
-                    .px(space::S2)
-                    .bg(move || if lit() { color::primary() } else { ink() })
-                    .accessible(true)
-                    .role(AccessibilityRole::Button)
-                    .label(kind)
-                    .focusable(true)
-                    .on_focus(move || chosen.set(Some(id)))
-                    .on_press(move || chosen.set(Some(id)))
-                    .claim_touches(TouchClaim::on_start())
-                    .keep_touches(true)
-                    .on_responder_grant(move |_: &ResponderEvent| {
-                        chosen.set(Some(id));
-                        start.set(find(id).map(|n| (n.x, n.y)).unwrap_or_default());
-                    })
-                    .on_responder_move(move |e: &ResponderEvent| {
-                        let (x0, y0) = start.get_untracked();
-                        let k = ZOOMS[zoom.get_untracked()];
-                        let (x, y) = ((x0 + e.gesture.delta.x.0 / k).clamp(0.0, (width.get_untracked() / k - WIDTH).max(0.0)), (y0 + e.gesture.delta.y.0 / k).clamp(0.0, space::S16.0 * 6.0 / k - ROW * 3.0));
-                        nodes.update(|all| {
-                            if let Some(n) = all.iter_mut().find(|n| n.id == id) {
-                                n.x = x;
-                                n.y = y;
-                            }
-                        });
-                    })
-                    .child(typeset(text(kind), text::LABEL).text_color(move || if blueprint() && !lit() { color::card() } else { color::card_foreground() }))
-                    .child(typeset(text(format!("{:02}", id + 1)), text::CAPTION).text_color(move || if lit() { color::card_foreground() } else { color::border() })),
-            )
-            .child(view().flex_row().justify_between().child(view().child(socket(id, false, 0)).child(socket(id, false, 1))).child(view().child(socket(id, true, 0)).child(socket(id, true, 1))))
-    };
-    let tools = view()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap(space::S1)
-        .child(caption(text(props.label).number_of_lines(1)).flex_1())
-        .child(typeset(text(move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0)), text::LABEL).text_color(color::muted_foreground))
-        .child(icon_button().glyph(IconGlyph::Grid).label(move || word(3)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len())))
-        .child(icon_button().glyph(IconGlyph::Trash).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || chosen.get().is_none())).on_press(remove))
-        .child(icon_button().glyph(IconGlyph::Plus).label(move || word(0)).variant(IconButtonVariant::Outline).size(Size::Small).on_press(add));
-    view()
-        .w_full()
-        .gap(space::S2)
-        .child(tools)
-        .child(
-            view()
-                .relative()
-                .w_full()
-                .h(space::S16 * 6.0)
-                .min_h(touch_height(space::S16))
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(move || if blueprint() { color::card() } else { color::card() })
-                .overflow_hidden()
-                .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
-                // Lets go of the module and the cable, as Escape does; neither a Tab stop nor an element screen readers meet, so its modules are read on their own.
-                .focusable(false)
-                .accessible(false)
-                .on_press(release)
-                .child(
-                    view()
-                        .absolute()
-                        .inset(space::S0)
-                        .origin_top_left()
-                        .bind_transform(TransformKind::Scale, &scale)
-                        .child(cables)
-                        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(each(move || wires.get(), |w: &Wire| (w.from, w.output, w.to, w.input), move |w: ReadSignal<Wire>, _: ReadSignal<usize>| pulse(w.get_untracked()))))
-                        .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::BoxNone).child(each(move || nodes.with(|all| all.iter().map(|n| n.id).collect::<Vec<_>>()), |id: &u32| *id, move |id: ReadSignal<u32>, _: ReadSignal<usize>| module(id.get_untracked())))),
-                ),
+        let at = move || find(id).map(|n| n.at).unwrap_or_default();
+        let title = view()
+            .group()
+            .justify_center()
+            .h(px(row()))
+            .px(space::S3)
+            .rounded_t(radius::LG)
+            .border_b(stroke::BORDER)
+            .border_color(color::border)
+            .bg(move || if lit() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .accessible(true)
+            .role(AccessibilityRole::Button)
+            .label(move || kind(id))
+            .accessibility_state(move || AccessibilityState { selected: lit(), ..AccessibilityState::default() })
+            .focusable(true)
+            .on_focus(move || chosen.set(Some(id)))
+            .on_press(move || chosen.set(Some(id)))
+            .claim_touches(TouchClaim::on_start())
+            .keep_touches(true)
+            .on_responder_grant(move |_: &ResponderEvent| {
+                chosen.set(Some(id));
+                start.set(untracked(at));
+            })
+            .on_responder_move(move |e: &ResponderEvent| {
+                let ((x, y), (right, bottom), k) = (start.get_untracked(), room(), ZOOMS[zoom.get_untracked()]);
+                let to = ((x + e.gesture.delta.x.0 / k).clamp(0.0, right), (y + e.gesture.delta.y.0 / k).clamp(0.0, bottom));
+                nodes.update(|all| all.iter_mut().filter(|n| n.id == id).for_each(|n| n.at = to));
+            })
+            .child(typeset(text(move || kind(id)).number_of_lines(1), text::LABEL));
+        let side = move |output: bool| view().flex_1().child(socket(id, output, 0)).child(socket(id, output, 1));
+        view().absolute().left(move || px(at().0)).top(move || px(at().1)).child(
+            appear(view()).child(
+                state_transition(view())
+                    .w(px(WIDTH))
+                    .h(px(tall()))
+                    .rounded(radius::LG)
+                    .border(stroke::BORDER)
+                    .border_color(move || if lit() { color::primary() } else { color::border() })
+                    .bg(color::card)
+                    .text_color(color::card_foreground)
+                    .shadow(shadow::SM)
+                    .child(title)
+                    .child(view().flex_row().child(side(false)).child(side(true))),
+            ),
         )
-        .child(typeset(text(move || word(2)), text::BODY).text_color(move || if armed.get().is_some() { color::primary() } else { color::muted_foreground() }))
+    };
+    let percent = move || format!("{:.0}%", factor() * 100.0);
+    let magnifier = face(nsh_base::button(), || ButtonVariant::Ghost)
+        .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(3), percent()))))
+        .on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len()))
+        .h(touch_height(size::CONTROL_SMALL))
+        .min_w(touch_min())
+        .items_center()
+        .justify_center()
+        .px(space::S2_5)
+        .child(typeset(text(percent), text::CAPTION).tabular_nums());
+    let action = move |glyph: IconGlyph, name: usize, variant: IconButtonVariant| icon_button().glyph(glyph).label(move || word(name)).variant(variant).size(Size::Small);
+    let head = view()
+        .flex_row()
+        .items_center()
+        .gap(if is_desktop() { space::S1 } else { space::S3 })
+        .child(caption(text(props.label).number_of_lines(1)).flex_1())
+        .child(magnifier)
+        .child(action(IconGlyph::Trash, 1, IconButtonVariant::Ghost).disabled(move || chosen.get().is_none()).on_press(remove))
+        .child(action(IconGlyph::Plus, 0, IconButtonVariant::Outline).on_press(add));
+    let board = view()
+        .relative()
+        .w_full()
+        .h(move || px(deep.get()))
+        .rounded(radius::LG)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(color::background)
+        .overflow_hidden()
+        .on_layout(move |b: &Bounds<Points>| {
+            arrange(b.size.width.0);
+            area.set((b.size.width.0, b.size.height.0));
+        })
+        // Lets go of the step and the cable, as Escape does; neither a Tab stop nor an element screen readers meet, so its steps are read on their own.
+        .focusable(false)
+        .accessible(false)
+        .on_press(release)
+        .child(
+            layer(area, factor)
+                .bind_transform(TransformKind::Scale, &scale)
+                .child(cables)
+                .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::None).child(each(move || wires.get(), |w: &Wire| (w.from, w.to), pulse)))
+                .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::BoxNone).child(each(move || nodes.with(|all| all.iter().map(|n| n.id).collect::<Vec<_>>()), |id: &u32| *id, module))),
+        );
+    let hint = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || word(2)), text::BODY).text_color(color::muted_foreground)));
+    view().w_full().gap(space::S2).child(head).child(board).child(hint)
 }

@@ -1,4 +1,4 @@
-//! 0265 WhiteboardCanvas: a board to sketch on with pen, line, box, ellipse and notes, an eraser and a select tool, undo and redo (reference image 1 line drawings, image 6 dot grid).
+//! 0265 WhiteboardCanvas: a board to sketch on with a pen, lines, boxes, ellipses and notes, its tools floating over it.
 
 use nsh_core::{
     TransformKind,
@@ -8,44 +8,52 @@ use nsh_core::{
 };
 
 use crate::{
-    ButtonVariant, IconButtonVariant, IconGlyph, Size, button, icon,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon_button::icon_button, text::typeset, text_field::caption},
-    tokens::{color, dot, motion, radius, size, space, stroke, text},
+    Size,
+    adaptive::{touch_height, touch_min},
+    motion::spring,
+    styled::{
+        button::{ButtonVariant, face},
+        icon::{IconGlyph, icon},
+        icon_button::{IconButtonVariant, icon_button},
+        look::{appear, ringed},
+        rich_text_editor::tool,
+        text::typeset,
+        text_field::caption,
+    },
+    tokens::{color, dot, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`WhiteboardCanvas`]; `dots` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum WhiteboardCanvasVariant {
-    /// A dot grid.
+    /// A grid of dots.
     #[default]
     Dots,
-    /// Ruled squares, an engineering pad.
+    /// Ruled squares.
     Ruled,
 }
 
 /// The props of [`WhiteboardCanvas`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct WhiteboardCanvasProps {
-    /// What screen readers call the board.
+    /// The heading above the board; screen readers name the board and its tools by it.
     pub label: Prop<SharedString>,
-    /// The seven tool names, shown for the tool in hand, in the order select, pen, line, box, ellipse, text, eraser.
-    #[prop(default)]
-    pub tools: Prop<Vec<SharedString>>,
-    /// What screen readers call each tool, in the order of `tools`.
+    /// What screen readers call the seven tools: select, pen, line, rectangle, ellipse, note, eraser.
     #[prop(default)]
     pub names: Prop<Vec<SharedString>>,
-    /// The words: undo, redo, clear, zoom.
+    /// What screen readers call the other buttons, in order: undo, redo, clear, zoom.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// A note pinned to the board at first; none without it.
+    /// The shapes on the board at first, each its tool (1 pen, 2 line, 3 rectangle, 4 ellipse) and then its points as x, y pairs.
+    #[prop(default)]
+    pub shapes: Prop<Vec<Vec<f64>>>,
+    /// The words of a note on the board at first; empty puts none there.
     #[prop(default)]
     pub note: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<WhiteboardCanvasVariant>,
-    /// The board height: 320, 224 or 448 pt.
+    /// The height of the board: 320, 224 or 448 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -66,52 +74,94 @@ enum Tool {
     Line,
     Rect,
     Ellipse,
-    Text,
+    Note,
     Eraser,
 }
 
-/// The tools in order, with their glyphs.
-const TOOLS: [(Tool, IconGlyph); 7] = [
-    (Tool::Select, IconGlyph::Pointer),
-    (Tool::Pen, IconGlyph::Pen),
-    (Tool::Line, IconGlyph::Line),
-    (Tool::Rect, IconGlyph::Rect),
-    (Tool::Ellipse, IconGlyph::Ellipse),
-    (Tool::Text, IconGlyph::Type),
-    (Tool::Eraser, IconGlyph::Eraser),
+/// The tools in order, each with its glyph and its key.
+const TOOLS: [(Tool, IconGlyph, &str); 7] = [
+    (Tool::Select, IconGlyph::Pointer, "v"),
+    (Tool::Pen, IconGlyph::Pen, "p"),
+    (Tool::Line, IconGlyph::Line, "l"),
+    (Tool::Rect, IconGlyph::Rect, "r"),
+    (Tool::Ellipse, IconGlyph::Ellipse, "o"),
+    (Tool::Note, IconGlyph::Type, "t"),
+    (Tool::Eraser, IconGlyph::Eraser, "e"),
 ];
+
+/// A place on the board in points at full size.
+type Spot = (f32, f32);
 
 /// A drawn shape or a note.
 #[derive(Debug, Clone, PartialEq)]
 struct Shape {
+    id: u32,
     tool: Tool,
-    points: Vec<(f32, f32)>,
+    points: Vec<Spot>,
     note: String,
 }
 
+/// How far `p` is from the line between `a` and `b`.
+fn distance(p: Spot, a: Spot, b: Spot) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx * dx + dy * dy;
+    let t = if length > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
+    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+}
+
 impl Shape {
-    /// Whether `p` falls on it, within `reach`.
-    fn hit(&self, p: (f32, f32), reach: f32) -> bool {
-        let near = |a: (f32, f32)| (a.0 - p.0).hypot(a.1 - p.1) < reach;
+    /// Its first and last points.
+    fn ends(&self) -> (Spot, Spot) {
+        let first = self.points.first().copied().unwrap_or_default();
+        (first, self.points.last().copied().unwrap_or(first))
+    }
+
+    /// Whether a press at `p` is on it.
+    fn hit(&self, p: Spot) -> bool {
+        let (a, b) = self.ends();
+        let within = |b: Spot| (a.0.min(b.0) - REACH..=a.0.max(b.0) + REACH).contains(&p.0) && (a.1.min(b.1) - REACH..=a.1.max(b.1) + REACH).contains(&p.1);
         match self.tool {
-            Tool::Rect | Tool::Ellipse | Tool::Text => {
-                let (a, b) = (self.points[0], *self.points.last().unwrap_or(&self.points[0]));
-                let b = if self.tool == Tool::Text { (a.0 + NOTE.0, a.1 + NOTE.1) } else { b };
-                (a.0.min(b.0) - reach..=a.0.max(b.0) + reach).contains(&p.0) && (a.1.min(b.1) - reach..=a.1.max(b.1) + reach).contains(&p.1)
-            }
-            _ => self.points.iter().any(|&a| near(a)),
+            Tool::Note => within((a.0 + NOTE.0, a.1 + NOTE.1)),
+            Tool::Rect | Tool::Ellipse => within(b),
+            _ => self.points.windows(2).any(|w| distance(p, w[0], w[1]) < REACH),
         }
     }
 }
 
-/// A note's size.
-const NOTE: (f32, f32) = (space::S16.0 * 2.5, space::S16.0 + space::S2.0);
-/// The undo steps kept.
-const HISTORY: usize = 50;
-/// The zoom steps.
-const ZOOMS: [f32; 3] = [1.0, 1.5, 0.75];
+/// The shape `numbers` stand for: its tool's place in [`TOOLS`], then its points; none when they stand for no drawn shape.
+fn shape(id: u32, numbers: &[f64]) -> Option<Shape> {
+    let (kind, pairs) = numbers.split_first()?;
+    let tool = TOOLS.get(*kind as usize).map(|t| t.0).filter(|t| !matches!(t, Tool::Select | Tool::Note | Tool::Eraser))?;
+    let points: Vec<Spot> = pairs.chunks_exact(2).map(|p| (p[0] as f32, p[1] as f32)).collect();
+    (points.len() > 1).then_some(Shape { id, tool, points, note: String::new() })
+}
 
-/// The board height at `size`.
+/// How far from a shape a press still takes it.
+const REACH: f32 = space::S3.0;
+
+/// The width of a note and its least height.
+const NOTE: (f32, f32) = (space::S16.0 * 2.5, space::S16.0);
+
+/// The changes kept to undo.
+const HISTORY: usize = 50;
+
+/// The steps the zoom button goes through.
+pub(crate) const ZOOMS: [f32; 3] = [1.0, 1.5, 0.75];
+
+/// The most grid lines along a side.
+const LINES: usize = 256;
+
+/// The places of the grid along `length`, `pitch` apart; however long the side, they end.
+pub(crate) fn grid(length: f32, pitch: f32) -> impl Iterator<Item = f32> {
+    (1..=((length / pitch) as usize).min(LINES)).map(move |k| k as f32 * pitch)
+}
+
+/// The layer of a board of `area` that covers it once drawn at the scale `zoom`.
+pub(crate) fn layer(area: Signal<(f32, f32)>, zoom: impl Fn() -> f32 + Copy + 'static) -> View {
+    view().absolute().top(space::S0).left(space::S0).w(move || px(area.get().0 / zoom())).h(move || px(area.get().1 / zoom())).origin_top_left()
+}
+
+/// The height of the board at `size`.
 fn height(size: Size) -> Points {
     match size {
         Size::Small => space::S16 * 3.5,
@@ -120,290 +170,236 @@ fn height(size: Size) -> Points {
     }
 }
 
-/// A whiteboard: the shape being drawn runs vermilion and settles to ink as the finger lifts, notes drop onto the board with a pin, and the tool in hand names itself beside the keys.
+/// A raised bar over a board.
+fn raised() -> View {
+    view().max_w(relative(1.0)).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::popover).shadow(shadow::MD).overflow_hidden()
+}
+
+/// With the focus on the board, V, P, L, R, O, T and E take a tool, Cmd or Ctrl with Z undoes and with Shift redoes.
 #[component]
 pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvasEvent>) -> impl IntoElement {
     let ruled = move || props.variant.get() == WhiteboardCanvasVariant::Ruled;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let first = props.note.get_untracked().to_string();
-    let shapes = signal(if first.is_empty() { Vec::new() } else { vec![Shape { tool: Tool::Text, points: vec![(space::S4.0, space::S4.0)], note: first }] });
-    let (past, future) = (signal(Vec::<Vec<Shape>>::new()), signal(Vec::<Vec<Shape>>::new()));
-    let tool = signal(1usize);
-    let (drawing, moving) = (signal(false), signal(None::<(usize, (f32, f32))>));
-    let zoom = signal(0usize);
-    let scale = animated_value(1.0);
-    effect(move || animate(&scale, ZOOMS[zoom.get()], motion::BASE, motion::OUT));
-    let area = signal((0.0_f32, 0.0_f32));
-    let save = move || {
-        past.update(|p| {
-            p.push(shapes.get_untracked());
-            if p.len() > HISTORY {
-                p.remove(0);
-            }
-        });
-        future.set(Vec::new());
-    };
+    let margin = space::S4.0;
+    let mut start: Vec<Shape> = props.shapes.with_untracked(|all| all.iter().enumerate().filter_map(|(i, numbers)| shape(i as u32 + 1, numbers)).collect());
+    let next_id = stored(props.shapes.with_untracked(Vec::len) as u32 + 1);
+    if !first.is_empty() {
+        start.push(Shape { id: 0, tool: Tool::Note, points: vec![(margin, margin + space::S10.0)], note: first });
+    }
+    let shapes = signal(start);
+    let (past, future, before) = (signal(Vec::<Vec<Shape>>::new()), signal(Vec::<Vec<Shape>>::new()), stored(None::<Vec<Shape>>));
+    let (chosen, live, moving) = (signal(1_usize), signal(None::<u32>), signal((0.0_f32, 0.0_f32)));
+    let current = move || TOOLS[chosen.get()].0;
+    let (zoom, scale, area) = (signal(0_usize), animated_value(ZOOMS[0]), signal((0.0_f32, 0.0_f32)));
+    effect(move || spring(&scale, ZOOMS[zoom.get()], motion::GENTLE));
     let report = move || cx.emit(WhiteboardCanvasEvent::Change(shapes.with_untracked(Vec::len) as u32));
-    let undo = move || {
-        let Some(last) = past.get_untracked().last().cloned() else { return };
-        past.update(|p| {
-            p.pop();
-        });
-        future.update(|f| f.push(shapes.get_untracked()));
-        shapes.set(last);
-        report();
+    let begin = move || _ = before.replace(Some(shapes.get_untracked()));
+    // Keeps what the board was, if it changed since `begin`.
+    let finish = move || {
+        live.set(None);
+        let Some(was) = before.replace(None) else { return };
+        if shapes.with_untracked(|now| *now != was) {
+            past.update(|p| {
+                p.push(was);
+                let over = p.len().saturating_sub(HISTORY);
+                p.drain(..over);
+            });
+            future.set(vec![]);
+            report();
+        }
     };
-    let redo = move || {
-        let Some(next) = future.get_untracked().last().cloned() else { return };
-        future.update(|f| {
-            f.pop();
-        });
-        past.update(|p| p.push(shapes.get_untracked()));
+    let travel = move |from: Signal<Vec<Vec<Shape>>>, to: Signal<Vec<Vec<Shape>>>| {
+        let Some(next) = from.with_untracked(|f| f.last().cloned()) else { return };
+        from.update(|f| _ = f.pop());
+        to.update(|t| t.push(shapes.get_untracked()));
         shapes.set(next);
         report();
     };
+    let (undo, redo) = (move || travel(past, future), move || travel(future, past));
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
             return;
         }
-        on_key_with("mod+z", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| undo());
-        on_key_with("mod+shift+z", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| redo());
-        for (n, key) in ["v", "p", "l", "r", "o", "t", "e"].iter().enumerate() {
-            on_key_with(key, KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| tool.set(n));
+        let keys = KeyOptions { when: When::NotEditing, for_focus: true, ..KeyOptions::default() };
+        on_key_with("mod+z", keys, move |_| undo());
+        on_key_with("mod+shift+z", keys, move |_| redo());
+        for (n, (_, _, key)) in TOOLS.iter().enumerate() {
+            on_key_with(key, keys, move |_| chosen.set(n));
         }
     });
     let local = move |p: Point<Points>| {
         let k = ZOOMS[zoom.get_untracked()];
         (p.x.0 / k, p.y.0 / k)
     };
-    let board = canvas(move || {
-        let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-        let (w, h) = area.get();
-        let k = ZOOMS[zoom.get()];
+    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
+    let drawing = canvas(move || {
+        let ((w, h), k) = (area.get(), ZOOMS[zoom.get()]);
+        let (w, h) = (w / k, h / k);
         let mut g = Painter::new();
         if ruled() {
+            let pitch = dot::PITCH.0 * 3.0;
             g = g.line_width(stroke::BORDER.0).stroke_color(paint(color::border())).begin_path();
-            let mut at = dot::PITCH.0 * 3.0;
-            while at < w.max(h) / k {
-                g = g.move_to(at, 0.0).line_to(at, h / k).move_to(0.0, at).line_to(w / k, at);
-                at += dot::PITCH.0 * 3.0;
-            }
-            g = g.stroke();
+            g = grid(w, pitch).fold(g, |g, x| g.move_to(x, 0.0).line_to(x, h));
+            g = grid(h, pitch).fold(g, |g, y| g.move_to(0.0, y).line_to(w, y)).stroke();
         } else {
-            g = g.fill_color(paint(color::border()));
-            let mut y = dot::PITCH.0 * 2.0;
-            while y < h / k {
-                let mut x = dot::PITCH.0 * 2.0;
-                while x < w / k {
-                    g = g.fill_rect(x, y, stroke::BORDER.0, stroke::BORDER.0);
-                    x += dot::PITCH.0 * 2.0;
-                }
-                y += dot::PITCH.0 * 2.0;
-            }
+            let pitch = dot::PITCH.0 * 2.0;
+            g = g.fill_color(paint(color::muted_foreground().opacity(opacity::DISABLED))).begin_path();
+            g = grid(h, pitch).fold(g, |g, y| grid(w, pitch).fold(g, |g, x| g.rect(bounds(point(px(x), px(y)), nsh_core::Size::new(stroke::BORDER, stroke::BORDER))))).fill();
         }
         g = g.line_width(stroke::LINE.0).line_cap(LineCap::Round).line_join(LineJoin::Round);
-        shapes.with(move |all| {
-            let last = all.len().saturating_sub(1);
-            for (i, s) in all.iter().enumerate() {
-                let live = (drawing.get() && i == last) || moving.get().is_some_and(|m| m.0 == i);
-                g = g.stroke_color(paint(if live { color::primary() } else { color::foreground() })).begin_path();
-                let (a, b) = (s.points[0], *s.points.last().unwrap_or(&s.points[0]));
+        shapes.with(|all| {
+            all.iter().filter(|s| s.tool != Tool::Note).fold(g, |g, s| {
+                let g = g.stroke_color(paint(if live.get() == Some(s.id) { color::primary() } else { color::foreground() })).begin_path();
+                let (a, b) = s.ends();
                 match s.tool {
-                    Tool::Pen | Tool::Line => {
-                        g = g.move_to(a.0, a.1);
-                        let ends = [b];
-                        for &(x, y) in if s.tool == Tool::Pen { &s.points[1..] } else { &ends[..] } {
-                            g = g.line_to(x, y);
-                        }
+                    Tool::Rect => {
+                        let corner = point(px(a.0.min(b.0)), px(a.1.min(b.1)));
+                        g.round_rect(bounds(corner, nsh_core::Size::new(px((b.0 - a.0).abs()), px((b.1 - a.1).abs()))), radius::SM)
                     }
-                    Tool::Rect => g = g.move_to(a.0, a.1).line_to(b.0, a.1).line_to(b.0, b.1).line_to(a.0, b.1).close_path(),
                     Tool::Ellipse => {
-                        let (cx0, cy0, rx, ry) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, (b.0 - a.0).abs() / 2.0, (b.1 - a.1).abs() / 2.0);
-                        g = g.ellipse(Point::new(px(cx0), px(cy0)), nsh_core::Size::new(px(rx.max(stroke::BORDER.0)), px(ry.max(stroke::BORDER.0))), Radians(0.0), Radians(0.0), Radians(std::f32::consts::TAU), false);
+                        let radii = nsh_core::Size::new(px((b.0 - a.0).abs() / 2.0), px((b.1 - a.1).abs() / 2.0));
+                        g.ellipse(point(px((a.0 + b.0) / 2.0), px((a.1 + b.1) / 2.0)), radii, Radians(0.0), Radians(0.0), Radians(std::f32::consts::TAU), false)
                     }
-                    _ => continue,
+                    _ => s.points[1..].iter().fold(g.move_to(a.0, a.1), |g, p| g.line_to(p.0, p.1)),
                 }
-                g = g.stroke();
-            }
-            g
+                .stroke()
+            })
         })
-    })
-    .absolute()
-    .inset(space::S0)
-    .accessible(true)
-    .role(AccessibilityRole::Image)
-    .label(props.label)
-    .focusable(true)
-    .on_focus(move || focused.set(true))
-    .on_blur(move || focused.set(false))
-    .claim_touches(TouchClaim::on_start())
-    .keep_touches(true)
-    .on_responder_grant(move |e: &ResponderEvent| {
-        let p = local(e.location);
-        let current = TOOLS[tool.get_untracked()].0;
-        match current {
-            Tool::Select => {
-                let hit = shapes.with_untracked(|all| all.iter().rposition(|s| s.hit(p, space::S3.0)));
-                if let Some(i) = hit {
-                    save();
-                    moving.set(Some((i, p)));
-                }
-            }
-            Tool::Eraser => {
-                save();
-                shapes.update(|all| all.retain(|s| !s.hit(p, space::S3.0)));
-            }
-            Tool::Text => {
-                save();
-                shapes.update(|all| all.push(Shape { tool: Tool::Text, points: vec![p], note: String::new() }));
-            }
-            _ => {
-                save();
-                drawing.set(true);
-                shapes.update(|all| all.push(Shape { tool: current, points: vec![p, p], note: String::new() }));
-            }
-        }
-    })
-    .on_responder_move(move |e: &ResponderEvent| {
-        let p = local(e.location);
-        match TOOLS[tool.get_untracked()].0 {
-            Tool::Select => {
-                let Some((i, from)) = moving.get_untracked() else { return };
-                shapes.update(|all| {
-                    if let Some(s) = all.get_mut(i) {
-                        for q in &mut s.points {
-                            q.0 += p.0 - from.0;
-                            q.1 += p.1 - from.1;
-                        }
-                    }
-                });
-                moving.set(Some((i, p)));
-            }
-            Tool::Eraser => shapes.update(|all| all.retain(|s| !s.hit(p, space::S3.0))),
-            Tool::Pen => shapes.update(|all| {
-                if let Some(s) = all.last_mut() {
-                    s.points.push(p);
-                }
-            }),
-            Tool::Text => {}
-            _ => shapes.update(|all| {
-                if let Some(s) = all.last_mut() {
-                    *s.points.last_mut().expect("a shape starts with two points") = p;
-                }
-            }),
-        }
-    })
-    .on_responder_release(move |_: &ResponderEvent| {
-        drawing.set(false);
-        moving.set(None);
-        report();
-    })
-    .on_responder_terminate(move |_: &ResponderEvent| {
-        drawing.set(false);
-        moving.set(None);
     });
-    let note = move |i: usize| {
-        let drop = animated_value(if reduce_motion() { 0.0 } else { -space::S4.0 });
-        animate(&drop, 0.0, motion::BASE, motion::OUT);
-        let at = move || shapes.with(|all| all.get(i).map_or((0.0, 0.0), |s| s.points[0]));
-        let body = signal(shapes.with_untracked(|all| all.get(i).map(|s| s.note.clone()).unwrap_or_default()));
+    let put = move |tool: Tool, at: Spot| {
+        let id = next_id.with(|n| {
+            *n += 1;
+            *n - 1
+        });
+        let points = if tool == Tool::Note { vec![at] } else { vec![at, at] };
+        shapes.update(|all| all.push(Shape { id, tool, points, note: String::new() }));
+        live.set(Some(id));
+    };
+    let on_live = move |change: &dyn Fn(&mut Shape)| {
+        shapes.update(|all| {
+            if let Some(shape) = all.iter_mut().find(|s| Some(s.id) == live.get_untracked()) {
+                change(shape);
+            }
+        });
+    };
+    let rub = move |p: Spot| shapes.update(|all| all.retain(|s| !s.hit(p)));
+    let board = drawing
+        .absolute()
+        .inset(space::S0)
+        .accessible(true)
+        .role(AccessibilityRole::Image)
+        .label(props.label)
+        .focusable(true)
+        .on_focus(move || focused.set(true))
+        .on_blur(move || focused.set(false))
+        .claim_touches(TouchClaim::on_start())
+        .keep_touches(true)
+        .on_responder_grant(move |e: &ResponderEvent| {
+            let p = local(e.location);
+            begin();
+            match untracked(current) {
+                Tool::Select => {
+                    live.set(shapes.with_untracked(|all| all.iter().rfind(|s| s.hit(p)).map(|s| s.id)));
+                    moving.set(p);
+                }
+                Tool::Eraser => rub(p),
+                tool => put(tool, p),
+            }
+        })
+        .on_responder_move(move |e: &ResponderEvent| {
+            let p = local(e.location);
+            match untracked(current) {
+                Tool::Select => {
+                    let from = moving.get_untracked();
+                    on_live(&|s| s.points.iter_mut().for_each(|q| *q = (q.0 + p.0 - from.0, q.1 + p.1 - from.1)));
+                    moving.set(p);
+                }
+                Tool::Eraser => rub(p),
+                Tool::Note => {}
+                Tool::Pen => on_live(&|s| s.points.push(p)),
+                _ => on_live(&|s| s.points[1] = p),
+            }
+        })
+        .on_responder_release(move |_: &ResponderEvent| finish())
+        .on_responder_terminate(move |_: &ResponderEvent| finish());
+    let note = move |id: ReadSignal<u32>, _: ReadSignal<usize>| {
+        let id = id.get_untracked();
+        let of = move |read: fn(&Shape) -> SharedString| shapes.with(|all| all.iter().find(|s| s.id == id).map(read)).unwrap_or_default();
+        let at = move || shapes.with(|all| all.iter().find(|s| s.id == id).map(|s| s.points[0])).unwrap_or_default();
+        let words = move || of(|s| s.note.clone().into());
+        let input = nsh_base::input()
+            .multiline(true)
+            .value(move || words().to_string())
+            .label(props.label)
+            .auto_focus(untracked(words).is_empty())
+            .on_focus(begin)
+            .on_blur(finish)
+            .on_change(move |t: &str| shapes.update(|all| all.iter_mut().filter(|s| s.id == id).for_each(|s| s.note = t.to_string())))
+            .font_family(text::BODY.font)
+            .text_size(text::BODY.size)
+            .line_height(text::BODY.line_height)
+            .text_color(color::card_foreground);
         let card = view()
             .w(px(NOTE.0))
             .min_h(px(NOTE.1))
-            .p(space::S2)
+            .p(space::S3)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
-            .border_color(move || if moving.get().is_some_and(|m| m.0 == i) { color::primary() } else { color::foreground() })
-            .bg(color::muted)
-            .bind_transform(TransformKind::TranslateY, &drop)
-            .child(view().absolute().top(-space::S1).left(space::S2).size(space::S2).bg(color::primary))
-            .child(
-                nsh_base::input()
-                    .multiline(true)
-                    .value(body)
-                    .label(props.label)
-                    .auto_focus(body.with_untracked(String::is_empty))
-                    .on_change(move |t: &str| {
-                        body.set(t.to_string());
-                        shapes.update(|all| {
-                            if let Some(s) = all.get_mut(i) {
-                                s.note = t.to_string();
-                            }
-                        });
-                    })
-                    .font_family(text::BODY.font)
-                    .text_size(text::BODY.size)
-                    .line_height(text::BODY.line_height)
-                    .text_color(color::foreground)
-                    .caret_color(move || nsh_core::prelude::color(color::ring())),
-            );
+            .border_color(move || if live.get() == Some(id) { color::primary() } else { color::border() })
+            .bg(color::card)
+            .shadow(shadow::SM)
+            .focus_within(ringed)
+            .child(input);
         view()
             .absolute()
             .left(move || px(at().0))
             .top(move || px(at().1))
-            .pointer_events(move || if TOOLS[tool.get()].0 == Tool::Text { PointerEvents::Auto } else { PointerEvents::None })
-            .child(card)
+            .pointer_events(move || if current() == Tool::Note { PointerEvents::Auto } else { PointerEvents::None })
+            .child(appear(view()).child(card))
     };
-    let key = move |n: usize| {
-        let on = move || tool.get() == n;
-        state_transition(
-            nsh_base::toggle()
-                .accessibility_label(move || props.names.with(|t| t.get(n).cloned()))
-                .pressed(on)
-                .on_change(move |_: &bool| tool.set(n))
-                .size(touch_height(size::CONTROL))
-                .items_center()
-                .justify_center()
-                .rounded(radius::SM)
-                .bg(move || if on() { color::card() } else { AdaptiveColor::TRANSPARENT })
-                .text_color(move || if on() { color::card_foreground() } else { color::foreground() })
-                .hover(|s| s.bg(color::muted))
-                .focus(|s| s.bg(color::ring))
-                .child(icon().glyph(TOOLS[n].1).size(Size::Small)),
-        )
+    let notes = computed(move || shapes.with(|all| all.iter().filter(|s| s.tool == Tool::Note).map(|s| s.id).collect::<Vec<_>>()));
+    let tools = nsh_base::toolbar().accessibility_label(move || Some(props.label.get())).p(space::S1).gap(space::S0_5).children((0..TOOLS.len()).map(move |n| {
+        tool(move || chosen.get() == n).accessibility_label(move || props.names.with(|t| t.get(n).cloned())).on_change(move |_: &bool| chosen.set(n)).child(icon().glyph(TOOLS[n].1).size(Size::Small))
+    }));
+    let action = move |glyph: IconGlyph, name: usize, off: Prop<bool>| icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(off);
+    let clear = move || {
+        begin();
+        shapes.set(vec![]);
+        finish();
     };
-    let notes = move || shapes.with(|all| all.iter().enumerate().filter(|(_, s)| s.tool == Tool::Text).map(|(i, _)| i).collect::<Vec<_>>());
-    view()
-        .w_full()
-        .gap(space::S2)
-        .child(caption(text(props.label).number_of_lines(1)))
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(space::S1)
-                .child(view().flex_row().p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::MD).accessible(true).role(AccessibilityRole::Toolbar).label(props.label).children((0..TOOLS.len()).map(key)))
-                .child(typeset(text(move || props.tools.with(|t| t.get(tool.get()).cloned().unwrap_or_default())), text::LABEL).px(space::S2).text_color(color::primary))
-                .child(view().flex_1())
-                .child(icon_button().glyph(IconGlyph::Undo).label(move || word(0)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || past.with(Vec::is_empty))).on_press(undo))
-                .child(icon_button().glyph(IconGlyph::Redo).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || future.with(Vec::is_empty))).on_press(redo))
-                .child(icon_button().glyph(IconGlyph::Search).label(move || word(3)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len())))
-                .child(button().label(move || word(2)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || shapes.with(Vec::is_empty))).on_press(move || {
-                    save();
-                    shapes.set(Vec::new());
-                    report();
-                })),
-        )
-        .child(
-            view()
-                .relative()
-                .w_full()
-                .h(move || height(props.size.get()))
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::card)
-                .overflow_hidden()
-                .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
-                .child(
-                    view()
-                        .absolute()
-                        .inset(space::S0)
-                        .origin_top_left()
-                        .bind_transform(TransformKind::Scale, &scale)
-                        .child(board)
-                        .child(each(notes, |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| note(i.get_untracked()))),
-                )
-                .child(typeset(text(move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0)), text::CAPTION).absolute().right(space::S2).bottom(space::S2).pointer_events(PointerEvents::None).text_color(color::muted_foreground)),
-        )
+    let percent = move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0);
+    let magnifier = face(nsh_base::button(), || ButtonVariant::Ghost)
+        .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(3), percent()))))
+        .on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len()))
+        .h(touch_height(size::CONTROL_SMALL))
+        .min_w(touch_min())
+        .items_center()
+        .justify_center()
+        .px(space::S2_5)
+        .child(typeset(text(percent), text::CAPTION).tabular_nums());
+    let history = view()
+        .flex_row()
+        .gap(if is_desktop() { space::S0 } else { space::S3 })
+        .p(if is_desktop() { space::S0 } else { space::S1_5 })
+        .child(action(IconGlyph::Undo, 0, Prop::bind(move || past.with(Vec::is_empty))).on_press(undo))
+        .child(action(IconGlyph::Redo, 1, Prop::bind(move || future.with(Vec::is_empty))).on_press(redo))
+        .child(action(IconGlyph::Trash, 2, Prop::bind(move || shapes.with(Vec::is_empty))).on_press(clear));
+    let over = || view().absolute().left(space::S3).right(space::S3).pointer_events(PointerEvents::BoxNone);
+    view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
+        view()
+            .relative()
+            .w_full()
+            .h(move || height(props.size.get()))
+            .rounded(radius::LG)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .bg(color::card)
+            .overflow_hidden()
+            .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
+            .child(layer(area, move || ZOOMS[zoom.get()]).bind_transform(TransformKind::Scale, &scale).child(board).child(each(move || notes.get(), |id: &u32| *id, note)))
+            .child(over().top(space::S3).flex_row().justify_between().child(raised().child(magnifier)).child(raised().child(history)))
+            .child(over().bottom(space::S3).items_center().child(raised().child(scroll().horizontal().child(tools)))),
+    )
 }
