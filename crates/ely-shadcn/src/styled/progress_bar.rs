@@ -112,7 +112,7 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
                 .justify_between()
                 .gap(space::S4)
                 .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
-                .child(dynamic(move || read().then(|| typeset(text(readout).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground)))),
+                .child(dynamic(move || read().then(|| typeset(text(readout).number_of_lines(1), text::BODY).max_w(relative(0.5)).tabular_nums().text_color(color::muted_foreground)))),
         )
         .child(track)
 }

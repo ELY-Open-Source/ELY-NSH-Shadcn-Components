@@ -59,7 +59,7 @@ pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl In
     let body = move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground));
     let action = move |look: ButtonVariant, size: Size| {
         let button = move || button().label(props.action).variant(look).size(size).on_press(move || cx.emit(EmptyStateEvent::Action));
-        (!props.action.with(|a| a.is_empty())).then(button)
+        (!props.action.with(|a| a.trim().is_empty())).then(button)
     };
     dynamic(move || match props.variant.get() {
         EmptyStateVariant::Default => view()

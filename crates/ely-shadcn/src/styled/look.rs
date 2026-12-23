@@ -142,5 +142,5 @@ const HALF_TURN: f32 = 180.0;
 
 /// `control` while `name` says something: a control without a name is not there.
 pub(crate) fn named<E: IntoElement>(name: impl Fn() -> SharedString + 'static, control: impl Fn() -> E + 'static) -> AnyElement {
-    when(move || !name().is_empty(), control).into_element()
+    when(move || !name().trim().is_empty(), control).into_element()
 }

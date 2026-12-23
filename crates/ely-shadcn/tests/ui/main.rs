@@ -289,6 +289,7 @@ mod text_area;
 mod text_field;
 mod theme;
 mod thumbnail;
+mod tight;
 mod time_picker;
 mod timeline;
 mod timezone_picker;

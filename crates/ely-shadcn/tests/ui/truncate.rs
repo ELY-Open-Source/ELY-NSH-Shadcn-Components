@@ -55,6 +55,17 @@ fn no_lines_read_as_one() {
     assert!(app.shows("unfold"), "{:?}", app.screen().texts());
 }
 
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(truncate().text(LONG).more("").less("")).child(truncate().text(LONG).more("unfold").less(""))
+}
+
+#[test]
+fn a_button_that_would_lose_its_name_is_not_there() {
+    let (app, _) = start::<Wordless>();
+    assert!(!app.screen().matches("role:button").unwrap(), "{:?}", app.screen().texts());
+}
+
 #[test]
 fn its_button_cannot_be_left_without_a_name() {
     let spec = <TruncateProps as nsh_core::element::Props>::spec(&mut TsTypes::default());

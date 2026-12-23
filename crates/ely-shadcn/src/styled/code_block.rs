@@ -81,7 +81,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
             .part(TextViewPart::CodeBlockCode, |s| s.p(space::S0).pr(space::S4)),
     );
     // In the bare look long lines end before the copy button.
-    let beside = move || if panel() || props.copy.with(|c| c.is_empty()) { space::S0 } else { space::S12 };
+    let beside = move || if panel() || props.copy.with(|c| c.trim().is_empty()) { space::S0 } else { space::S12 };
     let count = computed(move || props.code.with(|c| c.split('\n').count()) as u32);
     let numbers = move || SharedString::from((1..=count.get()).map(|n| n.to_string()).collect::<Vec<_>>().join("\n"));
     let name = move || {
@@ -92,7 +92,7 @@ pub fn CodeBlock(props: CodeBlockProps, cx: Scope<CodeBlockEvent>) -> impl IntoE
             .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
             .child(typeset(text(props.title).number_of_lines(1), text::CODE).flex_1())
     };
-    let headed = computed(move || panel() && !(props.title.with(|t| t.is_empty()) && props.copy.with(|c| c.is_empty())));
+    let headed = computed(move || panel() && !(props.title.with(|t| t.trim().is_empty()) && props.copy.with(|c| c.trim().is_empty())));
     let header = move || {
         view()
             .flex_row()

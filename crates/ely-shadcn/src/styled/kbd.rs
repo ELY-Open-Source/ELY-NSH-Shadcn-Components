@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    styled::text::typeset,
+    styled::{number_display::YIELD, text::typeset},
     tokens::{TypeStyle, color, radius, space, stroke, text},
 };
 
@@ -56,6 +56,8 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
             .min_w(move || cap(size.get()))
             .h(move || cap(size.get()))
             .px(space::S1)
+            .max_w(relative(1.0))
+            .number_of_lines(1)
             .text_center()
             .rounded(radius::SM)
             .border(stroke::BORDER)
@@ -73,7 +75,7 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
         .label(move || SharedString::from(format!("{} {}", keys.with(|k| k.join(" ")), props.action.get()).trim().to_string()))
         .child(dynamic(move || {
             let caps = keys.get().into_iter().map(key).collect::<Vec<_>>();
-            (!caps.is_empty()).then(|| view().flex_row().items_center().gap(space::S1).children(caps))
+            (!caps.is_empty()).then(|| view().flex_row().items_center().flex_wrap().gap(space::S1).flex_shrink(1.0).children(caps))
         }))
-        .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| typeset(text(props.action), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))))
+        .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| typeset(text(props.action), text::BODY).flex_shrink(YIELD).min_w(auto()).text_color(color::muted_foreground))))
 }

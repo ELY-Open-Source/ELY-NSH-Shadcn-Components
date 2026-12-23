@@ -45,7 +45,7 @@ pub struct TooltipProps {
 /// What a [`Tooltip`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TooltipEvent {
-    /// A press pinned the hint (true) or let it go, or the button was disabled while it was pinned.
+    /// A press pinned the hint (true) or let it go, or the button was disabled or the hint lost its words while it was pinned.
     Pin(bool),
 }
 
@@ -81,20 +81,23 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let pinned = signal(false);
     let outline = move || variant.get() == TooltipVariant::Outline;
-    // A hint pinned before the button was disabled does not come back with it.
+    let silent = move || props.text.with(|t| t.trim().is_empty());
+    // A hint pinned before the button was disabled or fell silent does not come back with it.
     effect(move || {
-        if disabled.get() && pinned.get_untracked() {
+        if (disabled.get() || silent()) && pinned.get_untracked() {
             pinned.set(false);
             cx.emit(TooltipEvent::Pin(false));
         }
     });
-    let silent = move || props.text.with(|t| t.is_empty());
     let bubble = bubble(props.text, outline).open(move || pinned.get().then_some(true)).disabled(move || disabled.get() || silent());
     let button = nsh_base::button()
         .accessibility_label(move || Some(props.label.get()))
         .accessibility_hint(move || (!silent()).then(|| props.text.get()))
         .disabled(disabled)
         .on_press(move || {
+            if silent() {
+                return;
+            }
             let next = !pinned.get_untracked();
             pinned.set(next);
             cx.emit(TooltipEvent::Pin(next));

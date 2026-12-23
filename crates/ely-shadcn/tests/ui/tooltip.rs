@@ -40,7 +40,7 @@ fn Short() -> impl IntoElement {
         .items_start()
         .child(tooltip().label("A").text("the first").disabled(locked).on_pin(move |p: &bool| pins.update(|all| all.push(*p))))
         .child(text(move || format!("pins:{:?}", pins.get())))
-        .child(tooltip().label("silent"))
+        .child(tooltip().label("silent").on_pin(move |p: &bool| pins.update(|all| all.push(*p))))
         .child(ely_nsh_shadcn::button().label("lock").on_press(move || locked.update(|l| *l = !*l)))
 }
 
@@ -55,6 +55,7 @@ fn a_button_without_a_hint_opens_no_bubble() {
     let (mut app, _) = start::<Short>();
     app.press("label:silent").unwrap();
     assert!(app.settle(), "the app never settled");
+    assert!(app.shows("pins:[]"), "{:?}", app.screen().texts());
     assert!(app.screen().texts().iter().all(|t| !t.is_empty()), "{:?}", app.screen().texts());
 }
 

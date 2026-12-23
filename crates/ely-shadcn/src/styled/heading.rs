@@ -41,10 +41,19 @@ fn face(variant: HeadingVariant) -> (TypeStyle, u32) {
     }
 }
 
-/// The parts of `words` that no line may break: words, or single characters of the scripts written without spaces.
+/// Whether a line may break between `a` and `b`: around the characters of the scripts written without spaces, but not before a closing mark nor after an opening one.
+fn breaks(a: char, b: char) -> bool {
+    let wide = |c: char| matches!(c, '\u{3001}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF01}'..='\u{FF60}' | '\u{20000}'..='\u{3FFFF}');
+    (wide(a) || wide(b)) && !"、。，．！？：；）］｝〉》」』】〕".contains(b) && !"（［｛〈《「『【〔".contains(a)
+}
+
+/// The parts of `words` that no line may break.
 fn unbroken(words: &str) -> impl Iterator<Item = &str> {
-    let spaceless = |c: char| matches!(c, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3FFFF}');
-    words.split_whitespace().flat_map(move |word| word.split_inclusive(spaceless))
+    words.split_whitespace().flat_map(|word| {
+        let cuts = word.char_indices().zip(word.chars().skip(1)).filter(|((_, a), b)| breaks(*a, *b)).map(|((at, a), _)| at + a.len_utf8());
+        let ends = cuts.chain([word.len()]);
+        ends.scan(0, |from, to| Some(&word[std::mem::replace(from, to)..to]))
+    })
 }
 
 /// How much narrower than a word a line may be before the word counts as cut: layout rounds to device pixels.
