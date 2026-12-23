@@ -1,0 +1,48 @@
+//! 0130 PaymentCardForm: a failed checksum shows its error; the key flags what is missing and reports a valid card.
+
+use ely_nsh_shadcn::{PaymentCardFormEvent, payment_card_form};
+use nsh_core::prelude::*;
+
+use crate::start;
+
+#[component]
+fn Probe() -> impl IntoElement {
+    let sent = signal(String::new());
+    view()
+        .child(
+            payment_card_form()
+                .title("pay")
+                .labels(vec!["number".into(), "expiry".into(), "code".into(), "holder".into()])
+                .errors(vec!["bad number".into(), "bad expiry".into(), "bad code".into()])
+                .submit("pay now")
+                .on_submit(move |ev: &PaymentCardFormEvent| {
+                    let PaymentCardFormEvent::Submit(n, e, c, h) = ev;
+                    sent.set(format!("{n}/{e}/{c}/{h}"));
+                }),
+        )
+        .child(text(move || format!("sent:{}", sent.get())))
+}
+
+#[test]
+fn a_failed_checksum_shows_its_error() {
+    let (mut app, _) = start::<Probe>();
+    app.type_text("label:number", "4242424242424241").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("bad number"), "{:?}", app.screen().texts());
+    app.press("PAY NOW").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("bad expiry") && app.shows("bad code") && app.shows("sent:"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn a_valid_card_pays() {
+    let (mut app, _) = start::<Probe>();
+    app.type_text("label:number", "4242424242424242").unwrap();
+    app.type_text("label:expiry", "1299").unwrap();
+    app.type_text("label:code", "123").unwrap();
+    app.type_text("label:holder", "ann").unwrap();
+    assert!(app.settle(), "the app never settled");
+    app.press("PAY NOW").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("sent:4242424242424242/1299/123/ANN"), "{:?}", app.screen().texts());
+}

@@ -1,0 +1,62 @@
+[
+ {
+  "id": "orthographic",
+  "name": "ORTHOGRAPHIC",
+  "zh": "正交工业",
+  "hue": 16
+ },
+ {
+  "id": "amber",
+  "name": "AMBER",
+  "zh": "琥珀",
+  "hue": 52
+ },
+ {
+  "id": "volt",
+  "name": "VOLT",
+  "zh": "伏特绿",
+  "hue": 88
+ },
+ {
+  "id": "phosphor",
+  "name": "PHOSPHOR",
+  "zh": "荧光绿",
+  "hue": 124
+ },
+ {
+  "id": "verdigris",
+  "name": "VERDIGRIS",
+  "zh": "铜绿",
+  "hue": 160
+ },
+ {
+  "id": "cyanotype",
+  "name": "CYANOTYPE",
+  "zh": "蓝晒",
+  "hue": 196
+ },
+ {
+  "id": "cobalt",
+  "name": "COBALT",
+  "zh": "钴蓝",
+  "hue": 232
+ },
+ {
+  "id": "ultraviolet",
+  "name": "ULTRAVIOLET",
+  "zh": "紫外",
+  "hue": 268
+ },
+ {
+  "id": "magenta",
+  "name": "MAGENTA",
+  "zh": "品红",
+  "hue": 304
+ },
+ {
+  "id": "carmine",
+  "name": "CARMINE",
+  "zh": "胭脂红",
+  "hue": 340
+ }
+]

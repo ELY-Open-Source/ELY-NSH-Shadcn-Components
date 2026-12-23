@@ -1,0 +1,3762 @@
+[
+ {
+  "number": "0001",
+  "name": "Button",
+  "zh": "按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/button.rs",
+  "demo": "gallery/demos/Button.tsx",
+  "test": "crates/ely-shadcn/tests/ui/button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0002",
+  "name": "IconButton",
+  "zh": "图标按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/icon_button.rs",
+  "demo": "gallery/demos/IconButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/icon_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0003",
+  "name": "ToggleButton",
+  "zh": "切换按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/toggle_button.rs",
+  "demo": "gallery/demos/ToggleButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/toggle_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0004",
+  "name": "ButtonGroup",
+  "zh": "按钮组",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/button_group.rs",
+  "demo": "gallery/demos/ButtonGroup.tsx",
+  "test": "crates/ely-shadcn/tests/ui/button_group.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0005",
+  "name": "SplitButton",
+  "zh": "分体按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/split_button.rs",
+  "demo": "gallery/demos/SplitButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/split_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0006",
+  "name": "LinkButton",
+  "zh": "链接按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/button.rs",
+  "demo": "gallery/demos/Button.tsx",
+  "test": "crates/ely-shadcn/tests/ui/button.rs",
+  "aliasOf": {
+   "number": "0001",
+   "name": "Button",
+   "variant": "link"
+  }
+ },
+ {
+  "number": "0007",
+  "name": "FloatingActionButton",
+  "zh": "悬浮操作按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/icon_button.rs",
+  "demo": "gallery/demos/IconButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/icon_button.rs",
+  "aliasOf": {
+   "number": "0002",
+   "name": "IconButton",
+   "variant": "floating"
+  }
+ },
+ {
+  "number": "0008",
+  "name": "CopyButton",
+  "zh": "复制按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/copy_button.rs",
+  "demo": "gallery/demos/CopyButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/copy_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0009",
+  "name": "HoldButton",
+  "zh": "长按确认按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/hold_button.rs",
+  "demo": "gallery/demos/HoldButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/hold_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0010",
+  "name": "LoadingButton",
+  "zh": "加载按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/loading_button.rs",
+  "demo": "gallery/demos/LoadingButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/loading_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0011",
+  "name": "KeyCap",
+  "zh": "键帽按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/key_cap.rs",
+  "demo": "gallery/demos/KeyCap.tsx",
+  "test": "crates/ely-shadcn/tests/ui/key_cap.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0012",
+  "name": "CloseButton",
+  "zh": "关闭按钮",
+  "group": "buttons",
+  "source": "crates/ely-shadcn/src/styled/icon_button.rs",
+  "demo": "gallery/demos/IconButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/icon_button.rs",
+  "aliasOf": {
+   "number": "0002",
+   "name": "IconButton",
+   "variant": "close"
+  }
+ },
+ {
+  "number": "0013",
+  "name": "TextField",
+  "zh": "单行输入框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/text_field.rs",
+  "demo": "gallery/demos/TextField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text_field.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0014",
+  "name": "TextArea",
+  "zh": "多行输入框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/text_area.rs",
+  "demo": "gallery/demos/TextArea.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text_area.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0015",
+  "name": "PasswordField",
+  "zh": "密码输入框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/password_field.rs",
+  "demo": "gallery/demos/PasswordField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/password_field.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0016",
+  "name": "SearchField",
+  "zh": "搜索框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/search_field.rs",
+  "demo": "gallery/demos/SearchField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/search_field.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0017",
+  "name": "EmailField",
+  "zh": "邮箱输入框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/text_field.rs",
+  "demo": "gallery/demos/TextField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text_field.rs",
+  "aliasOf": {
+   "number": "0013",
+   "name": "TextField",
+   "variant": "email"
+  }
+ },
+ {
+  "number": "0018",
+  "name": "PhoneField",
+  "zh": "电话输入框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/text_field.rs",
+  "demo": "gallery/demos/TextField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text_field.rs",
+  "aliasOf": {
+   "number": "0013",
+   "name": "TextField",
+   "variant": "phone"
+  }
+ },
+ {
+  "number": "0019",
+  "name": "UrlField",
+  "zh": "网址输入框",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/text_field.rs",
+  "demo": "gallery/demos/TextField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text_field.rs",
+  "aliasOf": {
+   "number": "0013",
+   "name": "TextField",
+   "variant": "url"
+  }
+ },
+ {
+  "number": "0020",
+  "name": "OtpInput",
+  "zh": "验证码输入",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/otp_input.rs",
+  "demo": "gallery/demos/OtpInput.tsx",
+  "test": "crates/ely-shadcn/tests/ui/otp_input.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0021",
+  "name": "PinInput",
+  "zh": "PIN 输入",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/otp_input.rs",
+  "demo": "gallery/demos/OtpInput.tsx",
+  "test": "crates/ely-shadcn/tests/ui/otp_input.rs",
+  "aliasOf": {
+   "number": "0020",
+   "name": "OtpInput",
+   "variant": "pin"
+  }
+ },
+ {
+  "number": "0022",
+  "name": "MaskedInput",
+  "zh": "掩码输入",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/masked_input.rs",
+  "demo": "gallery/demos/MaskedInput.tsx",
+  "test": "crates/ely-shadcn/tests/ui/masked_input.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0023",
+  "name": "InputAffix",
+  "zh": "输入前后缀",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/input_affix.rs",
+  "demo": "gallery/demos/InputAffix.tsx",
+  "test": "crates/ely-shadcn/tests/ui/input_affix.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0024",
+  "name": "InlineEdit",
+  "zh": "行内编辑",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/inline_edit.rs",
+  "demo": "gallery/demos/InlineEdit.tsx",
+  "test": "crates/ely-shadcn/tests/ui/inline_edit.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0025",
+  "name": "TagInput",
+  "zh": "标签输入",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/tag_input.rs",
+  "demo": "gallery/demos/TagInput.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tag_input.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0026",
+  "name": "AutoGrowInput",
+  "zh": "自适应高度输入",
+  "group": "inputs",
+  "source": "crates/ely-shadcn/src/styled/text_area.rs",
+  "demo": "gallery/demos/TextArea.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text_area.rs",
+  "aliasOf": {
+   "number": "0014",
+   "name": "TextArea",
+   "variant": "grow"
+  }
+ },
+ {
+  "number": "0027",
+  "name": "Select",
+  "zh": "下拉选择",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/select.rs",
+  "demo": "gallery/demos/Select.tsx",
+  "test": "crates/ely-shadcn/tests/ui/select.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0028",
+  "name": "NativeSelect",
+  "zh": "原生选择器",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/select.rs",
+  "demo": "gallery/demos/Select.tsx",
+  "test": "crates/ely-shadcn/tests/ui/select.rs",
+  "aliasOf": {
+   "number": "0027",
+   "name": "Select",
+   "variant": "native"
+  }
+ },
+ {
+  "number": "0029",
+  "name": "Combobox",
+  "zh": "组合框",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/combobox.rs",
+  "demo": "gallery/demos/Combobox.tsx",
+  "test": "crates/ely-shadcn/tests/ui/combobox.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0030",
+  "name": "MultiSelect",
+  "zh": "多选下拉",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/multi_select.rs",
+  "demo": "gallery/demos/MultiSelect.tsx",
+  "test": "crates/ely-shadcn/tests/ui/multi_select.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0031",
+  "name": "RadioGroup",
+  "zh": "单选组",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/radio_group.rs",
+  "demo": "gallery/demos/RadioGroup.tsx",
+  "test": "crates/ely-shadcn/tests/ui/radio_group.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0032",
+  "name": "RadioCard",
+  "zh": "单选卡片",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/radio_group.rs",
+  "demo": "gallery/demos/RadioGroup.tsx",
+  "test": "crates/ely-shadcn/tests/ui/radio_group.rs",
+  "aliasOf": {
+   "number": "0031",
+   "name": "RadioGroup",
+   "variant": "card"
+  }
+ },
+ {
+  "number": "0033",
+  "name": "SegmentedControl",
+  "zh": "分段控件",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/segmented_control.rs",
+  "demo": "gallery/demos/SegmentedControl.tsx",
+  "test": "crates/ely-shadcn/tests/ui/segmented_control.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0034",
+  "name": "ChipSelect",
+  "zh": "标签选择",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/chip_select.rs",
+  "demo": "gallery/demos/ChipSelect.tsx",
+  "test": "crates/ely-shadcn/tests/ui/chip_select.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0035",
+  "name": "ListBox",
+  "zh": "列表框",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/list_box.rs",
+  "demo": "gallery/demos/ListBox.tsx",
+  "test": "crates/ely-shadcn/tests/ui/list_box.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0036",
+  "name": "Cascader",
+  "zh": "级联选择",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/cascader.rs",
+  "demo": "gallery/demos/Cascader.tsx",
+  "test": "crates/ely-shadcn/tests/ui/cascader.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0037",
+  "name": "TreeSelect",
+  "zh": "树选择",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/tree_select.rs",
+  "demo": "gallery/demos/TreeSelect.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tree_select.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0038",
+  "name": "TransferList",
+  "zh": "穿梭框",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/transfer_list.rs",
+  "demo": "gallery/demos/TransferList.tsx",
+  "test": "crates/ely-shadcn/tests/ui/transfer_list.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0039",
+  "name": "ColorSwatchPicker",
+  "zh": "色块选择",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/color_swatch_picker.rs",
+  "demo": "gallery/demos/ColorSwatchPicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/color_swatch_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0040",
+  "name": "IconPicker",
+  "zh": "图标选择",
+  "group": "selection",
+  "source": "crates/ely-shadcn/src/styled/icon_picker.rs",
+  "demo": "gallery/demos/IconPicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/icon_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0041",
+  "name": "Checkbox",
+  "zh": "复选框",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/checkbox.rs",
+  "demo": "gallery/demos/Checkbox.tsx",
+  "test": "crates/ely-shadcn/tests/ui/checkbox.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0042",
+  "name": "CheckboxGroup",
+  "zh": "复选框组",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/checkbox_group.rs",
+  "demo": "gallery/demos/CheckboxGroup.tsx",
+  "test": "crates/ely-shadcn/tests/ui/checkbox_group.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0043",
+  "name": "Switch",
+  "zh": "开关",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/switch.rs",
+  "demo": "gallery/demos/Switch.tsx",
+  "test": "crates/ely-shadcn/tests/ui/switch.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0044",
+  "name": "TriStateCheckbox",
+  "zh": "三态复选框",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/tri_state_checkbox.rs",
+  "demo": "gallery/demos/TriStateCheckbox.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tri_state_checkbox.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0045",
+  "name": "CheckCard",
+  "zh": "勾选卡片",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/checkbox_group.rs",
+  "demo": "gallery/demos/CheckboxGroup.tsx",
+  "test": "crates/ely-shadcn/tests/ui/checkbox_group.rs",
+  "aliasOf": {
+   "number": "0042",
+   "name": "CheckboxGroup",
+   "variant": "card"
+  }
+ },
+ {
+  "number": "0046",
+  "name": "ToggleChip",
+  "zh": "切换标签",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/toggle_chip.rs",
+  "demo": "gallery/demos/ToggleChip.tsx",
+  "test": "crates/ely-shadcn/tests/ui/toggle_chip.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0047",
+  "name": "RockerSwitch",
+  "zh": "翘板开关",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/rocker_switch.rs",
+  "demo": "gallery/demos/RockerSwitch.tsx",
+  "test": "crates/ely-shadcn/tests/ui/rocker_switch.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0048",
+  "name": "PowerToggle",
+  "zh": "电源开关",
+  "group": "switches",
+  "source": "crates/ely-shadcn/src/styled/power_toggle.rs",
+  "demo": "gallery/demos/PowerToggle.tsx",
+  "test": "crates/ely-shadcn/tests/ui/power_toggle.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0049",
+  "name": "NumberField",
+  "zh": "数字输入",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/number_field.rs",
+  "demo": "gallery/demos/NumberField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/number_field.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0050",
+  "name": "Stepper",
+  "zh": "步进器",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/number_field.rs",
+  "demo": "gallery/demos/NumberField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/number_field.rs",
+  "aliasOf": {
+   "number": "0049",
+   "name": "NumberField",
+   "variant": "stepper"
+  }
+ },
+ {
+  "number": "0051",
+  "name": "Slider",
+  "zh": "滑块",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/slider.rs",
+  "demo": "gallery/demos/Slider.tsx",
+  "test": "crates/ely-shadcn/tests/ui/slider.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0052",
+  "name": "RangeSlider",
+  "zh": "范围滑块",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/slider.rs",
+  "demo": "gallery/demos/Slider.tsx",
+  "test": "crates/ely-shadcn/tests/ui/slider.rs",
+  "aliasOf": {
+   "number": "0051",
+   "name": "Slider",
+   "variant": "range"
+  }
+ },
+ {
+  "number": "0053",
+  "name": "VerticalSlider",
+  "zh": "垂直滑块",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/slider.rs",
+  "demo": "gallery/demos/Slider.tsx",
+  "test": "crates/ely-shadcn/tests/ui/slider.rs",
+  "aliasOf": {
+   "number": "0051",
+   "name": "Slider",
+   "variant": "vertical"
+  }
+ },
+ {
+  "number": "0054",
+  "name": "Rating",
+  "zh": "评分",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/rating.rs",
+  "demo": "gallery/demos/Rating.tsx",
+  "test": "crates/ely-shadcn/tests/ui/rating.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0055",
+  "name": "CurrencyInput",
+  "zh": "金额输入",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/number_field.rs",
+  "demo": "gallery/demos/NumberField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/number_field.rs",
+  "aliasOf": {
+   "number": "0049",
+   "name": "NumberField",
+   "variant": "currency"
+  }
+ },
+ {
+  "number": "0056",
+  "name": "PercentInput",
+  "zh": "百分比输入",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/number_field.rs",
+  "demo": "gallery/demos/NumberField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/number_field.rs",
+  "aliasOf": {
+   "number": "0049",
+   "name": "NumberField",
+   "variant": "percent"
+  }
+ },
+ {
+  "number": "0057",
+  "name": "UnitInput",
+  "zh": "带单位输入",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/number_field.rs",
+  "demo": "gallery/demos/NumberField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/number_field.rs",
+  "aliasOf": {
+   "number": "0049",
+   "name": "NumberField",
+   "variant": "unit"
+  }
+ },
+ {
+  "number": "0058",
+  "name": "ScrubbableNumber",
+  "zh": "拖拽调值数字",
+  "group": "numeric",
+  "source": "crates/ely-shadcn/src/styled/scrubbable_number.rs",
+  "demo": "gallery/demos/ScrubbableNumber.tsx",
+  "test": "crates/ely-shadcn/tests/ui/scrubbable_number.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0059",
+  "name": "Text",
+  "zh": "文本",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/text.rs",
+  "demo": "gallery/demos/Text.tsx",
+  "test": "crates/ely-shadcn/tests/ui/text.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0060",
+  "name": "Heading",
+  "zh": "标题",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/heading.rs",
+  "demo": "gallery/demos/Heading.tsx",
+  "test": "crates/ely-shadcn/tests/ui/heading.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0061",
+  "name": "Label",
+  "zh": "标签文字",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/label.rs",
+  "demo": "gallery/demos/Label.tsx",
+  "test": "crates/ely-shadcn/tests/ui/label.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0062",
+  "name": "Caption",
+  "zh": "说明文字",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/caption.rs",
+  "demo": "gallery/demos/Caption.tsx",
+  "test": "crates/ely-shadcn/tests/ui/caption.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0063",
+  "name": "Code",
+  "zh": "行内代码",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/code.rs",
+  "demo": "gallery/demos/Code.tsx",
+  "test": "crates/ely-shadcn/tests/ui/code.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0064",
+  "name": "CodeBlock",
+  "zh": "代码块",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/code_block.rs",
+  "demo": "gallery/demos/CodeBlock.tsx",
+  "test": "crates/ely-shadcn/tests/ui/code_block.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0065",
+  "name": "Kbd",
+  "zh": "按键提示",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/kbd.rs",
+  "demo": "gallery/demos/Kbd.tsx",
+  "test": "crates/ely-shadcn/tests/ui/kbd.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0066",
+  "name": "Link",
+  "zh": "链接",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/link.rs",
+  "demo": "gallery/demos/Link.tsx",
+  "test": "crates/ely-shadcn/tests/ui/link.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0067",
+  "name": "Blockquote",
+  "zh": "引用块",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/blockquote.rs",
+  "demo": "gallery/demos/Blockquote.tsx",
+  "test": "crates/ely-shadcn/tests/ui/blockquote.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0068",
+  "name": "Truncate",
+  "zh": "截断文本",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/truncate.rs",
+  "demo": "gallery/demos/Truncate.tsx",
+  "test": "crates/ely-shadcn/tests/ui/truncate.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0069",
+  "name": "Highlight",
+  "zh": "高亮文本",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/highlight.rs",
+  "demo": "gallery/demos/Highlight.tsx",
+  "test": "crates/ely-shadcn/tests/ui/highlight.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0070",
+  "name": "NumberDisplay",
+  "zh": "数字显示",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/number_display.rs",
+  "demo": "gallery/demos/NumberDisplay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/number_display.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0071",
+  "name": "RelativeTime",
+  "zh": "相对时间",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/relative_time.rs",
+  "demo": "gallery/demos/RelativeTime.tsx",
+  "test": "crates/ely-shadcn/tests/ui/relative_time.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0072",
+  "name": "MonoReadout",
+  "zh": "等宽读数",
+  "group": "typography",
+  "source": "crates/ely-shadcn/src/styled/mono_readout.rs",
+  "demo": "gallery/demos/MonoReadout.tsx",
+  "test": "crates/ely-shadcn/tests/ui/mono_readout.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0073",
+  "name": "Badge",
+  "zh": "徽标",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/badge.rs",
+  "demo": "gallery/demos/Badge.tsx",
+  "test": "crates/ely-shadcn/tests/ui/badge.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0074",
+  "name": "Tag",
+  "zh": "标签",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/tag.rs",
+  "demo": "gallery/demos/Tag.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tag.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0075",
+  "name": "StatusDot",
+  "zh": "状态点",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/status_dot.rs",
+  "demo": "gallery/demos/StatusDot.tsx",
+  "test": "crates/ely-shadcn/tests/ui/status_dot.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0076",
+  "name": "Spinner",
+  "zh": "加载指示",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/spinner.rs",
+  "demo": "gallery/demos/Spinner.tsx",
+  "test": "crates/ely-shadcn/tests/ui/spinner.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0077",
+  "name": "ProgressBar",
+  "zh": "进度条",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/progress_bar.rs",
+  "demo": "gallery/demos/ProgressBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/progress_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0078",
+  "name": "ProgressRing",
+  "zh": "环形进度",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/progress_ring.rs",
+  "demo": "gallery/demos/ProgressRing.tsx",
+  "test": "crates/ely-shadcn/tests/ui/progress_ring.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0079",
+  "name": "Skeleton",
+  "zh": "骨架屏",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/skeleton.rs",
+  "demo": "gallery/demos/Skeleton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/skeleton.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0080",
+  "name": "Tooltip",
+  "zh": "文字提示",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/tooltip.rs",
+  "demo": "gallery/demos/Tooltip.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tooltip.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0081",
+  "name": "Alert",
+  "zh": "警告条",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/alert.rs",
+  "demo": "gallery/demos/Alert.tsx",
+  "test": "crates/ely-shadcn/tests/ui/alert.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0082",
+  "name": "Toast",
+  "zh": "轻提示",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/toast.rs",
+  "demo": "gallery/demos/Toast.tsx",
+  "test": "crates/ely-shadcn/tests/ui/toast.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0083",
+  "name": "EmptyState",
+  "zh": "空状态",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/empty_state.rs",
+  "demo": "gallery/demos/EmptyState.tsx",
+  "test": "crates/ely-shadcn/tests/ui/empty_state.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0084",
+  "name": "Indicator",
+  "zh": "角标指示",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/indicator.rs",
+  "demo": "gallery/demos/Indicator.tsx",
+  "test": "crates/ely-shadcn/tests/ui/indicator.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0085",
+  "name": "LedIndicator",
+  "zh": "LED 指示灯",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/led_indicator.rs",
+  "demo": "gallery/demos/LedIndicator.tsx",
+  "test": "crates/ely-shadcn/tests/ui/led_indicator.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0086",
+  "name": "Counter",
+  "zh": "计数器",
+  "group": "feedback",
+  "source": "crates/ely-shadcn/src/styled/counter.rs",
+  "demo": "gallery/demos/Counter.tsx",
+  "test": "crates/ely-shadcn/tests/ui/counter.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0087",
+  "name": "Image",
+  "zh": "图片",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/image.rs",
+  "demo": "gallery/demos/Image.tsx",
+  "test": "crates/ely-shadcn/tests/ui/image.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0088",
+  "name": "Avatar",
+  "zh": "头像",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/avatar.rs",
+  "demo": "gallery/demos/Avatar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/avatar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0089",
+  "name": "AvatarGroup",
+  "zh": "头像组",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/avatar_group.rs",
+  "demo": "gallery/demos/AvatarGroup.tsx",
+  "test": "crates/ely-shadcn/tests/ui/avatar_group.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0090",
+  "name": "Icon",
+  "zh": "图标",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/icon.rs",
+  "demo": "gallery/demos/Icon.tsx",
+  "test": "crates/ely-shadcn/tests/ui/icon.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0091",
+  "name": "Logo",
+  "zh": "标志位",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/logo.rs",
+  "demo": "gallery/demos/Logo.tsx",
+  "test": "crates/ely-shadcn/tests/ui/logo.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0092",
+  "name": "AspectRatio",
+  "zh": "比例容器",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/aspect_ratio.rs",
+  "demo": "gallery/demos/AspectRatio.tsx",
+  "test": "crates/ely-shadcn/tests/ui/aspect_ratio.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0093",
+  "name": "Thumbnail",
+  "zh": "缩略图",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/thumbnail.rs",
+  "demo": "gallery/demos/Thumbnail.tsx",
+  "test": "crates/ely-shadcn/tests/ui/thumbnail.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0094",
+  "name": "QrCode",
+  "zh": "二维码",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/qr_code.rs",
+  "demo": "gallery/demos/QrCode.tsx",
+  "test": "crates/ely-shadcn/tests/ui/qr_code.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0095",
+  "name": "Barcode",
+  "zh": "条形码",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/barcode.rs",
+  "demo": "gallery/demos/Barcode.tsx",
+  "test": "crates/ely-shadcn/tests/ui/barcode.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0096",
+  "name": "VideoFrame",
+  "zh": "视频画面",
+  "group": "media",
+  "source": "crates/ely-shadcn/src/styled/video_frame.rs",
+  "demo": "gallery/demos/VideoFrame.tsx",
+  "test": "crates/ely-shadcn/tests/ui/video_frame.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0097",
+  "name": "Box",
+  "zh": "盒子",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "plain"
+  }
+ },
+ {
+  "number": "0098",
+  "name": "Stack",
+  "zh": "堆叠",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0099",
+  "name": "HStack",
+  "zh": "水平排列",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "row"
+  }
+ },
+ {
+  "number": "0100",
+  "name": "VStack",
+  "zh": "垂直排列",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "column"
+  }
+ },
+ {
+  "number": "0101",
+  "name": "Grid",
+  "zh": "网格",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "grid"
+  }
+ },
+ {
+  "number": "0102",
+  "name": "Spacer",
+  "zh": "间距",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/spacer.rs",
+  "demo": "gallery/demos/Spacer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/spacer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0103",
+  "name": "Divider",
+  "zh": "分隔线",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/divider.rs",
+  "demo": "gallery/demos/Divider.tsx",
+  "test": "crates/ely-shadcn/tests/ui/divider.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0104",
+  "name": "Container",
+  "zh": "容器",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "container"
+  }
+ },
+ {
+  "number": "0105",
+  "name": "Center",
+  "zh": "居中",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "center"
+  }
+ },
+ {
+  "number": "0106",
+  "name": "ScrollArea",
+  "zh": "滚动区",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/scroll_area.rs",
+  "demo": "gallery/demos/ScrollArea.tsx",
+  "test": "crates/ely-shadcn/tests/ui/scroll_area.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0107",
+  "name": "SafeArea",
+  "zh": "安全区",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/stack.rs",
+  "demo": "gallery/demos/Stack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stack.rs",
+  "aliasOf": {
+   "number": "0098",
+   "name": "Stack",
+   "variant": "safe"
+  }
+ },
+ {
+  "number": "0108",
+  "name": "Panel",
+  "zh": "面板",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/panel.rs",
+  "demo": "gallery/demos/Panel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/panel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0109",
+  "name": "Card",
+  "zh": "卡片",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/card.rs",
+  "demo": "gallery/demos/Card.tsx",
+  "test": "crates/ely-shadcn/tests/ui/card.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0110",
+  "name": "Frame",
+  "zh": "边框框体",
+  "group": "layout",
+  "source": "crates/ely-shadcn/src/styled/frame.rs",
+  "demo": "gallery/demos/Frame.tsx",
+  "test": "crates/ely-shadcn/tests/ui/frame.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0111",
+  "name": "Breadcrumb",
+  "zh": "面包屑",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/breadcrumb.rs",
+  "demo": "gallery/demos/Breadcrumb.tsx",
+  "test": "crates/ely-shadcn/tests/ui/breadcrumb.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0112",
+  "name": "Pagination",
+  "zh": "分页",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/pagination.rs",
+  "demo": "gallery/demos/Pagination.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pagination.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0113",
+  "name": "Tab",
+  "zh": "标签页项",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/tab.rs",
+  "demo": "gallery/demos/Tab.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tab.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0114",
+  "name": "NavItem",
+  "zh": "导航项",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/nav_item.rs",
+  "demo": "gallery/demos/NavItem.tsx",
+  "test": "crates/ely-shadcn/tests/ui/nav_item.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0115",
+  "name": "MenuItem",
+  "zh": "菜单项",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/menu_item.rs",
+  "demo": "gallery/demos/MenuItem.tsx",
+  "test": "crates/ely-shadcn/tests/ui/menu_item.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0116",
+  "name": "Anchor",
+  "zh": "锚点",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/anchor.rs",
+  "demo": "gallery/demos/Anchor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/anchor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0117",
+  "name": "BackButton",
+  "zh": "返回按钮",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/back_button.rs",
+  "demo": "gallery/demos/BackButton.tsx",
+  "test": "crates/ely-shadcn/tests/ui/back_button.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0118",
+  "name": "StepIndicator",
+  "zh": "步骤点",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/step_indicator.rs",
+  "demo": "gallery/demos/StepIndicator.tsx",
+  "test": "crates/ely-shadcn/tests/ui/step_indicator.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0119",
+  "name": "PageDots",
+  "zh": "页码点",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/page_dots.rs",
+  "demo": "gallery/demos/PageDots.tsx",
+  "test": "crates/ely-shadcn/tests/ui/page_dots.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0120",
+  "name": "SkipLink",
+  "zh": "跳转链接",
+  "group": "links",
+  "source": "crates/ely-shadcn/src/styled/skip_link.rs",
+  "demo": "gallery/demos/SkipLink.tsx",
+  "test": "crates/ely-shadcn/tests/ui/skip_link.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0121",
+  "name": "Form",
+  "zh": "表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/form.rs",
+  "demo": "gallery/demos/Form.tsx",
+  "test": "crates/ely-shadcn/tests/ui/form.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0122",
+  "name": "FormField",
+  "zh": "表单字段",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/form_field.rs",
+  "demo": "gallery/demos/FormField.tsx",
+  "test": "crates/ely-shadcn/tests/ui/form_field.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0123",
+  "name": "FieldSet",
+  "zh": "字段组",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/field_set.rs",
+  "demo": "gallery/demos/FieldSet.tsx",
+  "test": "crates/ely-shadcn/tests/ui/field_set.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0124",
+  "name": "FormSection",
+  "zh": "表单分区",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/form_section.rs",
+  "demo": "gallery/demos/FormSection.tsx",
+  "test": "crates/ely-shadcn/tests/ui/form_section.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0125",
+  "name": "FormWizard",
+  "zh": "分步表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/form_wizard.rs",
+  "demo": "gallery/demos/FormWizard.tsx",
+  "test": "crates/ely-shadcn/tests/ui/form_wizard.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0126",
+  "name": "ValidationSummary",
+  "zh": "校验汇总",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/validation_summary.rs",
+  "demo": "gallery/demos/ValidationSummary.tsx",
+  "test": "crates/ely-shadcn/tests/ui/validation_summary.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0127",
+  "name": "AddressForm",
+  "zh": "地址表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/address_form.rs",
+  "demo": "gallery/demos/AddressForm.tsx",
+  "test": "crates/ely-shadcn/tests/ui/address_form.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0128",
+  "name": "LoginForm",
+  "zh": "登录表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/login_form.rs",
+  "demo": "gallery/demos/LoginForm.tsx",
+  "test": "crates/ely-shadcn/tests/ui/login_form.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0129",
+  "name": "SignupForm",
+  "zh": "注册表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/signup_form.rs",
+  "demo": "gallery/demos/SignupForm.tsx",
+  "test": "crates/ely-shadcn/tests/ui/signup_form.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0130",
+  "name": "PaymentCardForm",
+  "zh": "银行卡表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/payment_card_form.rs",
+  "demo": "gallery/demos/PaymentCardForm.tsx",
+  "test": "crates/ely-shadcn/tests/ui/payment_card_form.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0131",
+  "name": "SearchBar",
+  "zh": "搜索栏",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/search_bar.rs",
+  "demo": "gallery/demos/SearchBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/search_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0132",
+  "name": "FilterBar",
+  "zh": "筛选栏",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/filter_bar.rs",
+  "demo": "gallery/demos/FilterBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/filter_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0133",
+  "name": "FilterPanel",
+  "zh": "筛选面板",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/filter_panel.rs",
+  "demo": "gallery/demos/FilterPanel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/filter_panel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0134",
+  "name": "SortMenu",
+  "zh": "排序菜单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/sort_menu.rs",
+  "demo": "gallery/demos/SortMenu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/sort_menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0135",
+  "name": "QueryBuilder",
+  "zh": "条件构建器",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/query_builder.rs",
+  "demo": "gallery/demos/QueryBuilder.tsx",
+  "test": "crates/ely-shadcn/tests/ui/query_builder.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0136",
+  "name": "KeyValueEditor",
+  "zh": "键值编辑器",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/key_value_editor.rs",
+  "demo": "gallery/demos/KeyValueEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/key_value_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0137",
+  "name": "DynamicFieldList",
+  "zh": "动态字段列表",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/dynamic_field_list.rs",
+  "demo": "gallery/demos/DynamicFieldList.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dynamic_field_list.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0138",
+  "name": "SignaturePad",
+  "zh": "签名板",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/signature_pad.rs",
+  "demo": "gallery/demos/SignaturePad.tsx",
+  "test": "crates/ely-shadcn/tests/ui/signature_pad.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0139",
+  "name": "SurveyQuestion",
+  "zh": "问卷题目",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/survey_question.rs",
+  "demo": "gallery/demos/SurveyQuestion.tsx",
+  "test": "crates/ely-shadcn/tests/ui/survey_question.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0140",
+  "name": "ConsentForm",
+  "zh": "授权同意表单",
+  "group": "forms",
+  "source": "crates/ely-shadcn/src/styled/consent_form.rs",
+  "demo": "gallery/demos/ConsentForm.tsx",
+  "test": "crates/ely-shadcn/tests/ui/consent_form.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0141",
+  "name": "DataTable",
+  "zh": "数据表格",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/data_table.rs",
+  "demo": "gallery/demos/DataTable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/data_table.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0142",
+  "name": "VirtualTable",
+  "zh": "虚拟滚动表格",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/data_table.rs",
+  "demo": "gallery/demos/DataTable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/data_table.rs",
+  "aliasOf": {
+   "number": "0141",
+   "name": "DataTable",
+   "variant": "ledger"
+  }
+ },
+ {
+  "number": "0143",
+  "name": "EditableTable",
+  "zh": "可编辑表格",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/editable_table.rs",
+  "demo": "gallery/demos/EditableTable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/editable_table.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0144",
+  "name": "TreeTable",
+  "zh": "树形表格",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/tree_table.rs",
+  "demo": "gallery/demos/TreeTable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tree_table.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0145",
+  "name": "PivotTable",
+  "zh": "透视表",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/pivot_table.rs",
+  "demo": "gallery/demos/PivotTable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pivot_table.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0146",
+  "name": "List",
+  "zh": "列表",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/list.rs",
+  "demo": "gallery/demos/List.tsx",
+  "test": "crates/ely-shadcn/tests/ui/list.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0147",
+  "name": "VirtualList",
+  "zh": "虚拟列表",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/list.rs",
+  "demo": "gallery/demos/List.tsx",
+  "test": "crates/ely-shadcn/tests/ui/list.rs",
+  "aliasOf": {
+   "number": "0146",
+   "name": "List",
+   "variant": "index"
+  }
+ },
+ {
+  "number": "0148",
+  "name": "DescriptionList",
+  "zh": "描述列表",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/description_list.rs",
+  "demo": "gallery/demos/DescriptionList.tsx",
+  "test": "crates/ely-shadcn/tests/ui/description_list.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0149",
+  "name": "PropertyGrid",
+  "zh": "属性网格",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/property_grid.rs",
+  "demo": "gallery/demos/PropertyGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/property_grid.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0150",
+  "name": "Tree",
+  "zh": "树",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/tree_table.rs",
+  "demo": "gallery/demos/TreeTable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tree_table.rs",
+  "aliasOf": {
+   "number": "0144",
+   "name": "TreeTable",
+   "variant": "outline"
+  }
+ },
+ {
+  "number": "0151",
+  "name": "Timeline",
+  "zh": "时间线",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/timeline.rs",
+  "demo": "gallery/demos/Timeline.tsx",
+  "test": "crates/ely-shadcn/tests/ui/timeline.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0152",
+  "name": "Feed",
+  "zh": "信息流",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/feed.rs",
+  "demo": "gallery/demos/Feed.tsx",
+  "test": "crates/ely-shadcn/tests/ui/feed.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0153",
+  "name": "Kanban",
+  "zh": "看板",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/kanban.rs",
+  "demo": "gallery/demos/Kanban.tsx",
+  "test": "crates/ely-shadcn/tests/ui/kanban.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0154",
+  "name": "CardGrid",
+  "zh": "卡片网格",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/card_grid.rs",
+  "demo": "gallery/demos/CardGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/card_grid.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0155",
+  "name": "Masonry",
+  "zh": "瀑布流",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/card_grid.rs",
+  "demo": "gallery/demos/CardGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/card_grid.rs",
+  "aliasOf": {
+   "number": "0154",
+   "name": "CardGrid",
+   "variant": "masonry"
+  }
+ },
+ {
+  "number": "0156",
+  "name": "StatCard",
+  "zh": "指标卡",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/stat_card.rs",
+  "demo": "gallery/demos/StatCard.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stat_card.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0157",
+  "name": "KpiStrip",
+  "zh": "指标条",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/kpi_strip.rs",
+  "demo": "gallery/demos/KpiStrip.tsx",
+  "test": "crates/ely-shadcn/tests/ui/kpi_strip.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0158",
+  "name": "Comparison",
+  "zh": "对比表",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/comparison.rs",
+  "demo": "gallery/demos/Comparison.tsx",
+  "test": "crates/ely-shadcn/tests/ui/comparison.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0159",
+  "name": "DiffViewer",
+  "zh": "差异对比",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/diff_viewer.rs",
+  "demo": "gallery/demos/DiffViewer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/diff_viewer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0160",
+  "name": "JsonViewer",
+  "zh": "JSON 查看器",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/json_viewer.rs",
+  "demo": "gallery/demos/JsonViewer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/json_viewer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0161",
+  "name": "LogViewer",
+  "zh": "日志查看器",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/log_viewer.rs",
+  "demo": "gallery/demos/LogViewer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/log_viewer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0162",
+  "name": "GanttChart",
+  "zh": "甘特图",
+  "group": "data",
+  "source": "crates/ely-shadcn/src/styled/gantt_chart.rs",
+  "demo": "gallery/demos/GanttChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/gantt_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0163",
+  "name": "NavBar",
+  "zh": "顶部导航栏",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/nav_bar.rs",
+  "demo": "gallery/demos/NavBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/nav_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0164",
+  "name": "SideBar",
+  "zh": "侧边栏",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/side_bar.rs",
+  "demo": "gallery/demos/SideBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/side_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0165",
+  "name": "TabBar",
+  "zh": "底部标签栏",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/tab_bar.rs",
+  "demo": "gallery/demos/TabBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tab_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0166",
+  "name": "Tabs",
+  "zh": "标签页",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/tabs.rs",
+  "demo": "gallery/demos/Tabs.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tabs.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0167",
+  "name": "Menu",
+  "zh": "菜单",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/menu.rs",
+  "demo": "gallery/demos/Menu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0168",
+  "name": "MenuBar",
+  "zh": "菜单栏",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/menu_bar.rs",
+  "demo": "gallery/demos/MenuBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/menu_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0169",
+  "name": "ContextMenu",
+  "zh": "右键菜单",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/menu.rs",
+  "demo": "gallery/demos/Menu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/menu.rs",
+  "aliasOf": {
+   "number": "0167",
+   "name": "Menu",
+   "variant": "context"
+  }
+ },
+ {
+  "number": "0170",
+  "name": "DropdownMenu",
+  "zh": "下拉菜单",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/dropdown_menu.rs",
+  "demo": "gallery/demos/DropdownMenu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dropdown_menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0171",
+  "name": "CommandPalette",
+  "zh": "命令面板",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/command_palette.rs",
+  "demo": "gallery/demos/CommandPalette.tsx",
+  "test": "crates/ely-shadcn/tests/ui/command_palette.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0172",
+  "name": "StepsNav",
+  "zh": "步骤条",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/steps_nav.rs",
+  "demo": "gallery/demos/StepsNav.tsx",
+  "test": "crates/ely-shadcn/tests/ui/steps_nav.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0173",
+  "name": "NavigationRail",
+  "zh": "导航轨",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/navigation_rail.rs",
+  "demo": "gallery/demos/NavigationRail.tsx",
+  "test": "crates/ely-shadcn/tests/ui/navigation_rail.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0174",
+  "name": "MegaMenu",
+  "zh": "大型菜单",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/mega_menu.rs",
+  "demo": "gallery/demos/MegaMenu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/mega_menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0175",
+  "name": "Toolbar",
+  "zh": "工具栏",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/toolbar.rs",
+  "demo": "gallery/demos/Toolbar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/toolbar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0176",
+  "name": "SegmentedNav",
+  "zh": "分段导航",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/segmented_nav.rs",
+  "demo": "gallery/demos/SegmentedNav.tsx",
+  "test": "crates/ely-shadcn/tests/ui/segmented_nav.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0177",
+  "name": "TableOfContents",
+  "zh": "目录",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/table_of_contents.rs",
+  "demo": "gallery/demos/TableOfContents.tsx",
+  "test": "crates/ely-shadcn/tests/ui/table_of_contents.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0178",
+  "name": "Spotlight",
+  "zh": "聚光搜索",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/spotlight.rs",
+  "demo": "gallery/demos/Spotlight.tsx",
+  "test": "crates/ely-shadcn/tests/ui/spotlight.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0179",
+  "name": "AppSwitcher",
+  "zh": "应用切换器",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/app_switcher.rs",
+  "demo": "gallery/demos/AppSwitcher.tsx",
+  "test": "crates/ely-shadcn/tests/ui/app_switcher.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0180",
+  "name": "HamburgerMenu",
+  "zh": "折叠菜单",
+  "group": "navigation",
+  "source": "crates/ely-shadcn/src/styled/hamburger_menu.rs",
+  "demo": "gallery/demos/HamburgerMenu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/hamburger_menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0181",
+  "name": "Dialog",
+  "zh": "对话框",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/dialog.rs",
+  "demo": "gallery/demos/Dialog.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dialog.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0182",
+  "name": "AlertDialog",
+  "zh": "确认对话框",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/alert_dialog.rs",
+  "demo": "gallery/demos/AlertDialog.tsx",
+  "test": "crates/ely-shadcn/tests/ui/alert_dialog.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0183",
+  "name": "Drawer",
+  "zh": "抽屉",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/drawer.rs",
+  "demo": "gallery/demos/Drawer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/drawer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0184",
+  "name": "Sheet",
+  "zh": "底部面板",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/drawer.rs",
+  "demo": "gallery/demos/Drawer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/drawer.rs",
+  "aliasOf": {
+   "number": "0183",
+   "name": "Drawer",
+   "variant": "bottom"
+  }
+ },
+ {
+  "number": "0185",
+  "name": "ActionSheet",
+  "zh": "操作表",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/action_sheet.rs",
+  "demo": "gallery/demos/ActionSheet.tsx",
+  "test": "crates/ely-shadcn/tests/ui/action_sheet.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0186",
+  "name": "Popover",
+  "zh": "弹出框",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/popover.rs",
+  "demo": "gallery/demos/Popover.tsx",
+  "test": "crates/ely-shadcn/tests/ui/popover.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0187",
+  "name": "HoverCard",
+  "zh": "悬停卡片",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/hover_card.rs",
+  "demo": "gallery/demos/HoverCard.tsx",
+  "test": "crates/ely-shadcn/tests/ui/hover_card.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0188",
+  "name": "Lightbox",
+  "zh": "灯箱",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/lightbox.rs",
+  "demo": "gallery/demos/Lightbox.tsx",
+  "test": "crates/ely-shadcn/tests/ui/lightbox.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0189",
+  "name": "FullscreenModal",
+  "zh": "全屏模态",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/fullscreen_modal.rs",
+  "demo": "gallery/demos/FullscreenModal.tsx",
+  "test": "crates/ely-shadcn/tests/ui/fullscreen_modal.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0190",
+  "name": "Notification",
+  "zh": "通知",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/notification.rs",
+  "demo": "gallery/demos/Notification.tsx",
+  "test": "crates/ely-shadcn/tests/ui/notification.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0191",
+  "name": "NotificationCenter",
+  "zh": "通知中心",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/notification_center.rs",
+  "demo": "gallery/demos/NotificationCenter.tsx",
+  "test": "crates/ely-shadcn/tests/ui/notification_center.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0192",
+  "name": "Banner",
+  "zh": "横幅",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/banner.rs",
+  "demo": "gallery/demos/Banner.tsx",
+  "test": "crates/ely-shadcn/tests/ui/banner.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0193",
+  "name": "Snackbar",
+  "zh": "底部提示条",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/toast.rs",
+  "demo": "gallery/demos/Toast.tsx",
+  "test": "crates/ely-shadcn/tests/ui/toast.rs",
+  "aliasOf": {
+   "number": "0082",
+   "name": "Toast",
+   "variant": "snack"
+  }
+ },
+ {
+  "number": "0194",
+  "name": "Coachmark",
+  "zh": "新手引导",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/coachmark.rs",
+  "demo": "gallery/demos/Coachmark.tsx",
+  "test": "crates/ely-shadcn/tests/ui/coachmark.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0195",
+  "name": "Tour",
+  "zh": "产品导览",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/tour.rs",
+  "demo": "gallery/demos/Tour.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tour.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0196",
+  "name": "Callout",
+  "zh": "标注气泡",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/callout.rs",
+  "demo": "gallery/demos/Callout.tsx",
+  "test": "crates/ely-shadcn/tests/ui/callout.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0197",
+  "name": "InlineConfirm",
+  "zh": "行内确认",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/inline_confirm.rs",
+  "demo": "gallery/demos/InlineConfirm.tsx",
+  "test": "crates/ely-shadcn/tests/ui/inline_confirm.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0198",
+  "name": "Overlay",
+  "zh": "遮罩层",
+  "group": "overlays",
+  "source": "crates/ely-shadcn/src/styled/overlay.rs",
+  "demo": "gallery/demos/Overlay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/overlay.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0199",
+  "name": "Calendar",
+  "zh": "日历",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/calendar.rs",
+  "demo": "gallery/demos/Calendar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/calendar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0200",
+  "name": "DatePicker",
+  "zh": "日期选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/date_picker.rs",
+  "demo": "gallery/demos/DatePicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/date_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0201",
+  "name": "DateRangePicker",
+  "zh": "日期范围选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/date_picker.rs",
+  "demo": "gallery/demos/DatePicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/date_picker.rs",
+  "aliasOf": {
+   "number": "0200",
+   "name": "DatePicker",
+   "variant": "range"
+  }
+ },
+ {
+  "number": "0202",
+  "name": "TimePicker",
+  "zh": "时间选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/time_picker.rs",
+  "demo": "gallery/demos/TimePicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/time_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0203",
+  "name": "DateTimePicker",
+  "zh": "日期时间选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/date_picker.rs",
+  "demo": "gallery/demos/DatePicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/date_picker.rs",
+  "aliasOf": {
+   "number": "0200",
+   "name": "DatePicker",
+   "variant": "time"
+  }
+ },
+ {
+  "number": "0204",
+  "name": "MonthPicker",
+  "zh": "月份选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/month_picker.rs",
+  "demo": "gallery/demos/MonthPicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/month_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0205",
+  "name": "YearPicker",
+  "zh": "年份选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/month_picker.rs",
+  "demo": "gallery/demos/MonthPicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/month_picker.rs",
+  "aliasOf": {
+   "number": "0204",
+   "name": "MonthPicker",
+   "variant": "year"
+  }
+ },
+ {
+  "number": "0206",
+  "name": "WeekView",
+  "zh": "周视图",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/week_view.rs",
+  "demo": "gallery/demos/WeekView.tsx",
+  "test": "crates/ely-shadcn/tests/ui/week_view.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0207",
+  "name": "DayView",
+  "zh": "日视图",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/week_view.rs",
+  "demo": "gallery/demos/WeekView.tsx",
+  "test": "crates/ely-shadcn/tests/ui/week_view.rs",
+  "aliasOf": {
+   "number": "0206",
+   "name": "WeekView",
+   "variant": "day"
+  }
+ },
+ {
+  "number": "0208",
+  "name": "AgendaView",
+  "zh": "日程列表",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/agenda_view.rs",
+  "demo": "gallery/demos/AgendaView.tsx",
+  "test": "crates/ely-shadcn/tests/ui/agenda_view.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0209",
+  "name": "TimezonePicker",
+  "zh": "时区选择",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/timezone_picker.rs",
+  "demo": "gallery/demos/TimezonePicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/timezone_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0210",
+  "name": "Countdown",
+  "zh": "倒计时",
+  "group": "datetime",
+  "source": "crates/ely-shadcn/src/styled/countdown.rs",
+  "demo": "gallery/demos/Countdown.tsx",
+  "test": "crates/ely-shadcn/tests/ui/countdown.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0211",
+  "name": "LineChart",
+  "zh": "折线图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/line_chart.rs",
+  "demo": "gallery/demos/LineChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/line_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0212",
+  "name": "AreaChart",
+  "zh": "面积图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/line_chart.rs",
+  "demo": "gallery/demos/LineChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/line_chart.rs",
+  "aliasOf": {
+   "number": "0211",
+   "name": "LineChart",
+   "variant": "area"
+  }
+ },
+ {
+  "number": "0213",
+  "name": "BarChart",
+  "zh": "柱状图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/bar_chart.rs",
+  "demo": "gallery/demos/BarChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/bar_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0214",
+  "name": "StackedBarChart",
+  "zh": "堆叠柱状图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/bar_chart.rs",
+  "demo": "gallery/demos/BarChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/bar_chart.rs",
+  "aliasOf": {
+   "number": "0213",
+   "name": "BarChart",
+   "variant": "stacked"
+  }
+ },
+ {
+  "number": "0215",
+  "name": "PieChart",
+  "zh": "饼图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/pie_chart.rs",
+  "demo": "gallery/demos/PieChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pie_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0216",
+  "name": "DonutChart",
+  "zh": "环形图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/pie_chart.rs",
+  "demo": "gallery/demos/PieChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pie_chart.rs",
+  "aliasOf": {
+   "number": "0215",
+   "name": "PieChart",
+   "variant": "donut"
+  }
+ },
+ {
+  "number": "0217",
+  "name": "ScatterChart",
+  "zh": "散点图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/scatter_chart.rs",
+  "demo": "gallery/demos/ScatterChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/scatter_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0218",
+  "name": "BubbleChart",
+  "zh": "气泡图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/scatter_chart.rs",
+  "demo": "gallery/demos/ScatterChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/scatter_chart.rs",
+  "aliasOf": {
+   "number": "0217",
+   "name": "ScatterChart",
+   "variant": "bubble"
+  }
+ },
+ {
+  "number": "0219",
+  "name": "Heatmap",
+  "zh": "热力图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/heatmap.rs",
+  "demo": "gallery/demos/Heatmap.tsx",
+  "test": "crates/ely-shadcn/tests/ui/heatmap.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0220",
+  "name": "RadarChart",
+  "zh": "雷达图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/radar_chart.rs",
+  "demo": "gallery/demos/RadarChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/radar_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0221",
+  "name": "Sparkline",
+  "zh": "迷你趋势线",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/sparkline.rs",
+  "demo": "gallery/demos/Sparkline.tsx",
+  "test": "crates/ely-shadcn/tests/ui/sparkline.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0222",
+  "name": "Histogram",
+  "zh": "直方图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/bar_chart.rs",
+  "demo": "gallery/demos/BarChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/bar_chart.rs",
+  "aliasOf": {
+   "number": "0213",
+   "name": "BarChart",
+   "variant": "histogram"
+  }
+ },
+ {
+  "number": "0223",
+  "name": "BoxPlot",
+  "zh": "箱线图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/box_plot.rs",
+  "demo": "gallery/demos/BoxPlot.tsx",
+  "test": "crates/ely-shadcn/tests/ui/box_plot.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0224",
+  "name": "CandlestickChart",
+  "zh": "K 线图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/candlestick_chart.rs",
+  "demo": "gallery/demos/CandlestickChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/candlestick_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0225",
+  "name": "Treemap",
+  "zh": "矩形树图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/treemap.rs",
+  "demo": "gallery/demos/Treemap.tsx",
+  "test": "crates/ely-shadcn/tests/ui/treemap.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0226",
+  "name": "SankeyChart",
+  "zh": "桑基图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/sankey_chart.rs",
+  "demo": "gallery/demos/SankeyChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/sankey_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0227",
+  "name": "FunnelChart",
+  "zh": "漏斗图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/funnel_chart.rs",
+  "demo": "gallery/demos/FunnelChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/funnel_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0228",
+  "name": "GaugeChart",
+  "zh": "仪表盘图",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/gauge_chart.rs",
+  "demo": "gallery/demos/GaugeChart.tsx",
+  "test": "crates/ely-shadcn/tests/ui/gauge_chart.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0229",
+  "name": "ChartLegend",
+  "zh": "图例",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/chart_legend.rs",
+  "demo": "gallery/demos/ChartLegend.tsx",
+  "test": "crates/ely-shadcn/tests/ui/chart_legend.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0230",
+  "name": "ChartTooltip",
+  "zh": "图表提示",
+  "group": "charts",
+  "source": "crates/ely-shadcn/src/styled/chart_tooltip.rs",
+  "demo": "gallery/demos/ChartTooltip.tsx",
+  "test": "crates/ely-shadcn/tests/ui/chart_tooltip.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0231",
+  "name": "AudioPlayer",
+  "zh": "音频播放器",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/audio_player.rs",
+  "demo": "gallery/demos/AudioPlayer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/audio_player.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0232",
+  "name": "VideoPlayer",
+  "zh": "视频播放器",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/video_player.rs",
+  "demo": "gallery/demos/VideoPlayer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/video_player.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0233",
+  "name": "MiniPlayer",
+  "zh": "迷你播放器",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/mini_player.rs",
+  "demo": "gallery/demos/MiniPlayer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/mini_player.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0234",
+  "name": "Playlist",
+  "zh": "播放列表",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/playlist.rs",
+  "demo": "gallery/demos/Playlist.tsx",
+  "test": "crates/ely-shadcn/tests/ui/playlist.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0235",
+  "name": "Carousel",
+  "zh": "轮播",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/carousel.rs",
+  "demo": "gallery/demos/Carousel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/carousel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0236",
+  "name": "ImageGallery",
+  "zh": "图片画廊",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/image_gallery.rs",
+  "demo": "gallery/demos/ImageGallery.tsx",
+  "test": "crates/ely-shadcn/tests/ui/image_gallery.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0237",
+  "name": "ImageCropper",
+  "zh": "图片裁剪",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/image_cropper.rs",
+  "demo": "gallery/demos/ImageCropper.tsx",
+  "test": "crates/ely-shadcn/tests/ui/image_cropper.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0238",
+  "name": "ImageCompare",
+  "zh": "图片对比滑块",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/image_compare.rs",
+  "demo": "gallery/demos/ImageCompare.tsx",
+  "test": "crates/ely-shadcn/tests/ui/image_compare.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0239",
+  "name": "VolumeControl",
+  "zh": "音量控制",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/volume_control.rs",
+  "demo": "gallery/demos/VolumeControl.tsx",
+  "test": "crates/ely-shadcn/tests/ui/volume_control.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0240",
+  "name": "PlaybackSpeed",
+  "zh": "倍速选择",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/playback_speed.rs",
+  "demo": "gallery/demos/PlaybackSpeed.tsx",
+  "test": "crates/ely-shadcn/tests/ui/playback_speed.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0241",
+  "name": "SubtitleTrack",
+  "zh": "字幕轨",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/subtitle_track.rs",
+  "demo": "gallery/demos/SubtitleTrack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/subtitle_track.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0242",
+  "name": "Scrubber",
+  "zh": "进度拖动条",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/scrubber.rs",
+  "demo": "gallery/demos/Scrubber.tsx",
+  "test": "crates/ely-shadcn/tests/ui/scrubber.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0243",
+  "name": "MediaControls",
+  "zh": "媒体控制条",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/media_controls.rs",
+  "demo": "gallery/demos/MediaControls.tsx",
+  "test": "crates/ely-shadcn/tests/ui/media_controls.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0244",
+  "name": "CameraCapture",
+  "zh": "拍摄取景",
+  "group": "playback",
+  "source": "crates/ely-shadcn/src/styled/camera_capture.rs",
+  "demo": "gallery/demos/CameraCapture.tsx",
+  "test": "crates/ely-shadcn/tests/ui/camera_capture.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0245",
+  "name": "FileUpload",
+  "zh": "文件上传",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/file_upload.rs",
+  "demo": "gallery/demos/FileUpload.tsx",
+  "test": "crates/ely-shadcn/tests/ui/file_upload.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0246",
+  "name": "Dropzone",
+  "zh": "拖放区",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/dropzone.rs",
+  "demo": "gallery/demos/Dropzone.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dropzone.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0247",
+  "name": "FileList",
+  "zh": "文件列表",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/file_list.rs",
+  "demo": "gallery/demos/FileList.tsx",
+  "test": "crates/ely-shadcn/tests/ui/file_list.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0248",
+  "name": "FileCard",
+  "zh": "文件卡片",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/file_card.rs",
+  "demo": "gallery/demos/FileCard.tsx",
+  "test": "crates/ely-shadcn/tests/ui/file_card.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0249",
+  "name": "UploadProgress",
+  "zh": "上传进度",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/upload_progress.rs",
+  "demo": "gallery/demos/UploadProgress.tsx",
+  "test": "crates/ely-shadcn/tests/ui/upload_progress.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0250",
+  "name": "FileBrowser",
+  "zh": "文件浏览器",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/file_browser.rs",
+  "demo": "gallery/demos/FileBrowser.tsx",
+  "test": "crates/ely-shadcn/tests/ui/file_browser.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0251",
+  "name": "FilePreview",
+  "zh": "文件预览",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/file_preview.rs",
+  "demo": "gallery/demos/FilePreview.tsx",
+  "test": "crates/ely-shadcn/tests/ui/file_preview.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0252",
+  "name": "PdfViewer",
+  "zh": "PDF 查看器",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/pdf_viewer.rs",
+  "demo": "gallery/demos/PdfViewer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pdf_viewer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0253",
+  "name": "ImageUploader",
+  "zh": "图片上传",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/image_uploader.rs",
+  "demo": "gallery/demos/ImageUploader.tsx",
+  "test": "crates/ely-shadcn/tests/ui/image_uploader.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0254",
+  "name": "AttachmentBar",
+  "zh": "附件栏",
+  "group": "files",
+  "source": "crates/ely-shadcn/src/styled/attachment_bar.rs",
+  "demo": "gallery/demos/AttachmentBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/attachment_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0255",
+  "name": "RichTextEditor",
+  "zh": "富文本编辑器",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/rich_text_editor.rs",
+  "demo": "gallery/demos/RichTextEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/rich_text_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0256",
+  "name": "MarkdownEditor",
+  "zh": "Markdown 编辑器",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/markdown_editor.rs",
+  "demo": "gallery/demos/MarkdownEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/markdown_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0257",
+  "name": "CodeEditor",
+  "zh": "代码编辑器",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/code_editor.rs",
+  "demo": "gallery/demos/CodeEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/code_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0258",
+  "name": "MentionInput",
+  "zh": "提及输入",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/mention_input.rs",
+  "demo": "gallery/demos/MentionInput.tsx",
+  "test": "crates/ely-shadcn/tests/ui/mention_input.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0259",
+  "name": "EmojiPicker",
+  "zh": "表情选择",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/emoji_picker.rs",
+  "demo": "gallery/demos/EmojiPicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/emoji_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0260",
+  "name": "ColorPicker",
+  "zh": "颜色选择器",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/color_picker.rs",
+  "demo": "gallery/demos/ColorPicker.tsx",
+  "test": "crates/ely-shadcn/tests/ui/color_picker.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0261",
+  "name": "CurveEditor",
+  "zh": "曲线编辑器",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/curve_editor.rs",
+  "demo": "gallery/demos/CurveEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/curve_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0262",
+  "name": "FormulaInput",
+  "zh": "公式输入",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/formula_input.rs",
+  "demo": "gallery/demos/FormulaInput.tsx",
+  "test": "crates/ely-shadcn/tests/ui/formula_input.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0263",
+  "name": "SlashMenu",
+  "zh": "斜杠命令菜单",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/slash_menu.rs",
+  "demo": "gallery/demos/SlashMenu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/slash_menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0264",
+  "name": "FindReplace",
+  "zh": "查找替换",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/find_replace.rs",
+  "demo": "gallery/demos/FindReplace.tsx",
+  "test": "crates/ely-shadcn/tests/ui/find_replace.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0265",
+  "name": "WhiteboardCanvas",
+  "zh": "白板画布",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/whiteboard_canvas.rs",
+  "demo": "gallery/demos/WhiteboardCanvas.tsx",
+  "test": "crates/ely-shadcn/tests/ui/whiteboard_canvas.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0266",
+  "name": "NodeEditor",
+  "zh": "节点编辑器",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/node_editor.rs",
+  "demo": "gallery/demos/NodeEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/node_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0267",
+  "name": "SpreadsheetGrid",
+  "zh": "电子表格网格",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/spreadsheet_grid.rs",
+  "demo": "gallery/demos/SpreadsheetGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/spreadsheet_grid.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0268",
+  "name": "TerminalView",
+  "zh": "终端视图",
+  "group": "editors",
+  "source": "crates/ely-shadcn/src/styled/terminal_view.rs",
+  "demo": "gallery/demos/TerminalView.tsx",
+  "test": "crates/ely-shadcn/tests/ui/terminal_view.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0269",
+  "name": "ChatThread",
+  "zh": "会话消息流",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/chat_thread.rs",
+  "demo": "gallery/demos/ChatThread.tsx",
+  "test": "crates/ely-shadcn/tests/ui/chat_thread.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0270",
+  "name": "MessageBubble",
+  "zh": "消息气泡",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/message_bubble.rs",
+  "demo": "gallery/demos/MessageBubble.tsx",
+  "test": "crates/ely-shadcn/tests/ui/message_bubble.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0271",
+  "name": "Composer",
+  "zh": "消息输入框",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/composer.rs",
+  "demo": "gallery/demos/Composer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/composer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0272",
+  "name": "ConversationList",
+  "zh": "会话列表",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/conversation_list.rs",
+  "demo": "gallery/demos/ConversationList.tsx",
+  "test": "crates/ely-shadcn/tests/ui/conversation_list.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0273",
+  "name": "TypingIndicator",
+  "zh": "输入中指示",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/typing_indicator.rs",
+  "demo": "gallery/demos/TypingIndicator.tsx",
+  "test": "crates/ely-shadcn/tests/ui/typing_indicator.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0274",
+  "name": "CommentThread",
+  "zh": "评论串",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/comment_thread.rs",
+  "demo": "gallery/demos/CommentThread.tsx",
+  "test": "crates/ely-shadcn/tests/ui/comment_thread.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0275",
+  "name": "ReactionBar",
+  "zh": "表情回应",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/reaction_bar.rs",
+  "demo": "gallery/demos/ReactionBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/reaction_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0276",
+  "name": "PresenceAvatars",
+  "zh": "在线头像",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/presence_avatars.rs",
+  "demo": "gallery/demos/PresenceAvatars.tsx",
+  "test": "crates/ely-shadcn/tests/ui/presence_avatars.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0277",
+  "name": "ShareSheet",
+  "zh": "分享面板",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/share_sheet.rs",
+  "demo": "gallery/demos/ShareSheet.tsx",
+  "test": "crates/ely-shadcn/tests/ui/share_sheet.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0278",
+  "name": "InviteDialog",
+  "zh": "邀请对话框",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/invite_dialog.rs",
+  "demo": "gallery/demos/InviteDialog.tsx",
+  "test": "crates/ely-shadcn/tests/ui/invite_dialog.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0279",
+  "name": "ActivityLog",
+  "zh": "动态记录",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/activity_log.rs",
+  "demo": "gallery/demos/ActivityLog.tsx",
+  "test": "crates/ely-shadcn/tests/ui/activity_log.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0280",
+  "name": "CallControls",
+  "zh": "通话控制条",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/call_controls.rs",
+  "demo": "gallery/demos/CallControls.tsx",
+  "test": "crates/ely-shadcn/tests/ui/call_controls.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0281",
+  "name": "VideoGrid",
+  "zh": "视频宫格",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/video_grid.rs",
+  "demo": "gallery/demos/VideoGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/video_grid.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0282",
+  "name": "UserCard",
+  "zh": "用户卡片",
+  "group": "communication",
+  "source": "crates/ely-shadcn/src/styled/user_card.rs",
+  "demo": "gallery/demos/UserCard.tsx",
+  "test": "crates/ely-shadcn/tests/ui/user_card.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0283",
+  "name": "WindowTitleBar",
+  "zh": "窗口标题栏",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/window_title_bar.rs",
+  "demo": "gallery/demos/WindowTitleBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/window_title_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0284",
+  "name": "WindowControls",
+  "zh": "窗口控制按钮",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/window_controls.rs",
+  "demo": "gallery/demos/WindowControls.tsx",
+  "test": "crates/ely-shadcn/tests/ui/window_controls.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0285",
+  "name": "StatusBar",
+  "zh": "状态栏",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/status_bar.rs",
+  "demo": "gallery/demos/StatusBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/status_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0286",
+  "name": "SplitPane",
+  "zh": "分栏",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/split_pane.rs",
+  "demo": "gallery/demos/SplitPane.tsx",
+  "test": "crates/ely-shadcn/tests/ui/split_pane.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0287",
+  "name": "DockLayout",
+  "zh": "停靠布局",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/dock_layout.rs",
+  "demo": "gallery/demos/DockLayout.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dock_layout.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0288",
+  "name": "TabbedDocument",
+  "zh": "多文档标签",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/tabbed_document.rs",
+  "demo": "gallery/demos/TabbedDocument.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tabbed_document.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0289",
+  "name": "Inspector",
+  "zh": "检查器面板",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/inspector.rs",
+  "demo": "gallery/demos/Inspector.tsx",
+  "test": "crates/ely-shadcn/tests/ui/inspector.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0290",
+  "name": "TrayMenu",
+  "zh": "托盘菜单",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/tray_menu.rs",
+  "demo": "gallery/demos/TrayMenu.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tray_menu.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0291",
+  "name": "KeyboardShortcutHelp",
+  "zh": "快捷键面板",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/keyboard_shortcut_help.rs",
+  "demo": "gallery/demos/KeyboardShortcutHelp.tsx",
+  "test": "crates/ely-shadcn/tests/ui/keyboard_shortcut_help.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0292",
+  "name": "PreferencesWindow",
+  "zh": "偏好设置窗口",
+  "group": "desktop",
+  "source": "crates/ely-shadcn/src/styled/preferences_window.rs",
+  "demo": "gallery/demos/PreferencesWindow.tsx",
+  "test": "crates/ely-shadcn/tests/ui/preferences_window.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0293",
+  "name": "PullToRefresh",
+  "zh": "下拉刷新",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/pull_to_refresh.rs",
+  "demo": "gallery/demos/PullToRefresh.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pull_to_refresh.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0294",
+  "name": "SwipeActions",
+  "zh": "滑动操作",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/swipe_actions.rs",
+  "demo": "gallery/demos/SwipeActions.tsx",
+  "test": "crates/ely-shadcn/tests/ui/swipe_actions.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0295",
+  "name": "LargeTitleHeader",
+  "zh": "大标题头部",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/large_title_header.rs",
+  "demo": "gallery/demos/LargeTitleHeader.tsx",
+  "test": "crates/ely-shadcn/tests/ui/large_title_header.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0296",
+  "name": "InfiniteScroll",
+  "zh": "无限滚动",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/infinite_scroll.rs",
+  "demo": "gallery/demos/InfiniteScroll.tsx",
+  "test": "crates/ely-shadcn/tests/ui/infinite_scroll.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0297",
+  "name": "PickerWheel",
+  "zh": "滚轮选择器",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/picker_wheel.rs",
+  "demo": "gallery/demos/PickerWheel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/picker_wheel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0298",
+  "name": "KeyboardToolbar",
+  "zh": "键盘工具栏",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/keyboard_toolbar.rs",
+  "demo": "gallery/demos/KeyboardToolbar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/keyboard_toolbar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0299",
+  "name": "StickyHeader",
+  "zh": "吸顶头部",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/sticky_header.rs",
+  "demo": "gallery/demos/StickyHeader.tsx",
+  "test": "crates/ely-shadcn/tests/ui/sticky_header.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0300",
+  "name": "OnboardingPager",
+  "zh": "引导页",
+  "group": "mobile",
+  "source": "crates/ely-shadcn/src/styled/onboarding_pager.rs",
+  "demo": "gallery/demos/OnboardingPager.tsx",
+  "test": "crates/ely-shadcn/tests/ui/onboarding_pager.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0301",
+  "name": "Knob",
+  "zh": "旋钮",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/knob.rs",
+  "demo": "gallery/demos/Knob.tsx",
+  "test": "crates/ely-shadcn/tests/ui/knob.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0302",
+  "name": "EndlessEncoder",
+  "zh": "无限编码器",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/endless_encoder.rs",
+  "demo": "gallery/demos/EndlessEncoder.tsx",
+  "test": "crates/ely-shadcn/tests/ui/endless_encoder.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0303",
+  "name": "SteppedKnob",
+  "zh": "档位旋钮",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/stepped_knob.rs",
+  "demo": "gallery/demos/SteppedKnob.tsx",
+  "test": "crates/ely-shadcn/tests/ui/stepped_knob.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0304",
+  "name": "DualKnob",
+  "zh": "双层旋钮",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/dual_knob.rs",
+  "demo": "gallery/demos/DualKnob.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dual_knob.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0305",
+  "name": "Fader",
+  "zh": "推子",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/fader.rs",
+  "demo": "gallery/demos/Fader.tsx",
+  "test": "crates/ely-shadcn/tests/ui/fader.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0306",
+  "name": "Crossfader",
+  "zh": "交叉推子",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/crossfader.rs",
+  "demo": "gallery/demos/Crossfader.tsx",
+  "test": "crates/ely-shadcn/tests/ui/crossfader.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0307",
+  "name": "FaderBank",
+  "zh": "推子组",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/fader_bank.rs",
+  "demo": "gallery/demos/FaderBank.tsx",
+  "test": "crates/ely-shadcn/tests/ui/fader_bank.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0308",
+  "name": "JogWheel",
+  "zh": "飞梭轮",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/jog_wheel.rs",
+  "demo": "gallery/demos/JogWheel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/jog_wheel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0309",
+  "name": "TouchStrip",
+  "zh": "触控条",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/touch_strip.rs",
+  "demo": "gallery/demos/TouchStrip.tsx",
+  "test": "crates/ely-shadcn/tests/ui/touch_strip.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0310",
+  "name": "XYPad",
+  "zh": "XY 控制板",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/xy_pad.rs",
+  "demo": "gallery/demos/XYPad.tsx",
+  "test": "crates/ely-shadcn/tests/ui/xy_pad.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0311",
+  "name": "ToggleLever",
+  "zh": "拨杆开关",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/toggle_lever.rs",
+  "demo": "gallery/demos/ToggleLever.tsx",
+  "test": "crates/ely-shadcn/tests/ui/toggle_lever.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0312",
+  "name": "PushEncoder",
+  "zh": "按压编码器",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/push_encoder.rs",
+  "demo": "gallery/demos/PushEncoder.tsx",
+  "test": "crates/ely-shadcn/tests/ui/push_encoder.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0313",
+  "name": "DrumPad",
+  "zh": "打击垫",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/drum_pad.rs",
+  "demo": "gallery/demos/DrumPad.tsx",
+  "test": "crates/ely-shadcn/tests/ui/drum_pad.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0314",
+  "name": "PadGrid",
+  "zh": "网格打击垫",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/pad_grid.rs",
+  "demo": "gallery/demos/PadGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pad_grid.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0315",
+  "name": "TransportKey",
+  "zh": "走带按键",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/transport_key.rs",
+  "demo": "gallery/demos/TransportKey.tsx",
+  "test": "crates/ely-shadcn/tests/ui/transport_key.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0316",
+  "name": "ShiftKey",
+  "zh": "功能修饰键",
+  "group": "controls",
+  "source": "crates/ely-shadcn/src/styled/shift_key.rs",
+  "demo": "gallery/demos/ShiftKey.tsx",
+  "test": "crates/ely-shadcn/tests/ui/shift_key.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0317",
+  "name": "SegmentDisplay",
+  "zh": "七段数码显示",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/segment_display.rs",
+  "demo": "gallery/demos/SegmentDisplay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/segment_display.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0318",
+  "name": "DotMatrixDisplay",
+  "zh": "点阵屏",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/dot_matrix_display.rs",
+  "demo": "gallery/demos/DotMatrixDisplay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/dot_matrix_display.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0319",
+  "name": "LcdReadout",
+  "zh": "LCD 读数屏",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/lcd_readout.rs",
+  "demo": "gallery/demos/LcdReadout.tsx",
+  "test": "crates/ely-shadcn/tests/ui/lcd_readout.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0320",
+  "name": "VuMeter",
+  "zh": "VU 电平表",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/vu_meter.rs",
+  "demo": "gallery/demos/VuMeter.tsx",
+  "test": "crates/ely-shadcn/tests/ui/vu_meter.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0321",
+  "name": "PeakMeter",
+  "zh": "峰值电平表",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/peak_meter.rs",
+  "demo": "gallery/demos/PeakMeter.tsx",
+  "test": "crates/ely-shadcn/tests/ui/peak_meter.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0322",
+  "name": "LedBar",
+  "zh": "LED 灯条",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/led_bar.rs",
+  "demo": "gallery/demos/LedBar.tsx",
+  "test": "crates/ely-shadcn/tests/ui/led_bar.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0323",
+  "name": "LedRing",
+  "zh": "LED 环",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/led_ring.rs",
+  "demo": "gallery/demos/LedRing.tsx",
+  "test": "crates/ely-shadcn/tests/ui/led_ring.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0324",
+  "name": "AnalogGauge",
+  "zh": "指针表",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/analog_gauge.rs",
+  "demo": "gallery/demos/AnalogGauge.tsx",
+  "test": "crates/ely-shadcn/tests/ui/analog_gauge.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0325",
+  "name": "TapeCounter",
+  "zh": "磁带计数器",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/tape_counter.rs",
+  "demo": "gallery/demos/TapeCounter.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tape_counter.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0326",
+  "name": "BpmDisplay",
+  "zh": "BPM 显示",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/bpm_display.rs",
+  "demo": "gallery/demos/BpmDisplay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/bpm_display.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0327",
+  "name": "BatteryGauge",
+  "zh": "电量格",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/battery_gauge.rs",
+  "demo": "gallery/demos/BatteryGauge.tsx",
+  "test": "crates/ely-shadcn/tests/ui/battery_gauge.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0328",
+  "name": "SignalBars",
+  "zh": "信号格",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/signal_bars.rs",
+  "demo": "gallery/demos/SignalBars.tsx",
+  "test": "crates/ely-shadcn/tests/ui/signal_bars.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0329",
+  "name": "ClockDisplay",
+  "zh": "时钟显示",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/clock_display.rs",
+  "demo": "gallery/demos/ClockDisplay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/clock_display.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0330",
+  "name": "ParameterReadout",
+  "zh": "参数读数",
+  "group": "displays",
+  "source": "crates/ely-shadcn/src/styled/parameter_readout.rs",
+  "demo": "gallery/demos/ParameterReadout.tsx",
+  "test": "crates/ely-shadcn/tests/ui/parameter_readout.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0331",
+  "name": "StepSequencer",
+  "zh": "步进音序器",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/step_sequencer.rs",
+  "demo": "gallery/demos/StepSequencer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/step_sequencer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0332",
+  "name": "PianoRoll",
+  "zh": "钢琴卷帘",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/piano_roll.rs",
+  "demo": "gallery/demos/PianoRoll.tsx",
+  "test": "crates/ely-shadcn/tests/ui/piano_roll.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0333",
+  "name": "Keyboard",
+  "zh": "琴键键盘",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/keyboard.rs",
+  "demo": "gallery/demos/Keyboard.tsx",
+  "test": "crates/ely-shadcn/tests/ui/keyboard.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0334",
+  "name": "PatternGrid",
+  "zh": "乐句网格",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/pattern_grid.rs",
+  "demo": "gallery/demos/PatternGrid.tsx",
+  "test": "crates/ely-shadcn/tests/ui/pattern_grid.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0335",
+  "name": "ArpeggiatorPanel",
+  "zh": "琶音器面板",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/arpeggiator_panel.rs",
+  "demo": "gallery/demos/ArpeggiatorPanel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/arpeggiator_panel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0336",
+  "name": "TempoTap",
+  "zh": "敲击测速",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/tempo_tap.rs",
+  "demo": "gallery/demos/TempoTap.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tempo_tap.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0337",
+  "name": "Metronome",
+  "zh": "节拍器",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/metronome.rs",
+  "demo": "gallery/demos/Metronome.tsx",
+  "test": "crates/ely-shadcn/tests/ui/metronome.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0338",
+  "name": "SwingControl",
+  "zh": "律动摇摆控制",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/swing_control.rs",
+  "demo": "gallery/demos/SwingControl.tsx",
+  "test": "crates/ely-shadcn/tests/ui/swing_control.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0339",
+  "name": "ChordPad",
+  "zh": "和弦板",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/chord_pad.rs",
+  "demo": "gallery/demos/ChordPad.tsx",
+  "test": "crates/ely-shadcn/tests/ui/chord_pad.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0340",
+  "name": "ClipLauncher",
+  "zh": "片段启动器",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/clip_launcher.rs",
+  "demo": "gallery/demos/ClipLauncher.tsx",
+  "test": "crates/ely-shadcn/tests/ui/clip_launcher.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0341",
+  "name": "LoopBrace",
+  "zh": "循环区间",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/loop_brace.rs",
+  "demo": "gallery/demos/LoopBrace.tsx",
+  "test": "crates/ely-shadcn/tests/ui/loop_brace.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0342",
+  "name": "SongArranger",
+  "zh": "编曲轨道",
+  "group": "sequencing",
+  "source": "crates/ely-shadcn/src/styled/song_arranger.rs",
+  "demo": "gallery/demos/SongArranger.tsx",
+  "test": "crates/ely-shadcn/tests/ui/song_arranger.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0343",
+  "name": "Waveform",
+  "zh": "波形",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/waveform.rs",
+  "demo": "gallery/demos/Waveform.tsx",
+  "test": "crates/ely-shadcn/tests/ui/waveform.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0344",
+  "name": "Oscilloscope",
+  "zh": "示波器",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/oscilloscope.rs",
+  "demo": "gallery/demos/Oscilloscope.tsx",
+  "test": "crates/ely-shadcn/tests/ui/oscilloscope.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0345",
+  "name": "SpectrumAnalyzer",
+  "zh": "频谱分析",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/spectrum_analyzer.rs",
+  "demo": "gallery/demos/SpectrumAnalyzer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/spectrum_analyzer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0346",
+  "name": "EnvelopeEditor",
+  "zh": "包络编辑器",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/envelope_editor.rs",
+  "demo": "gallery/demos/EnvelopeEditor.tsx",
+  "test": "crates/ely-shadcn/tests/ui/envelope_editor.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0347",
+  "name": "LfoShape",
+  "zh": "LFO 波形",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/lfo_shape.rs",
+  "demo": "gallery/demos/LfoShape.tsx",
+  "test": "crates/ely-shadcn/tests/ui/lfo_shape.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0348",
+  "name": "FilterCurve",
+  "zh": "滤波曲线",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/filter_curve.rs",
+  "demo": "gallery/demos/FilterCurve.tsx",
+  "test": "crates/ely-shadcn/tests/ui/filter_curve.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0349",
+  "name": "EqCurve",
+  "zh": "均衡曲线",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/eq_curve.rs",
+  "demo": "gallery/demos/EqCurve.tsx",
+  "test": "crates/ely-shadcn/tests/ui/eq_curve.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0350",
+  "name": "Goniometer",
+  "zh": "相位仪",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/goniometer.rs",
+  "demo": "gallery/demos/Goniometer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/goniometer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0351",
+  "name": "SampleSlicer",
+  "zh": "采样切片",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/sample_slicer.rs",
+  "demo": "gallery/demos/SampleSlicer.tsx",
+  "test": "crates/ely-shadcn/tests/ui/sample_slicer.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0352",
+  "name": "TapeReel",
+  "zh": "磁带卷轴",
+  "group": "signal",
+  "source": "crates/ely-shadcn/src/styled/tape_reel.rs",
+  "demo": "gallery/demos/TapeReel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/tape_reel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0353",
+  "name": "DevicePanel",
+  "zh": "设备面板",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/device_panel.rs",
+  "demo": "gallery/demos/DevicePanel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/device_panel.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0354",
+  "name": "ModuleRack",
+  "zh": "模块机架",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/module_rack.rs",
+  "demo": "gallery/demos/ModuleRack.tsx",
+  "test": "crates/ely-shadcn/tests/ui/module_rack.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0355",
+  "name": "PatchCable",
+  "zh": "跳线",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/patch_cable.rs",
+  "demo": "gallery/demos/PatchCable.tsx",
+  "test": "crates/ely-shadcn/tests/ui/patch_cable.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0356",
+  "name": "PatchBay",
+  "zh": "跳线盘",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/patch_bay.rs",
+  "demo": "gallery/demos/PatchBay.tsx",
+  "test": "crates/ely-shadcn/tests/ui/patch_bay.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0357",
+  "name": "GridLabelStrip",
+  "zh": "网格标签条",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/grid_label_strip.rs",
+  "demo": "gallery/demos/GridLabelStrip.tsx",
+  "test": "crates/ely-shadcn/tests/ui/grid_label_strip.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0358",
+  "name": "SilkscreenLabel",
+  "zh": "丝印标签",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/silkscreen_label.rs",
+  "demo": "gallery/demos/SilkscreenLabel.tsx",
+  "test": "crates/ely-shadcn/tests/ui/silkscreen_label.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0359",
+  "name": "PageIndicatorLeds",
+  "zh": "页码指示灯",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/page_indicator_leds.rs",
+  "demo": "gallery/demos/PageIndicatorLeds.tsx",
+  "test": "crates/ely-shadcn/tests/ui/page_indicator_leds.rs",
+  "aliasOf": null
+ },
+ {
+  "number": "0360",
+  "name": "ModeSelector",
+  "zh": "模式选择器",
+  "group": "panels",
+  "source": "crates/ely-shadcn/src/styled/mode_selector.rs",
+  "demo": "gallery/demos/ModeSelector.tsx",
+  "test": "crates/ely-shadcn/tests/ui/mode_selector.rs",
+  "aliasOf": null
+ }
+]

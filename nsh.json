@@ -1,0 +1,8 @@
+{
+  "name": "ELY NSH Shadcn",
+  "id": "dev.ely.nsh.shadcn",
+  "version": "0.1.0",
+  "build": 1,
+  "rust": ["crates/ely-shadcn"],
+  "theme": "themes/orthographic.json"
+}

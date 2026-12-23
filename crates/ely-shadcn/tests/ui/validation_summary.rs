@@ -1,0 +1,32 @@
+//! 0126 ValidationSummary: an alert counts the errors; a press on one reports its index.
+
+use ely_nsh_shadcn::validation_summary;
+use nsh_core::prelude::*;
+
+use crate::start;
+
+#[component]
+fn Probe() -> impl IntoElement {
+    let went = signal(-1_i64);
+    view()
+        .child(
+            validation_summary()
+                .heading("{n} errors")
+                .items(vec!["serial is wrong".into(), "rate is wrong".into()])
+                .fields(vec!["serial".into(), "rate".into()])
+                .label("summary")
+                .jump("go to {field}")
+                .on_jump(move |i: &u32| went.set(*i as i64)),
+        )
+        .child(text(move || format!("went:{}", went.get())))
+}
+
+#[test]
+fn counts_and_jumps() {
+    let (mut app, _) = start::<Probe>();
+    assert!(app.screen().matches("role:alert[summary]").unwrap());
+    assert!(app.shows("2 ERRORS"), "{:?}", app.screen().texts());
+    app.press("label:go to rate").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("went:1"), "{:?}", app.screen().texts());
+}

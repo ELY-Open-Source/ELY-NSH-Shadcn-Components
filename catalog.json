@@ -1,0 +1,2162 @@
+[
+ {
+  "number": "0001",
+  "name": "Button",
+  "zh": "按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0002",
+  "name": "IconButton",
+  "zh": "图标按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0003",
+  "name": "ToggleButton",
+  "zh": "切换按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0004",
+  "name": "ButtonGroup",
+  "zh": "按钮组",
+  "group": "buttons"
+ },
+ {
+  "number": "0005",
+  "name": "SplitButton",
+  "zh": "分体按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0006",
+  "name": "LinkButton",
+  "zh": "链接按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0007",
+  "name": "FloatingActionButton",
+  "zh": "悬浮操作按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0008",
+  "name": "CopyButton",
+  "zh": "复制按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0009",
+  "name": "HoldButton",
+  "zh": "长按确认按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0010",
+  "name": "LoadingButton",
+  "zh": "加载按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0011",
+  "name": "KeyCap",
+  "zh": "键帽按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0012",
+  "name": "CloseButton",
+  "zh": "关闭按钮",
+  "group": "buttons"
+ },
+ {
+  "number": "0013",
+  "name": "TextField",
+  "zh": "单行输入框",
+  "group": "inputs"
+ },
+ {
+  "number": "0014",
+  "name": "TextArea",
+  "zh": "多行输入框",
+  "group": "inputs"
+ },
+ {
+  "number": "0015",
+  "name": "PasswordField",
+  "zh": "密码输入框",
+  "group": "inputs"
+ },
+ {
+  "number": "0016",
+  "name": "SearchField",
+  "zh": "搜索框",
+  "group": "inputs"
+ },
+ {
+  "number": "0017",
+  "name": "EmailField",
+  "zh": "邮箱输入框",
+  "group": "inputs"
+ },
+ {
+  "number": "0018",
+  "name": "PhoneField",
+  "zh": "电话输入框",
+  "group": "inputs"
+ },
+ {
+  "number": "0019",
+  "name": "UrlField",
+  "zh": "网址输入框",
+  "group": "inputs"
+ },
+ {
+  "number": "0020",
+  "name": "OtpInput",
+  "zh": "验证码输入",
+  "group": "inputs"
+ },
+ {
+  "number": "0021",
+  "name": "PinInput",
+  "zh": "PIN 输入",
+  "group": "inputs"
+ },
+ {
+  "number": "0022",
+  "name": "MaskedInput",
+  "zh": "掩码输入",
+  "group": "inputs"
+ },
+ {
+  "number": "0023",
+  "name": "InputAffix",
+  "zh": "输入前后缀",
+  "group": "inputs"
+ },
+ {
+  "number": "0024",
+  "name": "InlineEdit",
+  "zh": "行内编辑",
+  "group": "inputs"
+ },
+ {
+  "number": "0025",
+  "name": "TagInput",
+  "zh": "标签输入",
+  "group": "inputs"
+ },
+ {
+  "number": "0026",
+  "name": "AutoGrowInput",
+  "zh": "自适应高度输入",
+  "group": "inputs"
+ },
+ {
+  "number": "0027",
+  "name": "Select",
+  "zh": "下拉选择",
+  "group": "selection"
+ },
+ {
+  "number": "0028",
+  "name": "NativeSelect",
+  "zh": "原生选择器",
+  "group": "selection"
+ },
+ {
+  "number": "0029",
+  "name": "Combobox",
+  "zh": "组合框",
+  "group": "selection"
+ },
+ {
+  "number": "0030",
+  "name": "MultiSelect",
+  "zh": "多选下拉",
+  "group": "selection"
+ },
+ {
+  "number": "0031",
+  "name": "RadioGroup",
+  "zh": "单选组",
+  "group": "selection"
+ },
+ {
+  "number": "0032",
+  "name": "RadioCard",
+  "zh": "单选卡片",
+  "group": "selection"
+ },
+ {
+  "number": "0033",
+  "name": "SegmentedControl",
+  "zh": "分段控件",
+  "group": "selection"
+ },
+ {
+  "number": "0034",
+  "name": "ChipSelect",
+  "zh": "标签选择",
+  "group": "selection"
+ },
+ {
+  "number": "0035",
+  "name": "ListBox",
+  "zh": "列表框",
+  "group": "selection"
+ },
+ {
+  "number": "0036",
+  "name": "Cascader",
+  "zh": "级联选择",
+  "group": "selection"
+ },
+ {
+  "number": "0037",
+  "name": "TreeSelect",
+  "zh": "树选择",
+  "group": "selection"
+ },
+ {
+  "number": "0038",
+  "name": "TransferList",
+  "zh": "穿梭框",
+  "group": "selection"
+ },
+ {
+  "number": "0039",
+  "name": "ColorSwatchPicker",
+  "zh": "色块选择",
+  "group": "selection"
+ },
+ {
+  "number": "0040",
+  "name": "IconPicker",
+  "zh": "图标选择",
+  "group": "selection"
+ },
+ {
+  "number": "0041",
+  "name": "Checkbox",
+  "zh": "复选框",
+  "group": "switches"
+ },
+ {
+  "number": "0042",
+  "name": "CheckboxGroup",
+  "zh": "复选框组",
+  "group": "switches"
+ },
+ {
+  "number": "0043",
+  "name": "Switch",
+  "zh": "开关",
+  "group": "switches"
+ },
+ {
+  "number": "0044",
+  "name": "TriStateCheckbox",
+  "zh": "三态复选框",
+  "group": "switches"
+ },
+ {
+  "number": "0045",
+  "name": "CheckCard",
+  "zh": "勾选卡片",
+  "group": "switches"
+ },
+ {
+  "number": "0046",
+  "name": "ToggleChip",
+  "zh": "切换标签",
+  "group": "switches"
+ },
+ {
+  "number": "0047",
+  "name": "RockerSwitch",
+  "zh": "翘板开关",
+  "group": "switches"
+ },
+ {
+  "number": "0048",
+  "name": "PowerToggle",
+  "zh": "电源开关",
+  "group": "switches"
+ },
+ {
+  "number": "0049",
+  "name": "NumberField",
+  "zh": "数字输入",
+  "group": "numeric"
+ },
+ {
+  "number": "0050",
+  "name": "Stepper",
+  "zh": "步进器",
+  "group": "numeric"
+ },
+ {
+  "number": "0051",
+  "name": "Slider",
+  "zh": "滑块",
+  "group": "numeric"
+ },
+ {
+  "number": "0052",
+  "name": "RangeSlider",
+  "zh": "范围滑块",
+  "group": "numeric"
+ },
+ {
+  "number": "0053",
+  "name": "VerticalSlider",
+  "zh": "垂直滑块",
+  "group": "numeric"
+ },
+ {
+  "number": "0054",
+  "name": "Rating",
+  "zh": "评分",
+  "group": "numeric"
+ },
+ {
+  "number": "0055",
+  "name": "CurrencyInput",
+  "zh": "金额输入",
+  "group": "numeric"
+ },
+ {
+  "number": "0056",
+  "name": "PercentInput",
+  "zh": "百分比输入",
+  "group": "numeric"
+ },
+ {
+  "number": "0057",
+  "name": "UnitInput",
+  "zh": "带单位输入",
+  "group": "numeric"
+ },
+ {
+  "number": "0058",
+  "name": "ScrubbableNumber",
+  "zh": "拖拽调值数字",
+  "group": "numeric"
+ },
+ {
+  "number": "0059",
+  "name": "Text",
+  "zh": "文本",
+  "group": "typography"
+ },
+ {
+  "number": "0060",
+  "name": "Heading",
+  "zh": "标题",
+  "group": "typography"
+ },
+ {
+  "number": "0061",
+  "name": "Label",
+  "zh": "标签文字",
+  "group": "typography"
+ },
+ {
+  "number": "0062",
+  "name": "Caption",
+  "zh": "说明文字",
+  "group": "typography"
+ },
+ {
+  "number": "0063",
+  "name": "Code",
+  "zh": "行内代码",
+  "group": "typography"
+ },
+ {
+  "number": "0064",
+  "name": "CodeBlock",
+  "zh": "代码块",
+  "group": "typography"
+ },
+ {
+  "number": "0065",
+  "name": "Kbd",
+  "zh": "按键提示",
+  "group": "typography"
+ },
+ {
+  "number": "0066",
+  "name": "Link",
+  "zh": "链接",
+  "group": "typography"
+ },
+ {
+  "number": "0067",
+  "name": "Blockquote",
+  "zh": "引用块",
+  "group": "typography"
+ },
+ {
+  "number": "0068",
+  "name": "Truncate",
+  "zh": "截断文本",
+  "group": "typography"
+ },
+ {
+  "number": "0069",
+  "name": "Highlight",
+  "zh": "高亮文本",
+  "group": "typography"
+ },
+ {
+  "number": "0070",
+  "name": "NumberDisplay",
+  "zh": "数字显示",
+  "group": "typography"
+ },
+ {
+  "number": "0071",
+  "name": "RelativeTime",
+  "zh": "相对时间",
+  "group": "typography"
+ },
+ {
+  "number": "0072",
+  "name": "MonoReadout",
+  "zh": "等宽读数",
+  "group": "typography"
+ },
+ {
+  "number": "0073",
+  "name": "Badge",
+  "zh": "徽标",
+  "group": "feedback"
+ },
+ {
+  "number": "0074",
+  "name": "Tag",
+  "zh": "标签",
+  "group": "feedback"
+ },
+ {
+  "number": "0075",
+  "name": "StatusDot",
+  "zh": "状态点",
+  "group": "feedback"
+ },
+ {
+  "number": "0076",
+  "name": "Spinner",
+  "zh": "加载指示",
+  "group": "feedback"
+ },
+ {
+  "number": "0077",
+  "name": "ProgressBar",
+  "zh": "进度条",
+  "group": "feedback"
+ },
+ {
+  "number": "0078",
+  "name": "ProgressRing",
+  "zh": "环形进度",
+  "group": "feedback"
+ },
+ {
+  "number": "0079",
+  "name": "Skeleton",
+  "zh": "骨架屏",
+  "group": "feedback"
+ },
+ {
+  "number": "0080",
+  "name": "Tooltip",
+  "zh": "文字提示",
+  "group": "feedback"
+ },
+ {
+  "number": "0081",
+  "name": "Alert",
+  "zh": "警告条",
+  "group": "feedback"
+ },
+ {
+  "number": "0082",
+  "name": "Toast",
+  "zh": "轻提示",
+  "group": "feedback"
+ },
+ {
+  "number": "0083",
+  "name": "EmptyState",
+  "zh": "空状态",
+  "group": "feedback"
+ },
+ {
+  "number": "0084",
+  "name": "Indicator",
+  "zh": "角标指示",
+  "group": "feedback"
+ },
+ {
+  "number": "0085",
+  "name": "LedIndicator",
+  "zh": "LED 指示灯",
+  "group": "feedback"
+ },
+ {
+  "number": "0086",
+  "name": "Counter",
+  "zh": "计数器",
+  "group": "feedback"
+ },
+ {
+  "number": "0087",
+  "name": "Image",
+  "zh": "图片",
+  "group": "media"
+ },
+ {
+  "number": "0088",
+  "name": "Avatar",
+  "zh": "头像",
+  "group": "media"
+ },
+ {
+  "number": "0089",
+  "name": "AvatarGroup",
+  "zh": "头像组",
+  "group": "media"
+ },
+ {
+  "number": "0090",
+  "name": "Icon",
+  "zh": "图标",
+  "group": "media"
+ },
+ {
+  "number": "0091",
+  "name": "Logo",
+  "zh": "标志位",
+  "group": "media"
+ },
+ {
+  "number": "0092",
+  "name": "AspectRatio",
+  "zh": "比例容器",
+  "group": "media"
+ },
+ {
+  "number": "0093",
+  "name": "Thumbnail",
+  "zh": "缩略图",
+  "group": "media"
+ },
+ {
+  "number": "0094",
+  "name": "QrCode",
+  "zh": "二维码",
+  "group": "media"
+ },
+ {
+  "number": "0095",
+  "name": "Barcode",
+  "zh": "条形码",
+  "group": "media"
+ },
+ {
+  "number": "0096",
+  "name": "VideoFrame",
+  "zh": "视频画面",
+  "group": "media"
+ },
+ {
+  "number": "0097",
+  "name": "Box",
+  "zh": "盒子",
+  "group": "layout"
+ },
+ {
+  "number": "0098",
+  "name": "Stack",
+  "zh": "堆叠",
+  "group": "layout"
+ },
+ {
+  "number": "0099",
+  "name": "HStack",
+  "zh": "水平排列",
+  "group": "layout"
+ },
+ {
+  "number": "0100",
+  "name": "VStack",
+  "zh": "垂直排列",
+  "group": "layout"
+ },
+ {
+  "number": "0101",
+  "name": "Grid",
+  "zh": "网格",
+  "group": "layout"
+ },
+ {
+  "number": "0102",
+  "name": "Spacer",
+  "zh": "间距",
+  "group": "layout"
+ },
+ {
+  "number": "0103",
+  "name": "Divider",
+  "zh": "分隔线",
+  "group": "layout"
+ },
+ {
+  "number": "0104",
+  "name": "Container",
+  "zh": "容器",
+  "group": "layout"
+ },
+ {
+  "number": "0105",
+  "name": "Center",
+  "zh": "居中",
+  "group": "layout"
+ },
+ {
+  "number": "0106",
+  "name": "ScrollArea",
+  "zh": "滚动区",
+  "group": "layout"
+ },
+ {
+  "number": "0107",
+  "name": "SafeArea",
+  "zh": "安全区",
+  "group": "layout"
+ },
+ {
+  "number": "0108",
+  "name": "Panel",
+  "zh": "面板",
+  "group": "layout"
+ },
+ {
+  "number": "0109",
+  "name": "Card",
+  "zh": "卡片",
+  "group": "layout"
+ },
+ {
+  "number": "0110",
+  "name": "Frame",
+  "zh": "边框框体",
+  "group": "layout"
+ },
+ {
+  "number": "0111",
+  "name": "Breadcrumb",
+  "zh": "面包屑",
+  "group": "links"
+ },
+ {
+  "number": "0112",
+  "name": "Pagination",
+  "zh": "分页",
+  "group": "links"
+ },
+ {
+  "number": "0113",
+  "name": "Tab",
+  "zh": "标签页项",
+  "group": "links"
+ },
+ {
+  "number": "0114",
+  "name": "NavItem",
+  "zh": "导航项",
+  "group": "links"
+ },
+ {
+  "number": "0115",
+  "name": "MenuItem",
+  "zh": "菜单项",
+  "group": "links"
+ },
+ {
+  "number": "0116",
+  "name": "Anchor",
+  "zh": "锚点",
+  "group": "links"
+ },
+ {
+  "number": "0117",
+  "name": "BackButton",
+  "zh": "返回按钮",
+  "group": "links"
+ },
+ {
+  "number": "0118",
+  "name": "StepIndicator",
+  "zh": "步骤点",
+  "group": "links"
+ },
+ {
+  "number": "0119",
+  "name": "PageDots",
+  "zh": "页码点",
+  "group": "links"
+ },
+ {
+  "number": "0120",
+  "name": "SkipLink",
+  "zh": "跳转链接",
+  "group": "links"
+ },
+ {
+  "number": "0121",
+  "name": "Form",
+  "zh": "表单",
+  "group": "forms"
+ },
+ {
+  "number": "0122",
+  "name": "FormField",
+  "zh": "表单字段",
+  "group": "forms"
+ },
+ {
+  "number": "0123",
+  "name": "FieldSet",
+  "zh": "字段组",
+  "group": "forms"
+ },
+ {
+  "number": "0124",
+  "name": "FormSection",
+  "zh": "表单分区",
+  "group": "forms"
+ },
+ {
+  "number": "0125",
+  "name": "FormWizard",
+  "zh": "分步表单",
+  "group": "forms"
+ },
+ {
+  "number": "0126",
+  "name": "ValidationSummary",
+  "zh": "校验汇总",
+  "group": "forms"
+ },
+ {
+  "number": "0127",
+  "name": "AddressForm",
+  "zh": "地址表单",
+  "group": "forms"
+ },
+ {
+  "number": "0128",
+  "name": "LoginForm",
+  "zh": "登录表单",
+  "group": "forms"
+ },
+ {
+  "number": "0129",
+  "name": "SignupForm",
+  "zh": "注册表单",
+  "group": "forms"
+ },
+ {
+  "number": "0130",
+  "name": "PaymentCardForm",
+  "zh": "银行卡表单",
+  "group": "forms"
+ },
+ {
+  "number": "0131",
+  "name": "SearchBar",
+  "zh": "搜索栏",
+  "group": "forms"
+ },
+ {
+  "number": "0132",
+  "name": "FilterBar",
+  "zh": "筛选栏",
+  "group": "forms"
+ },
+ {
+  "number": "0133",
+  "name": "FilterPanel",
+  "zh": "筛选面板",
+  "group": "forms"
+ },
+ {
+  "number": "0134",
+  "name": "SortMenu",
+  "zh": "排序菜单",
+  "group": "forms"
+ },
+ {
+  "number": "0135",
+  "name": "QueryBuilder",
+  "zh": "条件构建器",
+  "group": "forms"
+ },
+ {
+  "number": "0136",
+  "name": "KeyValueEditor",
+  "zh": "键值编辑器",
+  "group": "forms"
+ },
+ {
+  "number": "0137",
+  "name": "DynamicFieldList",
+  "zh": "动态字段列表",
+  "group": "forms"
+ },
+ {
+  "number": "0138",
+  "name": "SignaturePad",
+  "zh": "签名板",
+  "group": "forms"
+ },
+ {
+  "number": "0139",
+  "name": "SurveyQuestion",
+  "zh": "问卷题目",
+  "group": "forms"
+ },
+ {
+  "number": "0140",
+  "name": "ConsentForm",
+  "zh": "授权同意表单",
+  "group": "forms"
+ },
+ {
+  "number": "0141",
+  "name": "DataTable",
+  "zh": "数据表格",
+  "group": "data"
+ },
+ {
+  "number": "0142",
+  "name": "VirtualTable",
+  "zh": "虚拟滚动表格",
+  "group": "data"
+ },
+ {
+  "number": "0143",
+  "name": "EditableTable",
+  "zh": "可编辑表格",
+  "group": "data"
+ },
+ {
+  "number": "0144",
+  "name": "TreeTable",
+  "zh": "树形表格",
+  "group": "data"
+ },
+ {
+  "number": "0145",
+  "name": "PivotTable",
+  "zh": "透视表",
+  "group": "data"
+ },
+ {
+  "number": "0146",
+  "name": "List",
+  "zh": "列表",
+  "group": "data"
+ },
+ {
+  "number": "0147",
+  "name": "VirtualList",
+  "zh": "虚拟列表",
+  "group": "data"
+ },
+ {
+  "number": "0148",
+  "name": "DescriptionList",
+  "zh": "描述列表",
+  "group": "data"
+ },
+ {
+  "number": "0149",
+  "name": "PropertyGrid",
+  "zh": "属性网格",
+  "group": "data"
+ },
+ {
+  "number": "0150",
+  "name": "Tree",
+  "zh": "树",
+  "group": "data"
+ },
+ {
+  "number": "0151",
+  "name": "Timeline",
+  "zh": "时间线",
+  "group": "data"
+ },
+ {
+  "number": "0152",
+  "name": "Feed",
+  "zh": "信息流",
+  "group": "data"
+ },
+ {
+  "number": "0153",
+  "name": "Kanban",
+  "zh": "看板",
+  "group": "data"
+ },
+ {
+  "number": "0154",
+  "name": "CardGrid",
+  "zh": "卡片网格",
+  "group": "data"
+ },
+ {
+  "number": "0155",
+  "name": "Masonry",
+  "zh": "瀑布流",
+  "group": "data"
+ },
+ {
+  "number": "0156",
+  "name": "StatCard",
+  "zh": "指标卡",
+  "group": "data"
+ },
+ {
+  "number": "0157",
+  "name": "KpiStrip",
+  "zh": "指标条",
+  "group": "data"
+ },
+ {
+  "number": "0158",
+  "name": "Comparison",
+  "zh": "对比表",
+  "group": "data"
+ },
+ {
+  "number": "0159",
+  "name": "DiffViewer",
+  "zh": "差异对比",
+  "group": "data"
+ },
+ {
+  "number": "0160",
+  "name": "JsonViewer",
+  "zh": "JSON 查看器",
+  "group": "data"
+ },
+ {
+  "number": "0161",
+  "name": "LogViewer",
+  "zh": "日志查看器",
+  "group": "data"
+ },
+ {
+  "number": "0162",
+  "name": "GanttChart",
+  "zh": "甘特图",
+  "group": "data"
+ },
+ {
+  "number": "0163",
+  "name": "NavBar",
+  "zh": "顶部导航栏",
+  "group": "navigation"
+ },
+ {
+  "number": "0164",
+  "name": "SideBar",
+  "zh": "侧边栏",
+  "group": "navigation"
+ },
+ {
+  "number": "0165",
+  "name": "TabBar",
+  "zh": "底部标签栏",
+  "group": "navigation"
+ },
+ {
+  "number": "0166",
+  "name": "Tabs",
+  "zh": "标签页",
+  "group": "navigation"
+ },
+ {
+  "number": "0167",
+  "name": "Menu",
+  "zh": "菜单",
+  "group": "navigation"
+ },
+ {
+  "number": "0168",
+  "name": "MenuBar",
+  "zh": "菜单栏",
+  "group": "navigation"
+ },
+ {
+  "number": "0169",
+  "name": "ContextMenu",
+  "zh": "右键菜单",
+  "group": "navigation"
+ },
+ {
+  "number": "0170",
+  "name": "DropdownMenu",
+  "zh": "下拉菜单",
+  "group": "navigation"
+ },
+ {
+  "number": "0171",
+  "name": "CommandPalette",
+  "zh": "命令面板",
+  "group": "navigation"
+ },
+ {
+  "number": "0172",
+  "name": "StepsNav",
+  "zh": "步骤条",
+  "group": "navigation"
+ },
+ {
+  "number": "0173",
+  "name": "NavigationRail",
+  "zh": "导航轨",
+  "group": "navigation"
+ },
+ {
+  "number": "0174",
+  "name": "MegaMenu",
+  "zh": "大型菜单",
+  "group": "navigation"
+ },
+ {
+  "number": "0175",
+  "name": "Toolbar",
+  "zh": "工具栏",
+  "group": "navigation"
+ },
+ {
+  "number": "0176",
+  "name": "SegmentedNav",
+  "zh": "分段导航",
+  "group": "navigation"
+ },
+ {
+  "number": "0177",
+  "name": "TableOfContents",
+  "zh": "目录",
+  "group": "navigation"
+ },
+ {
+  "number": "0178",
+  "name": "Spotlight",
+  "zh": "聚光搜索",
+  "group": "navigation"
+ },
+ {
+  "number": "0179",
+  "name": "AppSwitcher",
+  "zh": "应用切换器",
+  "group": "navigation"
+ },
+ {
+  "number": "0180",
+  "name": "HamburgerMenu",
+  "zh": "折叠菜单",
+  "group": "navigation"
+ },
+ {
+  "number": "0181",
+  "name": "Dialog",
+  "zh": "对话框",
+  "group": "overlays"
+ },
+ {
+  "number": "0182",
+  "name": "AlertDialog",
+  "zh": "确认对话框",
+  "group": "overlays"
+ },
+ {
+  "number": "0183",
+  "name": "Drawer",
+  "zh": "抽屉",
+  "group": "overlays"
+ },
+ {
+  "number": "0184",
+  "name": "Sheet",
+  "zh": "底部面板",
+  "group": "overlays"
+ },
+ {
+  "number": "0185",
+  "name": "ActionSheet",
+  "zh": "操作表",
+  "group": "overlays"
+ },
+ {
+  "number": "0186",
+  "name": "Popover",
+  "zh": "弹出框",
+  "group": "overlays"
+ },
+ {
+  "number": "0187",
+  "name": "HoverCard",
+  "zh": "悬停卡片",
+  "group": "overlays"
+ },
+ {
+  "number": "0188",
+  "name": "Lightbox",
+  "zh": "灯箱",
+  "group": "overlays"
+ },
+ {
+  "number": "0189",
+  "name": "FullscreenModal",
+  "zh": "全屏模态",
+  "group": "overlays"
+ },
+ {
+  "number": "0190",
+  "name": "Notification",
+  "zh": "通知",
+  "group": "overlays"
+ },
+ {
+  "number": "0191",
+  "name": "NotificationCenter",
+  "zh": "通知中心",
+  "group": "overlays"
+ },
+ {
+  "number": "0192",
+  "name": "Banner",
+  "zh": "横幅",
+  "group": "overlays"
+ },
+ {
+  "number": "0193",
+  "name": "Snackbar",
+  "zh": "底部提示条",
+  "group": "overlays"
+ },
+ {
+  "number": "0194",
+  "name": "Coachmark",
+  "zh": "新手引导",
+  "group": "overlays"
+ },
+ {
+  "number": "0195",
+  "name": "Tour",
+  "zh": "产品导览",
+  "group": "overlays"
+ },
+ {
+  "number": "0196",
+  "name": "Callout",
+  "zh": "标注气泡",
+  "group": "overlays"
+ },
+ {
+  "number": "0197",
+  "name": "InlineConfirm",
+  "zh": "行内确认",
+  "group": "overlays"
+ },
+ {
+  "number": "0198",
+  "name": "Overlay",
+  "zh": "遮罩层",
+  "group": "overlays"
+ },
+ {
+  "number": "0199",
+  "name": "Calendar",
+  "zh": "日历",
+  "group": "datetime"
+ },
+ {
+  "number": "0200",
+  "name": "DatePicker",
+  "zh": "日期选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0201",
+  "name": "DateRangePicker",
+  "zh": "日期范围选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0202",
+  "name": "TimePicker",
+  "zh": "时间选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0203",
+  "name": "DateTimePicker",
+  "zh": "日期时间选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0204",
+  "name": "MonthPicker",
+  "zh": "月份选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0205",
+  "name": "YearPicker",
+  "zh": "年份选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0206",
+  "name": "WeekView",
+  "zh": "周视图",
+  "group": "datetime"
+ },
+ {
+  "number": "0207",
+  "name": "DayView",
+  "zh": "日视图",
+  "group": "datetime"
+ },
+ {
+  "number": "0208",
+  "name": "AgendaView",
+  "zh": "日程列表",
+  "group": "datetime"
+ },
+ {
+  "number": "0209",
+  "name": "TimezonePicker",
+  "zh": "时区选择",
+  "group": "datetime"
+ },
+ {
+  "number": "0210",
+  "name": "Countdown",
+  "zh": "倒计时",
+  "group": "datetime"
+ },
+ {
+  "number": "0211",
+  "name": "LineChart",
+  "zh": "折线图",
+  "group": "charts"
+ },
+ {
+  "number": "0212",
+  "name": "AreaChart",
+  "zh": "面积图",
+  "group": "charts"
+ },
+ {
+  "number": "0213",
+  "name": "BarChart",
+  "zh": "柱状图",
+  "group": "charts"
+ },
+ {
+  "number": "0214",
+  "name": "StackedBarChart",
+  "zh": "堆叠柱状图",
+  "group": "charts"
+ },
+ {
+  "number": "0215",
+  "name": "PieChart",
+  "zh": "饼图",
+  "group": "charts"
+ },
+ {
+  "number": "0216",
+  "name": "DonutChart",
+  "zh": "环形图",
+  "group": "charts"
+ },
+ {
+  "number": "0217",
+  "name": "ScatterChart",
+  "zh": "散点图",
+  "group": "charts"
+ },
+ {
+  "number": "0218",
+  "name": "BubbleChart",
+  "zh": "气泡图",
+  "group": "charts"
+ },
+ {
+  "number": "0219",
+  "name": "Heatmap",
+  "zh": "热力图",
+  "group": "charts"
+ },
+ {
+  "number": "0220",
+  "name": "RadarChart",
+  "zh": "雷达图",
+  "group": "charts"
+ },
+ {
+  "number": "0221",
+  "name": "Sparkline",
+  "zh": "迷你趋势线",
+  "group": "charts"
+ },
+ {
+  "number": "0222",
+  "name": "Histogram",
+  "zh": "直方图",
+  "group": "charts"
+ },
+ {
+  "number": "0223",
+  "name": "BoxPlot",
+  "zh": "箱线图",
+  "group": "charts"
+ },
+ {
+  "number": "0224",
+  "name": "CandlestickChart",
+  "zh": "K 线图",
+  "group": "charts"
+ },
+ {
+  "number": "0225",
+  "name": "Treemap",
+  "zh": "矩形树图",
+  "group": "charts"
+ },
+ {
+  "number": "0226",
+  "name": "SankeyChart",
+  "zh": "桑基图",
+  "group": "charts"
+ },
+ {
+  "number": "0227",
+  "name": "FunnelChart",
+  "zh": "漏斗图",
+  "group": "charts"
+ },
+ {
+  "number": "0228",
+  "name": "GaugeChart",
+  "zh": "仪表盘图",
+  "group": "charts"
+ },
+ {
+  "number": "0229",
+  "name": "ChartLegend",
+  "zh": "图例",
+  "group": "charts"
+ },
+ {
+  "number": "0230",
+  "name": "ChartTooltip",
+  "zh": "图表提示",
+  "group": "charts"
+ },
+ {
+  "number": "0231",
+  "name": "AudioPlayer",
+  "zh": "音频播放器",
+  "group": "playback"
+ },
+ {
+  "number": "0232",
+  "name": "VideoPlayer",
+  "zh": "视频播放器",
+  "group": "playback"
+ },
+ {
+  "number": "0233",
+  "name": "MiniPlayer",
+  "zh": "迷你播放器",
+  "group": "playback"
+ },
+ {
+  "number": "0234",
+  "name": "Playlist",
+  "zh": "播放列表",
+  "group": "playback"
+ },
+ {
+  "number": "0235",
+  "name": "Carousel",
+  "zh": "轮播",
+  "group": "playback"
+ },
+ {
+  "number": "0236",
+  "name": "ImageGallery",
+  "zh": "图片画廊",
+  "group": "playback"
+ },
+ {
+  "number": "0237",
+  "name": "ImageCropper",
+  "zh": "图片裁剪",
+  "group": "playback"
+ },
+ {
+  "number": "0238",
+  "name": "ImageCompare",
+  "zh": "图片对比滑块",
+  "group": "playback"
+ },
+ {
+  "number": "0239",
+  "name": "VolumeControl",
+  "zh": "音量控制",
+  "group": "playback"
+ },
+ {
+  "number": "0240",
+  "name": "PlaybackSpeed",
+  "zh": "倍速选择",
+  "group": "playback"
+ },
+ {
+  "number": "0241",
+  "name": "SubtitleTrack",
+  "zh": "字幕轨",
+  "group": "playback"
+ },
+ {
+  "number": "0242",
+  "name": "Scrubber",
+  "zh": "进度拖动条",
+  "group": "playback"
+ },
+ {
+  "number": "0243",
+  "name": "MediaControls",
+  "zh": "媒体控制条",
+  "group": "playback"
+ },
+ {
+  "number": "0244",
+  "name": "CameraCapture",
+  "zh": "拍摄取景",
+  "group": "playback"
+ },
+ {
+  "number": "0245",
+  "name": "FileUpload",
+  "zh": "文件上传",
+  "group": "files"
+ },
+ {
+  "number": "0246",
+  "name": "Dropzone",
+  "zh": "拖放区",
+  "group": "files"
+ },
+ {
+  "number": "0247",
+  "name": "FileList",
+  "zh": "文件列表",
+  "group": "files"
+ },
+ {
+  "number": "0248",
+  "name": "FileCard",
+  "zh": "文件卡片",
+  "group": "files"
+ },
+ {
+  "number": "0249",
+  "name": "UploadProgress",
+  "zh": "上传进度",
+  "group": "files"
+ },
+ {
+  "number": "0250",
+  "name": "FileBrowser",
+  "zh": "文件浏览器",
+  "group": "files"
+ },
+ {
+  "number": "0251",
+  "name": "FilePreview",
+  "zh": "文件预览",
+  "group": "files"
+ },
+ {
+  "number": "0252",
+  "name": "PdfViewer",
+  "zh": "PDF 查看器",
+  "group": "files"
+ },
+ {
+  "number": "0253",
+  "name": "ImageUploader",
+  "zh": "图片上传",
+  "group": "files"
+ },
+ {
+  "number": "0254",
+  "name": "AttachmentBar",
+  "zh": "附件栏",
+  "group": "files"
+ },
+ {
+  "number": "0255",
+  "name": "RichTextEditor",
+  "zh": "富文本编辑器",
+  "group": "editors"
+ },
+ {
+  "number": "0256",
+  "name": "MarkdownEditor",
+  "zh": "Markdown 编辑器",
+  "group": "editors"
+ },
+ {
+  "number": "0257",
+  "name": "CodeEditor",
+  "zh": "代码编辑器",
+  "group": "editors"
+ },
+ {
+  "number": "0258",
+  "name": "MentionInput",
+  "zh": "提及输入",
+  "group": "editors"
+ },
+ {
+  "number": "0259",
+  "name": "EmojiPicker",
+  "zh": "表情选择",
+  "group": "editors"
+ },
+ {
+  "number": "0260",
+  "name": "ColorPicker",
+  "zh": "颜色选择器",
+  "group": "editors"
+ },
+ {
+  "number": "0261",
+  "name": "CurveEditor",
+  "zh": "曲线编辑器",
+  "group": "editors"
+ },
+ {
+  "number": "0262",
+  "name": "FormulaInput",
+  "zh": "公式输入",
+  "group": "editors"
+ },
+ {
+  "number": "0263",
+  "name": "SlashMenu",
+  "zh": "斜杠命令菜单",
+  "group": "editors"
+ },
+ {
+  "number": "0264",
+  "name": "FindReplace",
+  "zh": "查找替换",
+  "group": "editors"
+ },
+ {
+  "number": "0265",
+  "name": "WhiteboardCanvas",
+  "zh": "白板画布",
+  "group": "editors"
+ },
+ {
+  "number": "0266",
+  "name": "NodeEditor",
+  "zh": "节点编辑器",
+  "group": "editors"
+ },
+ {
+  "number": "0267",
+  "name": "SpreadsheetGrid",
+  "zh": "电子表格网格",
+  "group": "editors"
+ },
+ {
+  "number": "0268",
+  "name": "TerminalView",
+  "zh": "终端视图",
+  "group": "editors"
+ },
+ {
+  "number": "0269",
+  "name": "ChatThread",
+  "zh": "会话消息流",
+  "group": "communication"
+ },
+ {
+  "number": "0270",
+  "name": "MessageBubble",
+  "zh": "消息气泡",
+  "group": "communication"
+ },
+ {
+  "number": "0271",
+  "name": "Composer",
+  "zh": "消息输入框",
+  "group": "communication"
+ },
+ {
+  "number": "0272",
+  "name": "ConversationList",
+  "zh": "会话列表",
+  "group": "communication"
+ },
+ {
+  "number": "0273",
+  "name": "TypingIndicator",
+  "zh": "输入中指示",
+  "group": "communication"
+ },
+ {
+  "number": "0274",
+  "name": "CommentThread",
+  "zh": "评论串",
+  "group": "communication"
+ },
+ {
+  "number": "0275",
+  "name": "ReactionBar",
+  "zh": "表情回应",
+  "group": "communication"
+ },
+ {
+  "number": "0276",
+  "name": "PresenceAvatars",
+  "zh": "在线头像",
+  "group": "communication"
+ },
+ {
+  "number": "0277",
+  "name": "ShareSheet",
+  "zh": "分享面板",
+  "group": "communication"
+ },
+ {
+  "number": "0278",
+  "name": "InviteDialog",
+  "zh": "邀请对话框",
+  "group": "communication"
+ },
+ {
+  "number": "0279",
+  "name": "ActivityLog",
+  "zh": "动态记录",
+  "group": "communication"
+ },
+ {
+  "number": "0280",
+  "name": "CallControls",
+  "zh": "通话控制条",
+  "group": "communication"
+ },
+ {
+  "number": "0281",
+  "name": "VideoGrid",
+  "zh": "视频宫格",
+  "group": "communication"
+ },
+ {
+  "number": "0282",
+  "name": "UserCard",
+  "zh": "用户卡片",
+  "group": "communication"
+ },
+ {
+  "number": "0283",
+  "name": "WindowTitleBar",
+  "zh": "窗口标题栏",
+  "group": "desktop"
+ },
+ {
+  "number": "0284",
+  "name": "WindowControls",
+  "zh": "窗口控制按钮",
+  "group": "desktop"
+ },
+ {
+  "number": "0285",
+  "name": "StatusBar",
+  "zh": "状态栏",
+  "group": "desktop"
+ },
+ {
+  "number": "0286",
+  "name": "SplitPane",
+  "zh": "分栏",
+  "group": "desktop"
+ },
+ {
+  "number": "0287",
+  "name": "DockLayout",
+  "zh": "停靠布局",
+  "group": "desktop"
+ },
+ {
+  "number": "0288",
+  "name": "TabbedDocument",
+  "zh": "多文档标签",
+  "group": "desktop"
+ },
+ {
+  "number": "0289",
+  "name": "Inspector",
+  "zh": "检查器面板",
+  "group": "desktop"
+ },
+ {
+  "number": "0290",
+  "name": "TrayMenu",
+  "zh": "托盘菜单",
+  "group": "desktop"
+ },
+ {
+  "number": "0291",
+  "name": "KeyboardShortcutHelp",
+  "zh": "快捷键面板",
+  "group": "desktop"
+ },
+ {
+  "number": "0292",
+  "name": "PreferencesWindow",
+  "zh": "偏好设置窗口",
+  "group": "desktop"
+ },
+ {
+  "number": "0293",
+  "name": "PullToRefresh",
+  "zh": "下拉刷新",
+  "group": "mobile"
+ },
+ {
+  "number": "0294",
+  "name": "SwipeActions",
+  "zh": "滑动操作",
+  "group": "mobile"
+ },
+ {
+  "number": "0295",
+  "name": "LargeTitleHeader",
+  "zh": "大标题头部",
+  "group": "mobile"
+ },
+ {
+  "number": "0296",
+  "name": "InfiniteScroll",
+  "zh": "无限滚动",
+  "group": "mobile"
+ },
+ {
+  "number": "0297",
+  "name": "PickerWheel",
+  "zh": "滚轮选择器",
+  "group": "mobile"
+ },
+ {
+  "number": "0298",
+  "name": "KeyboardToolbar",
+  "zh": "键盘工具栏",
+  "group": "mobile"
+ },
+ {
+  "number": "0299",
+  "name": "StickyHeader",
+  "zh": "吸顶头部",
+  "group": "mobile"
+ },
+ {
+  "number": "0300",
+  "name": "OnboardingPager",
+  "zh": "引导页",
+  "group": "mobile"
+ },
+ {
+  "number": "0301",
+  "name": "Knob",
+  "zh": "旋钮",
+  "group": "controls"
+ },
+ {
+  "number": "0302",
+  "name": "EndlessEncoder",
+  "zh": "无限编码器",
+  "group": "controls"
+ },
+ {
+  "number": "0303",
+  "name": "SteppedKnob",
+  "zh": "档位旋钮",
+  "group": "controls"
+ },
+ {
+  "number": "0304",
+  "name": "DualKnob",
+  "zh": "双层旋钮",
+  "group": "controls"
+ },
+ {
+  "number": "0305",
+  "name": "Fader",
+  "zh": "推子",
+  "group": "controls"
+ },
+ {
+  "number": "0306",
+  "name": "Crossfader",
+  "zh": "交叉推子",
+  "group": "controls"
+ },
+ {
+  "number": "0307",
+  "name": "FaderBank",
+  "zh": "推子组",
+  "group": "controls"
+ },
+ {
+  "number": "0308",
+  "name": "JogWheel",
+  "zh": "飞梭轮",
+  "group": "controls"
+ },
+ {
+  "number": "0309",
+  "name": "TouchStrip",
+  "zh": "触控条",
+  "group": "controls"
+ },
+ {
+  "number": "0310",
+  "name": "XYPad",
+  "zh": "XY 控制板",
+  "group": "controls"
+ },
+ {
+  "number": "0311",
+  "name": "ToggleLever",
+  "zh": "拨杆开关",
+  "group": "controls"
+ },
+ {
+  "number": "0312",
+  "name": "PushEncoder",
+  "zh": "按压编码器",
+  "group": "controls"
+ },
+ {
+  "number": "0313",
+  "name": "DrumPad",
+  "zh": "打击垫",
+  "group": "controls"
+ },
+ {
+  "number": "0314",
+  "name": "PadGrid",
+  "zh": "网格打击垫",
+  "group": "controls"
+ },
+ {
+  "number": "0315",
+  "name": "TransportKey",
+  "zh": "走带按键",
+  "group": "controls"
+ },
+ {
+  "number": "0316",
+  "name": "ShiftKey",
+  "zh": "功能修饰键",
+  "group": "controls"
+ },
+ {
+  "number": "0317",
+  "name": "SegmentDisplay",
+  "zh": "七段数码显示",
+  "group": "displays"
+ },
+ {
+  "number": "0318",
+  "name": "DotMatrixDisplay",
+  "zh": "点阵屏",
+  "group": "displays"
+ },
+ {
+  "number": "0319",
+  "name": "LcdReadout",
+  "zh": "LCD 读数屏",
+  "group": "displays"
+ },
+ {
+  "number": "0320",
+  "name": "VuMeter",
+  "zh": "VU 电平表",
+  "group": "displays"
+ },
+ {
+  "number": "0321",
+  "name": "PeakMeter",
+  "zh": "峰值电平表",
+  "group": "displays"
+ },
+ {
+  "number": "0322",
+  "name": "LedBar",
+  "zh": "LED 灯条",
+  "group": "displays"
+ },
+ {
+  "number": "0323",
+  "name": "LedRing",
+  "zh": "LED 环",
+  "group": "displays"
+ },
+ {
+  "number": "0324",
+  "name": "AnalogGauge",
+  "zh": "指针表",
+  "group": "displays"
+ },
+ {
+  "number": "0325",
+  "name": "TapeCounter",
+  "zh": "磁带计数器",
+  "group": "displays"
+ },
+ {
+  "number": "0326",
+  "name": "BpmDisplay",
+  "zh": "BPM 显示",
+  "group": "displays"
+ },
+ {
+  "number": "0327",
+  "name": "BatteryGauge",
+  "zh": "电量格",
+  "group": "displays"
+ },
+ {
+  "number": "0328",
+  "name": "SignalBars",
+  "zh": "信号格",
+  "group": "displays"
+ },
+ {
+  "number": "0329",
+  "name": "ClockDisplay",
+  "zh": "时钟显示",
+  "group": "displays"
+ },
+ {
+  "number": "0330",
+  "name": "ParameterReadout",
+  "zh": "参数读数",
+  "group": "displays"
+ },
+ {
+  "number": "0331",
+  "name": "StepSequencer",
+  "zh": "步进音序器",
+  "group": "sequencing"
+ },
+ {
+  "number": "0332",
+  "name": "PianoRoll",
+  "zh": "钢琴卷帘",
+  "group": "sequencing"
+ },
+ {
+  "number": "0333",
+  "name": "Keyboard",
+  "zh": "琴键键盘",
+  "group": "sequencing"
+ },
+ {
+  "number": "0334",
+  "name": "PatternGrid",
+  "zh": "乐句网格",
+  "group": "sequencing"
+ },
+ {
+  "number": "0335",
+  "name": "ArpeggiatorPanel",
+  "zh": "琶音器面板",
+  "group": "sequencing"
+ },
+ {
+  "number": "0336",
+  "name": "TempoTap",
+  "zh": "敲击测速",
+  "group": "sequencing"
+ },
+ {
+  "number": "0337",
+  "name": "Metronome",
+  "zh": "节拍器",
+  "group": "sequencing"
+ },
+ {
+  "number": "0338",
+  "name": "SwingControl",
+  "zh": "律动摇摆控制",
+  "group": "sequencing"
+ },
+ {
+  "number": "0339",
+  "name": "ChordPad",
+  "zh": "和弦板",
+  "group": "sequencing"
+ },
+ {
+  "number": "0340",
+  "name": "ClipLauncher",
+  "zh": "片段启动器",
+  "group": "sequencing"
+ },
+ {
+  "number": "0341",
+  "name": "LoopBrace",
+  "zh": "循环区间",
+  "group": "sequencing"
+ },
+ {
+  "number": "0342",
+  "name": "SongArranger",
+  "zh": "编曲轨道",
+  "group": "sequencing"
+ },
+ {
+  "number": "0343",
+  "name": "Waveform",
+  "zh": "波形",
+  "group": "signal"
+ },
+ {
+  "number": "0344",
+  "name": "Oscilloscope",
+  "zh": "示波器",
+  "group": "signal"
+ },
+ {
+  "number": "0345",
+  "name": "SpectrumAnalyzer",
+  "zh": "频谱分析",
+  "group": "signal"
+ },
+ {
+  "number": "0346",
+  "name": "EnvelopeEditor",
+  "zh": "包络编辑器",
+  "group": "signal"
+ },
+ {
+  "number": "0347",
+  "name": "LfoShape",
+  "zh": "LFO 波形",
+  "group": "signal"
+ },
+ {
+  "number": "0348",
+  "name": "FilterCurve",
+  "zh": "滤波曲线",
+  "group": "signal"
+ },
+ {
+  "number": "0349",
+  "name": "EqCurve",
+  "zh": "均衡曲线",
+  "group": "signal"
+ },
+ {
+  "number": "0350",
+  "name": "Goniometer",
+  "zh": "相位仪",
+  "group": "signal"
+ },
+ {
+  "number": "0351",
+  "name": "SampleSlicer",
+  "zh": "采样切片",
+  "group": "signal"
+ },
+ {
+  "number": "0352",
+  "name": "TapeReel",
+  "zh": "磁带卷轴",
+  "group": "signal"
+ },
+ {
+  "number": "0353",
+  "name": "DevicePanel",
+  "zh": "设备面板",
+  "group": "panels"
+ },
+ {
+  "number": "0354",
+  "name": "ModuleRack",
+  "zh": "模块机架",
+  "group": "panels"
+ },
+ {
+  "number": "0355",
+  "name": "PatchCable",
+  "zh": "跳线",
+  "group": "panels"
+ },
+ {
+  "number": "0356",
+  "name": "PatchBay",
+  "zh": "跳线盘",
+  "group": "panels"
+ },
+ {
+  "number": "0357",
+  "name": "GridLabelStrip",
+  "zh": "网格标签条",
+  "group": "panels"
+ },
+ {
+  "number": "0358",
+  "name": "SilkscreenLabel",
+  "zh": "丝印标签",
+  "group": "panels"
+ },
+ {
+  "number": "0359",
+  "name": "PageIndicatorLeds",
+  "zh": "页码指示灯",
+  "group": "panels"
+ },
+ {
+  "number": "0360",
+  "name": "ModeSelector",
+  "zh": "模式选择器",
+  "group": "panels"
+ }
+]

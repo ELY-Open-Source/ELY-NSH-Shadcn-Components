@@ -1,0 +1,32 @@
+//! 0341 LoopBrace: the readout shows the loop; with the body focused the arrow keys move it.
+
+use ely_nsh_shadcn::loop_brace;
+use nsh_core::{platform::Os, prelude::*};
+
+use crate::start;
+
+#[component]
+fn Probe() -> impl IntoElement {
+    let said = signal(String::new());
+    view()
+        .child(text(move || format!("said:{}", said.get())))
+        .child(
+            loop_brace()
+                .label("loop")
+                .values(vec![0, 4])
+                .labels(vec!["IN".into(), "OUT".into(), "BAR {start}–{end}".into(), "{n} BARS".into()])
+                .on_change(move |ely_nsh_shadcn::LoopBraceEvent::Change(s, e): &ely_nsh_shadcn::LoopBraceEvent| said.set(format!("change {s} {e}"))),
+        )
+}
+
+#[test]
+fn keys_move_the_loop() {
+    let (mut app, _) = start::<Probe>();
+    assert!(app.settle());
+    assert!(app.shows("BAR 1–4") && app.shows("4 BARS"), "{:?}", app.screen().texts());
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("right").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:change 1 5") && app.shows("BAR 2–5"), "{:?}", app.screen().texts());
+}

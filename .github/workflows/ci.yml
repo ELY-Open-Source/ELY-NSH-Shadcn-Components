@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: Swatinem/rust-cache@v2
+      - name: Tool tests
+        run: python -m unittest discover -s tools -p "test_*.py"
+      - name: Source checks
+        run: python tools/ci.py
+      - name: Headless component tests
+        run: cargo test --workspace

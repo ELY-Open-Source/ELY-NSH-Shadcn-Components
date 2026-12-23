@@ -1,0 +1,133 @@
+// Writer's copy, verbatim.
+import { shared } from "./shared";
+
+export { fill } from "./shared";
+
+export const copy = {
+  ...shared,
+  navbar: {
+    label: "Top console navigation",
+    title: "ELY-01",
+    items: "CONSOLE | PATCHBAY | METERS | PRESETS | SYSTEM",
+    menu_a11y: "Open navigation menu",
+    search_a11y: "Search console",
+    back_a11y: "Return to previous view",
+  },
+  sidebar: {
+    label: "Console sidebar",
+    sections: "SIGNAL | HARDWARE | SYSTEM",
+    items: "0 / MIXER | 0 / PATCHBAY | 0 / METERS | 1 / PREAMPS | 1 / CLOCK | 2 / PRESETS | 2 / DIAGNOSTICS",
+    collapse_a11y: "Collapse sidebar",
+    expand_a11y: "Expand sidebar",
+    footer: "UNIT-01 // 48 KHZ LOCKED",
+  },
+  tabbar: {
+    label: "Primary sections",
+    items: "MIX | PATCH | SCOPE | PRESETS | ALERTS",
+    badge_a11y: "{n} new",
+  },
+  tabset: {
+    label: "Open channel views",
+    tabs: "CH 01 DRUMS | CH 02 BASS | CH 03 SYNTH | MASTER BUS",
+    panels: "Transient shaper and +24 dB preamp stage active on channel 01. | High-pass filter set to 35 Hz with optical compression at 3:1. | Stereo line input routed through dual-mode resonant filter. | Brickwall limiter ceiling at -0.3 dBFS with 48 kHz word clock.",
+    close_a11y: "Close {tab}",
+    add_a11y: "Add channel tab",
+  },
+  menu_list: {
+    trigger: "ACTIONS",
+    label: "Channel strip actions",
+    groups: "PRESET | CHANNEL",
+    items: "0 / SAVE PRESET | 0 / DUPLICATE STRIP | 0 / COPY EQ | 0 / PASTE EQ | 1 / LOCK CHANNEL | 1 / RESET GAIN | 1 / ERASE STRIP",
+    shortcuts: "⌘S | ⇧⌘D | ⌘C | ⌘V | ⌘L | | ⌫",
+    disabled: "PASTE EQ",
+    danger: "ERASE STRIP",
+  },
+  menubar: {
+    label: "Console menu bar",
+    menus: "FILE | EDIT | VIEW | DEVICE | HELP",
+    items: "NEW SESSION / OPEN PRESET / SAVE / EXPORT | UNDO / REDO / COPY / PASTE | METERS / SCOPE / FULLSCREEN | CALIBRATE / CLOCK / FIRMWARE | MANUAL / DIAGNOSTICS",
+    shortcuts: "⌘N / ⌘O / ⌘S / ⇧⌘E | ⌘Z / ⇧⌘Z / ⌘C / ⌘V | ⌘1 / ⌘2 / ⌃⌘F | ⇧⌘C / ⌘K /  | ⌘? / ",
+  },
+  context: {
+    label: "Channel context menu",
+    target: "Right-click or long-press this panel to open channel actions.",
+    items: "SOLO CHANNEL | MUTE CHANNEL | COPY SETTINGS | RESET METERS | REMOVE STRIP",
+    shortcuts: "S | M | ⌘C | R | ⌫",
+    danger: "REMOVE STRIP",
+  },
+  dropdown: {
+    trigger: "CLOCK SOURCE",
+    label: "Select clock source",
+    items: "INTERNAL TCXO | ADAT OPTICAL | WORD CLOCK BNC | USB HOST",
+    checked_a11y: "{item}, checked",
+  },
+  palette: {
+    label: "Command palette",
+    open: "COMMANDS ⌘K",
+    placeholder: "Type a command or search modules...",
+    groups: "ROUTING | CALIBRATION | SYSTEM",
+    commands: "0 / ARM ALL CHANNELS | 0 / MUTE MAIN BUS | 0 / RESET AUX SENDS | 1 / RUN ZERO OFFSET | 1 / SWEEP FILTER SLOPE | 2 / SAVE PRESET SLOT | 2 / EXPORT TELEMETRY",
+    shortcuts: "⇧A | ⇧M | | ⇧⌘C | | ⌘S | ⇧⌘E",
+    empty: "No matching commands.",
+  },
+  stepsnav: {
+    label: "Rack commissioning steps",
+    steps: "POWER | CLOCK | PREAMP | ROUTING | VERIFY",
+    descriptions: "Verify +48V and +12V rail stability. | Lock word clock at 48 kHz. | Trim input offset across all eight channels. | Assign inputs to main and cue buses. | Run automated loopback noise check.",
+    step_a11y: "Step {n} of {total}: {step}",
+    done_a11y: "{step}, done",
+  },
+  rail: {
+    label: "Compact console navigation",
+    items: "MIX | PATCH | SCOPE | PRESETS | LOGS",
+    action: "REC",
+    menu_a11y: "Toggle full navigation",
+  },
+  mega: {
+    label: "Hardware and tools navigation",
+    triggers: "HARDWARE | ROUTING | TOOLS",
+    columns: "ANALOG / DIGITAL / POWER | INPUTS / BUSES / SENDS | METERS / CALIBRATION / DOCS",
+    links: "PREAMPS / FILTERS / LIMITERS | ADAT / AES EBU / WORD CLOCK | +48V RAIL / +12V RAIL / THERMAL | XLR 1-4 / LINE 5-8 / AUX IN | MAIN OUT / CUE A / CUE B | REVERB / DELAY / MONITOR | PEAK METER / OSCILLOSCOPE / SPECTRUM | ZERO OFFSET / GAIN TRIM / LOOPBACK | PINOUT / SPEC SHEET / FIRMWARE",
+    feature_title: "FIRMWARE V2.4",
+    feature_body: "Adds optical encoder fine-step mode and zero-latency ADAT clock failover.",
+    feature_action: "VIEW RELEASE",
+  },
+  toolbar: {
+    label: "Transport and edit toolbar",
+    tools: "Play | Stop | Record | Cut | Copy | Paste | Undo | Settings",
+    groups: "TRANSPORT | EDIT | SYSTEM",
+    more_a11y: "More tools",
+  },
+  segnav: {
+    label: "Channel filter navigation",
+    items: "ALL | ACTIVE | ARMED | FAULTS",
+    counts: "16 | 12 | 4 | 1",
+  },
+  toc: {
+    title: "ON THIS PAGE",
+    headings: "1 / OVERVIEW | 2 / FRONT PANEL | 2 / REAR PATCHBAY | 1 / SIGNAL PATH | 2 / PREAMP STAGE | 3 / GAIN STEPPING | 2 / CONVERTER STAGE | 1 / CALIBRATION",
+    bodies: "Eight-channel modular console built on a 24pt orthographic grid. | Optical encoders, illuminated switches, and OLED meter bridge. | Balanced XLR, TRS, DB-25, and dual ADAT optical connectors. | Fully balanced differential routing from input jack to output bus. | Discrete Class-A transistor stage with +60 dB gain range. | Relay-switched 1 dB steps ensure repeatable stereo recall. | 32-bit converters clocked by an internal ±1 ppm oscillator. | Run automated zero-offset trim every 90 days or after rack moves.",
+    current_a11y: "{heading}, current section",
+  },
+  spotlight: {
+    label: "Quick console search",
+    placeholder: "Search presets, channels, or commands...",
+    categories: "PRESETS | CHANNELS | COMMANDS",
+    results: "0 / 04 DRUM BUS / 48 kHz, slot 04 | 0 / 06 LAB FLAT / Reference path, slot 06 | 1 / CH 01 DRUMS / Preamp +24 dB, armed | 1 / CH 04 KEYS / Stereo line, muted | 2 / CALIBRATE ALL / Zero-offset trim routine | 2 / EXPORT LOGS / Save telemetry CSV",
+    hint: "Use arrow keys to navigate, Enter to open, Esc to close.",
+    empty: "No results for {query}",
+  },
+  switcher: {
+    label: "Console applications",
+    apps: "MIXER | PATCHBAY | ANALYZER | CALIBRATOR | LOGBOOK",
+    descriptions: "Channel strips, buses, and monitor control. | Matrix routing for analog and ADAT ports. | Real-time oscilloscope and spectrum view. | Automated offset trim and loopback tests. | Session history, takes, and fault records.",
+    current: "MIXER",
+    open_a11y: "Switch to {app}",
+  },
+  hamburger: {
+    open_a11y: "Open navigation drawer",
+    close_a11y: "Close navigation drawer",
+    items: "CONSOLE | PATCHBAY | METERS | PRESETS | SETTINGS",
+    footer: "ELY-01 // FIRMWARE V2.4.1",
+  },
+};

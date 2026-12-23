@@ -1,0 +1,40 @@
+//! 0279 ActivityLog: a filter keeps its kind; no match says so; load earlier reports.
+
+use ely_nsh_shadcn::activity_log;
+use nsh_core::prelude::*;
+
+use crate::start;
+
+#[component]
+fn Probe() -> impl IntoElement {
+    let said = signal(String::new());
+    view()
+        .child(text(move || format!("said:{}", said.get())))
+        .child(
+            activity_log()
+                .label("log")
+                .actors(vec!["ada".into(), "sys".into()])
+                .actions(vec!["trimmed ch 3".into(), "locked clock".into()])
+                .kinds(vec!["edits".into(), "system".into()])
+                .times(vec!["09:50".into(), "09:44".into()])
+                .labels(vec!["all".into(), "edits".into(), "comments".into(), "system".into(), "earlier".into(), "nothing".into()])
+                .on_earlier(move || said.set("earlier".into())),
+        )
+}
+
+#[test]
+fn filters_keep_their_kind() {
+    let (mut app, _) = start::<Probe>();
+    assert!(app.settle());
+    assert!(app.screen().matches("label:09:44 sys locked clock, system").unwrap());
+    app.press("text:EDITS").unwrap();
+    assert!(app.settle());
+    assert!(!app.screen().matches("label:09:44 sys locked clock, system").unwrap());
+    assert!(app.screen().matches("label:09:50 ada trimmed ch 3, edits").unwrap());
+    app.press("text:COMMENTS").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("nothing"), "{:?}", app.screen().texts());
+    app.press("text:EARLIER").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:earlier"), "{:?}", app.screen().texts());
+}
