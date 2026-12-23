@@ -5,24 +5,23 @@ import { Section } from "../section";
 
 const ITEMS = copy.tri.items.split(" | ");
 
-/** 0044 TriStateCheckbox: the parent shows a dash while some children are checked. */
+/** 0044 TriStateCheckbox: the parent shows a dash while only some of its children are checked. */
 export function Demo() {
   return (
-    <View class="gap-6 w-80">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[0], ITEMS[2]]} mixed={copy.tri.mixed} />
-          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={ITEMS} mixed={copy.tri.mixed} />
+    <View class="gap-8">
+      <Section title={copy.sections.states}>
+        <View class="flex-row flex-wrap gap-x-12 gap-y-8">
+          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[1]]} />
+          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={ITEMS} />
+          <TriStateCheckbox label={copy.tri.label} items={ITEMS} />
+          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[1]]} disabled />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-6">
-          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[1]]} mixed={copy.tri.mixed} size="small" />
-          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[1]]} mixed={copy.tri.mixed} size="large" />
+        <View class="flex-row flex-wrap gap-x-12 gap-y-8">
+          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[0]]} size="small" />
+          <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[0]]} size="large" />
         </View>
-      </Section>
-      <Section title={copy.sections.states}>
-        <TriStateCheckbox label={copy.tri.label} items={ITEMS} value={[ITEMS[3]]} mixed={copy.tri.mixed} disabled />
       </Section>
     </View>
   );

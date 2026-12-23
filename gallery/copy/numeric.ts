@@ -1,54 +1,60 @@
 // Writer's copy, verbatim.
 import { shared } from "./shared";
 
-export { fill } from "./shared";
-
 export const copy = {
   ...shared,
   number: {
-    label: "MASTER TEMPO",
-    hint: "Internal clock rate in beats per minute.",
+    label: "Concurrent builds",
+    hint: "Maximum number of builds that can run at once.",
   },
   stepper: {
-    label: "ACTIVE CHANNELS",
-    value: "{value} CHANNELS",
+    label: "Team seats",
   },
   slider: {
-    label: "OUTPUT LEVEL",
+    label: "Log sampling rate",
     value: "{value}%",
   },
   range: {
-    label: "BANDPASS RANGE",
-    low: "LOW CUTOFF",
-    high: "HIGH CUTOFF",
-    value: "{low} – {high} HZ",
+    label: "Function memory",
+    low: "Minimum memory",
+    high: "Maximum memory",
+    value: "{value} MB",
   },
   vslider: {
-    label: "AUX SEND",
-    value: "{value} DB",
+    value: "{value}%",
+    items: "CPU | Memory | Disk",
   },
   rating: {
-    label: "SIGNAL QUALITY",
-    star: "{n} OF {total}",
-    value: "{n} / {total}",
+    label: "Template rating",
+    star: "{n} of {total} stars",
+    value: "{n} of {total}",
   },
   currency: {
-    label: "UNIT BUDGET",
-    symbol: "$",
-    hint: "Estimated hardware bill of materials.",
+    label: "Monthly spend limit",
+    hint: "New deployments pause when monthly usage reaches this cap.",
   },
   percent: {
-    label: "DRY / WET MIX",
-    hint: "Blend between dry input and wet bus.",
-    symbol: "%",
+    label: "Canary traffic share",
+    hint: "Share of production requests routed to the new release.",
   },
   unit: {
-    label: "DELAY TIME",
-    units: "MS | S | BPM | HZ",
+    label: "Function timeout",
   },
   scrub: {
-    label: "FINE TUNE",
-    hint: "Drag sideways or use arrow keys to adjust.",
-    value: "{value} CENTS",
+    label: "Cache duration",
+    hint: "Drag sideways or use the arrow keys to adjust.",
+    value: "{value} s",
+  },
+  size: {
+    small: "Small",
+    default: "Default",
+    large: "Large",
+  },
+  steps: {
+    label: "Minimum instances",
+  },
+  priority: {
+    label: "Incident priority",
+    step: "Priority {n} of {total}",
   },
 };

@@ -1,41 +1,37 @@
-import { signal, Text, View } from "nsh";
+import { signal, View } from "nsh";
 import { KeyCap } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
-import { copy, fill } from "../copy/buttons";
+import { copy } from "../copy/buttons";
 import { Section } from "../section";
 
 const KEYS = [
   [copy.keycap.esc, undefined],
-  [copy.keycap.cmd, "command"],
+  [copy.keycap.command, "command"],
   [copy.keycap.shift, "shift"],
-  [copy.keycap.opt, "option"],
+  [copy.keycap.option, "option"],
   [copy.keycap.enter, "enter"],
-  [copy.keycap.rec, "record"],
-  [copy.keycap.play, "play"],
+  [copy.keycap.space, undefined],
 ] as const;
 
-/** 0011 KeyCap: legends over glyphs, at least square. */
+/** 0011 KeyCap: keys that sink as they are pressed; each stays filled while it is locked on. */
 export function Demo() {
-  const last = signal("-");
+  const locked = signal<string[]>([copy.keycap.command]);
+  const press = (key: string) => locked.set(locked().includes(key) ? locked().filter((k) => k !== key) : [...locked(), key]);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-2">
+        <HStack>
           {KEYS.map(([legend, glyph]) => (
-            <KeyCap label={legend} glyph={glyph} onPress={() => last.set(legend)} />
+            <KeyCap label={legend} glyph={glyph} variant={locked().includes(legend) ? "primary" : "outline"} onPress={() => press(legend)} />
           ))}
-          <KeyCap label={copy.keycap.space} variant="primary" onPress={() => last.set(copy.keycap.space)} />
-        </View>
+        </HStack>
       </Section>
       <Section title={copy.sections.sizes}>
         <HStack>
-          <KeyCap label={copy.keycap.r} size="small" onPress={() => last.set(copy.keycap.r)} />
-          <KeyCap label={copy.keycap.s} onPress={() => last.set(copy.keycap.s)} />
-          <KeyCap label={copy.keycap.plus} size="large" onPress={() => last.set(copy.keycap.plus)} />
+          <KeyCap label="K" size="small" />
+          <KeyCap label="K" />
+          <KeyCap label="K" size="large" />
         </HStack>
-      </Section>
-      <Section title={copy.sections.states}>
-        <Text class="text-sm text-foreground">{fill(copy.keycap.last, { key: last() })}</Text>
       </Section>
     </View>
   );

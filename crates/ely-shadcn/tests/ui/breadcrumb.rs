@@ -1,4 +1,4 @@
-//! 0111 Breadcrumb: a press on a level reports it; the last is the current page; a narrow trail folds its middle until the fold key opens it.
+//! 0111 Breadcrumb: a press on a level reports it; the last is the current page; a narrow path folds its middle until the fold button opens it.
 
 use ely_nsh_shadcn::breadcrumb;
 use nsh_core::prelude::*;

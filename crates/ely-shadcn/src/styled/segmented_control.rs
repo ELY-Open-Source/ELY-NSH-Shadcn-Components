@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::{spring, state_transition},
     styled::{
         button::height,
@@ -112,7 +112,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 })
                 .flex_grow(1.0)
                 .flex_shrink(1.0)
-                .min_w(move || px(name.with(|n| measure(n, label)) + pad().0 * 2.0 + stroke::BORDER.0 * 2.0))
+                .min_w(move || px((name.with(|n| measure(n, label)) + pad().0 * 2.0 + stroke::BORDER.0 * 2.0).max(touch_min().0)))
                 .h(inner)
                 .on_layout(move |frame: &Bounds<Points>| {
                     let at = index.get_untracked();

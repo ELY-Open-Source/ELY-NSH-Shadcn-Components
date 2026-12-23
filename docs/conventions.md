@@ -20,10 +20,10 @@
 | 输入框外框 | `text_field::field_box`、`field_height`、`entry`、`caption`、`hint_line` |
 | 卡片、面板 | `look::card(view())` |
 | 浮层 | `.popup_style(popup)`，进出场 `popup_away`；内边距自带 4pt，正文再加 `space::S3` |
-| 菜单与列表行 | `.item_class(ROW)`、`.item_style(\|s\| row(s, size))`、`heading` |
+| 菜单与列表行 | `.item_class(Some(row_states()))`、`.item_style(\|s\| row(s, size))`、`heading` |
 | 模态遮罩 | `look::scrim()`，面板用 `look::appear` 进场 |
 | 文字 | `typeset(text(..), text::BODY)`，字号字重只取 `tokens::text` |
-| 数字读数 | 加 `.tabular_nums()`；代码、标识符、按键用 `text::MONO` 或 `text::CODE` |
+| 数字读数 | 加 `.tabular_nums()`；代码、标识符用 `text::MONO` 或 `text::CODE`；按键图例用无衬线体，见 `kbd.rs` |
 
 - 页面留白靠间距，不靠线。同级间距 8，分组间距 16 或 24，卡片内边距 24。
 - 边框 1pt，颜色 `color::border()`；输入框边框 `color::input()`。不用 `foreground` 画边框。
@@ -33,6 +33,7 @@
 - 状态底色用同色加 `tokens::opacity::TINT`：`color::success().opacity(opacity::TINT)`。透明度系数只取 `tokens::opacity`。
 - 图标用 Lucide 字形，16pt 为主，颜色跟随文字。
 - 文字用句首大写，不转大写。
+- 传闭包的样式总是盖过传值的样式，与书写顺序无关。`face`、`field_box` 等共用函数传的是闭包，覆盖时也传闭包：`.px(|| space::S0)`。
 
 ## 状态
 
@@ -43,7 +44,8 @@
 | 键盘焦点 | `.focus_visible(ringed)`；组合件用 `.group()` 加 `.group_focus_visible(ringed)` |
 | 禁用 | `.disabled_style(dimmed)`，整体 50% 透明；不换颜色、不用虚线 |
 | 错误 | `.style_when(invalid, wrong)`，文字用 `destructive` |
-| 选中的行 | 右侧对勾；导航项用 `accent` 底 |
+| 选中的行 | 右侧对勾；导航项用 `accent` 底加 500 字重 |
+| 打开的按钮 | `accent` 底加 `primary` 边框，文字由 400 变 500 字重 |
 
 `nsh_base::checkbox()` 自带一个 indicator 节点：方框放进 `.indicator(..)`，不要当子元素，否则左边多出一个间距。
 
@@ -72,12 +74,12 @@
 
 ## 无障碍
 
-- 交互组件都有 role、label、键盘操作。触屏目标 ≥ 44pt：`touch_slop`、`touch_height`、`touch_min`。
+- 交互组件都有 role、label、键盘操作。触屏目标 ≥ 44pt：`touch_slop`、`touch_height`、`touch_min`。相邻的目标没有外扩余地，用后两个。
 - 状态不只靠颜色：配图标、文字或形状。
 
 ## 测试与 demo
 
-- 测试在 `crates/ely-shadcn/tests/ui/<snake>.rs`，`start::<Probe>()` 会检查触控目标、越界、断词、换主题不重建。改外观后同步改断言，不删测试、不放宽检查。
+- 测试在 `crates/ely-shadcn/tests/ui/<snake>.rs`，`start::<Probe>()` 在手机宽度检查每个可按视图的触控目标、越界、断词、换主题不重建。改外观后同步改断言，不删测试、不放宽检查。
 - demo 在 `gallery/demos/<Name>.tsx`，导出 `Demo`，用 `Section` 分 Variants、Sizes、States。demo 只展示组件，不堆说明文字；调试读数（`Last: ..`）能去就去。
 - 文案在 `gallery/copy/<group>.ts`，来自 writer，原样写入。
 - 生成物 `manifest.json`、`gallery/pages.ts`、`ely/aliases.tsx` 由 `python tools/manifest.py` 写。

@@ -87,7 +87,7 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
     let slot = move |i: usize| {
         nav_item()
             .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
-            .glyph(move || props.glyphs.with(|g| g.get(i).copied().unwrap_or_default()))
+            .glyph(move || props.glyphs.with(|g| g.get(i).copied()))
             .current(move || current.get() as usize == i)
             .variant(move || if wide.get() { NavItemVariant::Rail } else { NavItemVariant::Bar })
             .on_press(move || {

@@ -1,31 +1,30 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { RockerSwitch } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
-import { copy, fill } from "../copy/switches";
+import { copy } from "../copy/switches";
 import { Section } from "../section";
 
-/** 0047 RockerSwitch: the block rocks to the lit face; the readout follows. */
+/** 0047 RockerSwitch: a switch that leans to its on or off half. */
 export function Demo() {
-  const on = signal(true);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <HStack>
-            <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} checked={on()} onChange={({ value }) => on.set(value)} />
-            <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} variant="ink" />
-          </HStack>
-          <Text class="text-sm text-foreground">{fill(copy.rocker.value, { state: on() ? copy.rocker.on : copy.rocker.off })}</Text>
+        <View class="flex-row flex-wrap gap-10">
+          <RockerSwitch label={copy.rocker.maintenance} on="I" off="O" />
+          <RockerSwitch label={copy.rocker.cache} on={copy.switch.on} off={copy.switch.off} checked variant="primary" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} checked size="small" />
-          <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} checked size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-end gap-10">
+          <RockerSwitch label={copy.size.small} on="I" off="O" checked size="small" />
+          <RockerSwitch label={copy.size.default} on="I" off="O" checked />
+          <RockerSwitch label={copy.size.large} on="I" off="O" checked size="large" />
+        </View>
       </Section>
       <Section title={copy.sections.states}>
-        <RockerSwitch label={copy.rocker.label} on={copy.rocker.on} off={copy.rocker.off} disabled />
+        <View class="flex-row flex-wrap gap-10">
+          <RockerSwitch label={copy.rocker.maintenance} on="I" off="O" disabled />
+          <RockerSwitch label={copy.rocker.cache} on={copy.switch.on} off={copy.switch.off} checked variant="primary" disabled />
+        </View>
       </Section>
     </View>
   );

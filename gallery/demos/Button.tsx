@@ -1,37 +1,45 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { Button } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
-import { copy, fill } from "../copy/buttons";
+import { copy } from "../copy/buttons";
 import { Section } from "../section";
 
-/** 0001 Button, with 0006 LinkButton as its link variant: its looks, sizes and states. */
+/** 0001 Button, with 0006 LinkButton as its link variant: its looks, icons, sizes and disabled state. */
 export function Demo() {
-  const pressed = signal(0);
-  const press = () => pressed.set(pressed() + 1);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-2 items-start">
-          <Button label={copy.button.accent} variant="default" onPress={press} />
-          <Button label={copy.button.primary} variant="default" onPress={press} />
-          <Button label={copy.button.outline} onPress={press} />
-          <Button label={copy.button.quiet} variant="ghost" onPress={press} />
-          <Button label={copy.link.docs} variant="link" onPress={press} />
-          <Button label={copy.link.changelog} variant="link" onPress={press} />
-        </View>
+        <HStack>
+          <Button label={copy.button.deploy} />
+          <Button label={copy.button.delete} variant="destructive" />
+          <Button label={copy.button.logs} variant="outline" />
+          <Button label={copy.button.invite} variant="secondary" />
+          <Button label={copy.button.cancel} variant="ghost" />
+          <Button label={copy.button.docs} variant="link" />
+        </HStack>
+      </Section>
+      <Section title={copy.button.icons}>
+        <HStack>
+          <Button label={copy.button.newProject} icon="plus" />
+          <Button label={copy.button.addDomain} icon="globe" variant="outline" />
+          <Button label={copy.button.redeploy} icon="turn" variant="secondary" />
+          <Button label={copy.button.remove} icon="trash" variant="ghost" />
+        </HStack>
       </Section>
       <Section title={copy.sections.sizes}>
         <HStack>
-          <Button label={copy.button.small} size="small" onPress={press} />
-          <Button label={copy.button.default} onPress={press} />
-          <Button label={copy.button.large} size="large" onPress={press} />
+          <Button label={copy.button.small} size="small" />
+          <Button label={copy.button.default} />
+          <Button label={copy.button.large} size="large" />
         </HStack>
       </Section>
       <Section title={copy.sections.states}>
-        <View class="gap-2 items-start">
-          <Button label={copy.button.disabled} disabled />
-          <Text class="text-sm text-foreground">{fill(copy.button.pressed, { n: pressed() })}</Text>
-        </View>
+        <HStack>
+          <Button label={copy.button.deploy} disabled />
+          <Button label={copy.button.delete} variant="destructive" disabled />
+          <Button label={copy.button.logs} variant="outline" disabled />
+          <Button label={copy.button.invite} variant="secondary" disabled />
+        </HStack>
       </Section>
     </View>
   );

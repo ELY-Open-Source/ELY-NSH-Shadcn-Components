@@ -1,39 +1,56 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { NumberField } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
-import { copy, fill } from "../copy/numeric";
+import { copy } from "../copy/numeric";
 import { Section } from "../section";
 
-const UNITS = copy.unit.units.split(" | ");
+const BUILDS = { min: 1, max: 12, step: 1 };
+const SEATS = { min: 1, max: 50, step: 1 };
 
-/** 0049 NumberField: a chevron column steps the number; Stepper (0050), CurrencyInput (0055), PercentInput (0056) and UnitInput (0057) are its variants. */
+/** 0049 NumberField, with 0050 Stepper, 0055 CurrencyInput, 0056 PercentInput and 0057 UnitInput as its variants. */
 export function Demo() {
-  const channels = signal(4);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6 w-80">
-          <NumberField label={copy.number.label} hint={copy.number.hint} value={120} range={{ min: 20, max: 300, step: 1 }} />
-          <View class="gap-2">
-            <NumberField label={copy.stepper.label} value={4} range={{ min: 1, max: 16, step: 1 }} variant="stepper" onChange={({ value }) => channels.set(value)} />
-            <Text class="text-sm text-foreground">{fill(copy.stepper.value, { value: channels() })}</Text>
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <NumberField label={copy.number.label} hint={copy.number.hint} value={3} range={BUILDS} />
           </View>
-          <NumberField label={copy.currency.label} hint={copy.currency.hint} value={1240} range={{ min: 0, max: 100000, step: 0.01 }} units={[copy.currency.symbol]} variant="currency" />
-          <NumberField label={copy.percent.label} hint={copy.percent.hint} value={35} units={[copy.percent.symbol]} variant="percent" />
-          <NumberField label={copy.unit.label} value={250} range={{ min: 0, max: 10000, step: 1 }} units={UNITS} variant="unit" />
+          <View class="w-full max-w-xs">
+            <NumberField label={copy.currency.label} hint={copy.currency.hint} value={250} range={{ min: 0, max: 10000, step: 10 }} units={["$"]} variant="currency" />
+          </View>
+          <View class="w-full max-w-xs">
+            <NumberField label={copy.percent.label} hint={copy.percent.hint} value={25} units={["%"]} variant="percent" />
+          </View>
+          <View class="w-full max-w-xs">
+            <NumberField label={copy.unit.label} value={30} range={{ min: 1, max: 900, step: 1 }} units={["s", "min", "ms"]} variant="unit" />
+          </View>
+          <View class="w-full max-w-xs">
+            <NumberField label={copy.stepper.label} value={8} range={SEATS} variant="stepper" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <NumberField label={copy.number.label} value={120} range={{ min: 20, max: 300, step: 1 }} size="small" />
-          <NumberField label={copy.number.label} value={120} range={{ min: 20, max: 300, step: 1 }} size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-40">
+            <NumberField label={copy.size.small} value={3} range={BUILDS} size="small" />
+          </View>
+          <View class="w-40">
+            <NumberField label={copy.size.default} value={3} range={BUILDS} />
+          </View>
+          <View class="w-40">
+            <NumberField label={copy.size.large} value={3} range={BUILDS} size="large" />
+          </View>
+        </View>
       </Section>
       <Section title={copy.sections.states}>
-        <HStack>
-          <NumberField label={copy.number.label} value={120} range={{ min: 20, max: 300, step: 1 }} disabled />
-          <NumberField label={copy.stepper.label} value={4} range={{ min: 1, max: 16, step: 1 }} variant="stepper" disabled />
-        </HStack>
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-40">
+            <NumberField label={copy.number.label} value={3} range={BUILDS} disabled />
+          </View>
+          <View class="w-40">
+            <NumberField label={copy.stepper.label} value={8} range={SEATS} variant="stepper" disabled />
+          </View>
+        </View>
       </Section>
     </View>
   );

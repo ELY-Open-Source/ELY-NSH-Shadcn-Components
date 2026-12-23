@@ -34,3 +34,24 @@ fn next_and_cells_change_the_page() {
     assert!(app.shows("page:12"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:more pages").unwrap());
 }
+
+#[test]
+fn a_phone_keeps_the_cells_on_one_row() {
+    let (app, _) = start::<Probe>();
+    let nodes = app.screen().layout_nodes();
+    let top = |label: &str| nodes.iter().find(|n| n.id == app.screen().id(label).unwrap()).unwrap().bounds.origin.y;
+    assert!(app.screen().matches("label:page 1").unwrap() && app.screen().matches("label:page 3").unwrap());
+    assert_eq!(top("label:previous page"), top("label:next page"));
+}
+
+#[component]
+fn Narrow() -> impl IntoElement {
+    view().w(px(280.0)).child(pagination().page(3).total(5).label("takes").previous("previous page").next("next page").page_label("page {n}").ellipsis("more pages"))
+}
+
+#[test]
+fn a_box_too_narrow_for_the_pages_reads_the_page_instead() {
+    let (app, _) = start::<Narrow>();
+    assert!(app.shows("3 / 5"), "{:?}", app.screen().texts());
+    assert!(!app.screen().matches("label:page 3").unwrap());
+}

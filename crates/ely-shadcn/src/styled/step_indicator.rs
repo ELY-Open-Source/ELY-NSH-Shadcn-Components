@@ -1,21 +1,21 @@
-//! 0118 StepIndicator: where a process stands, square stops on a ticked track whose vermilion fill draws to the current stop; done stops fill ink, the current one pulses (reference image 2 sequencer steps, image 7 progress tracks).
+//! 0118 StepIndicator: where a process stands, a ring per step joined by a line that fills as steps are done.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{AccessibilityCurrent, AccessibilityState, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    motion::animate,
-    styled::text::typeset,
-    tokens::{color, motion, space, stroke, text},
+    motion::{animate, spring, state_transition},
+    styled::{checkbox_group::mark, icon::IconGlyph, text::typeset},
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`StepIndicator`]; `stops` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum StepIndicatorVariant {
-    /// Square stops with the step names under them.
+    /// The steps' names under their rings, a dot in the current one.
     #[default]
     Stops,
-    /// Numbered keys, the names hidden on screen and kept for screen readers.
+    /// The steps' numbers in their rings, the names for screen readers only.
     Numbered,
 }
 
@@ -39,120 +39,91 @@ pub struct StepIndicatorProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<StepIndicatorVariant>,
-    /// The stop side: 12, 8 or 16 pt.
+    /// The ring's side: 20, 24 or 32 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// Ruler ticks between two stops.
-const TICKS: usize = 4;
+/// The room between a ring and the line on either side of it.
+const GAP: Points = space::S2;
 
-/// Stops on a track; the fill draws to the current stop over `SLOW` and the current stop pulses over `PULSE`.
+/// Rings in equal columns; a check springs into each done one and the line to the next draws over `SLOW`.
 #[component]
 pub fn StepIndicator(props: StepIndicatorProps) -> impl IntoElement {
-    let (value, variant) = (props.value, props.variant);
+    let value = props.value;
     let count = move || props.items.with(Vec::len).max(1);
-    let numbered = move || variant.get() == StepIndicatorVariant::Numbered;
-    let stop = move || match (props.size.get(), numbered()) {
-        (_, true) => space::S6,
-        (Size::Small, _) => space::S2,
-        (Size::Default, _) => space::S3,
-        (Size::Large, _) => space::S4,
+    let numbered = move || props.variant.get() == StepIndicatorVariant::Numbered;
+    let side = move || match props.size.get() {
+        Size::Small => space::S5,
+        Size::Default => space::S6,
+        Size::Large => space::S8,
     };
-    let fill = animated_value(0.0);
-    effect(move || {
-        let span = (count() - 1).max(1) as f32;
-        animate(&fill, (value.get() as f32).min(span) / span, motion::SLOW, motion::OUT);
-    });
-    let beat = animated_value(1.0);
-    if !reduce_motion() {
-        beat.keyframes([Keyframe::new(1.0), Keyframe::new(0.35), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-    }
+    let words = move || if props.size.get() == Size::Small { TypeStyle { weight: text::LABEL.weight, ..text::CAPTION } } else { text::LABEL };
+    let wide = signal(0.0_f32);
+    let column = move || wide.get() / count() as f32;
     let step = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
         let at = move || index.get() as u32;
-        let state = move || {
-            if at() < value.get() {
-                props.complete.get()
-            } else if at() == value.get() {
-                props.current.get()
+        let (done, here) = (move || at() < value.get(), move || at() == value.get());
+        let state = move || if done() { props.complete.get() } else if here() { props.current.get() } else { props.upcoming.get() };
+        let level = |lit: bool| if lit { 1.0 } else { 0.0 };
+        let (reached, dot) = (animated_value(level(untracked(|| done() || here()))), animated_value(level(untracked(here))));
+        effect(move || animate(&reached, level(done() || here()), motion::SLOW, motion::OUT));
+        effect(move || spring(&dot, level(here()), motion::SNAP));
+        // The line from the ring before: it starts and ends `GAP` away from the two rings.
+        let line = dynamic(move || {
+            (at() > 0).then(|| {
+                view()
+                    .absolute()
+                    .top(move || (side() - stroke::LINE) / 2.0)
+                    .left(move || px(-column() / 2.0) + side() / 2.0 + GAP)
+                    .w(move || px((column() - (side() + GAP * 2.0).0).max(0.0)))
+                    .h(stroke::LINE)
+                    .rounded(radius::FULL)
+                    .overflow_hidden()
+                    .bg(color::border)
+                    .child(view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &reached))
+            })
+        });
+        let inside = dynamic(move || {
+            if numbered() {
+                typeset(text(move || (at() + 1).to_string()), words()).tabular_nums().style_when(move || !here(), |s| s.font_weight(FontWeight(text::BODY.weight))).opacity(move || if done() { 0.0_f32 } else { 1.0 }).into_element()
             } else {
-                props.upcoming.get()
+                view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &dot).into_element()
             }
-        };
+        });
+        let ring = state_transition(view())
+            .size(side)
+            .items_center()
+            .justify_center()
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
+            .border_color(move || if done() || here() { color::primary() } else { color::input() })
+            .bg(move || if done() { color::primary() } else { AdaptiveColor::TRANSPARENT })
+            .text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+            .child(inside)
+            .child(view().absolute().items_center().justify_center().text_color(color::primary_foreground).child(mark(IconGlyph::Check, done)));
         view()
-            .flex_grow(1.0)
+            .flex_1()
             .basis(space::S0)
             .items_center()
             .gap(space::S2)
             .accessible(true)
             .label(move || {
                 props.step_label.with(|l| {
-                    l.replace("{n}", &(at() + 1).to_string())
-                        .replace("{total}", &count().to_string())
-                        .replace("{name}", &name.get())
-                        .replace("{state}", &state())
+                    l.replace("{n}", &(at() + 1).to_string()).replace("{total}", &count().to_string()).replace("{name}", &name.get()).replace("{state}", &state())
                 })
             })
-            .child(
-                view()
-                    .size(stop)
-                    .items_center()
-                    .justify_center()
-                    .border(stroke::BORDER)
-                    .border_color(move || if at() <= value.get() { color::foreground() } else { color::border() })
-                    .bg(move || {
-                        if at() < value.get() {
-                            color::primary()
-                        } else if at() == value.get() {
-                            color::primary()
-                        } else {
-                            color::background()
-                        }
-                    })
-                    .text_color(move || if at() < value.get() { color::primary_foreground() } else { color::foreground() })
-                    .child(dynamic(move || numbered().then(|| typeset(text(move || format!("{}", at() + 1)), text::LABEL))))
-                    .child(dynamic(move || (at() == value.get() && !numbered()).then(|| view().size(space::S1).bg(color::primary_foreground).bind_opacity(&beat)))),
-            )
-            .child(dynamic(move || (!numbered()).then(|| typeset(text(name).number_of_lines(1), text::CAPTION).text_color(move || if at() <= value.get() { color::foreground() } else { color::muted_foreground() }))))
+            .accessibility_state(move || AccessibilityState { current: here().then_some(AccessibilityCurrent::Step), ..AccessibilityState::default() })
+            .child(line)
+            .child(ring)
+            .child(dynamic(move || {
+                (!numbered()).then(|| typeset(text(name).number_of_lines(1), words()).text_color(move || if done() || here() { color::foreground() } else { color::muted_foreground() }))
+            }))
     };
-    let wide = signal(0.0_f32);
-    let inset = move || px(wide.get() / (2.0 * count() as f32));
     view()
         .role(AccessibilityRole::List)
-        .relative()
         .w_full()
+        .flex_row()
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .child(
-            view()
-                .absolute()
-                .top(space::S0)
-                .left(inset)
-                .right(inset)
-                .h(stop)
-                .child(
-                    canvas(move || {
-                        let (w, h, gaps) = (wide.get() - 2.0 * inset().0, stop().0, (count() - 1).max(1));
-                        let mut p = Painter::new().fill_color(nsh_core::prelude::color(color::border())).fill_rect(0.0, (h - stroke::BORDER.0) / 2.0, w, stroke::BORDER.0);
-                        for i in 0..gaps * TICKS {
-                            let x = w * i as f32 / (gaps * TICKS) as f32;
-                            p = p.fill_rect(x, h / 2.0 + stroke::BORDER.0, stroke::BORDER.0, space::S1.0);
-                        }
-                        p
-                    })
-                    .absolute()
-                    .inset(space::S0),
-                )
-                .child(
-                    view()
-                        .absolute()
-                        .left(space::S0)
-                        .right(space::S0)
-                        .top(move || px((stop().0 - stroke::BORDER.0) / 2.0))
-                        .h(stroke::BORDER)
-                        .bg(color::primary)
-                        .origin_left()
-                        .bind_transform(TransformKind::ScaleX, &fill),
-                ),
-        )
-        .child(view().flex_row().child(each(props.items, SharedString::clone, step)))
+        .child(each(props.items, SharedString::clone, step))
 }

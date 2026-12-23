@@ -1,51 +1,55 @@
 // Writer's copy, verbatim.
 import { shared } from "./shared";
 
-export { fill } from "./shared";
-
 export const copy = {
   ...shared,
   check: {
-    label: "ARM MAIN OUTPUT",
-    hint: "Route master bus signal to rear XLR jacks.",
-    error: "Confirm output arming before starting capture.",
+    error: "Accept the terms of service to create a team.",
+    approval: "Require production approval",
+    approval_hint: "A teammate must approve each deployment before it goes live.",
+    updates: "Receive product updates by email",
+    terms: "Accept the terms of service",
   },
   checks: {
-    label: "TELEMETRY CHANNELS",
-    items: "BUS VOLTAGE | RAIL CURRENT | DAC TEMP | CLOCK JITTER | PEAK CLIP | FAN RPM",
-    hints: "Monitor +48V phantom rail stability. | Track analog stage draw in milliamps. | Log converter die temperature every second. | Measure word-clock drift in picoseconds. | Flag samples exceeding -0.1 dBFS. | Record chassis cooling fan speed.",
-    count: "{n} OF {total} ACTIVE",
+    label: "Email notifications",
+    items: "Deployment failed | Domain changed | Usage near limit",
+    hints: "Send an email when a build or deployment fails. | Notify the team when DNS or domain settings change. | Alert billing contacts before reaching plan quotas.",
   },
   switch: {
-    label: "PHANTOM POWER",
-    hint: "Supply +48V DC to condenser mic inputs.",
-    on: "ON",
-    off: "OFF",
+    on: "On",
+    off: "Off",
+    auto: "Auto-deploy main branch",
+    auto_hint: "Start a production deployment on every push to main.",
+    preview: "Pull request previews",
+    preview_hint: "Build a unique preview URL for each pull request.",
+    protect: "Password-protect previews",
+    protect_hint: "Require a password before opening preview deployments.",
   },
   tri: {
-    label: "ALL INPUT CHANNELS",
-    items: "CH 01 MIC | CH 02 MIC | CH 03 LINE | CH 04 LINE",
-    mixed: "PARTIAL",
+    label: "All environments",
+    items: "Production | Preview | Development",
   },
   checkcard: {
-    label: "DSP MODULES",
-    titles: "HIGH-PASS FILTER | SOFT LIMITER | DITHER ENGINE",
-    bodies: "Roll off sub-sonic rumble below 80 Hz on all mic inputs. | Catch transient peaks smoothly before A/D conversion. | Apply shaped noise floor for 16-bit export paths.",
-    meta: "80 HZ / 18 DB | -0.3 DBFS | TPDF / 16-BIT",
-  },
-  toggle_chip: {
-    items: "SOLO | MUTE | PHASE | PAD | MONO",
-  },
-  rocker: {
-    label: "MAINS RELAY",
-    on: "I",
-    off: "O",
-    value: "RELAY: {state}",
+    label: "Project add-ons",
+    titles: "Web analytics | Speed insights | Log drains",
+    bodies: "Track visitors and page views without client cookies. | Measure real-user latency and Web Vitals per route. | Forward runtime and build logs to external collectors.",
+    meta: "$10/mo | $15/mo | $20/mo",
   },
   power: {
-    label: "UNIT POWER",
-    on: "ONLINE",
-    off: "STANDBY",
-    value: "POWER: {state}",
+    label: "Development server",
+    on: "Running",
+    off: "Stopped",
+  },
+  size: {
+    small: "Small",
+    default: "Default",
+    large: "Large",
+  },
+  chip: {
+    items: "Errors | Warnings | Info | Debug | Trace",
+  },
+  rocker: {
+    maintenance: "Maintenance mode",
+    cache: "Edge cache",
   },
 };

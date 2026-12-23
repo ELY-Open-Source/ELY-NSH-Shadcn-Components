@@ -1,33 +1,37 @@
-//! 0048 PowerToggle: a square power key whose vermilion disc swells out of the glyph while on (reference image 2 0048 POWERTOGGLE).
+//! 0048 PowerToggle: a round power button that fills from its middle as it turns on, its state in words beside it.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_slop,
-    motion::{animate, state_transition},
-    styled::icon::{IconGlyph, icon},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::{spring, state_transition},
+    styled::{
+        icon::{IconGlyph, icon},
+        look::{dimmed, raised, ringed},
+        text::typeset,
+    },
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
 /// The props of [`PowerToggle`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PowerToggleProps {
-    /// What screen readers call the key.
+    /// What screen readers call the button.
     pub label: Prop<SharedString>,
-    /// The status word beside the key while on.
+    /// The state word beside the button while on.
     #[prop(default)]
     pub on: Prop<SharedString>,
-    /// The status word beside the key while off.
+    /// The state word beside the button while off.
     #[prop(default)]
     pub off: Prop<SharedString>,
-    /// On or off; the key keeps what was pressed until the app sets another value.
+    /// On or off; the button keeps what was pressed until the app sets another value.
     #[prop(default)]
     pub checked: Prop<bool>,
-    /// The key side: 48, 32 or 64 pt.
+    /// The diameter: 32, 48 or 64 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn gray.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -39,89 +43,51 @@ pub enum PowerToggleEvent {
     Change(bool),
 }
 
-/// The key side at `size`.
-fn key(size: Size) -> Points {
+/// The button's diameter and the size of its glyph at `size`.
+fn metrics(size: Size) -> (Points, Size) {
     match size {
-        Size::Small => space::S8,
-        Size::Default => space::S12,
-        Size::Large => space::S16,
+        Size::Small => (space::S8, Size::Small),
+        Size::Default => (space::S12, Size::Default),
+        Size::Large => (space::S16, Size::Large),
     }
 }
 
-/// A press or Space powers it; the disc swells over `SLOW`, the square frame fades over `BASE`, the status LED follows.
+/// A press or Space turns it on or off; the fill springs out from under the glyph.
 #[component]
 pub fn PowerToggle(props: PowerToggleProps, cx: Scope<PowerToggleEvent>) -> impl IntoElement {
-    let (size, disabled) = (props.size, props.disabled);
-    let at = size.get_untracked();
     let on = signal(props.checked.get_untracked());
     effect(move || on.set(props.checked.get()));
-    let start = if on.get_untracked() { 1.0 } else { 0.0 };
-    let (disc, frame, led) = (animated_value(start), animated_value(1.0 - start), animated_value(start));
-    effect(move || {
-        let lit = if on.get() { 1.0 } else { 0.0 };
-        animate(&disc, lit, motion::SLOW, motion::OUT);
-        animate(&frame, 1.0 - lit, motion::BASE, motion::OUT);
-        animate(&led, lit, motion::FAST, motion::OUT);
-    });
-    let label = text::LABEL;
-    view()
+    let side = move || metrics(props.size.get()).0;
+    let fill = animated_value(if on.get_untracked() { 1.0 } else { 0.0 });
+    effect(move || spring(&fill, if on.get() { 1.0 } else { 0.0 }, motion::SNAP));
+    let button = nsh_base::toggle()
+        .pressed(move || on.get())
+        .disabled(props.disabled)
+        .accessibility_label(move || Some(props.label.get()))
+        .on_change(move |next: &bool| {
+            on.set(*next);
+            cx.emit(PowerToggleEvent::Change(*next));
+        })
+        .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
+        .group()
+        .size(side)
+        .items_center()
+        .justify_center()
+        .rounded(radius::FULL)
+        .border(stroke::BORDER)
+        .border_color(color::input)
+        .bg(raised)
+        .shadow(shadow::XS)
+        .text_color(move || if on.get() { color::primary_foreground() } else { color::muted_foreground() })
+        .hover(|s| s.bg(color::accent))
+        .focus_visible(ringed)
+        .child(view().absolute().inset(-stroke::BORDER).rounded(radius::FULL).bg(color::primary).group_hover(|s| s.bg(|| color::primary().opacity(opacity::HOVER))).bind_transform(TransformKind::Scale, &fill))
+        .child(icon().glyph(IconGlyph::Power).size(move || metrics(props.size.get()).1));
+    let state = view()
         .flex_row()
         .items_center()
-        .gap(space::S3)
-        .child(state_transition(
-            nsh_base::toggle()
-                .pressed(move || on.get())
-                .disabled(disabled)
-                .accessibility_label(move || Some(props.label.get()))
-                .on_change(move |next: &bool| {
-                    on.set(*next);
-                    cx.emit(PowerToggleEvent::Change(*next));
-                })
-                .hit_slop(touch_slop(nsh_core::Size::new(key(at), key(at))))
-                .relative()
-                .size(key(at))
-                .items_center()
-                .justify_center()
-                .text_color(move || if disabled.get() { color::muted_foreground() } else if on.get() { color::primary_foreground() } else { color::foreground() })
-                .child(
-                    view()
-                        .absolute()
-                        .left(space::S0)
-                        .right(space::S0)
-                        .top(space::S0)
-                        .bottom(space::S0)
-                        .rounded(radius::MD)
-                        .border(stroke::BORDER)
-                        .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
-                        .bind_opacity(&frame),
-                )
-                .child(
-                    view()
-                        .absolute()
-                        .left(space::S0)
-                        .right(space::S0)
-                        .top(space::S0)
-                        .bottom(space::S0)
-                        .rounded(radius::FULL)
-                        .bg(move || if disabled.get() { color::muted() } else { color::primary() })
-                        .bind_transform(TransformKind::Scale, &disc),
-                )
-                .child(icon().glyph(IconGlyph::Power).size(if at == Size::Small { Size::Small } else { Size::Large }))
-                .focus_visible(|s| s.text_color(color::ring)),
-        ))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .child(view().size(size::ICON_SMALL / 2.0).rounded(radius::FULL).bg(color::muted).child(view().size_full().rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &led)))
-                .child(
-                    text(move || if on.get() { props.on.get() } else { props.off.get() })
-                        .font_family(label.font)
-                        .font_weight(FontWeight(label.weight))
-                        .text_size(label.size)
-                        .line_height(label.line_height)
-                        .text_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() }),
-                ),
-        )
+        .gap(space::S2)
+        .child(state_transition(view()).size(space::S2).rounded(radius::FULL).bg(move || if on.get() { color::success() } else { color::input() }))
+        .child(typeset(text(move || if on.get() { props.on.get() } else { props.off.get() }), text::LABEL).text_color(move || if on.get() { color::foreground() } else { color::muted_foreground() }));
+    view().flex_row().items_center().gap(space::S3).style_when(move || props.disabled.get(), dimmed).child(state_transition(button)).child(state)
 }

@@ -65,7 +65,7 @@ pub fn TabBar(props: TabBarProps, cx: Scope<TabBarEvent>) -> impl IntoElement {
     let slot = move |i: usize| {
         nav_item()
             .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
-            .glyph(move || props.glyphs.with(|g| g.get(i).copied().unwrap_or_default()))
+            .glyph(move || props.glyphs.with(|g| g.get(i).copied()))
             .count(move || props.badges.with(|b| b.get(i).copied().unwrap_or_default()))
             .count_label(props.badge)
             .current(move || current.get() as usize == i)

@@ -1,38 +1,33 @@
-//! 0051 Slider: a ruled rail with a vermilion fill, an ink thumb and a value tag riding it; stepped, vertical and two-thumb looks (reference image 3 0051 PRECISION LINEAR SLIDERS, 0052 DUAL-THUMB RANGE SLIDER).
+//! 0051 Slider: a value picked along a thin track with a round thumb; stepped, upright and two-thumb looks.
 
-use nsh_base::{SliderThumbContext, SliderValue};
+use nsh_base::SliderValue;
 use nsh_core::{geometry::Axis, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::state_transition,
-    styled::{
-        icon::{IconGlyph, icon},
-        number_field::NumberRange,
-        text_field::caption,
-    },
-    tokens::{color, radius, space, stroke, text},
+    styled::{look::dimmed, number_field::NumberRange, text::typeset, text_field::caption},
+    tokens::{color, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`Slider`]; `bar` is the zero value.
+/// The look of a [`Slider`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SliderVariant {
-    /// A thick fill under a ruler, a tall ink thumb with its value tag (image 3 72%).
+    /// A track filled up to the thumb.
     #[default]
-    Bar,
-    /// A hairline with a node per step, numbered under it (image 3 LEVEL: 04 / 07).
+    Default,
+    /// A tick and its value under the track at each step.
     Steps,
-    /// Alias 0053 VerticalSlider: the bar standing up, the ruler at its left.
+    /// Alias 0053 VerticalSlider: the track standing up, its label over it and its value under it.
     Vertical,
-    /// Alias 0052 RangeSlider: two square thumbs pointing at the band between them (image 3 20 Hz – 350 Hz).
+    /// Alias 0052 RangeSlider: two thumbs, the track filled between them.
     Range,
 }
 
 /// The props of [`Slider`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SliderProps {
-    /// The heading above the slider, shown upper case; screen readers name the thumb (a range's end thumb) by it.
+    /// The label over the track; screen readers name the thumb (a range's end thumb) by it.
     pub label: Prop<SharedString>,
     /// The value, or a range's low and high ends; the slider keeps where it was dragged until the app sets another.
     #[prop(default)]
@@ -40,7 +35,7 @@ pub struct SliderProps {
     /// The bounds and step.
     #[prop(default)]
     pub range: Prop<NumberRange>,
-    /// The thumb tag: `{value}` is the thumb's number.
+    /// The readout across from the label: `{value}` is a thumb's number; empty shows none.
     #[prop(default)]
     pub format: Prop<SharedString>,
     /// What screen readers call a range's low and high thumbs.
@@ -49,10 +44,10 @@ pub struct SliderProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<SliderVariant>,
-    /// The rail weight and thumb size.
+    /// The track and thumb size: 4 and 14, 6 and 16, or 8 and 20 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No dragging or keys; drawn gray.
+    /// No dragging or keys.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -64,27 +59,25 @@ pub enum SliderEvent {
     Change(Vec<f64>),
 }
 
-/// Ruler ticks: one per twentieth, every fifth long and numbered.
-const TICKS: usize = 20;
+/// The most ticks drawn; finer steps show none.
+const TICKS: usize = 24;
 
-/// A thumb's colors: ink, the ring with the keyboard focus, vermilion while dragged, gray while disabled.
-fn thumb_states() -> String {
-    format!("bg-foreground focus-visible:border-[{}px] focus-visible:border-ring data-dragging:bg-primary disabled:bg-muted-foreground", stroke::BORDER.0)
-}
+/// Makes up for the rounding of `max - min` over a whole number of steps, as NSH's slider does.
+const ROUNDING: f64 = 1e-9;
 
-/// The most step nodes drawn; finer steps show the ruler instead.
-const NODES: usize = 24;
+/// The most ticks with their value under them.
+const NUMBERED: usize = 12;
 
-/// The rail weight and the thumb's long side at `size`.
+/// The track's weight and the thumb's side at `size`.
 fn weight(size: Size) -> (Points, Points) {
     match size {
-        Size::Small => (space::S1, space::S4),
-        Size::Default => (space::S2, space::S6),
-        Size::Large => (space::S3, space::S8),
+        Size::Small => (space::S1, space::S3 + space::S0_5),
+        Size::Default => (space::S1_5, space::S4),
+        Size::Large => (space::S2, space::S5),
     }
 }
 
-/// The track length of a vertical slider at `size`: 128, 160 or 224 pt.
+/// The length of an upright slider at `size`: 128, 160 or 224 pt.
 fn length(size: Size) -> Points {
     match size {
         Size::Small => space::S16 * 2.0,
@@ -93,72 +86,34 @@ fn length(size: Size) -> Points {
     }
 }
 
-/// `value` as text with as many decimals as `step` has.
-fn number(value: f64, step: f64) -> String {
-    let decimals = if step <= 0.0 || step.fract() == 0.0 { 0 } else { (-step.abs().log10().floor()) as usize };
-    format!("{value:.decimals$}")
+/// The soft ring around a thumb under a pointer, dragged or with the keyboard focus.
+fn thumb_states() -> String {
+    let ring = format!("ring-[{}px]", stroke::RING.0);
+    format!("ring-ring/{} hover:{ring} data-dragging:{ring} focus-visible:{ring}", opacity::RING * 100.0)
 }
 
-/// A drag on the rail or a thumb moves it natively; arrows, Page Up / Down, Home and End step it; the tag follows its thumb.
+/// A drag on the track or a thumb moves it natively; arrows, Page Up / Down, Home and End step it.
 #[component]
 pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let value = signal(props.value.get_untracked());
     effect(move || value.set(props.value.get()));
-    let ink = move || if disabled.get() { color::muted_foreground() } else { color::foreground() };
-    let fill = move || if disabled.get() { color::muted_foreground() } else { color::primary() };
-    let micro = text::CAPTION;
-    let tag = move |start: bool| {
-        SharedString::from(value.with(|v| {
-            let at = if start { v.first() } else { v.last() }.copied().unwrap_or_default();
-            props.format.with(|f| f.replace("{value}", &number(at, props.range.with(|r| r.step))))
+    let upright = move || variant.get() == SliderVariant::Vertical;
+    let reading = move || {
+        let shown = |v: f64| props.format.with(|f| f.replace("{value}", &props.range.with(|r| r.show(v))));
+        SharedString::from(value.with(|v| match (variant.get(), v.as_slice()) {
+            (SliderVariant::Range, [low, high, ..]) => format!("{} – {}", shown(*low), shown(*high)),
+            (_, [one, ..]) => shown(*one),
+            _ => shown(props.range.with(|r| r.min)),
         }))
     };
-    let body = dynamic(move || {
+    let control = dynamic(move || {
         let look = variant.get();
-        let at = size.get();
-        let (rail, thumb) = weight(at);
-        let upright = look == SliderVariant::Vertical;
-        let two = look == SliderVariant::Range;
-        let nodes = props.range.with(|r| if r.step > 0.0 { ((r.max - r.min) / r.step).round() as usize + 1 } else { 0 });
-        let stepped = look == SliderVariant::Steps && (2..=NODES).contains(&nodes);
-        let scale = move |numbered: bool| {
-            let marks = (0..=TICKS).map(move |i| {
-                let long = i % 5 == 0;
-                let tick = view().bg(move || if long { ink() } else { color::muted_foreground() });
-                if upright { tick.h(stroke::BORDER).w(if long { space::S2 } else { space::S1 }) } else { tick.w(stroke::BORDER).h(if long { space::S2 } else { space::S1 }) }
-            });
-            let labels = (0..=4).rev().map(move |q| {
-                let q = if upright { q } else { 4 - q };
-                text(move || props.range.with(|r| number(r.min + (r.max - r.min) * q as f64 / 4.0, r.step)))
-                    .font_family(micro.font)
-                    .font_weight(FontWeight(micro.weight))
-                    .text_size(micro.size)
-                    .line_height(micro.line_height)
-                    .text_color(color::muted_foreground)
-            });
-            let row = |v: View| if upright { v.h_full().justify_between().items_end() } else { v.w_full().flex_row().justify_between().items_end() };
-            let ruler = row(view()).children(marks.collect::<Vec<_>>());
-            if upright { view().flex_row().gap(space::S1).h_full().child(row(view()).children(labels.collect::<Vec<_>>())).child(ruler) } else { view().gap(space::S0).child(numbered.then(|| row(view()).children(labels.collect::<Vec<_>>()))).child(ruler) }
-        };
-        let dots = move || {
-            view().w_full().flex_row().justify_between().children((0..nodes).map(move |i| {
-                let past = move || value.with(|v| v.last().copied().unwrap_or_default()) >= props.range.with(|r| r.min + r.step * i as f64);
-                state_transition(view()).size(space::S2).rounded(radius::FULL).bg(move || if past() { fill() } else { color::card() }).border(stroke::BORDER).border_color(ink)
-            }).collect::<Vec<_>>())
-        };
-        let steps = move || {
-            view().w_full().flex_row().justify_between().children((0..nodes).map(move |i| {
-                let here = move || props.range.with(|r| ((value.with(|v| v.last().copied().unwrap_or_default()) - r.min) / r.step).round() as usize) == i;
-                text(format!("{:02}", i + 1))
-                    .font_family(micro.font)
-                    .font_weight(FontWeight(micro.weight))
-                    .text_size(micro.size)
-                    .line_height(micro.line_height)
-                    .text_color(move || if here() { ink() } else { color::muted_foreground() })
-            }).collect::<Vec<_>>())
-        };
-        let control = nsh_base::slider()
+        let (rail, thumb) = weight(size.get());
+        let (upright, two) = (look == SliderVariant::Vertical, look == SliderVariant::Range);
+        // The values run between the thumb's centers at either end, so that a thumb never hangs over the track's ends.
+        let end = thumb / 2.0;
+        let slider = nsh_base::slider()
             .value(move || {
                 Some(value.with(|v| match (two, v.as_slice()) {
                     (true, [low, high, ..]) => SliderValue::Range(*low, *high),
@@ -181,54 +136,55 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
                 value.set(picked.clone());
                 cx.emit(SliderEvent::Change(picked));
             })
-            .when(upright, |s| s.h(length(at)))
-            .track_style(move |s| if upright { s.h_full().w(touch_height(space::S10)).items_center() } else { s.w_full().h(touch_height(space::S10)).justify_center() })
-            .indicator_style(move |s| {
-                let s = if upright { s.w(rail).h_full() } else { s.h(if stepped { stroke::BORDER } else { rail }).w_full() };
-                s.bg(color::muted).border(stroke::BORDER).border_color(color::border)
-            })
-            .range_style(move |s| s.bg(move || if stepped { ink() } else { fill() }))
-            .thumb_style(move |s| {
-                let s = if two {
-                    s.size(thumb).rounded(radius::SM).border(stroke::BORDER).border_color(ink).bg(color::card).items_center().justify_center()
-                } else if stepped {
-                    s.size(space::S4).rounded(radius::FULL)
-                } else if upright {
-                    s.w(thumb).h(space::S2).rounded(radius::SM)
-                } else {
-                    s.w(space::S2).h(thumb).rounded(radius::SM)
-                };
-                state_transition(s)
-            })
-            .thumb_class(Some(SharedString::from(thumb_states())))
-            .render_thumb(move |thumb_at: &SliderThumbContext| {
-                let start = thumb_at.start;
-                let label = text(move || tag(start))
-                    .absolute()
-                    .whitespace_nowrap()
-                    .px(space::S1)
-                    .bg(ink)
-                    .rounded(radius::SM)
-                    .font_family(micro.font)
-                    .font_weight(FontWeight(micro.weight))
-                    .text_size(micro.size)
-                    .line_height(micro.line_height)
-                    .text_color(color::background);
-                let placed = if upright { label.left(space::S8).top(space::S0) } else { label.top(thumb + space::S1).left(-space::S2) };
-                view()
-                    .size_full()
-                    .items_center()
-                    .justify_center()
-                    .child(two.then(|| icon().glyph(IconGlyph::Play).size(Size::Small).rotate(Radians(if start { std::f32::consts::PI } else { 0.0 }))))
-                    .child(props.format.with(|f| !f.is_empty()).then_some(placed))
-            });
-        if upright {
-            view().flex_row().gap(space::S2).h(length(at)).child(scale(true)).child(control).into_element()
-        } else if stepped {
-            view().gap(space::S1).child(view().relative().child(view().absolute().left(space::S0).right(space::S0).top(touch_height(space::S10) / 2.0 - space::S1).child(dots())).child(control)).child(steps()).into_element()
-        } else {
-            view().gap(space::S0).child(scale(true)).child(control).child(view().h(if two { space::S0 } else { space::S4 })).into_element()
-        }
+            .when(upright, |s| s.h_full())
+            .track_style(move |s| if upright { s.h_full().w(touch_height(space::S5)).items_center().py(end) } else { s.w_full().h(touch_height(space::S5)).justify_center().px(end) })
+            .indicator_style(move |s| if upright { s.w(rail).h_full() } else { s.h(rail).w_full() })
+            .range_style(move |s| match (two, upright) {
+                (true, _) => s,
+                (_, true) => s.mb(-end).rounded_b(radius::FULL),
+                _ => s.ml(-end).rounded_l(radius::FULL),
+            }
+            .bg(color::primary))
+            .thumb_style(move |s| s.size(thumb).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bg(color::primary_foreground).shadow(shadow::SM))
+            .thumb_class(Some(SharedString::from(thumb_states())));
+        let ground = view().absolute().rounded(radius::FULL).bg(color::muted);
+        let ground = if upright { ground.top(space::S0).bottom(space::S0).w(rail) } else { ground.left(space::S0).right(space::S0).h(rail) };
+        view().style_when(upright, |s| s.h(length(size.get())).items_center()).style_when(!upright, |s| s.justify_center()).child(ground).child(slider)
     });
-    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(body)
+    let ticks = dynamic(move || {
+        let count = props.range.with(|r| if r.step > 0.0 { ((r.max - r.min) / r.step + ROUNDING).floor() as usize + 1 } else { 0 });
+        (variant.get() == SliderVariant::Steps && (2..=TICKS).contains(&count)).then(|| {
+            let marks = (0..count).map(move |i| {
+                let at = props.range.with(|r| (r.min + r.step * i as f64).min(r.max));
+                let here = move || props.range.with(|r| (value.with(|v| v.first().copied()).unwrap_or(r.min) - at).abs() < r.step / 2.0);
+                view()
+                    .absolute()
+                    .left(relative(props.range.with(|r| (at - r.min) / (r.max - r.min)) as f32))
+                    .w(space::S0)
+                    .items_center()
+                    .gap(space::S1)
+                    .child(view().w(stroke::BORDER).h(space::S1).bg(color::input))
+                    .child((i % count.div_ceil(NUMBERED) == 0).then(|| {
+                        typeset(text(props.range.with(|r| r.show(at))), text::CAPTION).whitespace_nowrap().tabular_nums().text_color(move || if here() { color::foreground() } else { color::muted_foreground() })
+                    }))
+            });
+            view().h(space::S1 * 2.0 + text::CAPTION.line_height).mx(weight(size.get()).1 / 2.0).children(marks.collect::<Vec<_>>())
+        })
+    });
+    let readout = move || (!props.format.with(|f| f.is_empty())).then(|| typeset(text(reading).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
+    let slider = view().gap(space::S1).style_when(move || disabled.get(), dimmed).child(control).child(ticks);
+    view()
+        .gap(space::S2)
+        .style_when(upright, |s| s.items_center().self_start())
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(space::S4)
+                .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
+                .child(dynamic(move || if upright() { None } else { readout() })),
+        )
+        .child(slider)
+        .child(dynamic(move || if upright() { readout() } else { None }))
 }

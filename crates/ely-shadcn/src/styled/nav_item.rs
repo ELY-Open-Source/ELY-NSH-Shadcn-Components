@@ -1,37 +1,37 @@
-//! 0114 NavItem: a destination of the app's navigation, a glyph and its name with an alert count; the current one lights a vermilion rail that grows from its middle (reference image 7 sidebar, image 4 bottom bar).
+//! 0114 NavItem: a destination of the app's navigation, a row of a sidebar or a cell of a bottom bar, with a count.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    adaptive::{touch_height, touch_min},
+    motion::{spring, state_transition},
     styled::{
         badge::{BadgeVariant, badge},
         icon::{IconGlyph, icon},
+        look::ringed,
         text::typeset,
     },
-    tokens::{color, motion, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, size, space, text},
 };
 
 /// The look of a [`NavItem`]; `rail` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum NavItemVariant {
-    /// A sidebar row: glyph, name and count, the rail at its left edge.
+    /// A row of a sidebar: the glyph, the name and the count, shaded and in medium type while current.
     #[default]
     Rail,
-    /// A bottom bar cell: the glyph over the name, the rail along its top edge; the cells share the bar equally.
+    /// A cell of a bottom bar: the glyph over the name, a pill behind the glyph while current; the cells share the bar equally.
     Bar,
 }
 
 /// The props of [`NavItem`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct NavItemProps {
-    /// The destination's name, upper case; screen readers hear a link.
+    /// The destination's name; screen readers hear a link.
     pub label: Prop<SharedString>,
-    /// The glyph before the name.
-    #[prop(default)]
-    pub glyph: Prop<IconGlyph>,
+    /// A glyph before the name.
+    pub glyph: Prop<Option<IconGlyph>>,
     /// The count on its badge; 0 shows none.
     #[prop(default)]
     pub count: Prop<u32>,
@@ -53,46 +53,63 @@ pub enum NavItemEvent {
     Press,
 }
 
-/// A press, Return or Space reports; the rail grows over `BASE` while current.
+/// A press, Return or Space reports; the pill of a bottom bar's cell springs open from its middle.
 #[component]
 pub fn NavItem(props: NavItemProps, cx: Scope<NavItemEvent>) -> impl IntoElement {
-    let (variant, current) = (props.variant, props.current);
-    let bar = move || variant.get() == NavItemVariant::Bar;
-    let rail = animated_value(if current.get_untracked() { 1.0 } else { 0.0 });
-    effect(move || animate(&rail, if current.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    state_transition(nsh_base::link())
+    let current = props.current;
+    let bar = move || props.variant.get() == NavItemVariant::Bar;
+    let pill = animated_value(if current.get_untracked() { 1.0 } else { 0.0 });
+    effect(move || spring(&pill, if current.get() { 1.0 } else { 0.0 }, motion::SNAP));
+    let count = move |look: BadgeVariant| {
+        (props.count.get() > 0).then(|| {
+            badge()
+                .label(props.count.get().to_string())
+                .announce(props.count_label.with(|l| l.replace("{n}", &props.count.get().to_string())))
+                .variant(look)
+                .size(Size::Small)
+        })
+    };
+    let content = dynamic(move || {
+        if bar() {
+            view()
+                .items_center()
+                .gap(space::S1)
+                .child(
+                    view()
+                        .w(space::S12)
+                        .h(space::S6)
+                        .items_center()
+                        .justify_center()
+                        .child(view().absolute().inset(space::S0).rounded(radius::FULL).bg(color::accent).bind_opacity(&pill).bind_transform(TransformKind::ScaleX, &pill))
+                        .child(dynamic(move || props.glyph.get().map(|glyph| icon().glyph(glyph))))
+                        .child(dynamic(move || count(BadgeVariant::Default).map(|b| view().absolute().top(-space::S1).left(relative(0.5)).ml(space::S1).child(b)))),
+                )
+                .child(typeset(text(props.label).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }))
+        } else {
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap(space::S2)
+                .child(dynamic(move || props.glyph.get().map(|glyph| icon().glyph(glyph).size(Size::Small))))
+                .child(typeset(text(props.label).number_of_lines(1), text::BODY).style_when(move || current.get(), |s| s.font_weight(FontWeight(text::LABEL.weight))).flex_1())
+                .child(dynamic(move || count(BadgeVariant::Secondary)))
+        }
+    });
+    let link = nsh_base::link()
         .current(current)
         .accessibility_label(move || Some(props.label.get()))
         .on_press(move || cx.emit(NavItemEvent::Press))
-        .relative()
-        .flex_row()
-        .items_center()
-        .gap(space::S3)
-        .min_h(move || touch_height(size::CONTROL_LARGE))
-        .px(space::S3)
-        .style_when(bar, |s| s.flex_col().justify_center().gap(space::S1).px(space::S1).flex_1())
-        .bg(move || if current.get() { color::muted() } else { AdaptiveColor::TRANSPARENT })
+        .min_h(touch_height(size::CONTROL_SMALL))
+        .min_w(touch_min())
+        .justify_center()
+        .px(space::S2)
+        .rounded(radius::MD)
         .text_color(move || if current.get() { color::foreground() } else { color::muted_foreground() })
-        .hover(|s| s.text_color(color::foreground).bg(color::muted))
-        .focus_visible(|s| s.text_color(color::ring))
-        .child(dynamic(move || {
-            let mark = view().absolute().bg(color::primary).bind_transform(if bar() { TransformKind::ScaleX } else { TransformKind::ScaleY }, &rail);
-            if bar() {
-                mark.left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER)
-            } else {
-                mark.top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER)
-            }
-        }))
-        .child(icon().glyph(props.glyph).size(Size::Small))
-        .child(typeset(text(props.label).number_of_lines(1), text::LABEL).style_when(move || !bar(), |s| s.flex_grow(1.0)))
-        .child(dynamic(move || {
-            (props.count.get() > 0).then(|| {
-                badge()
-                    .label(props.count.get().to_string())
-                    .announce(props.count_label.with(|l| l.replace("{n}", &props.count.get().to_string())))
-                    .variant(BadgeVariant::Default)
-                    .size(Size::Small)
-                    .style_when(bar, |s| s.absolute().top(space::S1).right(space::S1))
-            })
-        }))
+        .bg(move || if current.get() && !bar() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+        .style_when(bar, |s| s.flex_1().items_center().px(space::S0).py(space::S2))
+        .hover(move |s| s.text_color(color::foreground).style_when(move || !bar(), |s| s.bg(color::accent)))
+        .focus_visible(ringed)
+        .child(content);
+    state_transition(link)
 }

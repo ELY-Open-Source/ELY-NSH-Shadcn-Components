@@ -1,7 +1,7 @@
-//! 0114 NavItem: a press reports it; the count is announced by its label.
+//! 0114 NavItem: a press reports it; the count is announced by its label; the glyph is optional.
 
 use ely_nsh_shadcn::nav_item;
-use nsh_core::prelude::*;
+use nsh_core::{ViewKind, prelude::*};
 
 use crate::start;
 
@@ -18,4 +18,15 @@ fn press_reports_and_count_is_named() {
     app.press("label:meters").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("went:true"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Plain() -> impl IntoElement {
+    nav_item().label("meters")
+}
+
+#[test]
+fn a_row_without_a_glyph_draws_none() {
+    let (app, _) = start::<Plain>();
+    assert!(app.screen().layout_nodes().iter().all(|n| n.kind != ViewKind::Canvas));
 }

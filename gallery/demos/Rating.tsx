@@ -1,27 +1,27 @@
 import { View } from "nsh";
 import { Rating } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/numeric";
 import { Section } from "../section";
 
-/** 0054 Rating: pads light one after another up to the chosen step and the readout follows; the bars look rises like a signal meter. */
+/** 0054 Rating: stars for an opinion, bars for a priority. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <HStack>
-          <Rating label={copy.rating.label} value={3} step={copy.rating.star} format={copy.rating.value} />
-          <Rating label={copy.rating.label} value={4} step={copy.rating.star} format={copy.rating.value} variant="bars" />
-        </HStack>
+        <View class="flex-row flex-wrap gap-12">
+          <Rating label={copy.rating.label} value={4} step={copy.rating.star} format={copy.rating.value} />
+          <Rating label={copy.priority.label} value={3} total={4} step={copy.priority.step} format={copy.rating.value} variant="bars" />
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <HStack>
-          <Rating label={copy.rating.label} value={2} step={copy.rating.star} size="small" />
-          <Rating label={copy.rating.label} value={2} step={copy.rating.star} size="large" />
-        </HStack>
+        <View class="flex-row flex-wrap items-end gap-12">
+          <Rating label={copy.size.small} value={3} step={copy.rating.star} size="small" />
+          <Rating label={copy.size.default} value={3} step={copy.rating.star} />
+          <Rating label={copy.size.large} value={3} step={copy.rating.star} size="large" />
+        </View>
       </Section>
       <Section title={copy.sections.states}>
-        <Rating label={copy.rating.label} value={3} step={copy.rating.star} format={copy.rating.value} disabled />
+        <Rating label={copy.rating.label} value={4} step={copy.rating.star} format={copy.rating.value} disabled />
       </Section>
     </View>
   );

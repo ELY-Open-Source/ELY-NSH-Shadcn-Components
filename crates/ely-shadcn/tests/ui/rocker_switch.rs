@@ -1,4 +1,4 @@
-//! 0047 RockerSwitch: a press rocks it to the other face; screen readers hear a switch; long markings widen the face.
+//! 0047 RockerSwitch: a press rocks it to the other half; screen readers hear a switch; long markings widen the halves.
 
 use ely_nsh_shadcn::rocker_switch;
 use nsh_core::prelude::*;

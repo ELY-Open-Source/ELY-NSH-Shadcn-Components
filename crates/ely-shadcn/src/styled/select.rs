@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        look::{ROW, heading, popup, popup_away, row, scrim_style, turn},
+        look::{heading, popup, popup_away, row, row_states, scrim_style, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
     },
@@ -106,7 +106,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .backdrop_style(scrim_style)
-            .item_class(ROW)
+            .item_class(Some(row_states()))
             .item_style(move |s| row(s, at))
             .group_style(heading)
             .render_item(move |e: &SelectEntry| {

@@ -1,46 +1,51 @@
-//! 0047 RockerSwitch: a two-face rocker whose vermilion block slides to the lit face (reference image 2 0 | 1, OFF | ON, I / O).
+//! 0047 RockerSwitch: a switch that rocks between its off and its on half, the half pressed in shaded.
 
-use nsh_core::prelude::*;
+use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_slop,
-    motion::{duration, state_transition},
-    styled::{text::measure, text_field::caption},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::{duration, spring, state_transition},
+    styled::{
+        button::height,
+        look::{dimmed, raised, ringed},
+        text::{measure, typeset},
+        text_field::caption,
+    },
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`RockerSwitch`]; `accent` is the zero value.
+/// The look of a [`RockerSwitch`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum RockerSwitchVariant {
-    /// The lit face turns vermilion (image 2 0 | 1).
+    /// The half pressed in is shaded, its marking dark.
     #[default]
-    Accent,
-    /// The lit face turns ink (image 2 I / O).
-    Ink,
+    Default,
+    /// The on half lights in the primary color while on.
+    Primary,
 }
 
 /// The props of [`RockerSwitch`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct RockerSwitchProps {
-    /// What the rocker turns on, shown upper case above it; screen readers name it by this.
+    /// What the switch turns on, above it; screen readers name it by this.
     pub label: Prop<SharedString>,
-    /// The marking of the on face (right).
+    /// The marking of the on half (right).
     #[prop(default)]
     pub on: Prop<SharedString>,
-    /// The marking of the off face (left).
+    /// The marking of the off half (left).
     #[prop(default)]
     pub off: Prop<SharedString>,
-    /// On or off; the rocker keeps what was pressed until the app sets another value.
+    /// On or off; the switch keeps what was pressed until the app sets another value.
     #[prop(default)]
     pub checked: Prop<bool>,
-    /// The look of the lit face.
+    /// The look.
     #[prop(default)]
     pub variant: Prop<RockerSwitchVariant>,
-    /// The face size: 40 × 32, 32 × 24 or 48 × 40 pt, wider where a marking needs it.
+    /// The height: 32, 36 or 40 pt; the halves widen with their markings.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn gray with a dashed frame.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -52,87 +57,83 @@ pub enum RockerSwitchEvent {
     Change(bool),
 }
 
-/// The face width and height at `size`.
-fn face(size: Size) -> (Points, Points) {
-    match size {
-        Size::Small => (size::CONTROL, size::CONTROL_SMALL),
-        Size::Default => (size::CONTROL_LARGE, size::CONTROL),
-        Size::Large => (space::S12, size::CONTROL_LARGE),
-    }
-}
+/// How far the rocker leans to either side, in degrees.
+const LEAN: f32 = 16.0;
 
-/// A press or Space rocks it to the other face; the block slides over `BASE` along `OUT`.
+/// The room between the rocker and its frame.
+const INSET: Points = space::S0_5;
+
+/// A press or Space rocks it over with a spring.
 #[component]
 pub fn RockerSwitch(props: RockerSwitchProps, cx: Scope<RockerSwitchEvent>) -> impl IntoElement {
-    let (variant, disabled) = (props.variant, props.disabled);
-    let (least, high) = face(props.size.get_untracked());
-    let mark = text::TITLE;
-    let wide = signal(least);
-    effect(move || {
-        let word = |w: SharedString| measure(&w, mark) + space::S2.0 * 2.0;
-        wide.set(px(least.0.max(word(props.on.get())).max(word(props.off.get()))));
-    });
     let on = signal(props.checked.get_untracked());
     effect(move || on.set(props.checked.get()));
-    let fill = move || match variant.get() {
-        RockerSwitchVariant::Accent => (color::primary(), color::primary_foreground()),
-        RockerSwitchVariant::Ink => (color::primary(), color::primary_foreground()),
+    let lit = move || on.get() && props.variant.get() == RockerSwitchVariant::Primary;
+    let high = move || height(props.size.get());
+    let mark = text::LABEL;
+    let half = move || {
+        let word = |w: Prop<SharedString>| w.with(|w| measure(w, mark)) + space::S3.0 * 2.0;
+        px(high().0.max(word(props.on)).max(word(props.off)))
     };
-    let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
-        unreachable!("motion::OUT is a cubic Bézier")
-    };
-    let side = move |lit: bool, word: Prop<SharedString>| {
-        text(word)
-            .w(move || wide.get())
+    let rock = animated_value(if on.get_untracked() { 1.0 } else { 0.0 });
+    effect(move || spring(&rock, if on.get() { 1.0 } else { 0.0 }, motion::SNAP));
+    let distance = animated_value(space::S16.0 * 4.0);
+    let side = move |right: bool, word: Prop<SharedString>| {
+        let pressed = rock.interpolate(&[0.0, 1.0], if right { &[0.0, 1.0] } else { &[1.0, 0.0] });
+        view()
+            .w(half)
             .h_full()
-            .text_center()
-            .font_family(mark.font)
-            .font_weight(FontWeight(mark.weight))
-            .text_size(mark.size)
-            .line_height(high - stroke::BORDER * 2.0)
-            .transition_colors()
-            .duration(duration(motion::BASE))
-            .text_color(move || if disabled.get() { color::muted_foreground() } else if on.get() == lit { fill().1 } else { color::muted_foreground() })
+            .items_center()
+            .justify_center()
+            .child(view().absolute().inset(space::S0).bg(move || if right && props.variant.get() == RockerSwitchVariant::Primary { color::primary() } else { color::muted() }).bind_opacity(&pressed))
+            .child(
+                typeset(text(word).number_of_lines(1), mark)
+                    .transition_colors()
+                    .duration(duration(motion::BASE))
+                    .text_color(move || match on.get() == right {
+                        true if lit() => color::primary_foreground(),
+                        true => color::foreground(),
+                        false => color::muted_foreground(),
+                    }),
+            )
     };
-    view()
-        .gap(space::S1)
-        .items_start()
-        .child(caption(text(props.label).number_of_lines(1)))
-        .child(state_transition(
-            nsh_base::switch()
-                .checked(move || on.get())
-                .disabled(disabled)
-                .accessibility_label(move || Some(props.label.get()))
-                .on_change(move |next: &bool| {
-                    on.set(*next);
-                    cx.emit(RockerSwitchEvent::Change(*next));
-                })
-                .hit_slop(touch_slop(nsh_core::Size::new(least * 2.0, high)))
-                .relative()
-                .flex_row()
-                .h(high)
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
-                .bg(color::card)
-                .overflow_hidden()
-                .hover(|s| s.border_color(color::foreground))
-                .focus_visible(|s| s.border_color(color::ring))
-                .disabled_style(|s| s.border_dashed())
-                .track_style(move |s| s.absolute().left(space::S0).top(space::S0).bottom(space::S0).w(move || wide.get() * 2.0))
-                .thumb_style(move |s| {
-                    s.w(move || wide.get())
-                        .h_full()
-                        .bg(move || if disabled.get() { color::muted() } else { fill().0 })
-                        .border_l(move || if on.get() { stroke::BORDER } else { space::S0 })
-                        .border_r(move || if on.get() { space::S0 } else { stroke::BORDER })
-                        .border_color(color::foreground)
-                        .translate_x(move || if on.get() { wide.get() } else { space::S0 })
-                        .transition_transform()
-                        .duration(duration(motion::BASE))
-                        .ease_bezier(x1, y1, x2, y2)
-                })
-                .child(side(false, props.off))
-                .child(side(true, props.on)),
-        ))
+    let rocker = view()
+        .flex_row()
+        .h_full()
+        .rounded(radius::MD)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(raised)
+        .shadow(shadow::SM)
+        .overflow_hidden()
+        .bind_transform(TransformKind::Perspective, &distance)
+        .bind_transform(TransformKind::RotateY, &rock.interpolate(&[0.0, 1.0], &[-LEAN, LEAN]))
+        .child(side(false, props.off))
+        .child(view().w(stroke::BORDER).h_full().bg(color::border))
+        .child(side(true, props.on));
+    view().gap(space::S2).items_start().child(caption(text(props.label).number_of_lines(1))).child(
+        nsh_base::switch()
+            .checked(move || on.get())
+            .disabled(props.disabled)
+            .accessibility_label(move || Some(props.label.get()))
+            .on_change(move |next: &bool| {
+                on.set(*next);
+                cx.emit(RockerSwitchEvent::Change(*next));
+            })
+            .hit_slop(move || touch_slop(nsh_core::Size::new(half() * 2.0, high())))
+            .group()
+            .disabled_style(dimmed)
+            .track_style(move |s| {
+                state_transition(s)
+                    .h(high)
+                    .p(INSET)
+                    .rounded(radius::LG)
+                    .border(stroke::BORDER)
+                    .border_color(color::input)
+                    .bg(color::muted)
+                    .group_focus_visible(ringed)
+            })
+            .thumb_style(|s| s.h_full())
+            .thumb(rocker),
+    )
 }

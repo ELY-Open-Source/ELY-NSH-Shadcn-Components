@@ -9,7 +9,7 @@ use crate::{
     motion::{duration, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{ROW, popup, popup_away, row, turn},
+        look::{popup, popup_away, row, row_states, turn},
         text_field::{caption, entry_type, field_height},
     },
     tokens::{color, motion, radius, space, stroke},
@@ -146,7 +146,7 @@ pub fn TreeSelect(props: TreeSelectProps, cx: Scope<TreeSelectEvent>) -> impl In
                     .accessibility_label(move || Some(props.label.get()))
                     .w(line * ROWS)
                     .h(line * ROWS)
-                    .item_class(Some(SharedString::from(format!("{TREE_ROW} {ROW}"))))
+                    .item_class(Some(SharedString::from(format!("{TREE_ROW} {}", row_states()))))
                     .item_style(move |s| row(s, at))
                     .render_item(move |e: &TreeEntry| {
                         let id = e.id.clone();

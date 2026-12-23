@@ -8,7 +8,7 @@ use crate::{
     adaptive::{touch_height, touch_slop},
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        look::{ROW, heading, popup, popup_away, row, turn},
+        look::{heading, popup, popup_away, row, row_states, turn},
         text_field::{caption, entry_type, field_box, field_height},
     },
     tokens::{color, space, text},
@@ -76,7 +76,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .backdrop_style(|s| s.bg(color::background).opacity(0.6))
-            .item_class(ROW)
+            .item_class(Some(row_states()))
             .item_style(move |s| row(s, at))
             .group_style(heading)
             .input_style(move |s| {

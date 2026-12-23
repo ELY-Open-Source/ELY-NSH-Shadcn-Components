@@ -1,4 +1,4 @@
-//! 0119 PageDots: a press on a dot reports its index; screen readers hear each dot by its label.
+//! 0119 PageDots: a press on a dot reports its index; screen readers hear each dot by its label and the current one selected.
 
 use ely_nsh_shadcn::page_dots;
 use nsh_core::prelude::*;
@@ -18,4 +18,5 @@ fn press_picks_a_dot() {
     app.press("label:module 3 of 4").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("at:2"), "{:?}", app.screen().texts());
+    assert!(app.screen().accessibility_state("label:module 3 of 4").unwrap().selected);
 }

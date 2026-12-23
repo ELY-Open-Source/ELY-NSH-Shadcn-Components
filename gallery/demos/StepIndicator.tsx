@@ -1,44 +1,35 @@
 import { signal, View } from "nsh";
-import { Button, StepIndicator } from "ely/shadcn";
+import { Button, StepIndicator, type StepIndicatorProps } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/links";
 import { Section } from "../section";
 
 const STEPS = copy.steps.items.split(" | ");
 
-/** 0118 StepIndicator: the vermilion fill draws to the current stop, which pulses; done stops fill ink. */
+/** 0118 StepIndicator: a check for each step done, the line drawing on to the next. */
 export function Demo() {
-  const at = signal(1);
-  const steps = (variant?: "numbered", size?: "small" | "large") => (
-    <StepIndicator
-      items={STEPS}
-      value={at()}
-      stepLabel={copy.steps.a11y}
-      complete={copy.steps.complete}
-      current={copy.steps.current}
-      upcoming={copy.steps.upcoming}
-      variant={variant}
-      size={size}
-    />
+  const at = signal(2);
+  const steps = (props?: Partial<StepIndicatorProps>) => (
+    <StepIndicator items={STEPS} value={at()} stepLabel={copy.steps.a11y} complete={copy.steps.complete} current={copy.steps.current} upcoming={copy.steps.upcoming} {...props} />
   );
   return (
-    <View class="gap-6">
+    <View class="w-full max-w-xl gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
+        <View class="gap-8">
           {steps()}
-          {steps("numbered")}
+          {steps({ variant: "numbered" })}
+          <HStack>
+            <Button label={copy.steps.back} variant="outline" disabled={at() === 0} onPress={() => at.set(at() - 1)} />
+            <Button label={copy.steps.next} disabled={at() === STEPS.length} onPress={() => at.set(at() + 1)} />
+          </HStack>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-6">
-          {steps(undefined, "small")}
-          {steps(undefined, "large")}
+        <View class="gap-8">
+          {steps({ size: "small" })}
+          {steps({ size: "large" })}
         </View>
       </Section>
-      <HStack>
-        <Button label={copy.steps.back} variant="ghost" onPress={() => at.set(Math.max(0, at() - 1))} />
-        <Button label={copy.steps.next} variant="default" onPress={() => at.set(Math.min(STEPS.length, at() + 1))} />
-      </HStack>
     </View>
   );
 }

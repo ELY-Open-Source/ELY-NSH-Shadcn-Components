@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn press_reports() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("02") && app.shows("pinout"), "{:?}", app.screen().texts());
+    assert!(app.shows("2") && app.shows("pinout"), "{:?}", app.screen().texts());
     app.press("label:jump to pinout").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("went:true"), "{:?}", app.screen().texts());

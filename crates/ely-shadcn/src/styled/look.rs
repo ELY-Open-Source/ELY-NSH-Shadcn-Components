@@ -12,8 +12,15 @@ use crate::{
 /// How much smaller a popup starts and ends.
 const AWAY: f32 = 0.95;
 
+/// A part that takes no input, for NSH's parts that take classes.
+pub(crate) fn faded() -> String {
+    format!("disabled:opacity-{}", opacity::DISABLED * 100.0)
+}
+
 /// Theme colors of a list row by state, for the item classes of NSH's lists.
-pub(crate) const ROW: &str = "text-popover-foreground focus:bg-accent focus:text-accent-foreground disabled:opacity-50";
+pub(crate) fn row_states() -> SharedString {
+    format!("text-popover-foreground focus:bg-accent focus:text-accent-foreground {}", faded()).into()
+}
 
 /// The fill of a control that sits on the page: the page itself in light, a veil in dark.
 pub(crate) fn raised() -> AdaptiveColor {

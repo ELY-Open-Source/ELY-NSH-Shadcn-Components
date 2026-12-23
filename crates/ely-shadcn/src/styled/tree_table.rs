@@ -9,7 +9,7 @@ use crate::{
     motion::duration,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{ROW, row},
+        look::{row, row_states},
         text::{measure, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -142,7 +142,7 @@ pub fn TreeTable(props: TreeTableProps, cx: Scope<TreeTableEvent>) -> impl IntoE
         .reveal(true)
         .accessibility_label(move || Some(props.label.get()))
         .h(line * ROWS)
-        .item_class(Some(SharedString::from(format!("group {ROW}"))))
+        .item_class(Some(SharedString::from(format!("group {}", row_states()))))
         // A column: the rendered row inside the item's wrappers stretches to its width, so the cells share it.
         .item_style(move |s| row(s, Size::Default).flex_col().items_stretch().justify_center())
         .render_item(move |e: &TreeEntry| {

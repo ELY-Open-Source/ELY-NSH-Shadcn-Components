@@ -1,7 +1,7 @@
-//! 0049 NumberField: arrows step the number within its range; the unit key cycles the units.
+//! 0049 NumberField: arrows step the number within its range; the unit button goes through the units.
 
 use ely_nsh_shadcn::{NumberRange, number_field};
-use nsh_core::{platform::Os, prelude::*};
+use nsh_core::{ViewKind, platform::Os, prelude::*};
 
 use crate::start;
 
@@ -31,11 +31,20 @@ fn arrows_step_within_the_range() {
 }
 
 #[test]
-fn the_unit_key_cycles() {
+fn the_unit_button_goes_through_the_units() {
     let (mut app, _) = start::<Probe>();
     assert!(app.shows("ms"));
     app.press("label:delay ms").unwrap();
     assert!(app.settle());
     assert!(app.shows("value:0 unit:1"), "{:?}", app.screen().texts());
     assert!(app.shows("s"));
+}
+
+#[test]
+fn both_chevrons_fit_in_the_box() {
+    let (app, _) = start::<Probe>();
+    let nodes = app.screen().layout_nodes();
+    let field = nodes.iter().find(|n| n.id == app.screen().id("label:lanes").unwrap()).unwrap().bounds;
+    let inside = |b: Bounds<Points>| b.origin.y >= field.origin.y && b.origin.y + b.size.height <= field.origin.y + field.size.height;
+    assert_eq!(nodes.iter().filter(|n| n.kind == ViewKind::Canvas && inside(n.bounds)).count(), 2);
 }

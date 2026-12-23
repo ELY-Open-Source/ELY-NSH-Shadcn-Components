@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::{spring, state_transition},
     styled::{
         button::height,
@@ -67,6 +67,7 @@ pub fn Tab(props: TabProps, cx: Scope<TabEvent>) -> impl IntoElement {
         .on_press(move || cx.emit(TabEvent::Press))
         .relative()
         .h(move || touch_height(if line() { height(props.size.get()) } else { height(props.size.get()) - INSET * 2.0 }))
+        .min_w(touch_min())
         .px(move || if props.size.get() == Size::Small { space::S2_5 } else { space::S3 })
         .items_center()
         .justify_center()

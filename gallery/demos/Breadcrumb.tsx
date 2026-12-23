@@ -1,27 +1,27 @@
-import { signal, Text, View } from "nsh";
+import { signal, View } from "nsh";
 import { Breadcrumb } from "ely/shadcn";
 import { copy } from "../copy/links";
 import { Section } from "../section";
 
 const PATH = copy.crumbs.items.split(" | ");
+const WORDS = { label: copy.crumbs.label, expand: copy.crumbs.expand };
 
-/** 0111 Breadcrumb: crumbs fade in along the path; the narrow trail folds its middle behind the key. */
+/** 0111 Breadcrumb: the path to a page; a press on a level goes up to it. */
 export function Demo() {
-  const went = signal(PATH.length - 1);
+  const at = signal(PATH.length - 1);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-4">
-          <Breadcrumb items={PATH.slice(0, went() + 1)} label={copy.crumbs.label} expand={copy.crumbs.expand} onNavigate={({ index }) => went.set(index)} />
-          <Breadcrumb items={PATH} label={copy.crumbs.label} expand={copy.crumbs.expand} variant="arrow" />
+          <Breadcrumb {...WORDS} items={PATH.slice(0, at() + 1)} onNavigate={({ index }) => at.set(index)} />
+          <Breadcrumb {...WORDS} items={PATH} variant="slash" />
         </View>
       </Section>
-      <Section title={copy.sections.states}>
-        <View class="w-72 border border-border p-3">
-          <Breadcrumb items={PATH} label={copy.crumbs.label} expand={copy.crumbs.expand} />
+      <Section title={copy.crumbs.narrow}>
+        <View class="w-full max-w-sm rounded-lg border border-border px-4 py-2">
+          <Breadcrumb {...WORDS} items={PATH} />
         </View>
       </Section>
-      <Text class="text-sm text-muted-foreground">{PATH[went()]}</Text>
     </View>
   );
 }

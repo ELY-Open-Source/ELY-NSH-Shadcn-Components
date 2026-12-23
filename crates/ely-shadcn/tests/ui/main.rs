@@ -332,6 +332,43 @@ use nsh_testing::Headless;
 /// The phone-sized surface the tests render on.
 const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) };
 
+/// The modules whose small press targets without a hit slop wait for their restyling batch, T11 to T20.
+const UNSIZED: &[&str] = &[
+    "arpeggiator_panel",
+    "calendar",
+    "code_block",
+    "code_editor",
+    "combobox",
+    "data_table",
+    "dock_layout",
+    "editable_table",
+    "emoji_picker",
+    "file_browser",
+    "filter_panel",
+    "find_replace",
+    "gantt_chart",
+    "inline_edit",
+    "keyboard",
+    "keyboard_toolbar",
+    "markdown_editor",
+    "metronome",
+    "multi_select",
+    "node_editor",
+    "onboarding_pager",
+    "presence_avatars",
+    "property_grid",
+    "query_builder",
+    "reaction_bar",
+    "status_bar",
+    "step_sequencer",
+    "stepped_knob",
+    "tabbed_document",
+    "time_picker",
+    "toggle_lever",
+    "touch_strip",
+    "window_title_bar",
+];
+
 /// The mount items an app sent.
 type Seen = Arc<Mutex<Vec<MountItem>>>;
 
@@ -356,7 +393,8 @@ where
     app.observe(move |_: &str, batch: &MountBatch| log.lock().unwrap().extend(batch.items.iter().cloned()));
     app.first_render().unwrap();
     assert!(app.settle(), "the app never settled");
-    let short = short_targets(&seen.lock().unwrap());
+    let waits = std::any::type_name::<C>().split("::").nth(1).is_some_and(|module| UNSIZED.contains(&module));
+    let short = short_targets(&seen.lock().unwrap(), !waits);
     assert!(short.is_empty(), "touch targets under {:?} on a phone: {short:?}", ely_nsh_shadcn::tokens::size::TOUCH_MIN);
     let past = past_edges(&app, &seen.lock().unwrap());
     assert!(past.is_empty(), "views past a phone's edges: {past:?}");
@@ -403,30 +441,49 @@ fn restyle_rebuilds(app: &mut Headless, seen: &Seen) -> Vec<(&'static str, Mount
     rebuilt
 }
 
-/// Role, label and reach of the views with a hit slop that a touch reaches in less than `TOUCH_MIN`, nor any view inside them.
-fn short_targets(items: &[MountItem]) -> Vec<(String, Size<Points>)> {
+/// Role, label and reach of the views with a hit slop and, when `strict`, of all that take presses, where a touch reaches less than `TOUCH_MIN` of them and of any view inside them.
+fn short_targets(items: &[MountItem], strict: bool) -> Vec<(String, Size<Points>)> {
     let mut ids: Vec<NodeId> = items.iter().filter_map(|item| match item {
-        MountItem::ViewProps { id, .. } => Some(*id),
+        MountItem::ViewProps { id, .. } | MountItem::Events { id, .. } => Some(*id),
         _ => None,
     }).collect();
     ids.sort_unstable();
     ids.dedup();
+    let accessibility = |id: NodeId| items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id: of, props } if *of == id => Some(props.accessibility.clone()),
+        _ => None,
+    });
+    // A slider's thumb also moves by a touch on the track around it.
+    let held = |id: NodeId| match accessibility(id) {
+        Some(a) if a.role == AccessibilityRole::Adjustable => std::iter::successors(parent_of(items, id), |&up| parent_of(items, up)).find(|&up| listens(items, up, EventKind::Touch)).unwrap_or(id),
+        _ => id,
+    };
     let min = ely_nsh_shadcn::tokens::size::TOUCH_MIN;
     ids.into_iter()
-        .filter(|&id| slop_of(items, id) != EdgeInsets::default() && attached(items, id))
+        .filter(|&id| ((strict && listens(items, id, EventKind::Press)) || slop_of(items, id) != EdgeInsets::default()) && attached(items, id))
         .filter(|&id| frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)))
-        .map(|id| (id, reach(items, id)))
+        .map(|id| (id, reach(items, held(id))))
         .filter(|(_, size)| size.width > px(0.0) && size.height > px(0.0))
         .filter(|(_, size)| size.width < min - px(0.01) || size.height < min - px(0.01))
         .filter(|&(id, _)| !inside(items, id).into_iter().any(|d| attached(items, d) && frame_of(items, d).is_some() && reach(items, d).width >= min - px(0.01) && reach(items, d).height >= min - px(0.01)))
-        .map(|(id, size)| {
-            let a11y = items.iter().rev().find_map(|item| match item {
-                MountItem::ViewProps { id: of, props } if *of == id => Some(props.accessibility.clone()),
-                _ => None,
-            });
-            (a11y.map(|a| format!("{:?} {:?}", a.role, a.label)).unwrap_or_default(), size)
-        })
+        .map(|(id, size)| (accessibility(id).map(|a| format!("{:?} {:?}", a.role, a.label)).unwrap_or_default(), size))
         .collect()
+}
+
+/// Whether view `id` listens to `kind`.
+fn listens(items: &[MountItem], id: NodeId, kind: EventKind) -> bool {
+    items.iter().rev().find_map(|item| match item {
+        MountItem::Events { id: of, events } if *of == id => Some(events.contains(kind)),
+        _ => None,
+    }).unwrap_or_default()
+}
+
+/// The view around view `id`.
+fn parent_of(items: &[MountItem], id: NodeId) -> Option<NodeId> {
+    items.iter().rev().find_map(|item| match item {
+        MountItem::Insert { parent, child, .. } if *child == id => Some(*parent),
+        _ => None,
+    })
 }
 
 /// Views reaching over `S2` past the screen's left or right edge, a scroller or clipper standing for its content, a canvas only with its view, one a bound transform places (layout leaves transforms aside) left out with its content.
@@ -556,10 +613,7 @@ fn touch_target(app: &Headless, seen: &Seen, label: &str) -> Size<Points> {
 
 /// The area a touch reaches view `id` in: its frame and hit slop, cut by each ancestor up to a scroll view, a full-screen layer or the root.
 fn reach(items: &[MountItem], id: NodeId) -> Size<Points> {
-    let parent = |id: NodeId| items.iter().rev().find_map(|item| match item {
-        MountItem::Insert { parent, child, .. } if *child == id => Some(*parent),
-        _ => None,
-    });
+    let parent = |id: NodeId| parent_of(items, id);
     let frame_of = |id: NodeId| frame_of(items, id);
     let origin = |mut id: NodeId| {
         let mut at = Point::new(px(0.0), px(0.0));

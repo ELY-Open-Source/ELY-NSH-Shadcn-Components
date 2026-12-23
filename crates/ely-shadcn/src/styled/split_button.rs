@@ -1,27 +1,30 @@
-//! 0005 SplitButton: a main action and a chevron opening its other actions (reference image 2 EXPORT ▾ / RUN NOW ▾ / ACTIONS).
+//! 0005 SplitButton: a main action joined to a chevron that opens its other actions.
 
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_min, touch_slop},
+    adaptive::{touch_min, touch_slop},
     styled::{
-        button::{ButtonVariant, colors, face, height},
+        button::{ButtonVariant, height},
+        button_group::{joined, seam},
         icon::{IconGlyph, icon},
+        look::{popup, popup_away, scrim_style, turn},
+        menu_item::menu_item,
     },
-    tokens::{color, radius, space, stroke, text},
+    tokens::{size, space},
 };
 
 /// The look of a [`SplitButton`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SplitButtonVariant {
-    /// Bone fill, ink border (image 2 EXPORT).
+    /// A border over the page.
     #[default]
     Outline,
-    /// Ink fill.
+    /// A quiet fill.
+    Secondary,
+    /// Filled in the primary color.
     Primary,
-    /// Accent fill (image 2 RUN NOW).
-    Accent,
 }
 
 /// The props of [`SplitButton`].
@@ -36,7 +39,7 @@ pub struct SplitButtonProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<SplitButtonVariant>,
-    /// The height: 32, 40 or 48 pt.
+    /// The height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
     /// No presses on either part.
@@ -54,85 +57,48 @@ pub enum SplitButtonEvent {
     Select(u32),
 }
 
-/// The main action and a chevron in one 2 pt frame; the chevron opens a menu of `items`.
+/// The main action, and a chevron that turns over as it opens the menu of `items`.
 #[component]
 pub fn SplitButton(props: SplitButtonProps, cx: Scope<SplitButtonEvent>) -> impl IntoElement {
-    let variant = props.variant;
-    let look = move || match variant.get() {
+    let size = props.size;
+    let look = move || match props.variant.get() {
         SplitButtonVariant::Outline => ButtonVariant::Outline,
+        SplitButtonVariant::Secondary => ButtonVariant::Secondary,
         SplitButtonVariant::Primary => ButtonVariant::Default,
-        SplitButtonVariant::Accent => ButtonVariant::Default,
     };
-    let inner = move || height(props.size.get()) - stroke::BORDER - stroke::BORDER;
-    let corner = radius::MD - stroke::BORDER;
-    let main = face(
+    let open = signal(false);
+    let part = move || {
         nsh_base::button()
             .disabled(props.disabled)
-            .on_press(move || cx.emit(SplitButtonEvent::Press))
-            .hit_slop(move || touch_slop(nsh_core::Size::new(touch_min(), inner())))
+            .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
+            .min_w(touch_min())
             .items_center()
             .justify_center()
-            .h(inner)
-            .min_w(touch_min)
-            .px(move || if props.size.get() == Size::Small { space::S3 } else { space::S4 }),
-        look,
-    )
-    .rounded(radius::NONE)
-    .rounded_l(corner)
-    .border(space::S0)
-    .child(text(props.label).number_of_lines(1));
-    let chevron = face(
-        nsh_base::button()
-            .disabled(props.disabled)
-            .accessibility_label(move || Some(props.more.get()))
-            .hit_slop(move || touch_slop(nsh_core::Size::new(touch_min(), inner())))
-            .items_center()
-            .justify_center()
-            .size(inner)
-            .min_w(touch_min),
-        look,
-    )
-    .rounded(radius::NONE)
-    .rounded_r(corner)
-    .border(space::S0)
-    .border_l(stroke::BORDER)
-    .border_color(move || colors(look()).2)
-    .child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small));
-    let label = text::LABEL;
-    let item = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        nsh_base::menu_item()
-            .accessibility_label(move || Some(name.get()))
-            .on_select(move || cx.emit(SplitButtonEvent::Select(index.get_untracked() as u32)))
-            .flex_row()
-            .items_center()
-            .h(move || touch_height(height(props.size.get())))
-            .px(space::S4)
-            .border_t(move || if index.get() > 0 { stroke::BORDER } else { space::S0 })
-            .border_color(color::border)
-            .text_color(color::card_foreground)
-            .hover(|s| s.bg(color::muted))
-            .active(|s| s.bg(color::primary).text_color(color::primary_foreground))
-            .child(
-                text(name)
-                    .number_of_lines(1)
-                    .font_family(label.font)
-                    .font_weight(FontWeight(label.weight))
-                    .text_size(label.size)
-                    ,
-            )
+            .h(move || height(size.get()))
     };
+    let main = joined(part(), look, || true, || false)
+        .on_press(move || cx.emit(SplitButtonEvent::Press))
+        .px(move || if size.get() == Size::Small { space::S3 } else { space::S4 })
+        .child(text(props.label).number_of_lines(1));
+    let chevron = joined(part(), look, || false, || true)
+        .accessibility_label(move || Some(props.more.get()))
+        .px(space::S2)
+        .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
+    let item = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| menu_item().label(name).on_select(move || cx.emit(SplitButtonEvent::Select(index.get_untracked() as u32)));
     let menu = nsh_base::menu()
+        .align(Align::End)
         .offset(space::S1)
-        .popup_style(move |s| s.bg(color::card()).border(stroke::BORDER).border_color(color::border()).rounded(radius::MD).overflow_hidden())
-        .backdrop_style(|s| s.bg(color::background()).opacity(0.6))
+        .margin(space::S2)
+        .popup_style(|s| popup(s).origin_top_right().min_w(space::S16 * 3.0))
+        .popup_starting_style(popup_away)
+        .popup_ending_style(popup_away)
+        .backdrop_style(scrim_style)
+        .on_open_change(move |e: &nsh_base::MenuEvent| {
+            if let nsh_base::MenuEvent::OpenChange(next, _) = e {
+                open.set(*next);
+            }
+        })
         .trigger(chevron)
         .child(each(props.items, SharedString::clone, item));
-    view()
-        .flex_row()
-        .self_start()
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if props.disabled.get() { color::muted_foreground() } else { colors(look()).1 })
-        .child(main)
-        .child(menu)
+    view().flex_row().self_start().gap(move || seam(look())).child(main).child(menu)
 }

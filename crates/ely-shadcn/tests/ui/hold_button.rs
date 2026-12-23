@@ -1,8 +1,8 @@
-//! 0009 HoldButton: a hold of `motion::HOLD` confirms, a shorter one does not; Enter confirms at once.
+//! 0009 HoldButton: a hold of `motion::HOLD` confirms, a shorter one does not; Enter confirms at once; a long label stays inside.
 
 use std::time::{Duration, SystemTime};
 
-use ely_nsh_shadcn::{HoldButtonVariant, hold_button, tokens::motion};
+use ely_nsh_shadcn::{HoldButtonVariant, Size, hold_button, tokens::motion};
 use nsh_core::{platform::Os, prelude::*, time::Clock};
 use nsh_testing::DragOptions;
 
@@ -45,17 +45,30 @@ fn enter_confirms_while_focused() {
 }
 
 #[component]
-fn Emergency() -> impl IntoElement {
-    view().p(px(40.0)).items_start().child(hold_button().label("Hold to halt every trading desk").variant(HoldButtonVariant::Emergency))
+fn Narrow() -> impl IntoElement {
+    view().w(px(160.0)).items_start().child(hold_button().label("Hold to delete every deployment").variant(HoldButtonVariant::Destructive))
 }
 
 #[test]
-fn the_emergency_label_stays_on_its_disc() {
-    let (mut app, _) = start::<Emergency>();
+fn a_long_label_stays_inside_the_button() {
+    let (mut app, _) = start::<Narrow>();
     assert!(app.settle());
     let nodes = app.screen().layout_nodes();
-    let line = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text.eq_ignore_ascii_case("Hold to halt every trading desk"))).unwrap();
-    let disc = nodes.iter().find(|n| n.id == app.screen().id("label:Hold to halt every trading desk").unwrap()).unwrap();
-    let (l, d) = (line.bounds, disc.bounds);
-    assert!(l.origin.x >= d.origin.x && l.origin.x + l.size.width <= d.origin.x + d.size.width, "label {l:?} spills off the disc {d:?}");
+    let line = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == "Hold to delete every deployment")).unwrap();
+    let button = nodes.iter().find(|n| n.id == app.screen().id("label:Hold to delete every deployment").unwrap()).unwrap();
+    let (l, b) = (line.bounds, button.bounds);
+    assert!(l.origin.x >= b.origin.x && l.origin.x + l.size.width <= b.origin.x + b.size.width, "label {l:?} spills off the button {b:?}");
+    assert!(l.origin.y >= b.origin.y && l.origin.y + l.size.height <= b.origin.y + b.size.height, "label {l:?} spills off the button {b:?}");
+}
+
+#[component]
+fn Short() -> impl IntoElement {
+    view().p(px(40.0)).items_start().child(hold_button().label("Go").size(Size::Small))
+}
+
+#[test]
+fn a_short_label_still_takes_44pt_touches() {
+    let (app, _) = start::<Short>();
+    let button = app.screen().layout_nodes().into_iter().find(|n| n.id == app.screen().id("label:Go").unwrap()).unwrap().bounds;
+    assert!(button.size.width.0 >= 44.0, "{button:?}");
 }

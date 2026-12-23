@@ -11,7 +11,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon, side},
-        look::{ROW, popup, popup_away, row, turn},
+        look::{popup, popup_away, row, row_states, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
     },
@@ -149,7 +149,7 @@ pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
             .backdrop_style(|s| s.bg(color::background).opacity(0.6))
-            .item_class(ROW)
+            .item_class(Some(row_states()))
             .item_style(move |s| row(s, at))
             .render_item(move |e: &SelectEntry| view().flex_row().items_center().flex_1().gap(space::S2).child(text(e.title.clone()).number_of_lines(1).flex_1()).child(readout(e.value.clone(), text::CAPTION)))
             .trigger(state_transition(trigger.hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))))
