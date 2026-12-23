@@ -113,7 +113,7 @@ pub fn Treemap(props: TreemapProps, cx: Scope<TreemapEvent>) -> impl IntoElement
             .child(key(i, Mark::Swatch))
             .child(picked_name(move || name(i), on).flex_shrink(1.0))
     };
-    let list = view().flex_row().flex_wrap().gap_x(space::S1).child(each(move || (0..count.get()).collect::<Vec<_>>(), |i| *i, move |i, _| part(i.get_untracked())));
+    let list = view().flex_row().flex_wrap().gap_x(space::S1).child(each(move || (0..count.get()).filter(|i| !name(*i).is_empty()).collect::<Vec<_>>(), |i| *i, move |i, _| part(i.get_untracked())));
     let map = view().on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).child(map);
     chart(summary(props.label, move || reading.get()), view().gap(space::S2).child(map).child(list))
 }

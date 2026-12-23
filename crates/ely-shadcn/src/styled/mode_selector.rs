@@ -9,7 +9,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, button, height},
         form::frame,
-        look::ringed,
+        look::{named, ringed},
         text::{fill, typeset},
     },
     tokens::{color, motion, radius, space, text},
@@ -64,14 +64,17 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
     let row = move || touch_height(height(props.size.get()));
     let plain = move || props.variant.get() == ModeSelectorVariant::Plain;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let count = move || props.modes.with(Vec::len).max(1);
+    let count = move || props.modes.with(Vec::len);
     let name = move |i: usize| props.modes.with(|m| m.get(i).cloned().unwrap_or_default());
     let mode = signal(0usize);
-    effect(move || mode.set((props.value.get() as usize).min(count() - 1)));
+    effect(move || mode.set((props.value.get() as usize).min(count().saturating_sub(1))));
     let place = move || mode.get() as f32 * row().0;
     let slide = animated_value(untracked(place));
     effect(move || spring(&slide, place(), motion::SNAP));
     let pick = move |to: usize| {
+        if count() == 0 {
+            return;
+        }
         let to = to % count();
         if to != mode.get_untracked() {
             mode.set(to);
@@ -112,7 +115,7 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
             .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL))
     };
     let highlight = move || view().absolute().top(space::S0).left(space::S0).right(space::S0).h(row).rounded(radius::MD).bg(color::accent).pointer_events(PointerEvents::None).bind_transform(TransformKind::TranslateY, &slide);
-    let list = move || view().relative().min_w(LEAST).child(highlight()).children((0..count()).map(option)).into_element();
+    let list = move || view().relative().min_w(LEAST).child(when(move || count() > 0, highlight)).children((0..count()).map(option)).into_element();
     frame(view(), plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
@@ -122,5 +125,5 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
         .p(move || if plain() { space::S0 } else { space::S3 })
         .gap(|| space::S3)
         .child(dynamic(list))
-        .child(button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(props.size).on_press(move || pick(mode.get_untracked() + 1)))
+        .child(named(move || if count() > 0 { word(0) } else { SharedString::default() }, move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(props.size).on_press(move || pick(mode.get_untracked() + 1))))
 }

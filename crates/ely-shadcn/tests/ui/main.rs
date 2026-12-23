@@ -20,6 +20,7 @@ mod badge;
 mod banner;
 mod bar_chart;
 mod barcode;
+mod bare;
 mod battery_gauge;
 mod blockquote;
 mod box_plot;
@@ -546,7 +547,7 @@ fn closed_controls(app: &Headless, items: &[MountItem]) -> Vec<String> {
     let holds = |id: NodeId| inside(items, id).into_iter().any(stop);
     let worded = |id: NodeId| node(id).and_then(|n| n.text.as_ref()).is_some_and(|t| !t.text.text.trim().is_empty());
     let mut closed = Vec::new();
-    for n in nodes.iter().filter(|n| !n.hidden && listens(items, n.id, EventKind::Press)) {
+    for n in nodes.iter().filter(|n| !n.hidden && (listens(items, n.id, EventKind::Press) || props(n.id).is_some_and(|p| p.focusable == Some(true)))) {
         let Some(own) = props(n.id) else { continue };
         let access = &own.accessibility;
         if around(n.id).any(|of| props(of).is_some_and(|p| p.accessibility.hidden)) || (access.role == AccessibilityRole::None && own.focusable == Some(false)) {
@@ -555,7 +556,7 @@ fn closed_controls(app: &Headless, items: &[MountItem]) -> Vec<String> {
         let named = access.label.as_ref().is_some_and(|l| !l.trim().is_empty()) || inside(items, n.id).into_iter().any(worded);
         // The keys of a list, a bar or a grid move among its items, a field's among its options; a phone steps an adjustable by its actions.
         let reached = access.state.disabled || (access.role == AccessibilityRole::Adjustable && !access.actions.is_empty()) || stop(n.id) || holds(n.id) || around(n.id).any(|of| role(of) != AccessibilityRole::None && (stop(of) || holds(of))) || (access.role == AccessibilityRole::Option && nodes.iter().any(|n| stop(n.id)));
-        for (lacks, what) in [(access.role == AccessibilityRole::None, "role"), (!named, "name"), (!reached, "keyboard")] {
+        for (lacks, what) in [(access.role == AccessibilityRole::None && n.kind != ViewKind::Input, "role"), (!named, "name"), (!reached, "keyboard")] {
             if lacks {
                 closed.push(format!("{:?} {:?} has no {what}", access.role, access.label));
             }

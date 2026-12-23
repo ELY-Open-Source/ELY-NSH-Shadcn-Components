@@ -8,8 +8,8 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::ringed,
-        text::fill,
+        look::{named, ringed},
+        text::fill_or,
     },
     tokens::{color, motion, radius, space},
 };
@@ -118,12 +118,12 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
         PageIndicatorLedsVariant::Default => color::primary(),
         PageIndicatorLedsVariant::Success => color::success(),
     };
-    let named = move |p: usize| fill(&word(0), &[("n", &(p + 1).to_string()), ("total", &total().to_string())]);
+    let place = move |p: usize| fill_or((p + 1).to_string().into(), &word(0), &[("n", &(p + 1).to_string()), ("total", &total().to_string())]);
     let led = move |k: usize| {
         let more = move || (k == 0 && first() > 0) || (k == LEDS - 1 && first() + LEDS < total());
         control_transition(view())
             .accessible(true)
-            .label(move || named(first() + k))
+            .label(move || place(first() + k))
             .accessibility_state(move || AccessibilityState { selected: page.get() == first() + k, ..AccessibilityState::default() })
             .relative()
             .size(side)
@@ -134,13 +134,13 @@ pub fn PageIndicatorLeds(props: PageIndicatorLedsProps, cx: Scope<PageIndicatorL
     };
     let key = move |glyph: IconGlyph, name: usize, by: i32| {
         let end = move || if by < 0 { page.get() == 0 } else { page.get() + 1 == total() };
-        icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(end).on_press(move || go(by))
+        named(move || word(name), move || icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(end).on_press(move || go(by)))
     };
     let dots = state_transition(view())
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(1.0), max: Some(total() as f32), now: Some((page.get() + 1) as f32), text: Some(named(page.get()).to_string().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(1.0), max: Some(total() as f32), now: Some((page.get() + 1) as f32), text: Some(place(page.get()).to_string().into()), ..Default::default() }))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .p(space::S2)

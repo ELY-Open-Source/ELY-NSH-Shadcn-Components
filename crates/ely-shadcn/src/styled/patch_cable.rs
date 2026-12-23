@@ -6,7 +6,7 @@ use crate::{
     Size,
     adaptive::touch_slop,
     motion::{spring, state_transition},
-    styled::{knob::paint, look::ringed, text::{fill, typeset}},
+    styled::{knob::paint, look::ringed, text::{fill_or, typeset}},
     tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
@@ -91,11 +91,16 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         Size::Large => space::S16.0 + space::S4.0,
     };
     let jack_name = move |i: usize| props.jacks.with(|j| j.get(i).cloned().unwrap_or_default());
-    let count = move || props.jacks.with(Vec::len).max(2);
+    let count = move || props.jacks.with(Vec::len);
+    // A cable needs two jacks to run between.
+    let runs = move || count() > 1;
     let (from, to) = (signal(0usize), signal(1usize));
     effect(move || {
         let v = props.values.get();
         let n = count();
+        if n < 2 {
+            return;
+        }
         let f = (v.first().copied().unwrap_or(0) as usize).min(n - 1);
         let t = (v.get(1).copied().unwrap_or(1) as usize).min(n - 1);
         from.set(f);
@@ -105,6 +110,9 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
     let (plug, swing) = (animated_value(untracked(move || x_of(to.get()))), animated_value(1.0));
     effect(move || spring(&plug, x_of(to.get()), motion::SNAP));
     let land = move |at: usize| {
+        if !runs() {
+            return;
+        }
         let at = at.min(count() - 1);
         let at = if at == from.get_untracked() { to.get_untracked() } else { at };
         to.set(at);
@@ -121,7 +129,7 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         PatchCableVariant::Chart => color::chart_1(),
         PatchCableVariant::Muted => color::muted_foreground(),
     };
-    let cable = canvas(move || {
+    let cable = move || canvas(move || {
         let anchor = x_of(from.get());
         let low = swing.mul(pitch() / HANG).add(MIDDLE);
         Painter::new()
@@ -169,10 +177,10 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         on_key_with("left", keys.clone(), move |_| step(-1));
     });
     let end = move || view().absolute().top(px(MIDDLE) - PLUG / 2.0).size(PLUG).items_center().justify_center().rounded(radius::FULL).bg(tone).child(view().size(space::S1_5).rounded(radius::FULL).bg(color::card));
-    let head = state_transition(end())
+    let head = move || state_transition(end())
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
-        .label(move || fill(&props.labels.with(|l| l.first().cloned().unwrap_or_default()), &[("from", &jack_name(from.get())), ("to", &jack_name(to.get()))]))
+        .label(move || fill_or(props.label.get(), &props.labels.with(|l| l.first().cloned().unwrap_or_default()), &[("from", &jack_name(from.get())), ("to", &jack_name(to.get()))]))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .left(-PLUG / 2.0)
@@ -183,7 +191,7 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         .bind_transform(TransformKind::TranslateX, &plug)
         .pan_values(Some(&plug), None)
         .on_pan_end(move |e: &PanEvent| land((e.value_x.expect("the plug's pan binds X") / pitch()).floor().max(0.0) as usize));
-    let root = end().left(move || px(x_of(from.get())) - PLUG / 2.0).pointer_events(PointerEvents::None);
+    let root = move || end().left(move || px(x_of(from.get())) - PLUG / 2.0).pointer_events(PointerEvents::None);
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
@@ -191,7 +199,7 @@ pub fn PatchCable(props: PatchCableProps, cx: Scope<PatchCableEvent>) -> impl In
         .w(move || px(pitch() * count() as f32))
         .h(move || px(MIDDLE + pitch() + space::S4.0))
         .child(dynamic(move || view().flex_row().children((0..props.jacks.with(Vec::len)).map(jack)).into_element()))
-        .child(cable)
-        .child(root)
-        .child(head)
+        .child(when(runs, cable))
+        .child(when(runs, root))
+        .child(when(runs, head))
 }

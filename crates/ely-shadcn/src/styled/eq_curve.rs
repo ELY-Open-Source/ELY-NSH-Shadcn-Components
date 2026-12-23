@@ -10,9 +10,9 @@ use crate::{
         envelope_editor::handle,
         form::frame,
         knob::paint,
-        look::raised,
+        look::{named, raised},
         scrubber::THUMB,
-        text::{fill, typeset},
+        text::{fill, fill_or, typeset},
         toggle_button::{ToggleButtonVariant, toggle_button},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -97,7 +97,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
         let v = props.values.get();
         let mut b = [(0.15f32, 0.0f32), (0.4, 0.0), (0.65, 0.0), (0.9, 0.0)];
         for (i, band) in b.iter_mut().enumerate() {
-            if let (Some(f), Some(g)) = (v.get(i * 2), v.get(i * 2 + 1)) {
+            if let (Some(f), Some(g)) = (v.get(i * 2), v.get(i * 2 + 1)) && f.is_finite() && g.is_finite() {
                 *band = (f.clamp(0.0, 1.0), g.clamp(-1.0, 1.0));
             }
         }
@@ -192,7 +192,7 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
         handle(move || series_color(i))
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || fill(&word(2), &[("band", &name(i))]))
+            .label(move || fill_or(name(i), &word(2), &[("band", &name(i))]))
             .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(-RANGE), max: Some(RANGE), now: Some(bands.get()[i].1 * RANGE), text: Some(readout().as_ref().into()), ..Default::default() }))
             .on_focus(move || {
                 focus.set(Some(i));
@@ -228,11 +228,11 @@ pub fn EqCurve(props: EqCurveProps, cx: Scope<EqCurveEvent>) -> impl IntoElement
         .child(view().absolute().inset(space::S0).origin_center().bind_transform(TransformKind::ScaleY, &live).child(lobes).child(sum));
     let mark = view().size(space::S2).rounded(radius::FULL).bg(move || series_color(chosen.get()));
     let figures = view().flex_row().items_center().gap(space::S2).child(mark).child(typeset(text(readout), text::LABEL).tabular_nums().text_color(color::foreground));
-    let off = toggle_button().label(move || word(1)).pressed(move || bypass.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |_: &bool| flip());
+    let off = move || toggle_button().label(move || word(1)).pressed(move || bypass.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |_: &bool| flip());
     frame(view(), move || props.variant.get() == EqCurveVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
         .gap(space::S4)
-        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).child(figures).child(off))
-        .child(view().relative().child(plot).children((0..BANDS).map(node)))
+        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).child(figures).child(named(move || word(1), off)))
+        .child(view().relative().child(plot).children((0..BANDS).map(move |i| named(move || name(i), move || node(i)))))
 }

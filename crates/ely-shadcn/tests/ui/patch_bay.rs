@@ -40,3 +40,22 @@ fn patch_unpatch_clear() {
     app.press("label:Clear all patches").unwrap();
     assert!(app.shows("said:clear"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Shrinking() -> impl IntoElement {
+    let (said, outputs) = (signal(String::new()), signal(vec![SharedString::from("a"), "b".into()]));
+    view()
+        .child(text(move || format!("said:{}", said.get())))
+        .child(ely_nsh_shadcn::button().label("cut").on_press(move || outputs.set(vec!["a".into()])))
+        .child(patch_bay().label("bay").outputs(outputs).inputs(vec!["in".into()]).on_patch(move |_: &ely_nsh_shadcn::PatchBayEvent| said.set("patch".into())))
+}
+
+#[test]
+fn an_output_that_goes_takes_its_patch_with_it() {
+    let (mut app, _) = start::<Shrinking>();
+    app.press("label:b").unwrap();
+    app.press("label:cut").unwrap();
+    assert!(app.settle());
+    app.press("label:in").unwrap();
+    assert!(app.shows("said:") && !app.shows("said:patch"), "{:?}", app.screen().texts());
+}

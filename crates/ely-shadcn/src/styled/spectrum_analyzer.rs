@@ -9,7 +9,7 @@ use crate::{
     styled::{
         form::frame,
         knob::paint,
-        look::{raised, ringed},
+        look::{named, raised, ringed},
         segmented_control::segmented_control,
         text::{fill, measure, typeset},
         toggle_button::{ToggleButtonVariant, toggle_button},
@@ -112,7 +112,7 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
     let morph = animated_value(0.0);
     effect(move || animate(&morph, mode.get() as f32, motion::BASE, motion::OUT));
     let band = move |i: usize| {
-        let level = props.values.with(|v| v.get(i).copied().unwrap_or(0.0)).clamp(0.0, 1.0);
+        let level = props.values.with(|v| v.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0)).clamp(0.0, 1.0);
         let (value, peak) = (animated_value(level), animated_value(level));
         effect(move || {
             if frozen.get() {
@@ -249,11 +249,11 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
             }))
             .into_element()
     };
-    let modes = segmented_control().label(props.label).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
+    let modes = move || segmented_control().label(props.label).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
         mode.set(*i);
         cx.emit(SpectrumAnalyzerEvent::Mode(*i));
     });
-    let freeze = toggle_button().label(move || word(1)).pressed(move || frozen.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+    let freeze = move || toggle_button().label(move || word(1)).pressed(move || frozen.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
         frozen.set(*on);
         cx.emit(SpectrumAnalyzerEvent::Freeze(*on));
     });
@@ -261,6 +261,6 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
         .role(AccessibilityRole::Group)
         .label(props.label)
         .gap(space::S4)
-        .child(view().flex_row().items_end().justify_between().gap(space::S2).child(modes).child(view().h(touch_height(size::CONTROL_SMALL)).justify_center().child(freeze)))
+        .child(view().flex_row().items_end().justify_between().gap(space::S2).child(when(move || !props.modes.with(Vec::is_empty), modes)).child(view().h(touch_height(size::CONTROL_SMALL)).justify_center().child(named(move || word(1), freeze))))
         .child(view().gap(space::S2).child(screen).child(dynamic(axis)))
 }

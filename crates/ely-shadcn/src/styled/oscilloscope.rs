@@ -52,12 +52,14 @@ const FINE: u32 = 5;
 #[component]
 pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
     let phase = animated_value(0.0);
-    let width = move || cell(props.size.get()) * scope::COLUMNS as f32;
-    let height = move || cell(props.size.get()) * scope::ROWS as f32;
+    // The card's border is part of its width.
+    let width = move || cell(props.size.get()) * scope::COLUMNS as f32 - (stroke::BORDER * 2.0).0;
+    let square = move || width() / scope::COLUMNS as f32;
+    let height = move || square() * scope::ROWS as f32;
     let period = move || width() / 2.0;
     effect(move || {
         let (rate, period) = (props.rate.get(), period());
-        if rate <= 0.0 || reduce_motion() {
+        if !(rate > 0.0 && rate.is_finite()) || reduce_motion() {
             phase.set(0.0);
             return;
         }
@@ -69,7 +71,7 @@ pub fn Oscilloscope(props: OscilloscopeProps) -> impl IntoElement {
     });
     let secondary = move || props.variant.get() == OscilloscopeVariant::Secondary;
     let screen = canvas(move || {
-        let (c, w, h) = (cell(props.size.get()), width(), height());
+        let (c, w, h) = (square(), width(), height());
         let grid = Painter::new().line_width(stroke::BORDER.0).stroke_color(paint(color::border())).begin_path();
         let grid = (1..scope::COLUMNS).fold(grid, |p, i| p.move_to(i as f32 * c, 0.0).line_to(i as f32 * c, h));
         let grid = (1..scope::ROWS).fold(grid, |p, j| p.move_to(0.0, j as f32 * c).line_to(w, j as f32 * c));

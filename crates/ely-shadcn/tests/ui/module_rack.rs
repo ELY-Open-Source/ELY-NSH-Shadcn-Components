@@ -1,6 +1,6 @@
 //! 0354 ModuleRack: the free readout counts the space; with a module focused the arrows move it a slot.
 
-use ely_nsh_shadcn::module_rack;
+use ely_nsh_shadcn::{module_rack, tokens::size};
 use nsh_core::{platform::Os, prelude::*};
 
 use crate::{MountItem, start};
@@ -37,4 +37,21 @@ fn free_space_and_keys() {
     assert!(app.settle());
     assert!(app.shows("said:move 1 2"), "{:?}", app.screen().texts());
     assert!(!seen.lock().unwrap()[from..].iter().any(|i| matches!(i, MountItem::Create { .. })), "a move made its modules anew");
+}
+
+#[component]
+fn Narrow() -> impl IntoElement {
+    let rack = |label: &'static str, modules: usize| {
+        module_rack().label(label).modules((0..modules).map(|i| format!("{label}{i}").into()).collect::<Vec<SharedString>>()).values((0..modules).map(|i| 1 + i as u32 % 9).collect::<Vec<_>>())
+    };
+    view().w(px(320.0)).child(rack("a", 6)).child(rack("b", 12))
+}
+
+#[test]
+fn a_finger_hits_every_module_however_narrow() {
+    let (app, _) = start::<Narrow>();
+    for name in (0..6).map(|i| format!("a{i}")).chain((0..12).map(|i| format!("b{i}"))) {
+        let module = app.screen().layout(&format!("label:{name}")).unwrap().unwrap().bounds.size;
+        assert!(module.width >= size::TOUCH_MIN, "{name} is {:?} wide", module.width);
+    }
 }

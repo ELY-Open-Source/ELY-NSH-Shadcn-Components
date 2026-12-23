@@ -62,6 +62,14 @@ pub(crate) fn clock(seconds: f64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) }
 }
 
+/// The longest clip a timer runs, a day in seconds.
+const DAY: f32 = 86400.0;
+
+/// `seconds` as a clip's length: none for no number, a day at most.
+pub(crate) fn clip(seconds: f32) -> f32 {
+    seconds.max(0.0).min(DAY)
+}
+
 /// The whole seconds played at `at` of `length`, and those left: they change together and add up to the length.
 pub(crate) fn elapsed_and_left(at: f64, length: f64) -> (f64, f64) {
     let played = at.max(0.0).floor();

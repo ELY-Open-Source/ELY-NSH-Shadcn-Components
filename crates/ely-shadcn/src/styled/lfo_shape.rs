@@ -10,7 +10,7 @@ use crate::{
     styled::{
         form::frame,
         knob::{KnobElement, knob, paint},
-        look::raised,
+        look::{named, raised},
         segmented_control::segmented_control,
         text::{fill, typeset},
         toggle_button::{ToggleButtonVariant, toggle_button},
@@ -124,8 +124,8 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
     effect(move || shape.set(props.value.get()));
     effect(move || {
         let v = props.values.get();
-        rate.set(v.first().copied().unwrap_or(1.0).clamp(SLOWEST, FASTEST));
-        depth.set(v.get(1).copied().unwrap_or(1.0).clamp(0.0, 1.0));
+        rate.set(v.first().copied().filter(|v| v.is_finite()).unwrap_or(1.0).clamp(SLOWEST, FASTEST));
+        depth.set(v.get(1).copied().filter(|v| v.is_finite()).unwrap_or(1.0).clamp(0.0, 1.0));
     });
     let heard = move || if sync.get() { synced(rate.get()) } else { rate.get() };
     let (swing, drawn) = (animated_value(1.0), signal(0.0f32));
@@ -203,20 +203,20 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
                 .bind_transform(TransformKind::TranslateX, &ride_x)
                 .bind_transform(TransformKind::TranslateY, &ride_y),
         );
-    let shapes = segmented_control().label(props.label).items(props.shapes).value(move || shape.get()).size(Size::Small).on_change(move |i: &u32| {
+    let shapes = move || segmented_control().label(props.label).items(props.shapes).value(move || shape.get()).size(Size::Small).on_change(move |i: &u32| {
         shape.set(*i);
         cx.emit(LfoShapeEvent::Shape(*i));
     });
-    let turn = |value: Signal<f32>, report: fn(f32) -> LfoShapeEvent| {
+    let turn = move |value: Signal<f32>, report: fn(f32) -> LfoShapeEvent| {
         knob().value(move || value.get()).on_change(move |v: &f32| {
             value.set(*v);
             cx.emit(report(*v));
         })
     };
     let figure = |words: Text| typeset(words, text::BODY).tabular_nums().text_color(color::muted_foreground);
-    let speed = dial(turn(rate, LfoShapeEvent::Rate).min(SLOWEST).max(FASTEST).step(0.1), move || word(0)).child(figure(text(move || fill(&word(3), &[("value", &format!("{:.2}", heard()))]))));
-    let amount = dial(turn(depth, LfoShapeEvent::Depth).step(0.01), move || word(1)).child(figure(text(move || format!("{:.0}%", depth.get() * 100.0))));
-    let lock = toggle_button().label(move || word(2)).pressed(move || sync.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+    let speed = move || dial(turn(rate, LfoShapeEvent::Rate).min(SLOWEST).max(FASTEST).step(0.1), move || word(0)).child(figure(text(move || fill(&word(3), &[("value", &format!("{:.2}", heard()))]))));
+    let amount = move || dial(turn(depth, LfoShapeEvent::Depth).step(0.01), move || word(1)).child(figure(text(move || format!("{:.0}%", depth.get() * 100.0))));
+    let lock = move || toggle_button().label(move || word(2)).pressed(move || sync.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
         sync.set(*on);
         cx.emit(LfoShapeEvent::Sync(*on));
     });
@@ -224,7 +224,7 @@ pub fn LfoShape(props: LfoShapeProps, cx: Scope<LfoShapeEvent>) -> impl IntoElem
         .role(AccessibilityRole::Group)
         .label(props.label)
         .gap(space::S4)
-        .child(shapes)
+        .child(when(move || !props.shapes.with(Vec::is_empty), shapes))
         .child(screen)
-        .child(view().flex_row().items_center().justify_between().gap(space::S4).child(view().flex_row().gap(space::S6).child(speed).child(amount)).child(lock))
+        .child(view().flex_row().items_center().justify_between().gap(space::S4).child(view().flex_row().gap(space::S6).child(named(move || word(0), speed)).child(named(move || word(1), amount))).child(named(move || word(2), lock)))
 }

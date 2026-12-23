@@ -56,5 +56,6 @@ fn a_stage_can_gain_and_the_first_can_be_empty() {
     assert!(app.shows("12 · +20.0%") && app.shows("120%"), "{:?}", app.screen().texts());
     app.press("label:y").unwrap();
     assert!(app.settle());
+    assert!(app.shows("5 · –"), "nothing to gain from: {:?}", app.screen().texts());
     assert!(!app.screen().texts().iter().any(|t| t.contains("NaN") || t.contains("inf")), "{:?}", app.screen().texts());
 }

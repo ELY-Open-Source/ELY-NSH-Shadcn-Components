@@ -12,8 +12,8 @@ use crate::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
         knob::paint,
-        look::ringed,
-        scrubber::clock,
+        look::{named, ringed},
+        scrubber::{clip, clock},
         segmented_control::segmented_control,
         text::{fill, typeset},
     },
@@ -38,7 +38,7 @@ pub struct TapeReelProps {
     /// The position in seconds.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The tape's length in seconds.
+    /// The tape's length in seconds, a day at most.
     #[prop(default = 1800.0)]
     pub duration: Prop<f32>,
     /// The tape speed names, slow first; the second runs twice as fast.
@@ -100,9 +100,9 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
     let fit = signal(None::<f32>);
     let reel = move || fit.get().unwrap_or_else(full);
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let length = move || props.duration.get().max(1.0);
+    let length = move || clip(props.duration.get()).max(1.0);
     let (at, mode, speed, since, shown) = (signal(0.0f32), signal(STOP), signal(0u32), signal(nsh_core::time::now()), signal(0.0f32));
-    effect(move || at.set(props.value.get().clamp(0.0, length())));
+    effect(move || at.set(props.value.get().max(0.0).min(length())));
     let rate = move |m: u32| {
         let play = if speed.get_untracked() == 0 { 1.0 } else { 2.0 };
         match m {
@@ -217,11 +217,13 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
         on_key_with("right", keys, move |_| go(FORWARD));
     });
     let key = move |glyph: IconGlyph, name: usize, m: u32| {
-        icon_button()
-            .glyph(glyph)
-            .label(move || word(name))
-            .variant(move || if mode.get() == m && m != STOP { IconButtonVariant::Primary } else { IconButtonVariant::Outline })
-            .on_press(move || go(m))
+        named(move || word(name), move || {
+            icon_button()
+                .glyph(glyph)
+                .label(move || word(name))
+                .variant(move || if mode.get() == m && m != STOP { IconButtonVariant::Primary } else { IconButtonVariant::Outline })
+                .on_press(move || go(m))
+        })
     };
     let lamp = view().size(space::S1_5).rounded(radius::FULL).bg(color::success).bind_opacity(&head);
     let reader = view().absolute().bottom(space::S0).w(space::S8).h(space::S4).items_center().justify_center().rounded(radius::CHECK).border(stroke::BORDER).border_color(color::border).bg(color::card).child(lamp);
@@ -246,7 +248,7 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
                 .child(view().flex_row().max_w(relative(1.0)).gap(space::S8).child(wheel(left_turn, supply)).child(wheel(right_turn, take)))
                 .child(reader),
         );
-    let speeds = segmented_control().label(props.label).items(props.speeds).value(move || speed.get()).size(Size::Small).on_change(move |i: &u32| {
+    let speeds = move || segmented_control().label(props.label).items(props.speeds).value(move || speed.get()).size(Size::Small).on_change(move |i: &u32| {
         let pos = now_at();
         speed.set(*i);
         at.set(pos);
@@ -259,7 +261,7 @@ pub fn TapeReel(props: TapeReelProps, cx: Scope<TapeReelEvent>) -> impl IntoElem
         .w(auto())
         .max_w(relative(1.0))
         .gap(space::S4)
-        .child(speeds)
+        .child(when(move || !props.speeds.with(Vec::is_empty), speeds))
         .child(deck)
         .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S3).child(time).child(buttons))
 }

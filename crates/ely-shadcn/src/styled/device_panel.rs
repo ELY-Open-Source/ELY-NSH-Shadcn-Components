@@ -11,6 +11,7 @@ use crate::{
         button::{ButtonVariant, face, height},
         form::frame,
         icon::{IconGlyph, icon},
+        look::named,
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -68,7 +69,7 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
     let powered = signal(true);
     let shown = animated_value(1.0);
     let side = move || height(props.size.get());
-    let toggle = nsh_base::toggle()
+    let toggle = move || nsh_base::toggle()
         .pressed(powered)
         .accessibility_label(move || Some(word(2)))
         .on_change(move |on: &bool| {
@@ -80,7 +81,7 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
         .size(side)
         .items_center()
         .justify_center();
-    let power = face(toggle, move || if powered.get() { ButtonVariant::Default } else { ButtonVariant::Outline }).rounded(|| radius::FULL).child(icon().glyph(IconGlyph::Power).size(Size::Small));
+    let power = move || face(toggle(), move || if powered.get() { ButtonVariant::Default } else { ButtonVariant::Outline }).rounded(|| radius::FULL).child(icon().glyph(IconGlyph::Power).size(Size::Small));
     let name = view()
         .flex_1()
         .gap(space::S0_5)
@@ -95,7 +96,7 @@ pub fn DevicePanel(props: DevicePanelProps, cx: Scope<DevicePanelEvent>) -> impl
         .border_color(color::border)
         .child(name)
         .child(dynamic(move || (!powered.get()).then(|| badge().label(move || word(3)).variant(BadgeVariant::Secondary))))
-        .child(power);
+        .child(named(move || word(2), power));
     frame(view(), plain)
         .role(AccessibilityRole::Group)
         .label(props.label)

@@ -9,9 +9,9 @@ use crate::{
     styled::{
         form::frame,
         knob::paint,
-        look::{raised, ringed},
+        look::{named, raised, ringed},
         scrubber::THUMB,
-        text::{fill, typeset},
+        text::{fill, fill_or, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
@@ -87,7 +87,7 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
     let (adsr, wide, active) = (signal([0.1f32, 0.3, 0.6, 0.5]), signal(0.0f32), signal(None::<usize>));
     effect(move || {
         let v = props.values.get();
-        let at = |i: usize, d: f32| v.get(i).copied().unwrap_or(d);
+        let at = |i: usize, d: f32| v.get(i).copied().filter(|v| v.is_finite()).unwrap_or(d);
         adsr.set([at(0, 0.1).clamp(0.0, LONGEST), at(1, 0.3).clamp(0.0, LONGEST), at(2, 0.6).clamp(0.0, 1.0), at(3, 0.5).clamp(0.0, LONGEST)]);
     });
     let quarter = move || wide.get() / 4.0;
@@ -161,10 +161,11 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
     let readout = move |stage: usize| fill(&word(4), &[("stage", &word(stage)), ("value", &format!("{:.2}", adsr.get()[stage]))]);
     let point = move |index: usize, x: AnimatedValue, y: Option<AnimatedValue>, base: Option<AnimatedValue>| {
         let stage = [0usize, 1, 3][index];
+        let name = move || fill_or(word(stage), &word(5), &[("stage", &word(stage))]);
         let mut node = handle(color::primary)
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || fill(&word(5), &[("stage", &word(stage))]))
+            .label(name)
             .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(LONGEST), now: Some(adsr.get()[stage]), text: Some(format!("{:.2}", adsr.get()[stage]).into()), ..Default::default() }))
             .on_focus(move || {
                 focused.set(Some(index));
@@ -213,9 +214,9 @@ pub fn EnvelopeEditor(props: EnvelopeEditorProps, cx: Scope<EnvelopeEditorEvent>
                 .bind_transform(TransformKind::TranslateX, &x)
                 .bind_transform(TransformKind::TranslateY, &y),
         )
-        .child(point(0, attack_x, None, None))
-        .child(point(1, decay_x, Some(decay_y), None))
-        .child(point(2, release_x, None, Some(hold_x)));
+        .child(named(move || word(0), move || point(0, attack_x, None, None)))
+        .child(named(move || word(1), move || point(1, decay_x, Some(decay_y), None)))
+        .child(named(move || word(3), move || point(2, release_x, None, Some(hold_x))));
     let stages = view().flex_row().flex_wrap().gap_x(space::S4).gap_y(space::S1).children((0..4).map(move |stage| {
         typeset(text(move || readout(stage)), text::BODY).tabular_nums().text_color(move || if active.get() == Some(stage) { color::foreground() } else { color::muted_foreground() })
     }));

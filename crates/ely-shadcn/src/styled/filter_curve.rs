@@ -10,7 +10,7 @@ use crate::{
         form::frame,
         knob::{knob, paint},
         lfo_shape::dial,
-        look::raised,
+        look::{named, raised},
         scrubber::THUMB,
         segmented_control::segmented_control,
         text::{fill, typeset},
@@ -109,8 +109,8 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
     effect(move || kind.set(props.value.get()));
     effect(move || {
         let v = props.values.get();
-        cutoff.set(v.first().copied().unwrap_or(0.5).clamp(0.0, 1.0));
-        reso.set(v.get(1).copied().unwrap_or(0.2).clamp(0.0, 1.0));
+        cutoff.set(v.first().copied().filter(|v| v.is_finite()).unwrap_or(0.5).clamp(0.0, 1.0));
+        reso.set(v.get(1).copied().filter(|v| v.is_finite()).unwrap_or(0.2).clamp(0.0, 1.0));
     });
     let y_of = move |db: f32| (CEILING - db) / (CEILING - FLOOR) * tall();
     let (node_x, node_y, settle) = (animated_value(0.0), animated_value(0.0), animated_value(1.0));
@@ -203,7 +203,7 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
         .child(grid)
         .child(dynamic(curve))
         .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(|| color::primary().opacity(opacity::LOW)).bind_transform(TransformKind::TranslateX, &node_x));
-    let types = segmented_control().label(props.label).items(props.types).value(move || kind.get()).size(Size::Small).on_change(move |i: &u32| {
+    let types = move || segmented_control().label(props.label).items(props.types).value(move || kind.get()).size(Size::Small).on_change(move |i: &u32| {
         kind.set(*i);
         settle.set(0.0);
         animate(&settle, 1.0, motion::SLOW, motion::OUT);
@@ -213,14 +213,14 @@ pub fn FilterCurve(props: FilterCurveProps, cx: Scope<FilterCurveEvent>) -> impl
     let dials = view()
         .flex_row()
         .gap(space::S6)
-        .child(dial(turn(cutoff).on_change(move |v: &f32| commit(*v, reso.get_untracked())), move || word(0)))
-        .child(dial(turn(reso).on_change(move |v: &f32| commit(cutoff.get_untracked(), *v)), move || word(1)));
+        .child(named(move || word(0), move || dial(turn(cutoff).on_change(move |v: &f32| commit(*v, reso.get_untracked())), move || word(0))))
+        .child(named(move || word(1), move || dial(turn(reso).on_change(move |v: &f32| commit(cutoff.get_untracked(), *v)), move || word(1))));
     let figures = typeset(text(readout), text::BODY).tabular_nums().text_color(color::muted_foreground);
     frame(view(), move || props.variant.get() == FilterCurveVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
         .gap(space::S4)
-        .child(types)
+        .child(when(move || !props.types.with(Vec::is_empty), types))
         .child(view().relative().child(plot).child(node))
         .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(figures))
 }

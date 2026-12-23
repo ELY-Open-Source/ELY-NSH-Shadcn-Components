@@ -54,6 +54,11 @@ pub enum FunnelChartEvent {
 /// The most room the stages' names take.
 const NAMES: f32 = space::S16.0 * 2.0;
 
+/// How far `next` is from `before`, in percent; no number from nothing.
+fn gain(before: f64, next: f64) -> f64 {
+    if before > 0.0 { (next / before - 1.0) * 100.0 } else { f64::NAN }
+}
+
 /// How much `part` is of `whole`; nothing without a whole.
 fn ratio(part: f64, whole: f64) -> f64 {
     if whole > 0.0 && part.is_finite() { (part / whole).max(0.0) } else { 0.0 }
@@ -75,12 +80,14 @@ pub fn FunnelChart(props: FunnelChartProps, cx: Scope<FunnelChartEvent>) -> impl
         match (row(), count.get()) {
             (_, 0) => Entry::default(),
             (Some(0), _) => Entry { mark: None, name: name(0), value: worth(value(0), &unit) },
-            (Some(i), _) => Entry { mark: None, name: name(i), value: format!("{} · {}", worth(value(i), &unit), change((ratio(value(i), value(i - 1)) - 1.0) * 100.0, 1, "%")).into() },
+            (Some(i), _) => Entry { mark: None, name: name(i), value: format!("{} · {}", worth(value(i), &unit), change(gain(value(i - 1), value(i)), 1, "%")).into() },
             (None, count) => Entry { value: format!("{} → {}", worth(value(0), ""), worth(value(count - 1), &unit)).into(), ..Entry::default() },
         }
     };
     let steps = move || props.variant.get() == FunnelChartVariant::Steps;
     let names = computed(move || px(props.stages.with(|s| s.iter().map(|n| measure(n, text::LABEL)).fold(0.0, f32::max)).ceil().min(NAMES)));
+    let percent = move |i: usize| figure((share(i) * 100.0).round(), 0, "%");
+    let shares = computed(move || px((0..count.get()).map(|i| measure(&percent(i), text::LABEL)).fold(space::S10.0, f32::max).ceil()));
     let grown = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
     animate(&grown, 1.0, motion::EMPHASIS, motion::OUT);
     let length = move |i: usize| relative(share(i).min(1.0) as f32);
@@ -107,7 +114,7 @@ pub fn FunnelChart(props: FunnelChartProps, cx: Scope<FunnelChartEvent>) -> impl
             .gap(space::S3)
             .child(picked_name(move || name(i), on).w(move || names.get()).flex_shrink_0())
             .child(lane)
-            .child(typeset(text(move || figure((share(i) * 100.0).round(), 0, "%")).number_of_lines(1), text::LABEL).w(space::S10).flex_shrink_0().text_right().tabular_nums())
+            .child(typeset(text(move || percent(i)).number_of_lines(1), text::LABEL).w(move || shares.get()).flex_shrink_0().text_right().tabular_nums())
     };
     let bars = view().child(each(move || (0..count.get()).collect::<Vec<_>>(), |i| *i, move |i, _| stage(i.get_untracked())));
     chart(summary(props.label, reading), bars)

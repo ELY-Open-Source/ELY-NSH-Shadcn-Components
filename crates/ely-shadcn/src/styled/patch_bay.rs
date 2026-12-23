@@ -11,7 +11,8 @@ use crate::{
         icon_button::{IconButtonVariant, icon_button},
         knob::paint,
         patch_cable::socket,
-        text::{fill, measure, typeset},
+        look::named,
+        text::{fill_or, measure, typeset},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
 };
@@ -100,6 +101,12 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
         let v = props.values.get();
         links.set(v.chunks_exact(2).map(|p| (p[0] as usize, p[1] as usize)).filter(|&(o, i)| o < outs() && i < ins()).collect());
     });
+    // Neither a cable nor a waiting output outlives its jack.
+    effect(move || {
+        let (outs, ins) = (outs(), ins());
+        links.update(|l| l.retain(|&(o, i)| o < outs && i < ins));
+        armed.update(|a| *a = a.filter(|o| *o < outs));
+    });
     let (blink, reach) = (animated_value(0.0), animated_value(1.0));
     effect(move || {
         if armed.get().is_some() && !reduce_motion() {
@@ -157,7 +164,7 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
             .role(AccessibilityRole::Button)
             .focusable(true)
             .label(move || match source() {
-                Some(o) if !output => fill(&word(3), &[("from", &out_name(o)), ("to", &name())]),
+                Some(o) if !output => fill_or(name(), &word(3), &[("from", &out_name(o)), ("to", &name())]),
                 _ => name(),
             })
             .accessibility_state(move || AccessibilityState { selected: waits(), ..AccessibilityState::default() })
@@ -176,7 +183,7 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
         .child(cables)
         .child(dynamic(move || view().flex_row().children((0..outs()).map(move |i| jack(i, true))).into_element()))
         .child(dynamic(move || view().flex_row().children((0..ins()).map(move |i| jack(i, false))).into_element()));
-    let clear = icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || word(4))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || {
+    let clear = move || icon_button().glyph(IconGlyph::Trash).label(Prop::bind(move || word(4))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || {
         links.set(Vec::new());
         armed.set(None);
         newest.set(None);
@@ -189,7 +196,7 @@ pub fn PatchBay(props: PatchBayProps, cx: Scope<PatchBayEvent>) -> impl IntoElem
         .self_start()
         .max_w(relative(1.0))
         .gap(|| space::S4)
-        .child(view().flex_row().justify_between().items_center().gap(space::S4).child(heading(0)).child(clear))
+        .child(view().flex_row().justify_between().items_center().gap(space::S4).child(heading(0)).child(named(move || word(4), clear)))
         .child(scroll().horizontal().scrollbar(false).child(field))
         .child(heading(1))
         .child(typeset(text(move || word(2)), text::BODY).text_color(move || if armed.get().is_some() { color::foreground() } else { color::muted_foreground() }))

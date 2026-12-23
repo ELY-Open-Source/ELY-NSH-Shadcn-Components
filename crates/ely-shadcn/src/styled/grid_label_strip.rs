@@ -10,7 +10,7 @@ use crate::{
         button::{ButtonVariant, colors},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::ringed,
+        look::{named, ringed},
         text::{fill, measure, typeset},
     },
     tokens::{color, motion, radius, shadow, space, stroke, text},
@@ -165,7 +165,7 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
     };
     let key = move |glyph: IconGlyph, name: usize, by: i32| {
         let last = move || if by < 0 { bank.get() == 0 } else { bank.get() + 1 == banks() };
-        icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(last).on_press(move || turn(by))
+        named(move || word(name), move || icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(last).on_press(move || turn(by)))
     };
     let head = view()
         .flex_row()
@@ -173,9 +173,11 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
         .justify_between()
         .child(typeset(text(move || fill(&word(0), &[("n", &(bank.get() + 1).to_string())])), text::LABEL).tabular_nums().text_color(color::foreground))
         .child(view().flex_row().gap(space::S3).child(key(IconGlyph::ChevronLeft, 1, -1)).child(key(IconGlyph::ChevronRight, 2, 1)));
+    // The last bank keeps the places of the channels it lacks.
+    let place = move |k: usize| when(move || bank.get() * CELLS + k < props.names.with(Vec::len), move || cell(k)).otherwise(|| view().flex_1());
     let rows = move || {
         let n = across.get();
-        view().gap(GAP).children((0..CELLS / n).map(move |r| view().flex_row().gap(GAP).children((r * n..(r + 1) * n).map(cell)))).into_element()
+        view().gap(GAP).children((0..CELLS / n).map(move |r| view().flex_row().gap(GAP).children((r * n..(r + 1) * n).map(place)))).into_element()
     };
     view()
         .role(AccessibilityRole::Group)

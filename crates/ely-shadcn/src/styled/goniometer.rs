@@ -68,10 +68,11 @@ pub fn Goniometer(props: GoniometerProps) -> impl IntoElement {
     };
     let secondary = move || props.variant.get() == GoniometerVariant::Secondary;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let corr = move || props.value.get().clamp(-1.0, 1.0);
+    let finite = |given: f32, or: f32| if given.is_finite() { given } else { or };
+    let corr = move || finite(props.value.get(), 0.0).clamp(-1.0, 1.0);
     let (breath, sway, needle, warn) = (animated_value(1.0), animated_value(0.0), animated_value(0.0), animated_value(0.0));
     effect(move || {
-        let (c, level) = (corr(), props.level.get().clamp(0.0, 1.0));
+        let (c, level) = (corr(), finite(props.level.get(), 0.8).clamp(0.0, 1.0));
         let at = |k: usize| k as f32 / FRAMES as f32;
         animate(&needle, c, motion::SLOW, motion::OUT);
         if reduce_motion() {

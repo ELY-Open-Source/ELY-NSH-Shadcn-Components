@@ -13,8 +13,8 @@ use crate::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
         knob::paint,
-        look::ringed,
-        scrubber::clock,
+        look::{named, ringed},
+        scrubber::{clip, clock},
         text::{fill, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
@@ -41,7 +41,7 @@ pub struct WaveformProps {
     /// The playhead in seconds.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The clip's length in seconds.
+    /// The clip's length in seconds, a day at most.
     #[prop(default)]
     pub duration: Prop<f32>,
     /// Whether the playhead runs.
@@ -105,10 +105,10 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
         Size::Large => space::S16.0 + space::S8.0,
     };
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let length = move || props.duration.get().max(0.0);
+    let length = move || clip(props.duration.get());
     let (at, zoom, wide) = (signal(0.0f32), signal(0u32), signal(0.0f32));
     let (since, region, dragging) = (signal(None::<nsh_core::time::Instant>), signal(None::<(f32, f32)>), signal(false));
-    effect(move || at.set(props.value.get().clamp(0.0, length())));
+    effect(move || at.set(props.value.get().max(0.0).min(length())));
     let scale = move || (1u32 << zoom.get()) as f32;
     let lo = move || {
         let (d, z) = (length().max(f32::EPSILON), scale());
@@ -269,7 +269,7 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
         })
         .child(drawing);
     let part = move || region.get().map(|(s, e)| fill(&word(1), &[("start", &clock((s * length()) as f64)), ("end", &clock((e * length()) as f64))]));
-    let quiet = move |glyph: IconGlyph, name: usize, by: i32| icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || rezoom(by));
+    let quiet = move |glyph: IconGlyph, name: usize, by: i32| named(move || word(name), move || icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || rezoom(by)));
     let figure = |words: Text, style: TypeStyle| typeset(words.number_of_lines(1), style).tabular_nums();
     let bar = view()
         .flex_row()
