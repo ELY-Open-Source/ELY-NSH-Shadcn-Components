@@ -336,7 +336,6 @@ const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) 
 const UNSIZED: &[&str] = &[
     "arpeggiator_panel",
     "calendar",
-    "code_block",
     "code_editor",
     "combobox",
     "data_table",

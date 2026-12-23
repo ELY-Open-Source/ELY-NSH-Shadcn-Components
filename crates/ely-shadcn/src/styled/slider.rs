@@ -5,7 +5,7 @@ use nsh_core::{geometry::Axis, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     styled::{look::dimmed, number_field::NumberRange, text::typeset, text_field::caption},
     tokens::{color, opacity, radius, shadow, space, stroke, text},
 };
@@ -175,6 +175,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
     let slider = view().gap(space::S1).style_when(move || disabled.get(), dimmed).child(control).child(ticks);
     view()
         .gap(space::S2)
+        .min_w(touch_min())
         .style_when(upright, |s| s.items_center().self_start())
         .child(
             view()
