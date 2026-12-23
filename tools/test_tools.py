@@ -7,9 +7,9 @@ import source
 import tokens
 
 CATALOG = [
-    {"number": "0001", "name": "Button", "zh": "按钮", "group": "buttons"},
-    {"number": "0002", "name": "IconButton", "zh": "图标按钮", "group": "buttons"},
-    {"number": "0003", "name": "Unbuilt", "zh": "未实现", "group": "inputs"},
+    {"number": "0001", "name": "Button", "zh": "按钮", "group": "buttons", "description": 'Runs a "primary" action.'},
+    {"number": "0002", "name": "IconButton", "zh": "图标按钮", "group": "buttons", "description": "A glyph only."},
+    {"number": "0003", "name": "Unbuilt", "zh": "未实现", "group": "inputs", "description": "Not built yet."},
 ]
 BUTTON = '''//! 0001 Button: a press target.
 pub enum ButtonVariant {
@@ -59,6 +59,18 @@ class Manifest(unittest.TestCase):
     def test_an_alias_outside_the_catalog_fails(self):
         with self.assertRaisesRegex(ValueError, "not in the catalog"):
             manifest.aliases([parsed(BUTTON.replace("IconButton", "Nope"))], CATALOG)
+
+    def test_a_catalog_entry_without_a_description_is_reported(self):
+        absent = {key: value for key, value in CATALOG[0].items() if key != "description"}
+        for entry in (absent, *(absent | {"description": empty} for empty in ("", "  ", None, 7))):
+            self.assertEqual(manifest.check_catalog([], [entry]), ["0001 Button 没有说明"])
+
+    def test_a_component_and_its_alias_each_carry_their_own_description(self):
+        records = [r | {"demo": "gallery/demos/Button.tsx"} for r in manifest.manifest(CATALOG, [parsed()])]
+        self.assertEqual([r["description"] for r in records], [e["description"] for e in CATALOG])
+        pages = manifest.pages(records)
+        self.assertIn(r'name: "Button", group: "buttons", description: "Runs a \"primary\" action.", load:', pages)
+        self.assertIn('name: "IconButton", group: "buttons", description: "A glyph only.", load:', pages)
 
 
 class Color(unittest.TestCase):

@@ -1,4 +1,4 @@
-//! 0334 PatternGrid: eight pattern slots, each with a thumbnail of its steps; the playing slot sweeps a bar-long progress line, a queued slot blinks on the beat and takes over at the bar line (reference image 3 key strips, image 2 lamps).
+//! 0334 PatternGrid: pattern slots in rows of four, each with a thumbnail of its steps; the playing slot sweeps a bar-long progress line, a queued slot blinks on the beat and takes over at the bar line (reference image 3 key strips, image 2 lamps).
 
 use std::time::Duration;
 

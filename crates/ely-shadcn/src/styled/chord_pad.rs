@@ -1,4 +1,4 @@
-//! 0339 ChordPad: eight chord pads over a voicing strip; a struck pad flashes and its chord tones light on the strip, together or one after another when strum is on (reference image 3 pads, image 2 lamps).
+//! 0339 ChordPad: chord pads in rows of four over a voicing strip; a struck pad flashes and its chord tones light on the strip, together or one after another when strum is on (reference image 3 pads, image 2 lamps).
 
 use nsh_core::{TransformKind, prelude::*};
 

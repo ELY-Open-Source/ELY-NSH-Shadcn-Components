@@ -20,10 +20,15 @@ def camel(name):
     return name[0].lower() + name[1:]
 
 
+def described(entry):
+    text = entry.get("description")
+    return isinstance(text, str) and bool(text.strip())
+
+
 def check_catalog(found, catalog):
-    """Components whose number and name are not the catalog's, or whose number another component has."""
+    """Entries without a description; components whose number and name are not the catalog's, or whose number another has."""
     names = {int(e["number"]): e["name"] for e in catalog}
-    failures, seen = [], {}
+    failures, seen = [f"{e['number']} {e['name']} 没有说明" for e in catalog if not described(e)], {}
     for c in found:
         if names.get(c.number) != c.name:
             failures.append(f"{rel(c.path)}: {c.number:04} {c.name}，清单为 {names.get(c.number)}")
@@ -77,11 +82,12 @@ def manifest(catalog, found):
 
 def pages(records):
     lines = [GENERATED, 'import type { JSX } from "nsh";', "",
-             "/** A component page: its number, name, group and demo, loaded with the page. */",
-             "export interface Page {", "  number: string;", "  name: string;", "  group: string;",
+             "/** A component page: its number, name, group, description and demo, loaded with the page. */",
+             "export interface Page {", "  number: string;", "  name: string;", "  group: string;", "  description: string;",
              "  load: () => Promise<{ Demo: () => JSX.Element }>;", "}", "",
              "/** Every component with a demo, in catalog order; each demo is a chunk of its own. */", "export const pages: Page[] = ["]
     lines += [f'  {{ number: "{r["number"]}", name: "{r["name"]}", group: "{r["group"]}", '
+              f'description: {json.dumps(r["description"], ensure_ascii=False)}, '
               f'load: () => import("./{r["demo"].removeprefix("gallery/").removesuffix(".tsx")}") }},' for r in records if r["demo"]]
     return "\n".join(lines + ["];", ""])
 

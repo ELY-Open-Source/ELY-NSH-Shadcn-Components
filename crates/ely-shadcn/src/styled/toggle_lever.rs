@@ -1,4 +1,4 @@
-//! 0311 ToggleLever: a row of bat levers in two- or three-way slots; a press throws the lever to the next position and a drag drops it in the nearest, landing with a small overshoot while its legend lights (reference image 3 key strips, image 3 silkscreen legends).
+//! 0311 ToggleLever: a row of bat levers in slots with a stop per named position; a press throws the lever to the next position and a drag drops it in the nearest, landing with a small overshoot while its legend lights (reference image 3 key strips, image 3 silkscreen legends).
 
 use nsh_core::{TransformKind, keymap::When, prelude::*};
 

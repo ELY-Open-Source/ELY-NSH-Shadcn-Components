@@ -31,7 +31,7 @@
 - [x] T03 Token：`style/tokens.json`（色彩、字号、间距、圆角、描边、阴影、动效）、生成器、Geist 字体、24 套主题、对比度校验；同一次提交迁移全部调用处。
 - [x] T04 样式原语与检查：排版、表面、焦点环、禁用态、浮层进出场、弹簧、Lucide 图标；`tools/ci.py` 加残留、文件长度、注释检查。
 - [x] T05 标杆组件：Button、IconButton、Badge、Card、TextField、Select、Checkbox、Switch、Tabs、Dialog、Tooltip、Kbd；共享变体改名；`docs/conventions.md`；截图工具（Playwright）。
-- [ ] T06 说明文案：360 个组件各一句说明（writer）。
+- [!] T06 说明文案：360 个组件各一句说明（writer）。第 3 轮审查仍拒 0194、0308 两条，已按审查依据改正，未复审；随 T17、T20 复审。
 - [ ] T07 画廊：外壳、搜索、主题、预览/代码/API 三个页签（数据由 demo 源码与 Rust props 生成）、供落地页嵌入的 stage 模式。
 
 ## §2 组件换皮
