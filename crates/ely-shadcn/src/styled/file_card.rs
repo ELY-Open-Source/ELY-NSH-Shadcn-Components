@@ -7,11 +7,12 @@ use crate::{
     motion::state_transition,
     styled::{
         file_list::{button_gap, dotted, extension, file_name, glyph, ringed_inside, shaded},
-        file_upload::{bytes, named, word},
+        file_upload::{bytes, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
         look,
+        look::named,
         text::typeset,
     },
     tokens::{color, radius, space, stroke, text},

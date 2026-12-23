@@ -47,6 +47,22 @@ pub(crate) fn resized<E: Styled>(element: E, style: impl Fn() -> TypeStyle + Cop
         .letter_spacing(move || style().size * style().tracking)
 }
 
+/// `template` with each `{key}` of `values` filled in at once, so that a value that looks like a placeholder stays as it is.
+pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> SharedString {
+    let mut filled = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find('{') {
+        let (before, from) = rest.split_at(at);
+        filled.push_str(before);
+        let found = values.iter().find_map(|(key, value)| Some((value, from[1..].strip_prefix(key)?.strip_prefix('}')?)));
+        let (value, after) = found.map_or(("{", &from[1..]), |(value, after)| (*value, after));
+        filled.push_str(value);
+        rest = after;
+    }
+    filled.push_str(rest);
+    filled.into()
+}
+
 /// The width of `words` on one line in `style`, by the platform's text engine.
 pub(crate) fn measure(words: &str, style: TypeStyle) -> f32 {
     let font = format!("{} {}px {}", style.weight, style.size.0, style.font);
@@ -69,4 +85,17 @@ pub fn Text(props: TextProps) -> impl IntoElement {
         .flex_shrink(1.0)
         .min_h(auto())
         .text_color(move || if variant.get() == TextVariant::Body { color::foreground() } else { color::muted_foreground() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    #[test]
+    fn a_value_that_reads_like_a_key_comes_out_as_it_is() {
+        let values = [("name", "{field}"), ("field", "up")];
+        assert_eq!(fill("sort by {name}, {field}", &values), "sort by {field}, up");
+        assert_eq!(fill("{other} {name {name}", &values), "{other} {name {field}");
+        assert_eq!(fill("", &values), "");
+    }
 }

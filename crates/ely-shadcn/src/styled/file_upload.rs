@@ -11,7 +11,8 @@ use crate::{
         file_list::{boxed, file_name, glyph},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        text::typeset,
+        look::named,
+        text::{fill, typeset},
         text_field::{caption, hint_line},
     },
     tokens::{color, motion, size, space, stroke, text},
@@ -71,27 +72,6 @@ const MOST: f64 = 9_007_199_254_740_992.0;
 /// Text `at` of a component's `labels`; empty when it is not given.
 pub(crate) fn word(labels: Prop<Vec<SharedString>>, at: usize) -> SharedString {
     labels.with(|l| l.get(at).cloned().unwrap_or_default())
-}
-
-/// `control` while `name` says something: a control without a name is not there.
-pub(crate) fn named<E: IntoElement>(name: impl Fn() -> SharedString + 'static, control: impl Fn() -> E + 'static) -> AnyElement {
-    when(move || !name().is_empty(), control).into_element()
-}
-
-/// `template` with each `{key}` of `values` filled in at once, so that a value that looks like a placeholder stays as it is.
-pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> SharedString {
-    let mut filled = String::with_capacity(template.len());
-    let mut rest = template;
-    while let Some(at) = rest.find('{') {
-        let (before, from) = rest.split_at(at);
-        filled.push_str(before);
-        let found = values.iter().find_map(|(key, value)| Some((value, from[1..].strip_prefix(key)?.strip_prefix('}')?)));
-        let (value, after) = found.map_or(("{", &from[1..]), |(value, after)| (*value, after));
-        filled.push_str(value);
-        rest = after;
-    }
-    filled.push_str(rest);
-    filled.into()
 }
 
 /// `n` as a size in bytes; none for what is no number, under 0 or past [`MOST`].

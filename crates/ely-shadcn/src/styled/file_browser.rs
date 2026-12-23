@@ -8,10 +8,10 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         file_list::{boxed, dotted, extension, file_name, glyph, ringed_inside, shaded},
-        file_upload::{bytes, named, word},
+        file_upload::{bytes, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::icon_button,
-        look::{raised, ringed},
+        look::{named, raised, ringed},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},

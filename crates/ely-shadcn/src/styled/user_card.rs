@@ -1,48 +1,51 @@
-//! 0282 UserCard: one person at a glance: avatar, role, status, where they are, a short bio, three figures and the message and call keys (reference image 2 DATA RECORD card, image 6 agent profile).
+//! 0282 UserCard: one person at a glance: avatar, role, status and place, a short bio, three figures, and buttons to write and to call.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    ButtonVariant, Size, StatusDotVariant, button,
+    ButtonVariant, IconGlyph, Size, button,
     styled::{
-        avatar::{AvatarVariant, avatar},
+        avatar::avatar,
+        look::{card, named},
+        message_bubble::aside,
+        presence_avatars::status,
         status_dot::status_dot,
         text::{measure, typeset},
     },
-    tokens::{color, motion, space, stroke, text},
+    tokens::{color, space, text},
 };
 
-/// The look of a [`UserCard`]; `card` is the zero value.
+/// The look of a [`UserCard`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum UserCardVariant {
-    /// A full card: a hatched band, the avatar over its edge, the bio, the figures and the keys.
+    /// Everything: who it is, the bio, the figures and the buttons.
     #[default]
-    Card,
-    /// A narrow hover card: avatar beside the name, the status line and the keys.
-    Hover,
+    Default,
+    /// Who it is and the buttons, for a card that shows under a pointer.
+    Compact,
 }
 
 /// The props of [`UserCard`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct UserCardProps {
-    /// The person's name, shown upper case.
+    /// The person's name.
     pub name: Prop<SharedString>,
-    /// A line about them.
+    /// A line or two about them; empty shows none.
     #[prop(default)]
     pub bio: Prop<SharedString>,
     /// The photo; empty shows initials.
     #[prop(default)]
     pub src: Prop<SharedString>,
-    /// The figure names.
+    /// What each figure counts.
     #[prop(default)]
     pub stats: Prop<Vec<SharedString>>,
-    /// The figures, one per name.
+    /// The figures, one for each of `stats`.
     #[prop(default)]
     pub values: Prop<Vec<SharedString>>,
-    /// The words: role, status, location, the message key, the call key.
+    /// The words: role, status, place, and the buttons to write and to call. What has no word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The status lamp: 0 online, 1 away, 2 busy, 3 offline.
+    /// The dot of the status: 0 online, 1 away, 2 busy, 3 offline.
     #[prop(default)]
     pub presence: Prop<u32>,
     /// The look.
@@ -53,122 +56,79 @@ pub struct UserCardProps {
 /// What a [`UserCard`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum UserCardEvent {
-    /// The message key was pressed.
+    /// The button to write was pressed.
     Message,
-    /// The call key was pressed.
+    /// The button to call was pressed.
     Call,
 }
 
-/// A user card: the hatched band slides across as the card appears, the avatar drops onto its edge, and the figures rise in one after another.
+/// A figure that has no room for its size shrinks with the others.
 #[component]
 pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElement {
-    let hover = move || props.variant.get() == UserCardVariant::Hover;
+    let compact = move || props.variant.get() == UserCardVariant::Compact;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let arrive = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
-    if !reduce_motion() {
-        arrive.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
-    }
-    let lamp = move || match props.presence.get() {
-        1 => StatusDotVariant::Idle,
-        2 => StatusDotVariant::Busy,
-        3 => StatusDotVariant::Offline,
-        _ => StatusDotVariant::Online,
-    };
-    let face = move |size: Size| view().p(stroke::BORDER).bg(color::card).child(avatar().name(props.name).src(props.src).variant(AvatarVariant::Round).size(size));
     let who = move || {
-        view()
-            .gap(space::S1)
-            .child(typeset(text(props.name), text::TITLE).number_of_lines(1).text_color(color::foreground))
-            .child(typeset(text(move || word(0)), text::LABEL).text_color(color::primary))
-            .child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(space::S3)
-                    .child(status_dot().label(Prop::bind(move || word(1))).variant(Prop::bind(lamp)).size(Size::Small))
-                    .child(typeset(text(move || word(2)), text::CAPTION).text_color(color::muted_foreground)),
-            )
+        let role = move || typeset(text(move || word(0)).number_of_lines(1), text::BODY).text_color(color::muted_foreground);
+        let place = move || {
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_x(space::S3)
+                .pt(space::S1)
+                .child(when(move || !word(1).is_empty(), move || status_dot().label(Prop::bind(move || word(1))).variant(Prop::bind(move || status(props.presence.get()))).size(Size::Small)))
+                .child(when(move || !word(2).is_empty(), move || aside(text(move || word(2)).number_of_lines(1)).flex_shrink(1.0)))
+        };
+        view().flex_row().items_start().gap(space::S4).child(avatar().name(props.name).src(props.src).size(Size::Large)).child(
+            view()
+                .flex_1()
+                .min_w(space::S0)
+                .child(typeset(text(props.name).number_of_lines(1), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground))
+                .child(when(move || !word(0).is_empty(), role))
+                .child(place()),
+        )
     };
-    let keys = move || {
+    let buttons = move || {
         view()
             .flex_row()
             .gap(space::S2)
-            .child(view().flex_1().child(button().label(Prop::bind(move || word(3))).variant(ButtonVariant::Default).on_press(move || cx.emit(UserCardEvent::Message))))
-            .child(view().flex_1().child(button().label(Prop::bind(move || word(4))).variant(ButtonVariant::Outline).on_press(move || cx.emit(UserCardEvent::Call))))
+            .child(named(move || word(3), move || view().flex_1().child(button().icon(Some(IconGlyph::Chat)).label(move || word(3)).on_press(move || cx.emit(UserCardEvent::Message)))))
+            .child(named(move || word(4), move || view().flex_1().child(button().icon(Some(IconGlyph::Camera)).label(move || word(4)).variant(ButtonVariant::Outline).on_press(move || cx.emit(UserCardEvent::Call)))))
     };
     let room = signal(f32::INFINITY);
     let fit = computed(move || {
-        let need = props.values.with(|v| v.iter().map(|w| measure(w, text::STAT)).fold(0.0, f32::max));
-        if room.get() + 0.5 >= need { 1.0 } else { room.get() / need }
+        let need = props.values.with(|v| v.iter().map(|w| measure(w, text::H2)).fold(0.0, f32::max));
+        if need <= 0.0 || room.get() + 0.5 >= need { 1.0 } else { (room.get() / need).max(0.0) }
     });
-    let figures = move || {
-        view().flex_row().border_t(stroke::BORDER).border_b(stroke::BORDER).border_color(color::border).children((0..props.stats.with(Vec::len)).map(|i| {
-            let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
-            if !reduce_motion() {
-                rise.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST * (i + 2) as f32).easing(motion::OUT));
-            }
-            view()
-                .flex_1()
-                .py(space::S2)
-                .items_center()
-                .border_l(if i == 0 { space::S0 } else { stroke::BORDER })
-                .border_color(color::border)
-                .accessible(true)
-                .label(move || format!("{}: {}", props.stats.with(|s| s.get(i).cloned().unwrap_or_default()), props.values.with(|v| v.get(i).cloned().unwrap_or_default())))
-                .bind_opacity(&rise)
-                .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
-                .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0 - space::S2.0 * 2.0))
-                .child(
-                    typeset(text(move || props.values.with(|v| v.get(i).cloned().unwrap_or_default())), text::STAT)
-                        .text_size(move || text::STAT.size * fit.get())
-                        .line_height(move || text::STAT.line_height * fit.get())
-                        .whitespace_nowrap()
-                        .text_color(color::foreground),
-                )
-                .child(typeset(text(move || props.stats.with(|s| s.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
-        }).collect::<Vec<_>>())
-    };
-    let card = move || {
+    let figure = move |i: usize| {
+        let name = move || props.stats.with(|s| s.get(i).cloned().unwrap_or_default());
+        let value = move || props.values.with(|v| v.get(i).cloned().unwrap_or_default());
         view()
+            .flex_1()
+            .min_w(space::S0)
+            .accessible(true)
+            .label(move || format!("{}: {}", name(), value()))
+            .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0))
             .child(
-                view()
-                    .relative()
-                    .h(space::S16)
-                    .overflow_hidden()
-                    .border_b(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .child(view().absolute().inset(space::S0).bind_transform(TransformKind::TranslateX, &arrive.interpolate(&[0.0, 1.0], &[-space::S16.0, 0.0])).child(view().absolute().inset(space::S0).bg(color::muted))),
+                typeset(text(value), text::H2)
+                    .text_size(move || text::H2.size * fit.get())
+                    .line_height(move || text::H2.line_height * fit.get())
+                    .whitespace_nowrap()
+                    .tabular_nums()
+                    .text_color(color::card_foreground),
             )
-            .child(
-                view()
-                    .gap(space::S3)
-                    .px(space::S4)
-                    .pb(space::S4)
-                    .child(view().mt(-space::S10).self_start().bind_transform(TransformKind::TranslateY, &arrive.interpolate(&[0.0, 1.0], &[-space::S3.0, 0.0])).child(face(Size::Large)))
-                    .child(who())
-                    .child(typeset(text(props.bio), text::BODY).text_color(color::card_foreground))
-                    .child(figures())
-                    .child(keys()),
-            )
+            .child(aside(text(name).number_of_lines(1)))
     };
-    let compact = move || {
-        view()
-            .gap(space::S3)
-            .p(space::S3)
-            .child(view().flex_row().items_center().gap(space::S3).child(face(Size::Default)).child(view().flex_1().min_w(space::S0).child(who())))
-            .child(keys())
-    };
-    view()
+    card(view())
         .accessible(true)
         .role(AccessibilityRole::Group)
         .label(props.name)
         .w_full()
-        .max_w(move || if hover() { space::S16 * 6.0 } else { space::S16 * 8.0 })
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
-        .bind_opacity(&arrive)
-        .child(dynamic(move || if hover() { compact().into_element() } else { card().into_element() }))
+        .max_w(move || if compact() { space::S16 * 5.0 } else { space::S16 * 6.0 })
+        .gap(space::S4)
+        .p(move || if compact() { space::S4 } else { space::S6 })
+        .child(who())
+        .child(when(move || !compact() && props.bio.with(|b| !b.is_empty()), move || typeset(text(props.bio), text::BODY).text_color(color::card_foreground)))
+        .child(when(move || !compact() && props.stats.with(|s| !s.is_empty()), move || view().flex_row().gap(space::S4).child(dynamic(move || (0..props.stats.with(Vec::len)).map(figure).collect::<Vec<_>>()))))
+        .child(when(move || !word(3).is_empty() || !word(4).is_empty(), buttons))
 }

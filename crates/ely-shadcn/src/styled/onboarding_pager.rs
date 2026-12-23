@@ -7,11 +7,10 @@ use crate::{
     adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
-        form::fill,
         icon::{IconGlyph, icon},
         look::ringed,
         pull_to_refresh::focus_frame,
-        text::typeset,
+        text::{fill, typeset},
     },
     tokens::{color, radius, shadow, size, space, stroke, text},
 };

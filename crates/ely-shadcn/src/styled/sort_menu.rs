@@ -8,10 +8,9 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         button::face,
-        form::fill,
         icon::{IconGlyph, IconVariant, icon},
         look::{popup, popup_away, scrim_style},
-        text::typeset,
+        text::{fill, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
 };

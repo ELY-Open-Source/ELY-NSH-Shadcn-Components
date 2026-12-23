@@ -17,7 +17,7 @@ fn Probe() -> impl IntoElement {
             .labels(vec!["today".into(), "sent".into(), "delivered".into(), "read".into(), "{n} new".into(), "jump".into()])
             .variant(variant)
     };
-    view().child(thread(ChatThreadVariant::Bubbles)).child(thread(ChatThreadVariant::Log))
+    view().child(thread(ChatThreadVariant::Default)).child(thread(ChatThreadVariant::Compact))
 }
 
 #[test]

@@ -13,8 +13,6 @@ export const copy = {
     new_pill: "{n} new",
     jump_a11y: "Jump to latest message",
     system: "{name} connected this thread to acme-web.",
-    authors: "JONAS LIND | MIRA TANAKA | DEVON CHEN | MIRA TANAKA | JONAS LIND | DEVON CHEN | MIRA TANAKA | JONAS LIND",
-    times: "09:41 | 09:42 | 09:44 | 09:45 | 09:47 | 09:48 | 09:50 | 09:51",
   },
   composer: {
     label: "Message",
@@ -35,7 +33,6 @@ export const copy = {
     unread_a11y: "{n} unread",
     empty: "No matching conversations.",
     yesterday: "Yesterday",
-    times: "09:51 | 09:14 | 08:40 | YESTERDAY | YESTERDAY | NOV 02",
   },
   typing: {
     one: "{name} is typing…",
@@ -53,7 +50,6 @@ export const copy = {
     reply_placeholder: "Write a reply…",
     more: "Show {n} more",
     now: "Just now",
-    authors: "MIRA TANAKA | JONAS LIND | CLAIRE VOGEL | RAVI PATEL | DEVON CHEN",
   },
   reactions: {
     label: "Message reactions",
@@ -75,7 +71,6 @@ export const copy = {
     access: "Can view | Can comment | Can edit",
     close_a11y: "Close share sheet",
     open: "Share",
-    link: "https://bench.ely-lab.example/rack-a1/slot-04",
   },
   invite: {
     title: "Invite teammates",
@@ -96,9 +91,6 @@ export const copy = {
     actions: "Promoted a deployment to production | Commented on the checkout preview | Added a production environment variable | Created a preview deployment from feat/checkout | Replied to the pricing page review | Updated the project build command | Rolled back production to the previous release",
     earlier: "Load earlier",
     empty: "No matching activity.",
-    actors: "MIRA TANAKA | SYSTEM | JONAS LIND | CLAIRE VOGEL | DEVON CHEN | SYSTEM | RAVI PATEL | SORA KATO",
-    kinds: "EDITS | SYSTEM | EDITS | COMMENTS | EDITS | SYSTEM | COMMENTS | EDITS",
-    times: "09:50 | 09:44 | 09:38 | 09:29 | 09:15 | 09:02 | 08:48 | 08:30",
   },
   call: {
     label: "Call controls",
@@ -117,7 +109,6 @@ export const copy = {
     unpin: "Unpin",
     more: "+{n}",
     grid_label: "Call participants",
-    names: "MIRA TANAKA | JONAS LIND | DEVON CHEN | RAVI PATEL | CLAIRE VOGEL | SORA KATO",
   },
   usercard: {
     role: "Staff frontend engineer",
@@ -126,9 +117,6 @@ export const copy = {
     message: "Message",
     call: "Call",
     stats: "Projects | Deployments | Reviews",
-    name: "MIRA TANAKA",
-    status: "ONLINE",
-    values: "64 | 128 | 99.8%",
   },
   looks: {
     default: "Default",

@@ -44,6 +44,17 @@ fn metrics(size: Size) -> (Points, TypeStyle) {
     }
 }
 
+/// The mark of `variant`, `side` across: a disc, a half, a bar on a disc, or a ring.
+pub(crate) fn mark(variant: StatusDotVariant, side: Points) -> View {
+    let dot = view().size(side).flex_shrink(0.0).rounded(radius::FULL);
+    match variant {
+        StatusDotVariant::Online => dot.bg(color::success),
+        StatusDotVariant::Idle => dot.border(stroke::BORDER).border_color(color::warning).overflow_hidden().justify_end().child(view().h(relative(0.5)).bg(color::warning)),
+        StatusDotVariant::Busy => dot.bg(color::destructive_fill).items_center().justify_center().child(view().w(relative(0.5)).h(stroke::LINE).bg(color::destructive_foreground)),
+        StatusDotVariant::Offline => dot.border(stroke::BORDER).border_color(color::muted_foreground),
+    }
+}
+
 /// A dot and its word; only the online dot pulses, over `PULSE`, and not while motion is reduced.
 #[component]
 pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
@@ -57,15 +68,7 @@ pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
         }
     });
     let side = move || metrics(size.get()).0;
-    let mark = dynamic(move || {
-        let dot = view().size(side).flex_shrink(0.0).rounded(radius::FULL);
-        match variant.get() {
-            StatusDotVariant::Online => dot.bg(color::success).bind_opacity(&pulse),
-            StatusDotVariant::Idle => dot.border(stroke::BORDER).border_color(color::warning).overflow_hidden().justify_end().child(view().h(relative(0.5)).bg(color::warning)),
-            StatusDotVariant::Busy => dot.bg(color::destructive_fill).items_center().justify_center().child(view().w(relative(0.5)).h(stroke::LINE).bg(color::destructive_foreground)),
-            StatusDotVariant::Offline => dot.border(stroke::BORDER).border_color(color::muted_foreground),
-        }
-    });
+    let mark = dynamic(move || mark(variant.get(), side()).bind_opacity(&pulse));
     view()
         .accessible(true)
         .label(props.label)

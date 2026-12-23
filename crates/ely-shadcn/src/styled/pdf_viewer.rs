@@ -8,13 +8,13 @@ use crate::{
     styled::{
         file_list::button_gap,
         file_preview::notice,
-        file_upload::{fill, named, word},
+        file_upload::word,
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
         image::shape,
-        look::{self, ringed},
+        look::{named, ringed, self},
         qr_code::light,
-        text::typeset,
+        text::{fill, typeset},
     },
     tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };

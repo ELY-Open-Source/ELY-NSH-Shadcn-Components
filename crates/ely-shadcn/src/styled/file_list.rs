@@ -8,9 +8,10 @@ use crate::{
     motion::state_transition,
     styled::{
         empty_state::empty_state,
-        file_upload::{bytes, named, total, word},
+        file_upload::{bytes, total, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
+        look::named,
         text::typeset,
     },
     tokens::{TypeStyle, color, opacity, radius, size, space, stroke, text},

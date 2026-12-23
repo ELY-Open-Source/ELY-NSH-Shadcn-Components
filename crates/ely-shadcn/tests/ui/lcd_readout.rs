@@ -35,7 +35,7 @@ fn pages_and_backlight() {
 
 #[component]
 fn Reflective() -> impl IntoElement {
-    view().child(lcd_readout().label("lcd").lines(vec!["A".into()]).variant(LcdReadoutVariant::Reflective))
+    view().child(lcd_readout().label("lcd").lines(vec!["A".into()]).variant(LcdReadoutVariant::Filled))
 }
 
 #[test]

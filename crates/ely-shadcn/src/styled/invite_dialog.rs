@@ -1,36 +1,39 @@
-//! 0278 InviteDialog: addresses typed into chips, a role for all of them, and a send key that counts them (reference image 2 CONFIRM ACTION panel, image 3 EMAIL ADDRESS field).
+//! 0278 InviteDialog: addresses that become tags as they are typed, a role for all of them, and a button that counts them.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    ButtonVariant, DialogVariant, SegmentedControlVariant, Size, TextFieldVariant, button, dialog, segmented_control, tag, text_field,
+    ButtonVariant, TextFieldVariant, button, dialog, segmented_control, tag, text_field,
     motion::animate,
-    styled::text::typeset,
-    tokens::{color, motion, space, stroke, text},
+    styled::{
+        look::{card, named},
+        text::{fill, typeset},
+    },
+    tokens::{color, motion, space, text},
 };
 
 /// The look of an [`InviteDialog`]; `dialog` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum InviteDialogVariant {
-    /// A modal panel over the page while `open`.
+    /// A dialog over the page while `open`.
     #[default]
     Dialog,
-    /// The same form in place, framed, always shown.
+    /// The same form in place, on a card of its own.
     Inline,
 }
 
 /// The props of [`InviteDialog`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct InviteDialogProps {
-    /// The heading, shown upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// What the invite grants.
+    /// What those invited may do.
     #[prop(default)]
     pub body: Prop<SharedString>,
-    /// Shown while true; the dialog look only.
+    /// Whether the dialog shows.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The words: the field label, its placeholder, three roles, the role heading, send (`{n}`), cancel, invalid, duplicate, remove (`{email}`).
+    /// The words: the label and the placeholder of the field, three roles and their heading, send (`{n}`), cancel, what is wrong with an address that is none or is there already, and what screen readers call the button that removes one (`{email}`). A button without its word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -44,9 +47,12 @@ pub enum InviteDialogEvent {
     /// The invites went out: the addresses joined by commas, and the role index.
     #[args(emails, role)]
     Send(String, u32),
-    /// Cancel, Escape or the backdrop asked it to close.
+    /// Cancel, Escape or a press on the page asked it to close.
     Cancel,
 }
+
+/// How small a tag is as it comes in.
+const AWAY: f32 = 0.9;
 
 /// Whether `email` reads as an address: one `@`, a name before it and a dotted domain after.
 fn valid(email: &str) -> bool {
@@ -57,12 +63,11 @@ fn valid(email: &str) -> bool {
     }
 }
 
-/// An invite dialog: return or a comma turns the address into a chip that pops in, a bad or repeated address shakes the field red, and the send key's count rolls as chips come and go.
+/// Return or a comma makes the address a tag; one that is no address, or is there already, stays in the field with what is wrong.
 #[component]
 pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let (emails, draft, problem, role) = (signal(Vec::<String>::new()), signal(String::new()), signal(None::<usize>), signal(0u32));
-    let roll = animated_value(0.0);
     let add = move |raw: String| {
         let email = raw.trim().trim_end_matches(',').to_string();
         if email.is_empty() {
@@ -79,31 +84,24 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
         }
         emails.update(|e| e.push(email));
         draft.set(String::new());
-        roll.set(1.0);
-        animate(&roll, 0.0, motion::BASE, motion::OUT);
     };
-    let chip = move |address: ReadSignal<String>, _: ReadSignal<usize>| {
-        let email = address.get_untracked();
+    let chip = move |one: ReadSignal<String>, _: ReadSignal<usize>| {
+        let email = one.get_untracked();
         let pop = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         animate(&pop, 1.0, motion::BASE, motion::OUT);
         let gone = email.clone();
-        let named = email.clone();
-        view().bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 0.7, 1.0], &[0.6, 1.1, 1.0])).child(
+        let address = email.clone();
+        view().bind_opacity(&pop).bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[AWAY, 1.0])).child(
             tag()
                 .label(SharedString::from(email))
-                .remove(Prop::bind(move || SharedString::from(word(10).replace("{email}", &named))))
-                .size(Size::Small)
-                .on_remove(move || {
-                    emails.update(|e| e.retain(|x| *x != gone));
-                    roll.set(-1.0);
-                    animate(&roll, 0.0, motion::BASE, motion::OUT);
-                }),
+                .remove(Prop::bind(move || fill(&word(10), &[("email", &address)])))
+                .on_remove(move || emails.update(|e| e.retain(|x| *x != gone))),
         )
     };
     let form = move || {
         view()
-            .gap(space::S4)
-            .child(typeset(text(props.body), text::BODY).text_color(color::card_foreground))
+            .gap(space::S5)
+            .child(when(move || props.body.with(|b| !b.is_empty()), move || typeset(text(props.body), text::BODY).text_color(color::muted_foreground)))
             .child(
                 text_field()
                     .label(Prop::bind(move || word(0)))
@@ -122,14 +120,12 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                     })
                     .on_submit(move |t: &String| add(t.clone())),
             )
-            .child(view().flex_row().flex_wrap().gap(space::S1).child(each(move || emails.get(), |e: &String| e.clone(), chip)))
+            .child(when(move || emails.with(|e| !e.is_empty()), move || view().flex_row().flex_wrap().gap(space::S1_5).child(each(move || emails.get(), |e: &String| e.clone(), chip))))
             .child(
                 segmented_control()
                     .label(Prop::bind(move || word(5)))
                     .items(Prop::bind(move || vec![word(2), word(3), word(4)]))
                     .value(Prop::bind(move || role.get()))
-                    .variant(SegmentedControlVariant::Outline)
-                    .size(Size::Small)
                     .on_change(move |at: &u32| role.set(*at)),
             )
             .child(
@@ -137,42 +133,33 @@ pub fn InviteDialog(props: InviteDialogProps, cx: Scope<InviteDialogEvent>) -> i
                     .flex_row()
                     .justify_end()
                     .gap(space::S2)
-                    .pt(space::S3)
-                    .border_t(stroke::BORDER)
-                    .border_color(color::border)
-                    .child(button().label(Prop::bind(move || word(7))).variant(ButtonVariant::Ghost).on_press(move || cx.emit(InviteDialogEvent::Cancel)))
-                    .child(
-                        view().bind_transform(TransformKind::TranslateY, &roll.interpolate(&[-1.0, 0.0, 1.0], &[space::S1.0, 0.0, -space::S1.0])).child(
-                            button()
-                                .label(Prop::bind(move || SharedString::from(word(6).replace("{n}", &emails.with(Vec::len).to_string()))))
-                                .variant(ButtonVariant::Default)
-                                .disabled(Prop::bind(move || emails.with(Vec::is_empty)))
-                                .on_press(move || {
-                                    let sent = emails.get_untracked().join(",");
-                                    emails.set(Vec::new());
-                                    cx.emit(InviteDialogEvent::Send(sent, role.get_untracked()));
-                                }),
-                        ),
-                    ),
+                    .child(named(move || word(7), move || button().label(move || word(7)).variant(ButtonVariant::Outline).on_press(move || cx.emit(InviteDialogEvent::Cancel))))
+                    .child(named(
+                        move || word(6),
+                        move || {
+                            button().label(move || fill(&word(6), &[("n", &emails.with(Vec::len).to_string())])).disabled(Prop::bind(move || emails.with(Vec::is_empty))).on_press(move || {
+                                let sent = emails.get_untracked().join(",");
+                                emails.set(Vec::new());
+                                cx.emit(InviteDialogEvent::Send(sent, role.get_untracked()));
+                            })
+                        },
+                    )),
             )
     };
     dynamic(move || {
         if props.variant.get() == InviteDialogVariant::Inline {
-            view()
+            card(view())
                 .accessible(true)
                 .role(AccessibilityRole::Group)
                 .label(props.title)
                 .w_full()
-                .gap(space::S3)
-                .p(space::S4)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::card)
-                .child(typeset(text(props.title), text::LABEL).text_color(color::foreground))
+                .gap(space::S2)
+                .p(space::S6)
+                .child(typeset(text(props.title), text::TITLE).line_height(text::TITLE.size).role(AccessibilityRole::Header).text_color(color::card_foreground))
                 .child(form())
                 .into_element()
         } else {
-            dialog().open(props.open).title(props.title).variant(DialogVariant::Default).size(Size::Default).on_close(move || cx.emit(InviteDialogEvent::Cancel)).child(form()).into_element()
+            dialog().open(props.open).title(props.title).on_close(move || cx.emit(InviteDialogEvent::Cancel)).child(form()).into_element()
         }
     })
 }

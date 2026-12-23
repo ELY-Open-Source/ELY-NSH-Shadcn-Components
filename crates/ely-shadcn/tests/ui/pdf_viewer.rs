@@ -150,7 +150,7 @@ fn most_visible(app: &nsh_testing::Headless) -> String {
 #[test]
 fn the_counted_page_is_in_view_at_every_zoom() {
     let (mut app, _) = start::<Small>();
-    let mut zoom = |app: &mut nsh_testing::Headless, button: &str, times: usize, to: &str| {
+    let zoom = |app: &mut nsh_testing::Headless, button: &str, times: usize, to: &str| {
         for _ in 0..times {
             app.press(&format!("label:{button}")).unwrap();
         }
