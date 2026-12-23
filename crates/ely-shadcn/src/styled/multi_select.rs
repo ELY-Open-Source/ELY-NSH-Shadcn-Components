@@ -7,11 +7,12 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, touch_min, touch_slop},
     motion::state_transition,
     styled::{
         combobox::{Finder, chevron, commands, title_row},
         icon::{IconGlyph, icon},
+        look::says,
         tag_input::{chip, chip_gap, chip_height, chip_inset},
         text_field::{caption, entry_type, field_box},
     },
@@ -56,7 +57,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
     let word = move |at: usize| props.words.with(|w| w.get(at).cloned().unwrap_or_default());
-    let title = move |value: &SharedString| props.items.with(|items| items.iter().find(|i| i.value == *value).map_or_else(|| value.clone(), |i| i.title.clone()));
+    let title = move |value: &SharedString| props.items.with(|items| items.iter().find(|i| i.value == *value && says(&i.title)).map_or_else(|| value.clone(), |i| i.title.clone()));
     let report = move |next: Vec<SharedString>| {
         chosen.set(next.clone());
         cx.emit(MultiSelectEvent::Change(next.iter().map(ToString::to_string).collect()));
@@ -112,7 +113,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
         },
     );
     let side = move || chip_height(size.get());
-    let clearable = move || !empty() && !word(1).is_empty();
+    let clearable = move || !empty() && !word(1).trim().is_empty();
     let room = move || if !clearable() { space::S0 } else { touch_height(space::S5) };
     let trigger = view()
         .flex_row()
@@ -154,7 +155,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
     };
     let (around, width) = (element_ref(), signal(px(0.0)));
     let reading = move || SharedString::from(chosen.with(|c| c.iter().map(|v| title(v).to_string()).collect::<Vec<_>>().join(", ")));
-    let rest = view().relative().flex_1().min_w(move || room() + space::S10).child(finder.present(trigger, reading, Some((around, width)))).child(dynamic(move || clearable().then(clear)));
+    let rest = view().relative().flex_1().min_w(move || (room() + space::S10).max(if clearable() { space::S6 + room() } else { space::S0 } + touch_min())).child(finder.present(trigger, reading, Some((around, width)))).child(dynamic(move || clearable().then(clear)));
     view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
         field_box(view(), size, Prop::from(false), disabled)
             .element_ref(&around)

@@ -7,7 +7,7 @@ use crate::{
     adaptive::touch_slop,
     motion::{spring, state_transition},
     styled::{
-        look::{dimmed, raised, ringed},
+        look::{choices, dimmed, raised, ringed},
         text::typeset,
         text_field::caption,
     },
@@ -83,7 +83,8 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
     let card = move || variant.get() == RadioGroupVariant::Card;
     // On touch screens an option takes half the gap on either side too.
     let tall = move || if is_desktop() { ring(size.get()).1.line_height } else { size::TOUCH_MIN - space::S3 };
-    let option = move |label: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+    let option = move |choice: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
+        let (index, label) = (computed(move || choice.with(|c| c.0)), computed(move || choice.with(|c| c.1.clone())));
         let on = move || chosen.get() as usize == index.get();
         let lit = animated_value(0.0);
         effect(move || spring(&lit, if on() { 1.0 } else { 0.0 }, motion::SNAP));
@@ -159,6 +160,6 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
             .flex_row()
             .flex_wrap()
             .gap(space::S3)
-            .child(each(props.items, SharedString::clone, option)),
+            .child(each(choices(props.items), |c: &(usize, SharedString)| c.1.clone(), option)),
     )
 }

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
-use nsh_base::{CalendarEntry, CalendarItemKind, CalendarValue, Date};
+use nsh_base::{CalendarEntry, CalendarItemKind, CalendarValue, Date, Matcher};
 use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::{faded, ringed},
+        look::{faded, ringed, says},
         text::{measure, typeset},
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -60,9 +60,19 @@ pub enum CalendarEvent {
 /// The last year an ISO date has room for.
 pub(crate) const LAST_YEAR: i32 = 9999;
 
+/// The days an ISO date has no room for, which take no press.
+pub(crate) fn beyond() -> Option<Matcher> {
+    Some(Matcher::interval(NaiveDate::from_ymd_opt(0, 1, 1), NaiveDate::from_ymd_opt(LAST_YEAR, 12, 31)))
+}
+
 /// A range's ends in order, however they are given.
 pub(crate) fn ordered<T: PartialOrd>(a: Option<T>, b: Option<T>) -> (Option<T>, Option<T>) {
     if a.is_some() && b.is_some() && a > b { (b, a) } else { (a, b) }
+}
+
+/// The number `text` writes in exactly `width` digits.
+pub(crate) fn figures(text: &str, width: usize) -> Option<u32> {
+    text.parse().ok().filter(|_| text.len() == width && text.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// An ISO date, or none when empty; a malformed one is logged.
@@ -71,7 +81,7 @@ pub(crate) fn day(text: &str) -> Option<NaiveDate> {
     if text.is_empty() {
         return None;
     }
-    let read = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|d| (0..=LAST_YEAR).contains(&d.year()));
+    let read = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|d| (0..=LAST_YEAR).contains(&d.year()) && d.format("%Y-%m-%d").to_string() == text);
     if read.is_none() {
         log::error!("calendar: `{text}` is not an ISO date");
     }
@@ -141,14 +151,20 @@ pub(crate) fn month_width() -> Points {
     side() * 7.0
 }
 
+/// The room beside a month: less on touch screens, so that a narrow phone has whole days.
+pub(crate) fn beside() -> Points {
+    if is_desktop() { space::S3 } else { space::S1 }
+}
+
 /// A panel of cells that stands on the page: a card, or no surface when `ghost`, as wide as `inside`.
 pub(crate) fn panel(inside: Points, ghost: impl Fn() -> bool + Copy + 'static) -> View {
-    let rim = move || if ghost() { space::S0 } else { space::S3 + stroke::BORDER };
+    let rim = move || if ghost() { space::S0 } else { beside() + stroke::BORDER };
     view()
         .self_start()
         .max_w(relative(1.0))
         .w(move || inside + rim() * 2.0)
-        .p(move || if ghost() { space::S0 } else { space::S3 })
+        .px(move || if ghost() { space::S0 } else { beside() })
+        .py(move || if ghost() { space::S0 } else { space::S3 })
         .style_when(move || !ghost(), |s| s.rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card).shadow(shadow::SM))
 }
 
@@ -241,8 +257,9 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
     let grid = nsh_base::calendar()
         .value(move || CalendarValue::Controlled(chosen.get()))
         .range(move || props.value.with(|v| v.contains('/')))
-        .previous_accessibility_label(move || props.controls.with(|c| c.first().cloned()))
-        .next_accessibility_label(move || props.controls.with(|c| c.get(1).cloned()))
+        .previous_accessibility_label(move || props.controls.with(|c| c.first().filter(|w| says(w)).cloned()))
+        .next_accessibility_label(move || props.controls.with(|c| c.get(1).filter(|w| says(w)).cloned()))
+        .disabled_matcher(beyond())
         .header_style(|s| s.pb(space::S1))
         .body_style(rows)
         .month_style(rows)
@@ -267,6 +284,8 @@ mod tests {
         for value in ["2026-12-08/2026-12-18", "2026-12-08/", "/2026-12-08", "/", "2026-12-08", ""] {
             assert_eq!(format(&parse(value)), value);
         }
-        assert_eq!(day("+12026-01-01"), None);
+        for odd in ["+12026-01-01", "2026-+1-+2", "2026-1-2", "+2026-01-02"] {
+            assert_eq!(day(odd), None, "{odd}");
+        }
     }
 }

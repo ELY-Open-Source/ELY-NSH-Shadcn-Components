@@ -1,5 +1,7 @@
 //! 0033 SegmentedControl: segments on one track, a raised thumb springing under the chosen one.
 
+use std::collections::HashMap;
+
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
@@ -8,7 +10,7 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         button::height,
-        look::{dimmed, raised, ringed},
+        look::{choices, dimmed, raised, ringed, says},
         tab::edge,
         text::{measure, typeset},
         text_field::caption,
@@ -66,12 +68,13 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
     let outline = move || variant.get() == SegmentedControlVariant::Outline;
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let frames = signal(Vec::<(f32, f32)>::new());
+    // By name: a segment that only changes its place among the items is not laid out again.
+    let frames = signal(HashMap::<SharedString, (f32, f32)>::new());
     let thumb = signal((0.0_f32, 0.0_f32));
     let (shift, stretch) = (animated_value(0.0), animated_value(1.0));
     effect(move || {
-        let at = Some(chosen.get() as usize).filter(|at| *at < props.items.with(Vec::len));
-        let (x, w) = at.and_then(|at| frames.with(|f| f.get(at).copied())).unwrap_or_default();
+        let name = props.items.with(|v| v.get(chosen.get() as usize).filter(|name| says(name)).cloned());
+        let (x, w) = name.and_then(|name| frames.with(|f| f.get(&name).copied())).unwrap_or_default();
         let (_, before) = thumb.get_untracked();
         if (x, w) == thumb.get_untracked() {
             return;
@@ -93,12 +96,13 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
     let label = text::LABEL;
     let width = move |name: &str, pad: Points| (measure(name, label) + (pad + stroke::BORDER).0 * 2.0).max(touch_min().0);
     let wide = move || if size.get() == Size::Small { space::S2_5 } else { space::S3 };
-    let natural = computed(move || props.items.with(|v| v.iter().map(|name| width(name, wide())).sum::<f32>()));
+    let natural = computed(move || props.items.with(|v| v.iter().filter(|name| says(name)).map(|name| width(name, wide())).sum::<f32>()));
     let room = signal(0.0_f32);
     let pad = move || {
         if room.get() > 0.0 && room.get() < natural.get() - stroke::BORDER.0 { space::S1 } else { wide() }
     };
-    let segment = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+    let segment = move |choice: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
+        let (index, name) = (computed(move || choice.with(|c| c.0)), computed(move || choice.with(|c| c.1.clone())));
         let on = move || chosen.get() as usize == index.get();
         state_transition(
             nsh_base::radio()
@@ -115,12 +119,9 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                 .min_w(move || px(name.with(|n| width(n, pad()))))
                 .h(inner)
                 .on_layout(move |frame: &Bounds<Points>| {
-                    let at = index.get_untracked();
+                    let at = (frame.origin.x.0, frame.size.width.0);
                     frames.update(|f| {
-                        if f.len() <= at {
-                            f.resize(at + 1, (0.0, 0.0));
-                        }
-                        f[at] = (frame.origin.x.0, frame.size.width.0);
+                        f.insert(name.get_untracked(), at);
                     });
                 })
                 .items_center()
@@ -169,7 +170,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
                         .flex_row()
                         .min_w(relative(1.0))
                         .child(block)
-                        .child(each(props.items, SharedString::clone, segment)),
+                        .child(each(choices(props.items), |c: &(usize, SharedString)| c.1.clone(), segment)),
                 ),
             ),
     )

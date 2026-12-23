@@ -93,3 +93,14 @@ fn without_names_there_are_no_buttons() {
     let (app, _) = start::<Nameless>();
     assert_eq!(app.screen().count("role:button").unwrap(), 0, "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Widths() -> impl IntoElement {
+    let one = |w: i32| view().w(px(w as f32)).child(multi_select().label("channels").items(vec![SelectItem::new("a", "alpha")]).value(vec!["a".into()]));
+    view().children((80..200).map(one))
+}
+
+#[test]
+fn the_box_is_wide_enough_for_a_finger_beside_a_chip() {
+    start::<Widths>();
+}

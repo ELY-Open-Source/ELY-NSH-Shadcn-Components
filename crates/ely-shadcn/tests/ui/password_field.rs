@@ -72,3 +72,31 @@ fn without_a_name_there_is_no_eye() {
     let presses = seen.lock().unwrap().iter().filter(|i| matches!(i, nsh_core::MountItem::Events { events, .. } if events.contains(nsh_core::EventKind::Press))).count();
     assert_eq!(presses, 0, "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Muted() -> impl IntoElement {
+    let named = signal(true);
+    view()
+        .child(password_field().label("secret").value("Deploy-04x").words(Prop::bind(move || if named.get() { words() } else { vec![" ".into()] })))
+        .child(nsh_base::button().accessibility_label(Some(SharedString::from("mute"))).on_press(move || named.update(|n| *n = !*n)).size(px(48.0)))
+}
+
+#[test]
+fn a_shown_password_is_hidden_again_once_its_eye_is_gone() {
+    let (mut app, seen) = start::<Muted>();
+    let secure = || seen.lock().unwrap().iter().rev().find_map(|item| match item {
+        nsh_core::MountItem::Input { config, .. } => Some(config.secure),
+        _ => None,
+    });
+    app.press("label:show secret").unwrap();
+    assert!(app.settle());
+    assert_eq!(secure(), Some(false));
+    app.press("label:mute").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("label:show secret").unwrap(), 0);
+    assert_eq!(secure(), Some(true), "the password stays readable without a way to hide it");
+    app.press("label:mute").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("label:show secret").unwrap(), 1);
+    assert_eq!(secure(), Some(true), "the password shows again by itself");
+}

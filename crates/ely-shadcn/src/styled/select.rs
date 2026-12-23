@@ -1,15 +1,15 @@
 //! 0027 Select: one value from a list that drops below its box, the chosen row checked.
 
 use nsh_base::{SelectEntry, SelectItem, SelectValue};
-use nsh_core::prelude::*;
+use nsh_core::{keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{heading, popup, popup_away, row, row_states, scrim_style, turn},
+        look::{heading, popup, popup_away, row, row_states, says, scrim_style, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
     },
@@ -69,12 +69,29 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let open = signal(false);
+    let (open, focused) = (signal(false), signal(false));
     let title = computed(move || {
         let value = chosen.get();
-        props.items.with(|items| items.iter().find(|i| Some(&i.value) == value.as_ref()).map(|i| i.title.clone()))
+        props.items.with(|items| items.iter().find(|i| Some(&i.value) == value.as_ref() && says(&i.title)).map(|i| i.title.clone()))
     });
-    let cleanable = move || variant.get() != SelectVariant::Native && !props.disabled.get() && !props.clear.with(|c| c.is_empty());
+    let cleanable = move || variant.get() != SelectVariant::Native && !props.disabled.get() && !props.clear.with(|c| c.trim().is_empty());
+    let full = move || cleanable() && title.with(Option::is_some);
+    effect(move || {
+        if props.disabled.get() {
+            open.set(false);
+        }
+    });
+    let choose = move |next: Option<SharedString>| {
+        chosen.set(next.clone());
+        cx.emit(SelectEvent::Change(next.as_deref().unwrap_or_default().to_string()));
+    };
+    effect(move || {
+        if focused.get() && !open.get() && full() {
+            for key in ["delete", "backspace"] {
+                on_key_with(key, KeyOptions { when: When::NotEditing, for_focus: true, ..KeyOptions::default() }, move |_| choose(None));
+            }
+        }
+    });
     let list = dynamic(move || {
         let at = size.get();
         let ghost = variant.get() == SelectVariant::Ghost;
@@ -87,11 +104,13 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                     .flex_shrink(1.0)
                     .text_color(move || if title.with(Option::is_some) { color::foreground() } else { color::muted_foreground() }),
             )
-            .child(dynamic(move || (cleanable() && title.with(Option::is_some)).then(|| view().w(touch_height(space::S5)))))
+            .child(dynamic(move || full().then(|| view().w(touch_height(space::S5)))))
             .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
         nsh_base::select()
             .relative()
-            .items(props.items)
+            // Room for a finger beside the clear button.
+            .min_w(move || if full() { space::S8 + touch_height(space::S6) + touch_min() } else { space::S0 })
+            .items(Prop::bind(move || props.items.with(|items| items.iter().filter(|i| says(&i.title)).cloned().collect::<Vec<_>>())))
             .value(move || SelectValue::Controlled(chosen.get()))
             .disabled(props.disabled)
             .accessibility_label(move || Some(props.label.get()))
@@ -119,16 +138,13 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                     .child(typeset(text(e.title.clone()).number_of_lines(1), text::BODY).flex_1())
                     .child(dynamic(move || on().then(|| icon().glyph(IconGlyph::Check).size(Size::Small))))
             })
-            .trigger(state_transition(trigger))
+            .trigger(state_transition(trigger).on_focus(move || focused.set(true)).on_blur(move || focused.set(false)))
             .on_open_change(move |e: &nsh_base::SelectEvent| {
                 if let nsh_base::SelectEvent::OpenChange(next, _) = e {
                     open.set(*next);
                 }
             })
-            .on_change(move |value: &Option<SharedString>| {
-                chosen.set(value.clone());
-                cx.emit(SelectEvent::Change(value.as_deref().unwrap_or_default().to_string()));
-            })
+            .on_change(move |value: &Option<SharedString>| choose(value.clone()))
     });
     let named = move || variant.get() != SelectVariant::Ghost;
     view().gap(space::S2).child(dynamic(move || named().then(|| caption(text(props.label).number_of_lines(1))))).child(list)

@@ -1,9 +1,11 @@
 //! 0200 DatePicker: the box opens the month; a day sets the value; a range takes two days, and a start alone goes as the calendar closes; the clear button empties it.
 
-use ely_nsh_shadcn::{DatePickerVariant, date_picker};
-use nsh_core::{platform::Os, prelude::*};
+use std::time::{Duration, SystemTime};
 
-use crate::{start, start_desktop};
+use ely_nsh_shadcn::{DatePickerVariant, date_picker};
+use nsh_core::{platform::Os, prelude::*, time::Clock};
+
+use crate::{closed_controls, short_targets, start, start_desktop, start_on};
 
 fn words() -> Vec<SharedString> {
     ["back", "on", "clear date", "time", "pick a day"].map(SharedString::from).to_vec()
@@ -95,4 +97,48 @@ fn a_time_shows_with_the_date_and_a_disabled_box_has_no_clear_button() {
     let (app, _) = start::<Slot>();
     assert!(app.shows("2026-12-09 09:30") && app.shows("de 9, 2026, 09:30"), "{:?}", app.screen().texts());
     assert_eq!(app.screen().count("label:clear date").unwrap(), 0);
+}
+
+#[component]
+fn Unnamed() -> impl IntoElement {
+    view().w(px(320.0)).child(date_picker().label("session").value("2026-12-09T09:30").variant(DatePickerVariant::Time))
+}
+
+#[test]
+fn a_time_without_words_is_named_by_the_box() {
+    let (mut app, seen) = start::<Unnamed>();
+    app.press("role:combobox").unwrap();
+    assert!(app.settle());
+    let mut closed = closed_controls(&app, &seen.lock().unwrap());
+    // The arrow keys move among the days.
+    closed.retain(|c| !c.ends_with("no keyboard"));
+    assert!(closed.is_empty(), "{closed:?}");
+    // The engine gives the time field a name and no role.
+    let roles: Vec<_> = seen.lock().unwrap().iter().filter_map(|item| match item {
+        nsh_core::MountItem::ViewProps { props, .. } if props.accessibility.label.as_deref() == Some("session") => Some(props.accessibility.role),
+        _ => None,
+    }).collect();
+    assert!(roles.contains(&nsh_core::AccessibilityRole::None), "the time field does not take the name of the box: {roles:?}");
+    let short = short_targets(&seen.lock().unwrap(), true);
+    assert!(short.is_empty(), "{short:?}");
+}
+
+#[component]
+fn Halted() -> impl IntoElement {
+    let minutes = signal(0);
+    set_interval(Duration::from_secs(60), move || minutes.update(|n| *n += 1));
+    view().child(date_picker().label("window").value("2026-12-01/2026-12-03").variant(DatePickerVariant::Range).disabled(Prop::bind(move || minutes.get() == 1)))
+}
+
+#[test]
+fn disabling_drops_half_a_range() {
+    let (mut app, _) = start_on::<Halted>(Clock::manual(SystemTime::UNIX_EPOCH));
+    let whole = app.screen().texts().join("|");
+    app.press("role:combobox").unwrap();
+    assert!(app.settle());
+    app.press("label:2026-12-15").unwrap();
+    assert!(app.settle());
+    app.run_for(Duration::from_secs(61)).unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().texts().join("|"), whole);
 }

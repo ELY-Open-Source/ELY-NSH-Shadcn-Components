@@ -11,7 +11,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{dimmed, named, raised, ringed, row},
+        look::{dimmed, named, raised, ringed, row, says},
         search_field::{inset, search_row},
         text::typeset,
         text_field::entry,
@@ -86,12 +86,18 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
     effect(move || right.set(props.value.get()));
     let checked = signal(Vec::<SharedString>::new());
     let query = signal(String::new());
+    let searched = move || props.words.with(|w| says(&w.search));
+    effect(move || {
+        if !searched() {
+            query.set(String::new());
+        }
+    });
     let side_rows = move |target: bool| {
         props.items.with(|items| {
             items
                 .iter()
                 .filter(|i| right.with(|r| r.contains(i)) == target)
-                .filter(|i| target || query.with(|q| i.to_lowercase().contains(&q.trim().to_lowercase())))
+                .filter(|i| says(i) && (target || query.with(|q| i.to_lowercase().contains(&q.trim().to_lowercase()))))
                 .cloned()
                 .collect::<Vec<_>>()
         })
@@ -193,7 +199,7 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                     .child(typeset(text(title).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
                     .child(typeset(text(count).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
             )
-            .child((!on_right).then(|| when(move || props.words.with(|w| !w.search.is_empty()), filter)))
+            .child((!on_right).then(|| when(searched, filter)))
             .child(
                 scroll()
                     .h(move || touch_height(row_height(size.get())) * ROWS + if on_right && beside() { space::S0 } else { space::S1 * 2.0 })

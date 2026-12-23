@@ -83,7 +83,7 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
     let query = signal(String::new());
     let shown = computed(move || {
         let q = query.with(|q| q.trim().to_lowercase());
-        props.names.with(|names| (0..GLYPHS.len()).filter(|i| names.get(*i).is_some_and(|n| !n.is_empty() && n.to_lowercase().contains(&q))).collect::<Vec<usize>>())
+        props.names.with(|names| (0..GLYPHS.len()).filter(|i| names.get(*i).is_some_and(|n| !n.trim().is_empty() && n.to_lowercase().contains(&q))).collect::<Vec<usize>>())
     });
     let side = move || touch_height(field_height(size.get()));
     let cell = move |index: usize| {
@@ -114,7 +114,7 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
     let field = nsh_base::input()
         .value(query)
         .placeholder(move || props.search.get().to_string())
-        .label(move || if props.search.with(|s| s.is_empty()) { props.label.get() } else { props.search.get() })
+        .label(move || if props.search.with(|s| s.trim().is_empty()) { props.label.get() } else { props.search.get() })
         .disabled(disabled)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)

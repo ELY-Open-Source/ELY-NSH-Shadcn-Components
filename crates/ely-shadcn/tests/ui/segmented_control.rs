@@ -77,3 +77,26 @@ fn no_thumb_stays_where_the_chosen_segment_was() {
     let left = app.screen().layout_nodes().into_iter().filter(|n| thumbs.contains(&n.id) && !n.hidden).count();
     assert_eq!(left, 0, "the thumb stands on no segment");
 }
+
+#[component]
+fn Pushed() -> impl IntoElement {
+    let step = signal(0);
+    let items = move || [" ", "alpha", "be"][if step.get() == 0 { 1 } else { 0 }..].iter().map(|n| SharedString::from(*n)).collect::<Vec<_>>();
+    view()
+        .child(text("push").on_press(move |_: &PressEvent| step.update(|n| *n += 1)).focusable(false))
+        .child(segmented_control().label("stage").items(items).value(Prop::bind(move || if step.get() == 1 { 1_u32 } else { 2 })))
+}
+
+#[test]
+fn the_thumb_follows_its_segment_when_an_unnamed_one_comes_first() {
+    let mut app = start_desktop::<Pushed>();
+    for chosen in ["alpha", "be"] {
+        app.press("text:push").unwrap();
+        assert!(app.settle());
+        let id = app.screen().press_target(&format!("label:{chosen}")).unwrap().unwrap();
+        let nodes = app.screen().layout_nodes();
+        let at = nodes.iter().find(|n| n.id == id).unwrap().bounds.size;
+        let thumbs = nodes.iter().filter(|n| n.id != id && !n.hidden && (n.bounds.size.width - at.width).0.abs() < 0.5 && (n.bounds.size.height - at.height).0.abs() < 0.5).count();
+        assert_eq!(thumbs, 1, "no thumb is as wide as {chosen}");
+    }
+}

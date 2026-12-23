@@ -1,5 +1,7 @@
 //! 0022 MaskedInput: digits typed into a fixed pattern, its own characters and the places still empty muted.
 
+use std::ops::Range;
+
 use nsh_core::{AutoCapitalize, KeyboardType, TransformKind, prelude::*};
 
 use crate::{
@@ -95,16 +97,26 @@ fn shared(a: impl Iterator<Item = char>, b: impl Iterator<Item = char>) -> usize
     a.zip(b).take_while(|(a, b)| a == b).count()
 }
 
-/// Whether `text` is `shown` with a piece taken out; text typed faster than the pattern is written into it is shorter too.
-fn taken_out(shown: &str, text: &str) -> bool {
+/// The places of `shown` that an edit into `text` took out, none for another edit; among like characters the last at the end, else a fixed one of `mask`, since the text does not say which.
+fn taken_out(mask: &str, shown: &str, text: &str) -> Option<Range<usize>> {
     let left = text.chars().count();
-    left < shown.chars().count() && shared(shown.chars(), text.chars()) + shared(shown.chars().rev(), text.chars().rev()) >= left
+    let gone = shown.chars().count().checked_sub(left).filter(|gone| *gone > 0)?;
+    let last = shared(shown.chars(), text.chars());
+    let first = left - shared(shown.chars().rev(), text.chars().rev());
+    let fixed = |at: &usize| mask.chars().skip(*at).take(gone).all(|c| c != SLOT);
+    let at = if last == left { last } else { (first..=last).find(fixed).unwrap_or(last) };
+    (first <= last).then_some(at..at + gone)
 }
 
-/// `digits` without the one before the fixed characters that were deleted from `shown`, which left `text`.
-fn without(mask: &str, shown: &str, text: &str, digits: &str) -> String {
-    let gone = places(&mask.chars().take(shared(shown.chars(), text.chars())).collect::<String>()).checked_sub(1);
-    digits.chars().enumerate().filter(|(at, _)| Some(*at) != gone).map(|(_, d)| d).collect()
+/// The digits once `shown`, which holds `digits`, was edited into `text`: fixed characters taken out take the digit before them along.
+fn edited(mask: &str, shown: &str, text: &str, digits: &str) -> String {
+    let Some(gone) = taken_out(mask, shown, text) else { return typed_in(mask, text) };
+    let digit = |at: usize| places(&mask.chars().take(at).collect::<String>());
+    let (mut from, to) = (digit(gone.start), digit(gone.end));
+    if from == to {
+        from = from.saturating_sub(1);
+    }
+    digits.chars().enumerate().filter(|(at, _)| !(from..to).contains(at)).map(|(_, d)| d).collect()
 }
 
 /// What the character of `mask` at `at` shows over the text `shown`, and whether it is a typed digit.
@@ -123,6 +135,9 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
     let digits = signal(String::new());
     effect(move || digits.set(props.value.with(|v| v.chars().filter(char::is_ascii_digit).take(mask.with(|m| places(m))).collect())));
     let shown = computed(move || mask.with(|m| digits.with(|d| format(m, d))));
+    // The text the native field holds: the binding sends only a value that differs from its last one.
+    let held = signal(shown.get_untracked());
+    effect(move || held.set(shown.get()));
     let offset = animated_value(0.0);
     effect(move || {
         if invalid.get() {
@@ -130,7 +145,7 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
         }
     });
     let field = nsh_base::input()
-        .value(move || shown.get())
+        .value(move || held.get())
         .label(props.label)
         .disabled(props.disabled)
         .keyboard_type(KeyboardType::Number)
@@ -138,10 +153,12 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
         .auto_correct(false)
         .on_change(move |text: &str| {
             let m = mask.get();
-            let mut next = typed_in(&m, text);
-            let before = shown.get_untracked();
-            if next == digits.get_untracked() && taken_out(&before, text) {
-                next = without(&m, &before, text, &next);
+            let before = digits.get_untracked();
+            let next = edited(&m, &shown.get_untracked(), text, &before);
+            if next == before {
+                held.set(text.to_owned());
+                spawn(async move { held.set(shown.get_untracked()) });
+                return;
             }
             digits.set(next.clone());
             cx.emit(MaskedInputEvent::Change(next.clone()));
@@ -212,13 +229,13 @@ mod tests {
                     if fixed == SLOT || typed_in(mask, &left) != digits {
                         continue;
                     }
-                    assert!(taken_out(&shown, &left));
+                    assert!(taken_out(mask, &shown, &left).is_some());
                     let before = places(&mask.chars().take(at).collect::<String>());
                     let mut want = digits.clone();
                     if before > 0 {
                         want.remove(before - 1);
                     }
-                    assert_eq!(without(mask, &shown, &left, &digits), want, "{shown:?} less the character at {at}");
+                    assert_eq!(edited(mask, &shown, &left, &digits), want, "{shown:?} less the character at {at}");
                 }
             }
         }
@@ -226,9 +243,9 @@ mod tests {
 
     #[test]
     fn digits_typed_fast_take_nothing_out() {
-        assert!(!taken_out("2026-12-09", "202612095"));
-        assert!(!taken_out("2026-12", "2026-120"));
-        assert!(taken_out("2026-12", "202612"));
+        assert_eq!(taken_out("####-##-##", "2026-12-09", "202612095"), None);
+        assert_eq!(taken_out("####-##-##", "2026-12", "2026-120"), None);
+        assert_eq!(taken_out("####-##-##", "2026-12", "202612"), Some(4..5));
     }
 
     #[test]
@@ -236,5 +253,25 @@ mod tests {
         let row: Vec<(char, bool)> = (0..5).map(|at| cell("##/##", "12/3", at)).collect();
         assert_eq!(row, [('1', true), ('2', true), ('/', false), ('3', true), ('_', false)]);
         assert_eq!(cell("##/##", "", 2), ('/', false));
+    }
+
+    #[test]
+    fn a_fixed_digit_is_never_read_as_typed_once_a_piece_is_taken_out() {
+        let (mask, digits) = ("+1 (###) ###-####", "5550148920");
+        let shown = super::format(mask, digits);
+        assert_eq!(super::edited(mask, &shown, &shown[1..], digits), digits);
+        assert_eq!(super::edited(mask, &shown, &shown[2..], digits), digits);
+        assert_eq!(super::edited(mask, &shown, &shown[5..], digits), "550148920");
+        assert_eq!(super::edited(mask, &shown, &shown[..shown.len() - 1], digits), "555014892");
+        assert_eq!(super::edited(mask, "", "1", ""), "1");
+    }
+
+    #[test]
+    fn a_deletion_among_like_digits_is_the_fixed_one_unless_at_the_end() {
+        let (mask, shown) = ("#1##", super::format("#1##", "213"));
+        assert_eq!(shown, "2113");
+        assert_eq!(super::edited(mask, &shown, "213", "213"), "13");
+        assert_eq!(super::edited(mask, "211", "21", "21"), "2");
+        assert_eq!(super::edited("##", "77", "7", "77"), "7");
     }
 }

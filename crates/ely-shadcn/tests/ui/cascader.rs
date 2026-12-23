@@ -113,3 +113,42 @@ fn an_open_column_follows_the_items_and_a_way_back_is_named_by_its_level() {
     assert!(app.settle());
     assert!(app.shows("south"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Cousins() -> impl IntoElement {
+    let branch = |id: &'static str, leaf: &'static str| TreeItem::new(id, id).child(TreeItem::new("other", leaf));
+    view().child(cascader().label("unit").items(vec![branch("south", "south rest"), branch("north", "north rest")]).value(vec!["south".into(), "other".into()]).back("up"))
+}
+
+#[test]
+fn a_leaf_is_chosen_by_its_whole_path() {
+    let (mut app, _) = start::<Cousins>();
+    app.press("label:unit").unwrap();
+    assert!(app.settle());
+    assert!(app.screen().selected("label:south rest").unwrap());
+    app.press("label:up").unwrap();
+    assert!(app.settle());
+    app.press("label:north").unwrap();
+    assert!(app.settle());
+    assert!(!app.screen().selected("label:north rest").unwrap(), "a leaf with the id of the chosen one looks chosen");
+}
+
+#[component]
+fn Renamed() -> impl IntoElement {
+    let late = signal(false);
+    set_interval(Duration::from_secs(60), move || late.set(true));
+    let items = move || vec![TreeItem::new("n", if late.get() { "nord" } else { "north" }).child(TreeItem::new("a", "a1"))];
+    view().child(cascader().label("unit").items(Prop::bind(items)).back("up"))
+}
+
+#[test]
+fn the_way_back_follows_the_name_of_its_level() {
+    let (mut app, _) = start_on::<Renamed>(Clock::manual(SystemTime::UNIX_EPOCH));
+    app.press("label:unit").unwrap();
+    assert!(app.settle());
+    app.press("label:north").unwrap();
+    assert!(app.settle());
+    app.run_for(Duration::from_secs(61)).unwrap();
+    assert!(app.settle());
+    assert!(app.shows("nord") && !app.shows("north"), "{:?}", app.screen().texts());
+}

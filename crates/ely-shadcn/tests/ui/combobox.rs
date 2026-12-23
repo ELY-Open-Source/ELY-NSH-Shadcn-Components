@@ -123,3 +123,24 @@ fn a_box_disabled_while_open_closes_its_sheet() {
     assert!(app.settle());
     assert_eq!(app.screen().count("label:find").unwrap(), 0, "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Paused() -> impl IntoElement {
+    let minutes = signal(0);
+    set_interval(Duration::from_secs(60), move || minutes.update(|n| *n += 1));
+    view().child(combobox().label("source").items(vec![SelectItem::new("a", "alpha")]).search("find").disabled(Prop::bind(move || minutes.get() == 1)))
+}
+
+#[test]
+fn a_list_closed_by_disabling_stays_closed() {
+    let (mut app, _) = start_on::<Paused>(Clock::manual(SystemTime::UNIX_EPOCH));
+    app.press("label:source").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("label:find").unwrap(), 1);
+    for _ in 0..2 {
+        app.run_for(Duration::from_secs(60)).unwrap();
+        assert!(app.settle());
+        assert_eq!(app.screen().accessibility_state("role:combobox").unwrap().expanded, Some(false));
+    }
+    assert_eq!(app.screen().count("label:find").unwrap(), 0, "the list opened by itself");
+}

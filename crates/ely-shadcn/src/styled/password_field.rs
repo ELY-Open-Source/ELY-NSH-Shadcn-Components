@@ -8,7 +8,7 @@ use crate::{
     motion::animate,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::named,
+        look::{named, says},
         search_field::{end_button, end_side},
         text::{measure, typeset},
         text_field::{caption, entry, field_box, field_height, hint_line, shake},
@@ -105,6 +105,11 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
     });
     let score = computed(move || typed.with(|t| strength(t)));
     let word = move |at: usize| props.words.with(|w| w.get(at).cloned().unwrap_or_default());
+    effect(move || {
+        if !says(&word(0)) {
+            shown.set(false);
+        }
+    });
     let field = nsh_base::input()
         .value(typed)
         .masked(move || !shown.get())

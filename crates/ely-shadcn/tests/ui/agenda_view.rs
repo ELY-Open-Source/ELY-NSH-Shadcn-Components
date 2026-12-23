@@ -56,7 +56,7 @@ fn todays_heading_is_marked_and_the_compact_look_has_no_detail() {
 
 #[component]
 fn Nights() -> impl IntoElement {
-    let day = |ahead: i64| SharedString::from((chrono::Local::now() + chrono::Duration::days(ahead)).format("%Y-%m-%d").to_string());
+    let day = |ahead: i64| SharedString::from((chrono::Local::now().date_naive() + chrono::Duration::days(ahead)).format("%Y-%m-%d").to_string());
     let event = |ahead: i64, name: &str| vec![day(ahead), "09:00".into(), "10:00".into(), SharedString::from(name.to_string())];
     view().child(agenda_view().label("agenda").events(vec![event(0, "drums"), event(1, "vocals")]).today("now"))
 }

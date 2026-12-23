@@ -57,3 +57,24 @@ fn a_full_pattern_takes_no_more_digits() {
     assert!(app.settle());
     assert_eq!(app.screen().input_text("label:date").unwrap(), Some("2026-12-09"));
 }
+
+#[component]
+fn Counted() -> impl IntoElement {
+    let (changes, done) = (signal(0), signal(0));
+    view()
+        .child(masked_input().label("share").mask("(##)").on_change(move |_: &String| changes.update(|n| *n += 1)).on_complete(move |_: &String| done.update(|n| *n += 1)))
+        .child(text(move || format!("changes:{} done:{}", changes.get(), done.get())))
+}
+
+#[test]
+fn an_edit_that_changes_no_digit_is_undone_and_not_reported() {
+    let (mut app, _) = start::<Counted>();
+    app.type_text("label:share", "42").unwrap();
+    assert!(app.settle());
+    let shown = app.screen().input_text("label:share").unwrap().map(str::to_owned);
+    assert!(app.shows("changes:2 done:1"), "{:?}", app.screen().texts());
+    app.type_text("label:share", "7").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("changes:2 done:1"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().input_text("label:share").unwrap().map(str::to_owned), shown);
+}

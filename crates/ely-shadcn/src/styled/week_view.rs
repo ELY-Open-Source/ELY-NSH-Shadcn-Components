@@ -7,7 +7,7 @@ use crate::{
     adaptive::touch_height,
     motion::{animate, state_transition},
     styled::{
-        calendar::{clock, day},
+        calendar::{clock, day, figures},
         look::ringed,
         text::{measure, typeset},
         time_picker::time,
@@ -81,13 +81,15 @@ pub(crate) fn series(series: &str) -> fn() -> AdaptiveColor {
     }
 }
 
-/// An event read from its fields.
+/// A day's part of an event read from its fields: the hours from midnight it runs between.
 #[derive(Clone, PartialEq)]
 struct Entry {
     at: usize,
     day: usize,
     from: NaiveTime,
     to: NaiveTime,
+    start: f32,
+    end: f32,
     title: SharedString,
     detail: SharedString,
     series: SharedString,
@@ -103,18 +105,23 @@ struct Block {
     lanes: usize,
 }
 
-/// The events with readable fields; a malformed one is logged and left out.
+/// The events with readable fields, one that ends before it starts in two parts, the second on the next day; a malformed one is logged and left out.
 fn entries(events: &[Vec<SharedString>]) -> Vec<Entry> {
     events
         .iter()
         .enumerate()
-        .filter_map(|(at, e)| {
+        .flat_map(|(at, e)| {
             let field = |i: usize| e.get(i).cloned().unwrap_or_default();
-            let entry = (|| Some(Entry { at, day: field(0).trim().parse().ok()?, from: time(&field(1))?, to: time(&field(2))?, title: field(3), detail: field(4), series: field(5) }))();
+            let entry = (|| {
+                let (from, to) = (time(&field(1))?, time(&field(2))?);
+                let end = if to < from { DAY } else { hours(to) };
+                Some(Entry { at, day: figures(field(0).trim(), 1)? as usize, from, to, start: hours(from), end, title: field(3), detail: field(4), series: field(5) })
+            })();
             if entry.is_none() {
                 log::error!("week view: event {at} needs a day, HH:MM from and to: {e:?}");
             }
-            entry
+            let rest = entry.clone().filter(|e| e.to < e.from && hours(e.to) > 0.0).map(|e| Entry { day: e.day.saturating_add(1), start: 0.0, end: hours(e.to), ..e });
+            entry.into_iter().chain(rest)
         })
         .collect()
 }
@@ -124,17 +131,12 @@ fn hours(t: NaiveTime) -> f32 {
     t.hour() as f32 + t.minute() as f32 / 60.0
 }
 
-/// The hours from midnight to an event's end; one that ends before it starts goes on past midnight.
-fn end(e: &Entry) -> f32 {
-    if e.to < e.from { DAY } else { hours(e.to) }
-}
-
 /// `day`'s events between the hours `first` and `last`, `hour` tall each and `least` at least, those that meet side by side in lanes.
 fn blocks(entries: &[Entry], day: usize, (first, last): (u32, u32), hour: f32, least: f32) -> Vec<Block> {
     let mut all: Vec<Block> = entries
         .iter()
         .filter(|e| e.day == day)
-        .map(|e| Block { top: ((hours(e.from) - first as f32) * hour).min((last - first) as f32 * hour - least), tall: ((end(e) - hours(e.from)) * hour).max(least), entry: e.clone(), lane: 0, lanes: 1 })
+        .map(|e| Block { top: ((e.start - first as f32) * hour).min((last - first) as f32 * hour - least), tall: ((e.end - e.start) * hour).max(least), entry: e.clone(), lane: 0, lanes: 1 })
         .collect();
     all.sort_by(|a, b| a.top.total_cmp(&b.top).then(b.tall.total_cmp(&a.tall)));
     let (mut start, mut end, mut ends) = (0, 0.0_f32, Vec::<f32>::new());
@@ -169,8 +171,8 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
     let range = computed(move || {
         all.with(|all| {
             let shown = || all.iter().filter(|e| e.day < span());
-            let last = shown().map(|e| end(e).ceil() as u32).max().unwrap_or(HOURS.1);
-            let first = shown().map(|e| e.from.hour()).min().unwrap_or(HOURS.0);
+            let last = shown().map(|e| e.end.ceil() as u32).max().unwrap_or(HOURS.1);
+            let first = shown().map(|e| e.start as u32).min().unwrap_or(HOURS.0);
             (first.min(HOURS.0), last.max(HOURS.1))
         })
     });
@@ -343,7 +345,7 @@ mod tests {
             for to in (0..24 * 60).step_by(11) {
                 let time = |m: i32| SharedString::from(format!("{:02}:{:02}", m / 60, m % 60));
                 let all = entries(&[vec!["0".into(), time(from), time(to), "x".into()]]);
-                let hours = ((from / 60) as u32, (end(&all[0]).ceil() as u32).max((from / 60) as u32 + 1));
+                let hours = ((from / 60) as u32, (all[0].end.ceil() as u32).max((from / 60) as u32 + 1));
                 let block = &blocks(&all, 0, hours, 48.0, 24.0)[0];
                 let bottom = (hours.1 - hours.0) as f32 * 48.0;
                 assert!(block.top >= 0.0 && block.top + block.tall <= bottom + 0.1, "{from} to {to}: {} + {} in {bottom}", block.top, block.tall);
@@ -354,5 +356,22 @@ mod tests {
     #[test]
     fn an_event_shorter_than_a_line_does_not_cover_the_next() {
         assert_eq!(lanes(&[("09:00", "09:05"), ("09:05", "10:00")]), [(0, 0, 2), (1, 1, 2)]);
+    }
+
+    #[test]
+    fn a_night_goes_on_the_next_day() {
+        let rows: Vec<Vec<SharedString>> = [["0", "22:00", "01:00"], ["1", "00:30", "02:00"], ["2", "22:00", "00:00"]].iter().map(|e| e.map(SharedString::from).to_vec()).collect();
+        let day = |day| blocks(&entries(&rows), day, (0, 24), 48.0, 24.0).into_iter().map(|b| (b.entry.at, b.top, b.tall, b.lanes)).collect::<Vec<_>>();
+        assert_eq!(day(0), [(0, 22.0 * 48.0, 96.0, 1)]);
+        assert_eq!(day(1), [(0, 0.0, 48.0, 2), (1, 24.0, 72.0, 2)]);
+        assert_eq!(day(2), [(2, 22.0 * 48.0, 96.0, 1)]);
+        assert_eq!(day(3), []);
+    }
+
+    #[test]
+    fn a_day_is_one_digit() {
+        for odd in ["+1", "01", "-1", "", "18446744073709551615"] {
+            assert!(entries(&[[odd, "09:00", "10:00"].map(|f| SharedString::from(f.to_string())).to_vec()]).is_empty(), "{odd:?}");
+        }
     }
 }

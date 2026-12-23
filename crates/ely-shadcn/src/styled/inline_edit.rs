@@ -105,6 +105,11 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
         }
     };
     effect(move || {
+        if props.disabled.get() {
+            close(false);
+        }
+    });
+    effect(move || {
         if editing.get() {
             on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| {
                 back.replace(true);
@@ -158,7 +163,7 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
             .child(icon().glyph(IconGlyph::Edit).variant(IconVariant::Muted).size(Size::Small));
         state_transition(frame(button))
     };
-    view().self_start().max_w(relative(1.0)).mx(-(PAD + stroke::BORDER)).child(dynamic(move || {
+    view().self_start().max_w(relative(1.0)).mx(if is_desktop() { -(PAD + stroke::BORDER) } else { space::S0 }).child(dynamic(move || {
         let style = face(variant.get());
         if editing.get() { field(style).into_element() } else { words(style).into_element() }
     }))

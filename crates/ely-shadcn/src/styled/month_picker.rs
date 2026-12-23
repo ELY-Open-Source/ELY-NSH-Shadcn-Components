@@ -7,7 +7,7 @@ use crate::{
     IconButtonVariant, icon_button,
     motion::{animate, state_transition},
     styled::{
-        calendar::{LAST_YEAR, clock, month_width, panel, side},
+        calendar::{LAST_YEAR, clock, figures, month_width, panel, side},
         icon::IconGlyph,
         look::{named, ringed},
         text::typeset,
@@ -62,8 +62,11 @@ fn parse(value: &str) -> Option<(i32, u32)> {
     if value.is_empty() {
         return None;
     }
-    let (y, m) = value.split_once('-').unwrap_or((value, "0"));
-    let read = y.parse::<i32>().ok().filter(|y| (0..=LAST_YEAR).contains(y)).zip(m.parse::<u32>().ok().filter(|m| *m <= 12));
+    let (y, m) = match value.split_once('-') {
+        Some((y, m)) => (y, figures(m, 2).filter(|m| (1..=12).contains(m))),
+        None => (value, Some(0)),
+    };
+    let read = figures(y, 4).map(|y| y as i32).zip(m);
     if read.is_none() {
         log::error!("month picker: `{value}` is not YYYY-MM or YYYY");
     }
@@ -113,7 +116,7 @@ pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl
                 .on_press(move || {
                     let (y, m) = untracked(place);
                     chosen.set(Some((y, m)));
-                    cx.emit(MonthPickerEvent::Change(if untracked(years) { y.to_string() } else { format!("{y:04}-{m:02}") }));
+                    cx.emit(MonthPickerEvent::Change(if untracked(years) { format!("{y:04}") } else { format!("{y:04}-{m:02}") }));
                 })
                 .h(side())
                 .items_center()
@@ -166,6 +169,9 @@ mod tests {
         assert_eq!(parse(" 2026 "), Some((2026, 0)));
         assert_eq!(parse(""), None);
         assert_eq!(parse("2026-13"), None);
+        for odd in ["2026-00", "2026-+1", "2026-1", "2026-001", "026-01", "+2026-01"] {
+            assert_eq!(parse(odd), None, "{odd}");
+        }
         assert_eq!(parse("soon"), None);
         assert_eq!(parse("2147483647"), None);
         assert_eq!(parse("10000-01"), None);

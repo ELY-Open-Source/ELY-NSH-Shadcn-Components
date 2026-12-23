@@ -157,6 +157,6 @@ pub fn SearchField(props: SearchFieldProps, cx: Scope<SearchFieldEvent>) -> impl
             .role(AccessibilityRole::Search)
             .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
             .child(entry(field(), size, Prop::from(false)))
-            .child(dynamic(move || (!empty.get() && !props.clear.with(|c| c.is_empty())).then(button)))
+            .child(dynamic(move || (!empty.get() && !props.clear.with(|c| c.trim().is_empty())).then(button)))
     }))
 }

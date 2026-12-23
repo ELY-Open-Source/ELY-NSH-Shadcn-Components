@@ -98,3 +98,32 @@ fn a_day_is_as_large_as_in_shadcn() {
     let frame = app.screen().layout_nodes().iter().find(|n| n.id == day).unwrap().bounds.size;
     assert_eq!((frame.width, frame.height), (px(32.0), px(32.0)));
 }
+
+#[component]
+fn Ends() -> impl IntoElement {
+    let said = signal(String::from("none"));
+    let one = move |label: &'static str, value: &'static str, controls: &'static str| calendar().label(label).value(value).controls(names(controls)).on_change(move |v: &String| said.set(v.clone()));
+    view().child(one("last", "9999-12-31", "a on")).child(one("first", "0000-01-01", "back b")).child(text(move || format!("said:{}", said.get())))
+}
+
+#[test]
+fn a_day_outside_the_iso_years_takes_no_press() {
+    let (mut app, _) = start::<Ends>();
+    for (turn, day) in [("label:on", "text:15 >> nth=0"), ("label:back", "text:15 >> nth=1")] {
+        app.press(turn).unwrap();
+        assert!(app.settle());
+        let _ = app.press(day);
+        assert!(app.settle());
+        assert!(app.shows("said:none"), "{turn}: {:?}", app.screen().texts());
+    }
+}
+
+#[component]
+fn Narrow() -> impl IntoElement {
+    view().w(px(320.0)).child(calendar().label("narrow").value("2026-12-09").controls(vec![" ".into(), " ".into()]))
+}
+
+#[test]
+fn a_narrow_phone_has_whole_days_and_named_arrows() {
+    start::<Narrow>();
+}
