@@ -3,26 +3,27 @@ import { GaugeChart } from "ely/shadcn";
 import { copy } from "../copy/charts";
 import { Section } from "../section";
 
-const MARKS = [copy.gauge.low, copy.gauge.high];
+const PLAN = ["0", "1,000"];
+const LOAD = ["0%", "100%"];
 
-/** 0228 GaugeChart: the arc and the needle sweep round to each reading; the last tenth of the scale is redlined. */
+/** 0228 GaugeChart: a band for a value of a limit, a needle for one that moves. */
 export function Demo() {
-  const level = signal(14.2);
-  const timer = setInterval(() => level.set(Math.round(Math.random() * 240) / 10), 1600);
+  const load = signal(62);
+  const timer = setInterval(() => load.set(Math.round(62 + (Math.random() - 0.5) * 36)), 2000);
   cleanup(() => clearInterval(timer));
-  const gauge = (variant?: "meter", size?: "small" | "large") => <GaugeChart label={copy.gauge.label} value={level()} max={24} unit={copy.gauge.unit} marks={MARKS} variant={variant} size={size} />;
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-6">
-          {gauge()}
-          {gauge("meter")}
+        <View class="flex-row flex-wrap gap-12">
+          <GaugeChart label={copy.gauge.bandwidth} value={742} max={1000} unit="GB" marks={PLAN} />
+          <GaugeChart label={copy.gauge.cpu} value={load()} unit="%" marks={LOAD} variant="meter" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="flex-row flex-wrap gap-6 items-end">
-          {gauge(undefined, "small")}
-          {gauge("meter", "large")}
+        <View class="flex-row flex-wrap items-end gap-8">
+          <GaugeChart label={copy.size.small} value={742} max={1000} unit="GB" marks={PLAN} size="small" />
+          <GaugeChart label={copy.size.default} value={742} max={1000} unit="GB" marks={PLAN} />
+          <GaugeChart label={copy.size.large} value={742} max={1000} unit="GB" marks={PLAN} size="large" />
         </View>
       </Section>
     </View>

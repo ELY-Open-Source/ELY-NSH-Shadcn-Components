@@ -4,17 +4,24 @@ import { copy } from "../copy/charts";
 import { Section } from "../section";
 
 const AXES = copy.radarchart.axes.split(" | ");
-const SERIES = copy.radarchart.series.split(" | ");
-const VALUES = [[8, 6, 7, 9, 5, 8], [6, 9, 5, 6, 8, 7]];
+const PAGES = copy.radarchart.pages.split(" | ");
+const SCORES = [
+  [92, 88, 76, 95, 84, 90],
+  [71, 94, 88, 78, 62, 97],
+];
 
-/** 0220 RadarChart: polygons draw out from the center; an axis name picks its spoke by touch or keys. */
+/** 0220 RadarChart: two pages on six scores; point at the chart or press a score to compare them. */
 export function Demo() {
   return (
-    <View class="gap-6 w-full max-w-96">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <RadarChart label={copy.radarchart.label} axes={AXES} series={SERIES} values={VALUES} />
-          <RadarChart label={copy.radarchart.label} axes={AXES} series={SERIES} values={VALUES} variant="outline" />
+    <View class="gap-8">
+      <Section title={copy.radarchart.filled}>
+        <View class="w-full max-w-md">
+          <RadarChart label={copy.radarchart.scores} axes={AXES} series={PAGES} values={SCORES} />
+        </View>
+      </Section>
+      <Section title={copy.radarchart.outline}>
+        <View class="w-full max-w-md">
+          <RadarChart label={copy.radarchart.scores} axes={AXES} series={PAGES} values={SCORES} variant="outline" />
         </View>
       </Section>
     </View>

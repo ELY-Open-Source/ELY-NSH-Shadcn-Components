@@ -3,16 +3,14 @@ import { ChartTooltip } from "ely/shadcn";
 import { copy } from "../copy/charts";
 import { Section } from "../section";
 
-const ROWS = copy.charttooltip.rows.split(" | ");
-
-/** 0230 ChartTooltip: the card rises in on its leader line, its rows following one after another. */
+/** 0230 ChartTooltip: the card of the charts on its own, for a chart you draw yourself. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap gap-6">
-          <ChartTooltip title={copy.charttooltip.title} rows={ROWS} values={[-3.2, -14.8, 17.6]} unit={copy.gauge.unit} />
-          <ChartTooltip title={copy.charttooltip.title} rows={ROWS} values={[-3.2, -14.8, 17.6]} unit={copy.gauge.unit} variant="inverse" />
+          <ChartTooltip title="web" rows={copy.barchart.kinds.split(" | ")} values={[182, 74, 58]} unit="GB" />
+          <ChartTooltip title={copy.charttooltip.time} rows={copy.linechart.environments.split(" | ")} values={[4610, 1440]} variant="line" />
         </View>
       </Section>
     </View>

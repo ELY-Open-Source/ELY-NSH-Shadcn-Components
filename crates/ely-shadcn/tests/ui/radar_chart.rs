@@ -1,9 +1,9 @@
-//! 0220 RadarChart: an axis name picks its spoke and the readout gives each series' value on it.
+//! 0220 RadarChart: a measure picked by its name, or by the keys, reads each series.
 
 use ely_nsh_shadcn::{RadarChartVariant, radar_chart};
-use nsh_core::prelude::*;
+use nsh_core::{platform::Os, prelude::*};
 
-use crate::start;
+use crate::{start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(' ').map(|w| SharedString::from(w.to_string())).collect()
@@ -19,9 +19,37 @@ fn Probe() -> impl IntoElement {
 }
 
 #[test]
-fn an_axis_name_picks_its_spoke() {
+fn a_name_picks_its_measure_and_lets_it_go() {
     let (mut app, _) = start::<Probe>();
+    assert!(app.shows("u1") && app.shows("u4") && !app.shows("2.5"), "{:?}", app.screen().texts());
     app.press("label:noise").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(1)") && app.shows("2.0") && app.shows("2.5") && app.shows("noise"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("2.0") && app.shows("2.5"), "{:?}", app.screen().texts());
+    app.press("label:noise").unwrap();
+    assert!(app.shows("said:None"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn the_keys_go_round_the_measures() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("end").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:Some(2)") && app.shows("1.0") && app.shows("3.0"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Odd() -> impl IntoElement {
+    view()
+        .child(radar_chart().label("short").axes(names("a b c d")).series(names("one two")).values(vec![vec![1.0], vec![]]))
+        .child(radar_chart().label("none"))
+}
+
+#[test]
+fn a_missing_value_shows_a_dash() {
+    let mut app = start_desktop::<Odd>();
+    app.press("label:c").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("–") && app.shows("one") && !app.shows("two"), "{:?}", app.screen().texts());
 }

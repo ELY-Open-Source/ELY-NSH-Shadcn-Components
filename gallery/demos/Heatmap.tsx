@@ -3,19 +3,25 @@ import { Heatmap } from "ely/shadcn";
 import { copy } from "../copy/charts";
 import { Section } from "../section";
 
-const ROWS = ["A", "B", "C", "D", "E"];
-const COLUMNS = ["1", "2", "3", "4", "5", "6", "7", "8"];
-const VALUES = ROWS.map((_, r) => COLUMNS.map((_, c) => Math.round(25 + 30 * Math.exp(-((r - 2) ** 2 + (c - 4.5) ** 2) / 6))));
-const LEGEND = [copy.heatmap.low, copy.heatmap.high];
+const DAYS = copy.heatmap.days.split(" | ");
+const HOURS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
+const REQUESTS = DAYS.map((_, day) =>
+  HOURS.map((_, hour) => Math.round((day < 5 ? 1 : 0.45) * (120 + 1480 * Math.exp(-((hour - 13.5) ** 2) / 22)) + ((day * 7 + hour * 13) % 17) * 9)),
+);
+const SCALE = [copy.heatmap.low, copy.heatmap.high];
 
-/** 0219 Heatmap: cells sweep in along the diagonal; a press picks one and reads its value. Dots grows a dot per cell. */
+/** 0219 Heatmap: a cell per weekday and hour; press one to keep its value in sight. */
 export function Demo() {
   return (
-    <View class="gap-6 w-full max-w-96">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <Heatmap label={copy.heatmap.label} rows={ROWS} columns={COLUMNS} values={VALUES} legend={LEGEND} />
-          <Heatmap label={copy.heatmap.label} rows={ROWS} columns={COLUMNS} values={VALUES} legend={LEGEND} variant="dots" />
+    <View class="gap-8">
+      <Section title={copy.heatmap.cells}>
+        <View class="w-full max-w-xl">
+          <Heatmap label={copy.heatmap.requests} rows={DAYS} columns={HOURS} values={REQUESTS} legend={SCALE} />
+        </View>
+      </Section>
+      <Section title={copy.heatmap.dots}>
+        <View class="w-full max-w-xl">
+          <Heatmap label={copy.heatmap.requests} rows={DAYS} columns={HOURS} values={REQUESTS} legend={SCALE} variant="dots" />
         </View>
       </Section>
     </View>

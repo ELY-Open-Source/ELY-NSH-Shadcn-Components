@@ -3,22 +3,38 @@ import { ScatterChart } from "ely/shadcn";
 import { copy } from "../copy/charts";
 import { Section } from "../section";
 
-const SERIES = copy.scatterchart.series.split(" | ");
-const UNITS = [copy.scatterchart.x_unit, copy.scatterchart.y_unit];
-const POINTS = Array.from({ length: 36 }, (_, i) => {
-  const s = i % 2;
-  const gain = 6 + ((i * 37) % 54);
-  return [s, gain, Math.round((-128 + gain * (0.4 + s * 0.3) + ((i * 53) % 9)) * 10) / 10, 1 + ((i * 7) % 9)];
-});
+/** `[framework, bundle in KB, build in seconds]`. */
+const BUILDS = [
+  [0, 62, 14], [0, 88, 22], [0, 104, 17], [0, 131, 26], [0, 148, 21], [0, 176, 33], [0, 193, 24], [0, 214, 31], [0, 238, 38], [0, 251, 27],
+  [0, 279, 41], [0, 302, 34], [0, 336, 45], [0, 358, 37], [0, 391, 52], [0, 424, 43], [0, 468, 57],
+  [1, 74, 28], [1, 97, 39], [1, 122, 34], [1, 139, 47], [1, 167, 42], [1, 182, 58], [1, 209, 49], [1, 233, 64], [1, 262, 61], [1, 288, 78],
+  [1, 311, 66], [1, 347, 84], [1, 372, 91], [1, 405, 79], [1, 441, 102], [1, 476, 96],
+];
+/** `[0, memory in MB, duration in ms, calls]`. */
+const FUNCTIONS = [
+  [0, 128, 940, 320],
+  [0, 256, 610, 1850],
+  [0, 384, 520, 760],
+  [0, 512, 390, 4200],
+  [0, 768, 310, 2600],
+  [0, 1024, 240, 6100],
+  [0, 1536, 260, 900],
+  [0, 2048, 170, 3400],
+  [0, 3008, 150, 1200],
+];
 
-/** 0217 ScatterChart: points pop in one after another; the one under the pointer or the finger reads out. BubbleChart (0218) sizes each by its third value. */
+/** 0217 ScatterChart, with 0218 BubbleChart as its bubble variant. */
 export function Demo() {
   return (
-    <View class="gap-6 w-full max-w-96">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <ScatterChart label={copy.scatterchart.label} series={SERIES} points={POINTS} units={UNITS} />
-          <ScatterChart label={copy.scatterchart.bubble_label} series={SERIES} points={POINTS.slice(0, 14)} units={UNITS} variant="bubble" />
+    <View class="gap-8">
+      <Section title={copy.scatterchart.scatter}>
+        <View class="w-full max-w-xl">
+          <ScatterChart label={copy.scatterchart.builds} series={copy.scatterchart.frameworks.split(" | ")} points={BUILDS} units={["KB", "s"]} />
+        </View>
+      </Section>
+      <Section title={copy.scatterchart.bubble}>
+        <View class="w-full max-w-xl">
+          <ScatterChart label={copy.scatterchart.functions} points={FUNCTIONS} units={["MB", "ms", copy.scatterchart.calls]} variant="bubble" />
         </View>
       </Section>
     </View>
