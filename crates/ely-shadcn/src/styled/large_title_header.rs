@@ -29,7 +29,7 @@ pub struct LargeTitleHeaderProps {
     /// Shown in the empty search field, which screen readers name by it; empty shows no field.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// What screen readers say for the add button, the settings button and the one that empties the search field.
+    /// What screen readers say for the add button, the settings button and the one that empties the search field; a button without one is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,6 +51,7 @@ pub enum LargeTitleHeaderEvent {
     Search(SharedString),
 }
 
+/// The place of the clear button's label, after those of the buttons in the bar.
 const CLEAR: usize = 2;
 
 /// How large the title grows while the screen is pulled down.
@@ -66,20 +67,23 @@ pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeader
     let gone = space::S2.0 + text::H1.line_height.0;
     let over = [gone / 2.0, gone];
     let small = y.interpolate(&over, &[0.0, 1.0]);
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
     let action = move |i: u32, glyph: IconGlyph| {
-        icon_button().glyph(glyph).label(label(i as usize)).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(LargeTitleHeaderEvent::Action(i)))
+        when(move || named(i as usize), move || {
+            icon_button().glyph(glyph).label(label(i as usize)).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(LargeTitleHeaderEvent::Action(i)))
+        })
     };
     // A centered title keeps clear of the buttons on both sides.
-    let buttons = size::CONTROL * 2.0 + space::S2 * 2.0;
+    let buttons = move || ((size::CONTROL + space::S2) * (0..CLEAR).filter(|i| named(*i)).count() as f32).max(space::S4);
     let handed = view()
         .absolute()
         .top(space::S0)
         .bottom(space::S0)
-        .left(buttons)
+        .left(move || if leading() { space::S4 } else { buttons() })
         .right(buttons)
         .items_center()
         .justify_center()
-        .style_when(leading, |s| s.left(space::S4).items_start())
+        .style_when(leading, |s| s.items_start())
         .accessibility_elements_hidden(true)
         .bind_opacity(&small)
         .bind_transform(TransformKind::TranslateY, &y.interpolate(&over, &[space::S2.0, 0.0]))

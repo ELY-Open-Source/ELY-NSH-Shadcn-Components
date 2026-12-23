@@ -36,9 +36,9 @@ pub struct KeyValueEditorProps {
     /// The pairs, each as `KEY=VALUE`; the editor keeps what is typed until the app sets others.
     #[prop(default)]
     pub pairs: Prop<Vec<SharedString>>,
-    /// The label of the button that adds a row.
+    /// The label of the button that adds a row; empty shows no button.
     pub add: Prop<SharedString>,
-    /// What screen readers say for a row's remove button; `{name}` is its key.
+    /// What screen readers say for a row's remove button, `{name}` its key or, while it has none, `key_label`; empty shows no button.
     pub remove: Prop<SharedString>,
     /// The error under the rows while two of them have the same key.
     #[prop(default)]
@@ -79,7 +79,7 @@ fn wider<E: Styled>(element: E) -> E {
     element.flex_grow(1.5).flex_shrink(1.0).basis(space::S0).min_w(space::S0)
 }
 
-/// Keys and values in the code face; a key used twice is marked on both rows.
+/// Keys and values in the code face; a key used twice is marked on both rows, and a row removed hands the focus on to the add button.
 #[component]
 pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>) -> impl IntoElement {
     let table = move || props.variant.get() == KeyValueEditorVariant::Table;
@@ -113,6 +113,8 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
     let beside = move || wide.get() >= FOLD;
     let size = Prop::from(Size::Default);
     let tall = touch_height(field_height(Size::Default));
+    let removable = move || !props.remove.with(|r| r.is_empty());
+    let adder = element_ref();
     let hint = move |words: Prop<SharedString>| move || if beside() { String::new() } else { words.get().to_string() };
     let row = move |pair: ReadSignal<Pair>, index: ReadSignal<usize>| {
         let id = pair.get_untracked().id;
@@ -138,15 +140,20 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
         let cell = move |input: nsh_base::Input, wrong: Prop<bool>| field_box(view(), size, wrong, Prop::from(false)).h(tall).child(mono(entry(input, size, wrong)));
         let key = boxless(cell(key, wrong), table, bad).child(when(bad, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)));
         let value = boxless(cell(value, Prop::from(false)), table, || false);
-        let remove = icon_button()
-            .glyph(IconGlyph::Close)
-            .label(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &pair.get().key)))))
-            .variant(IconButtonVariant::Ghost)
-            .size(Size::Small)
-            .on_press(move || {
-                rows.update(|r| r.retain(|p| p.id != id));
-                changed();
-            });
+        let named = move || Some(SharedString::from(pair.get().key)).filter(|k| !k.is_empty()).unwrap_or_else(|| props.key_label.get());
+        let remove = move || {
+            let button = icon_button()
+                .glyph(IconGlyph::Close)
+                .label(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &named())))))
+                .variant(IconButtonVariant::Ghost)
+                .size(Size::Small)
+                .on_press(move || {
+                    rows.update(|r| r.retain(|p| p.id != id));
+                    changed();
+                    adder.focus();
+                });
+            view().w(touch_height(size::CONTROL_SMALL)).h(tall).items_center().justify_center().child(button)
+        };
         let fields = view()
             .flex_1()
             .min_w(space::S0)
@@ -162,26 +169,30 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             .style_when(move || table() && (index.get() > 0 || beside()), |s| s.border_t(stroke::BORDER).border_color(color::border))
             .style_when(table, |s| s.pr(space::S1))
             .child(fields)
-            .child(view().w(touch_height(size::CONTROL_SMALL)).h(tall).items_center().justify_center().child(remove));
+            .child(when(removable, remove));
         arrivals.place(row, index)
     };
     let heading = move |words: Prop<SharedString>| typeset(text(words).number_of_lines(1), text::BODY).style_when(table, |s| s.px(space::S3 + stroke::BORDER)).text_color(color::muted_foreground);
+    // The room the remove buttons and the end of a table's row take after the fields.
+    let after = move || (if removable() { touch_height(size::CONTROL_SMALL) + space::S1 } else { space::S0 }) + if table() { space::S1 } else { space::S0 };
     let headings = when(beside, move || {
         view()
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .pr(touch_height(size::CONTROL_SMALL) + space::S1)
-            .style_when(table, |s| s.gap(space::S0).h(size::CONTROL).pr(touch_height(size::CONTROL_SMALL) + space::S2))
+            .pr(after)
+            .style_when(table, |s| s.gap(space::S0).h(size::CONTROL))
             .child(view().flex_1().min_w(space::S0).child(heading(props.key_label)))
             .child(wider(view()).child(heading(props.value_label)))
     });
-    let add = button().label(props.add).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
-        let id = next.get();
-        next.replace(id + 1);
-        arrivals.add(id);
-        rows.update(|r| r.push(Pair { id, key: String::new(), value: String::new() }));
-        changed();
+    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
+        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+            let id = next.get();
+            next.replace(id + 1);
+            arrivals.add(id);
+            rows.update(|r| r.push(Pair { id, key: String::new(), value: String::new() }));
+            changed();
+        })
     });
     view()
         .role(AccessibilityRole::Group)

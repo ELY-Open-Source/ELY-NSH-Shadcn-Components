@@ -34,8 +34,7 @@ pub struct LoginFormProps {
     /// The line under the title; empty shows none.
     #[prop(default)]
     pub description: Prop<SharedString>,
-    /// The labels: email, password, stay signed in, forgotten password, and what screen readers say for the button that shows the password.
-    #[prop(default)]
+    /// The labels: email, password, stay signed in, forgotten password, and what screen readers say for the button that shows the password; what has none is left out.
     pub labels: Prop<Vec<SharedString>>,
     /// The button's label.
     pub submit: Prop<SharedString>,
@@ -72,6 +71,7 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
     let loading = props.loading;
     let words = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let label = move |i: usize| Prop::bind(move || words(i));
+    let named = move |i: usize| !words(i).is_empty();
     let (user, password, remember) = (signal(String::new()), signal(String::new()), signal(false));
     let failed = move || !props.error.with(|e| e.is_empty());
     let submit = move || {
@@ -96,46 +96,51 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
     });
     // The link stands at the end of the password's label, grown upwards on touch screens to stay clear of the box.
     let line = text::LABEL.line_height;
-    let forgot = nsh_base::link()
-        .accessibility_label(move || Some(words(FORGOT)))
-        .on_press(move || cx.emit(LoginFormEvent::Forgot))
-        .group()
-        .absolute()
-        .top(line - touch_height(line))
-        .right(space::S0)
-        .h(touch_height(line))
-        .min_w(touch_min())
-        .justify_end()
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(AdaptiveColor::TRANSPARENT)
-        .text_color(color::muted_foreground)
-        .hover(|s| s.text_color(color::foreground))
-        .focus_visible(ringed)
-        .child(typeset(text(label(FORGOT)).number_of_lines(1), text::BODY).underline().underline_offset(space::S1).text_decoration_color(AdaptiveColor::TRANSPARENT).group_hover(|s| s.text_decoration_color(color::foreground)));
-    let secret = password_field()
-        .label(label(PASSWORD))
-        .reveal(label(REVEAL))
-        .disabled(loading)
-        .invalid(Prop::bind(failed))
-        .on_change(move |t: &String| password.set(t.clone()))
-        .on_submit(move |_: &String| submit());
+    let forgot = move || {
+        let link = nsh_base::link()
+            .accessibility_label(move || Some(words(FORGOT)))
+            .on_press(move || cx.emit(LoginFormEvent::Forgot))
+            .group()
+            .absolute()
+            .top(line - touch_height(line))
+            .right(space::S0)
+            .h(touch_height(line))
+            .min_w(touch_min())
+            .justify_end()
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(color::muted_foreground)
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(typeset(text(label(FORGOT)).number_of_lines(1), text::BODY).underline().underline_offset(space::S1).text_decoration_color(AdaptiveColor::TRANSPARENT).group_hover(|s| s.text_decoration_color(color::foreground)));
+        state_transition(link)
+    };
+    let secret = move || {
+        password_field()
+            .label(label(PASSWORD))
+            .reveal(label(REVEAL))
+            .disabled(loading)
+            .invalid(Prop::bind(failed))
+            .on_change(move |t: &String| password.set(t.clone()))
+            .on_submit(move |_: &String| submit())
+    };
     frame(view(), move || props.variant.get() == LoginFormVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.title)
         .max_w(space::S16 * 6.0)
         .child(head(props.title, props.description))
         .child(failure)
-        .child(
+        .child(when(move || named(USER), move || {
             text_field()
                 .label(label(USER))
                 .variant(TextFieldVariant::Email)
                 .disabled(loading)
                 .invalid(Prop::bind(failed))
                 .on_change(move |t: &String| user.set(t.clone()))
-                .on_submit(move |_: &String| submit()),
-        )
-        .child(view().child(secret).child(state_transition(forgot)))
-        .child(checkbox().label(label(REMEMBER)).disabled(loading).checked(remember).on_change(move |on: &bool| remember.set(*on)))
+                .on_submit(move |_: &String| submit())
+        }))
+        .child(when(move || named(PASSWORD), move || view().child(secret()).child(when(move || named(FORGOT), forgot))))
+        .child(when(move || named(REMEMBER), move || checkbox().label(label(REMEMBER)).disabled(loading).checked(remember).on_change(move |on: &bool| remember.set(*on))))
         .child(loading_button().label(props.submit).loading(loading).on_press(submit))
 }

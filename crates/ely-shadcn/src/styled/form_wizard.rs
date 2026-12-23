@@ -29,7 +29,7 @@ pub struct FormWizardProps {
     pub value: Prop<u32>,
     /// The label of the button to the next step.
     pub next: Prop<SharedString>,
-    /// The label of the button to the step before; it takes no presses on the first step.
+    /// The label of the button to the step before, which takes no presses on the first step; empty shows no button.
     pub back: Prop<SharedString>,
     /// The last step's label in place of `next`.
     pub finish: Prop<SharedString>,
@@ -91,11 +91,9 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
         .bind_transform(TransformKind::TranslateX, &slide)
         .child(dynamic(move || numbered().then(|| typeset(text(name), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground))))
         .child(props.children);
-    let back = button()
-        .label(props.back)
-        .variant(ButtonVariant::Outline)
-        .disabled(Prop::bind(move || at.get() == 0))
-        .on_press(move || go(at.get_untracked().saturating_sub(1)));
+    let back = when(move || !props.back.with(|b| b.is_empty()), move || {
+        button().label(props.back).variant(ButtonVariant::Outline).disabled(Prop::bind(move || at.get() == 0)).on_press(move || go(at.get_untracked().saturating_sub(1)))
+    });
     let next = button()
         .label(Prop::bind(move || if at.get() == last() { props.finish.get() } else { props.next.get() }))
         .on_press(move || if untracked(|| at.get() == last()) { cx.emit(FormWizardEvent::Finish) } else { go(at.get_untracked() + 1) });
@@ -104,5 +102,5 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
         .gap(space::S8)
         .child(steps)
         .child(fields)
-        .child(view().flex_row().justify_between().gap(space::S3).child(back).child(next))
+        .child(view().flex_row().gap(space::S3).child(back).child(view().ml(auto()).child(next)))
 }

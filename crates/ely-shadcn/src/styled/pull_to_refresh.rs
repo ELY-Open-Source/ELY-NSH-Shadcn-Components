@@ -1,6 +1,6 @@
 //! 0293 PullToRefresh: a feed that loads again when it is pulled down past a mark.
 
-use nsh_core::{LiveRegion, TransformKind, keymap::When, prelude::*};
+use nsh_core::{AccessibilityState, LiveRegion, TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
@@ -115,6 +115,10 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         .justify_center()
         .gap(space::S1_5)
         .text_color(color::muted_foreground)
+        // The rows cover it until it is pulled out: screen readers hear only that it refreshes.
+        .pointer_events(PointerEvents::None)
+        .accessibility_elements_hidden(move || !loading.get())
+        .accessibility_live_region(|| LiveRegion::Polite)
         .bind_opacity(&pull.interpolate(&[0.0, mark / 2.0], &[0.0, 1.0]))
         .bind_transform(TransformKind::TranslateY, &pull.interpolate(&[mark, mark * 3.0], &[0.0, mark]))
         .child(view().bind_transform(TransformKind::Rotate, &pull.interpolate(&[0.0, mark], &[0.0, TURN])).child(spinner(move || loading.get())))
@@ -147,6 +151,7 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
+        .accessibility_state(move || AccessibilityState { busy: loading.get(), ..AccessibilityState::default() })
         .focusable(true)
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))

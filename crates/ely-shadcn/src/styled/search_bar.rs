@@ -25,7 +25,7 @@ pub enum SearchBarVariant {
 pub struct SearchBarProps {
     /// Shown in the empty field; screen readers name the field by it.
     pub placeholder: Prop<SharedString>,
-    /// Where to search, as tabs under the field; empty shows none.
+    /// Where to search, as tabs under the field; empty shows none, and a place without a name is left out.
     #[prop(default)]
     pub scopes: Prop<Vec<SharedString>>,
     /// What screen readers call the tabs.
@@ -35,7 +35,7 @@ pub struct SearchBarProps {
     /// The heading over the searches before.
     #[prop(default)]
     pub recent_heading: Prop<SharedString>,
-    /// The searches before, newest first, shown while the field is empty; an empty list shows nothing.
+    /// The searches before, newest first, shown while the field is empty; an empty list or text shows nothing.
     #[prop(default)]
     pub recent: Prop<Vec<SharedString>>,
     /// What screen readers say for the button that empties the field.
@@ -53,13 +53,14 @@ pub enum SearchBarEvent {
     Search(u32, String),
 }
 
-/// A search before is run again by a press; they fade in when the field empties.
+/// A search before is run again by a press, which hands the focus on to the search button; they fade in when the field empties.
 #[component]
 pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoElement {
     let (picked, query) = (signal(0_u32), signal(String::new()));
     let scope = move || picked.get().min(props.scopes.with(Vec::len).saturating_sub(1) as u32);
     let search = move || cx.emit(SearchBarEvent::Search(untracked(scope), query.get_untracked()));
-    let idle = move || query.with(String::is_empty) && !props.recent.with(Vec::is_empty);
+    let before = move || props.recent.with(|r| r.iter().filter(|r| !r.is_empty()).cloned().collect::<Vec<_>>());
+    let idle = move || query.with(String::is_empty) && !before().is_empty();
     let fade = animated_value(if untracked(idle) { 1.0 } else { 0.0 });
     effect(move || if idle() { animate(&fade, 1.0, motion::BASE, motion::OUT) } else { fade.set(0.0) });
     let field = search_field()
@@ -70,27 +71,31 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
         .on_change(move |t: &String| query.set(t.clone()))
         .on_submit(move |_: &String| search())
         .on_clear(move || query.set(String::new()));
-    let scope_tab = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+    let places = move || props.scopes.with(|s| (0..s.len()).filter(|i| !s[*i].is_empty()).collect::<Vec<_>>());
+    let scope_tab = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = at.get_untracked();
         tab()
-            .label(name)
-            .selected(Prop::bind(move || scope() == index.get() as u32))
+            .label(Prop::bind(move || props.scopes.with(|s| s.get(i).cloned()).unwrap_or_default()))
+            .selected(Prop::bind(move || scope() == i as u32))
             .variant(TabVariant::Line)
-            .on_press(move || picked.set(index.get_untracked() as u32))
+            .on_press(move || picked.set(i as u32))
     };
     // The strip lies over the rule under it, so that the line of the chosen tab covers the rule.
-    let scopes = when(move || !props.scopes.with(Vec::is_empty), move || {
+    let scopes = when(move || !places().is_empty(), move || {
         view().border_b(stroke::BORDER).border_color(color::border).child(
             scroll()
                 .horizontal()
                 .fading_edge_length(|| FadingEdge::both(space::S6))
                 .mb(-stroke::BORDER)
-                .child(nsh_base::tabs().accessibility_label(move || Some(props.scope_label.get())).flex_row().gap(space::S1).pb(stroke::BORDER).child(each(props.scopes, SharedString::clone, scope_tab))),
+                .child(nsh_base::tabs().accessibility_label(move || Some(props.scope_label.get())).flex_row().gap(space::S1).pb(stroke::BORDER).child(each(places, |i: &usize| *i, scope_tab))),
         )
     });
+    let go = element_ref();
     let past = move |words: ReadSignal<SharedString>, _: ReadSignal<usize>| {
         button().label(words).icon(Some(IconGlyph::Clock)).variant(ButtonVariant::Secondary).size(Size::Small).on_press(move || {
             query.set(words.get_untracked().to_string());
             search();
+            go.focus();
         })
     };
     let card = move || props.variant.get() == SearchBarVariant::Card;
@@ -105,7 +110,7 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
                 .items_center()
                 .gap(space::S2)
                 .child(view().flex_1().min_w(space::S0).child(field))
-                .child(button().label(props.submit).h(|| touch_height(size::CONTROL)).on_press(search)),
+                .child(button().label(props.submit).element_ref(&go).h(|| touch_height(size::CONTROL)).on_press(search)),
         )
         .child(scopes)
         .child(
@@ -114,6 +119,7 @@ pub fn SearchBar(props: SearchBarProps, cx: Scope<SearchBarEvent>) -> impl IntoE
                 .style_when(move || !idle(), |s| s.hidden())
                 .bind_opacity(&fade)
                 .child(typeset(text(props.recent_heading), text::BODY).text_color(color::muted_foreground))
-                .child(view().flex_row().flex_wrap().gap(space::S2).child(each(props.recent, SharedString::clone, past))),
+                // On touch screens the lines stand far enough apart for the touch areas of their buttons.
+                .child(view().flex_row().flex_wrap().gap_x(space::S2).gap_y(if is_desktop() { space::S2 } else { space::S3 }).child(each(before, SharedString::clone, past))),
         )
 }

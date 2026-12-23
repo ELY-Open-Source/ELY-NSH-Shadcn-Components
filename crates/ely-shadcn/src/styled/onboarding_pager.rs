@@ -4,9 +4,10 @@ use nsh_core::prelude::*;
 
 use crate::{
     ButtonVariant, Size, button,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
+        form::fill,
         icon::{IconGlyph, icon},
         look::ringed,
         pull_to_refresh::focus_frame,
@@ -37,10 +38,9 @@ pub struct OnboardingPagerProps {
     /// The icon over each title, in the same order; pages without one start with their title.
     #[prop(default)]
     pub glyphs: Prop<Vec<IconGlyph>>,
-    /// The words: skip, next, start on the last page, and what screen readers say for a page with `{n}` and `{total}`.
-    #[prop(default)]
+    /// The words: skip, next, start on the last page, and what screen readers say for a page with `{n}` and `{total}`, or its title without that; a button without one is left out.
     pub labels: Prop<Vec<SharedString>>,
-    /// The index of the page shown; the pager keeps where it was swiped until the app sets another.
+    /// The index of the page shown, the last one's for any past it; the pager keeps where it was swiped until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// The look.
@@ -68,19 +68,23 @@ const PAGE: usize = 3;
 /// The side of a dot; the pill of the page shown is twice as long.
 const DOT: Points = space::S2;
 
-/// Fills its frame; the arrow keys, Home and End turn the pages too.
+/// Fills its frame; the arrow keys, Home and End turn the pages too. Without room for a dot each the place is told in words.
 #[component]
 pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEvent>) -> impl IntoElement {
     let inline = move || props.variant.get() == OnboardingPagerVariant::Inline;
     let total = move || props.titles.with(Vec::len);
-    let at = signal(props.value.get_untracked());
-    effect(move || at.set(props.value.get()));
+    let turned = signal(props.value.get_untracked());
+    effect(move || turned.set(props.value.get()));
+    let at = computed(move || turned.get().min(total().saturating_sub(1) as u32));
     let last = move || at.get() as usize + 1 >= total();
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
-    let place = move |i: usize| SharedString::from(word(PAGE).replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()));
+    let named = move |i: usize| !word(i).is_empty();
     let title = move |i: usize| props.titles.with(|t| t.get(i).cloned()).unwrap_or_default();
+    let place = move |i: usize| {
+        if named(PAGE) { SharedString::from(fill(&word(PAGE), &[("n", &(i + 1).to_string()), ("total", &total().to_string())])) } else { title(i) }
+    };
     let go = move |i: u32| {
-        at.set(i);
+        turned.set(i);
         cx.emit(OnboardingPagerEvent::Change(i));
     };
     let (wide, side) = (signal(0.0_f32), signal(0.0_f32));
@@ -102,7 +106,7 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
             })
         });
         nsh_base::carousel_item()
-            .accessibility_label(move || Some(SharedString::from(format!("{}: {}", place(i), title(i)))))
+            .accessibility_label(move || Some(if named(PAGE) { SharedString::from(format!("{}: {}", place(i), title(i))) } else { title(i) }))
             .w(move || px(wide.get()))
             .items_center()
             .justify_center()
@@ -118,29 +122,47 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
             )
     };
     let cell = touch_height(DOT + space::S3);
+    let pager = element_ref();
     // The pill lies under the dots and travels with a turn of the page, so the dot over it is clear.
     let dot = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
         let i = i.get_untracked();
-        nsh_base::carousel_pagination_item()
-            .index(i as u32)
-            .accessibility_label(move || Some(place(i)))
-            .group()
-            .size(cell)
-            .items_center()
-            .justify_center()
-            .child(state_transition(view()).size(DOT).rounded(radius::FULL).bg(move || if at.get() as usize == i { AdaptiveColor::TRANSPARENT } else { color::input() }).group_focus_visible(ringed))
+        let (current, frame, held) = (computed(move || at.get() as usize == i), element_ref(), stored(false));
+        frame.on_focus_in(move || {
+            held.replace(true);
+        });
+        frame.on_focus_out(move || {
+            held.try_with(|h| *h = false);
+        });
+        // The dot of the page shown leads nowhere: it takes no presses and hands the focus on to the pager, which the arrow keys turn.
+        effect(move || {
+            if current.get() && held.get() {
+                pager.focus();
+            }
+        });
+        view().element_ref(&frame).disabled(current).child(
+            nsh_base::carousel_pagination_item()
+                .index(i as u32)
+                .accessibility_label(move || Some(place(i)))
+                .group()
+                .size(cell)
+                .items_center()
+                .justify_center()
+                .child(state_transition(view()).size(DOT).rounded(radius::FULL).bg(move || if current.get() { AdaptiveColor::TRANSPARENT } else { color::input() }).group_focus_visible(ringed)),
+        )
     };
     // The foot between its paddings, endless until it is laid out, and what the dots take of it.
     let room = move || if wide.get() > 0.0 { wide.get() - space::S4.0 * 2.0 } else { f32::INFINITY };
     let line = move || cell.0 * total() as f32;
     let crowded = computed(move || line() > room());
     let folded = computed(move || inline() && !crowded.get() && line() + (side.get() + space::S4.0) * 2.0 > room());
-    // The widest either button has been, so that no turn of the page moves the dots.
-    let measure = move |b: &Bounds<Points>| {
-        if untracked(inline) {
-            side.set(side.get_untracked().max(b.size.width.0));
-        }
-    };
+    // As wide as the widest button of any page, laid out unseen, so that no turn of the page moves the dots.
+    let gauge = typeset(text(move || [SKIP, NEXT, START].map(word).join("\n")), text::LABEL)
+        .absolute()
+        .invisible()
+        .whitespace_nowrap()
+        .min_w(touch_min())
+        .px(space::S4 + stroke::BORDER)
+        .on_layout(move |b: &Bounds<Points>| side.set(b.size.width.0));
     // More dots than fit on a line give way to the words for the page.
     let marks = dynamic(move || {
         if crowded.get() {
@@ -153,10 +175,11 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
             .into_element()
     });
     let skip = move || button().label(Prop::bind(move || word(SKIP))).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(OnboardingPagerEvent::Skip));
-    let next = button().label(Prop::bind(move || if last() { word(START) } else { word(NEXT) })).on_press(move || {
+    let next = move || button().label(Prop::bind(move || if last() { word(START) } else { word(NEXT) })).on_press(move || {
         if untracked(last) { cx.emit(OnboardingPagerEvent::Start) } else { go(at.get_untracked() + 1) }
     });
     nsh_base::carousel()
+        .element_ref(&pager)
         .index(move || Some(at.get()))
         .accessibility_label(move || Some(place(at.get() as usize)))
         .on_change(move |i: &u32| go(*i))
@@ -180,11 +203,12 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
                 .pb(space::S6)
                 .style_when(inline, |s| s.flex_row().py(space::S3).px(space::S4).border_t(stroke::BORDER).border_color(color::border))
                 .style_when(move || folded.get(), move |s| s.pt(space::S3 + cell))
-                .child(view().style_when(inline, |s| s.flex_1().items_start()).child(when(move || inline() && !last(), move || view().on_layout(measure).child(skip()))))
+                .child(gauge)
+                .child(view().style_when(inline, |s| s.flex_1().items_start()).child(when(move || inline() && !last() && named(SKIP), skip)))
                 // Without room between the buttons the dots stand over them.
                 .child(view().style_when(move || folded.get(), |s| s.absolute().top(space::S1_5).left(space::S0).right(space::S0).items_center()).child(marks))
-                .child(view().style_when(inline, |s| s.flex_1().items_end()).style_when(move || !inline(), |s| s.w_full()).child(view().on_layout(measure).child(next))),
+                .child(view().style_when(inline, |s| s.flex_1().items_end()).style_when(move || !inline(), |s| s.w_full()).child(when(move || named(if last() { START } else { NEXT }), next))),
         )
-        .child(when(move || !inline() && !last(), move || view().absolute().top(space::S3).right(space::S3).child(skip())))
+        .child(when(move || !inline() && !last() && named(SKIP), move || view().absolute().top(space::S3).right(space::S3).child(skip())))
         .child(focus_frame())
 }

@@ -34,7 +34,7 @@ pub struct InfiniteScrollProps {
     /// The line under each row, in the same order; rows without one stand alone.
     #[prop(default)]
     pub details: Prop<Vec<SharedString>>,
-    /// The words: loading, nothing more, and the button that tries again.
+    /// The words: loading, nothing more, and the button that tries again, which is left out without one.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// More rows are loading.
@@ -87,7 +87,10 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
                 vec![
                     view().text_color(color::destructive).child(icon().glyph(IconGlyph::Alert).size(Size::Small)).into_element(),
                     typeset(text(props.error), text::BODY).flex_shrink(1.0).text_color(color::destructive).into_element(),
-                    button().label(Prop::bind(move || word(RETRY))).variant(ButtonVariant::Outline).size(Size::Small).ml(space::S1).on_press(move || cx.emit(InfiniteScrollEvent::Retry)).into_element(),
+                    when(move || !word(RETRY).is_empty(), move || {
+                        button().label(Prop::bind(move || word(RETRY))).variant(ButtonVariant::Outline).size(Size::Small).ml(space::S1).on_press(move || cx.emit(InfiniteScrollEvent::Retry))
+                    })
+                    .into_element(),
                 ]
             } else if props.loading.get() {
                 vec![view().text_color(color::muted_foreground).child(spinner(|| true)).into_element(), quiet(LOADING).into_element()]

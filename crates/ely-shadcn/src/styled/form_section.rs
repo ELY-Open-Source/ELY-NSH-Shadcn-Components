@@ -38,9 +38,9 @@ pub struct FormSectionProps {
     /// Open; the section keeps what was pressed until the app sets another value.
     #[prop(default)]
     pub expanded: Prop<bool>,
-    /// What screen readers say for the heading while it is folded; `{name}` is the title.
+    /// What screen readers say for the heading while it is folded, `{name}` the title; empty says the title alone.
     pub expand: Prop<SharedString>,
-    /// What screen readers say for the heading while it is open; `{name}` is the title.
+    /// What screen readers say for the heading while it is open, `{name}` the title; empty says the title alone.
     pub collapse: Prop<SharedString>,
     /// The look.
     #[prop(default)]
@@ -81,8 +81,8 @@ pub fn FormSection(props: FormSectionProps, cx: Scope<FormSectionEvent>) -> impl
     let header = nsh_base::button()
         .expanded(move || Some(open.get()))
         .accessibility_label(move || {
-            let words = if open.get() { props.collapse.get() } else { props.expand.get() };
-            Some(SharedString::from(words.replace("{name}", &props.title.get())))
+            let (words, title) = (if open.get() { props.collapse.get() } else { props.expand.get() }, props.title.get());
+            Some(if words.is_empty() { title } else { SharedString::from(words.replace("{name}", &title)) })
         })
         .on_press(move || {
             let next = !open.get_untracked();

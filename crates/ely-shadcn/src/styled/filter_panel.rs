@@ -23,7 +23,7 @@ pub enum FilterPanelVariant {
 pub struct FilterPanelProps {
     /// The title; a count of the chosen options stands beside it.
     pub title: Prop<SharedString>,
-    /// The groups' names.
+    /// The groups' names; a group without a name or without options is left out.
     #[prop(default)]
     pub groups: Prop<Vec<SharedString>>,
     /// Each group's options in one string, separated by ` / `, in the order of `groups`.
@@ -31,7 +31,7 @@ pub struct FilterPanelProps {
     pub options: Prop<Vec<SharedString>>,
     /// The label of the button that applies the filters; `{n}` is `results`.
     pub apply: Prop<SharedString>,
-    /// The label of the button that turns every chip off.
+    /// The label of the button that turns every chip off; empty shows no button.
     pub reset: Prop<SharedString>,
     /// How many results the chosen options leave; update it on `change`.
     #[prop(default)]
@@ -62,20 +62,21 @@ const LEAD: f32 = 999.0;
 #[component]
 pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl IntoElement {
     let picked = signal(Vec::<Vec<String>>::new());
-    let offered = move |group: usize| props.options.with(|o| o.get(group).map(|g| g.split(SPLIT).map(|o| SharedString::from(o.to_string())).collect::<Vec<_>>())).unwrap_or_default();
+    let offered = move |group: usize| props.options.with(|o| o.get(group).map(|g| g.split(SPLIT).filter(|o| !o.is_empty()).map(|o| SharedString::from(o.to_string())).collect::<Vec<_>>())).unwrap_or_default();
     let chosen = move |group: usize| {
         let on = picked.with(|p| p.get(group).cloned()).unwrap_or_default();
         offered(group).into_iter().filter(|o| on.iter().any(|p| **p == **o)).collect::<Vec<_>>()
     };
     let all = move || (0..props.groups.with(Vec::len)).flat_map(chosen).map(|o| o.to_string()).collect::<Vec<_>>();
     let count = computed(move || all().len());
-    let group = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+    let named = move || props.groups.with(|g| (0..g.len()).filter(|at| !g[*at].is_empty() && !offered(*at).is_empty()).collect::<Vec<_>>());
+    let group = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let at = at.get_untracked();
         chip_select()
-            .label(name)
-            .items(Prop::bind(move || offered(index.get())))
-            .value(Prop::bind(move || chosen(index.get())))
+            .label(Prop::bind(move || props.groups.with(|g| g.get(at).cloned()).unwrap_or_default()))
+            .items(Prop::bind(move || offered(at)))
+            .value(Prop::bind(move || chosen(at)))
             .on_change(move |on: &Vec<String>| {
-                let at = index.get_untracked();
                 picked.update(|p| {
                     p.resize(p.len().max(at + 1), Vec::new());
                     p[at] = on.clone();
@@ -87,9 +88,11 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
     let apply = button()
         .label(Prop::bind(move || SharedString::from(props.apply.with(|a| a.replace("{n}", &props.results.get().to_string())))))
         .on_press(move || cx.emit(FilterPanelEvent::Apply(untracked(all))));
-    let reset = button().label(props.reset).variant(ButtonVariant::Outline).on_press(move || {
-        picked.set(Vec::new());
-        cx.emit(FilterPanelEvent::Reset);
+    let reset = when(move || !props.reset.with(|r| r.is_empty()), move || {
+        view().flex_grow(1.0).child(button().label(props.reset).variant(ButtonVariant::Outline).on_press(move || {
+            picked.set(Vec::new());
+            cx.emit(FilterPanelEvent::Reset);
+        }))
     });
     frame(view(), move || props.variant.get() == FilterPanelVariant::Plain)
         .role(AccessibilityRole::Group)
@@ -102,6 +105,6 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                 .child(typeset(text(props.title), text::TITLE).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(color::foreground))
                 .child(view().h(text::TITLE.line_height).justify_center().child(tally)),
         )
-        .child(each(props.groups, SharedString::clone, group))
-        .child(view().flex_row().flex_wrap().gap(space::S2).child(view().flex_grow(1.0).child(reset)).child(view().flex_grow(LEAD).child(apply)))
+        .child(each(named, |at: &usize| *at, group))
+        .child(view().flex_row().flex_wrap().gap(space::S2).child(reset).child(view().flex_grow(LEAD).child(apply)))
 }

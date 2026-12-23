@@ -24,13 +24,13 @@ pub enum StickyHeaderVariant {
 pub struct StickyHeaderProps {
     /// What screen readers call the list.
     pub label: Prop<SharedString>,
-    /// The sections' names; the index shows the first letter of each.
+    /// The sections' names; the index shows the first letter of each. A section without one has no head, only its rows.
     #[prop(default)]
     pub sections: Prop<Vec<SharedString>>,
-    /// How many rows each section holds, in the same order.
+    /// How many of `rows` each section takes, in the same order; its head counts those it shows.
     #[prop(default)]
     pub counts: Prop<Vec<u32>>,
-    /// The rows, section after section.
+    /// The rows, section after section; an empty text is left out.
     #[prop(default)]
     pub rows: Prop<Vec<SharedString>>,
     /// The look.
@@ -41,7 +41,7 @@ pub struct StickyHeaderProps {
 /// What a [`StickyHeader`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum StickyHeaderEvent {
-    /// A row was pressed: its index in `rows`.
+    /// A row was pressed: its index in `rows`. Without a handler the rows are no buttons.
     #[args(index)]
     Select(u32),
 }
@@ -65,12 +65,16 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
     let row_height = touch_height(size::CONTROL_LARGE);
     let name = move |s: usize| props.sections.with(|n| n.get(s).cloned()).unwrap_or_default();
     let held = move |s: usize| props.counts.with(|c| c.get(s).copied()).unwrap_or_default();
-    let sections = move || props.sections.with(Vec::len);
     let lines = computed(move || {
         let mut rows = 0..props.rows.with(Vec::len);
-        (0..sections()).flat_map(|s| std::iter::once(Line::Head(s)).chain(rows.by_ref().take(held(s) as usize).map(Line::Row)).collect::<Vec<_>>()).collect::<Vec<_>>()
+        let head = |s: usize| (!name(s).is_empty()).then_some(Line::Head(s));
+        let written = |r: &usize| props.rows.with(|rows| !rows[*r].is_empty());
+        (0..props.sections.with(Vec::len)).flat_map(|s| head(s).into_iter().chain(rows.by_ref().take(held(s) as usize).filter(written).map(Line::Row)).collect::<Vec<_>>()).collect::<Vec<_>>()
     });
+    // The sections with a head, which are those of the index.
+    let heads = computed(move || lines.with(|l| l.iter().filter_map(|i| if let Line::Head(s) = i { Some(*s) } else { None }).collect::<Vec<_>>()));
     let line_of = move |s: usize| lines.with(|l| l.iter().position(|i| *i == Line::Head(s))).unwrap_or_default();
+    let under = move |s: usize| lines.with(|l| l[line_of(s)..].iter().skip(1).take_while(|i| matches!(i, Line::Row(_))).count());
     let length = move |until: usize| lines.with(|l| l[..until].iter().map(|i| if matches!(i, Line::Head(_)) { HEAD.0 } else { row_height.0 }).sum::<f32>());
     let (y, list_ref) = (animated_value(0.0), element_ref());
     let small = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
@@ -90,10 +94,14 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
             .border_color(AdaptiveColor::TRANSPARENT)
             .style_when(move || props.variant.get() == StickyHeaderVariant::Line, |s| s.bg(color::background).border_color(color::border))
             .child(typeset(text(move || name(s)).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
-            .child(typeset(text(move || held(s).to_string()), text::CAPTION).tabular_nums().text_color(color::muted_foreground))
+            .child(typeset(text(move || under(s).to_string()), text::CAPTION).tabular_nums().text_color(color::muted_foreground))
     };
     let row = move |r: usize| {
         let words = move || props.rows.with(|v| v.get(r).cloned()).unwrap_or_default();
+        let line = typeset(text(words).number_of_lines(1), text::BODY).text_color(color::foreground);
+        if !cx.has_listeners() {
+            return view().h(row_height).justify_center().pl(space::S4).pr(space::S12).bg(color::background).child(line).into_element();
+        }
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(words()))
             .on_press(move || cx.emit(StickyHeaderEvent::Select(r as u32)))
@@ -104,15 +112,16 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
             .pr(space::S12)
             .bg(color::background)
             .hover(|s| s.bg(color::accent))
-            .child(typeset(text(words).number_of_lines(1), text::BODY).text_color(color::foreground))
+            .child(line)
             .child(focus_frame())
+            .into_element()
     };
     let directory = dynamic(move || {
-        let heads = (0..sections()).map(line_of).collect::<Vec<_>>();
+        let heads = heads.get().into_iter().map(line_of).collect::<Vec<_>>();
         list(move || lines.with(Vec::len), move |at: Position| {
             dynamic(move || match lines.with(|l| l.get(at.index()).copied()) {
                 Some(Line::Head(s)) => Some(head(s).into_element()),
-                Some(Line::Row(r)) => Some(row(r).into_element()),
+                Some(Line::Row(r)) => Some(row(r)),
                 None => None,
             })
         })
@@ -123,14 +132,15 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
         .estimated_item_size(row_height)
         .size_full()
     });
-    let jump = move |s: usize| {
+    let jump = move |place: usize| {
+        let s = heads.with(|h| h[place]);
         // A section is the one at the top once its head has pushed half of the one before out.
-        let start = |s: usize| match s {
-            0 => -PAST,
-            s if s < sections() => length(line_of(s)) - HEAD.0 / 2.0,
-            _ => length(lines.with(Vec::len)) + PAST,
+        let start = |place: usize| match heads.with(|h| h.get(place).copied()) {
+            _ if place == 0 => -PAST,
+            Some(s) => length(line_of(s)) - HEAD.0 / 2.0,
+            None => length(lines.with(Vec::len)) + PAST,
         };
-        let (from, to) = (start(s), start(s + 1));
+        let (from, to) = (start(place), start(place + 1));
         let here = y.interpolate(&[from - 1.0, from, to - 1.0, to], &[0.0, 1.0, 1.0, 0.0]);
         nsh_base::button()
             .accessibility_label(move || Some(name(s)))
@@ -152,7 +162,7 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
         .right(if touch_min() > space::S0 { space::S0 } else { space::S2 })
         .justify_center()
         .pointer_events(PointerEvents::BoxNone)
-        .child(scroll().scrollbar(ScrollbarSetting::Hidden).flex_shrink(1.0).child(dynamic(move || (0..sections()).map(jump).collect::<Vec<_>>())));
+        .child(scroll().scrollbar(ScrollbarSetting::Hidden).flex_shrink(1.0).child(dynamic(move || (0..heads.with(Vec::len)).map(jump).collect::<Vec<_>>())));
     view()
         .role(AccessibilityRole::List)
         .label(props.label)

@@ -30,7 +30,7 @@ pub enum KeyboardToolbarVariant {
 pub struct KeyboardToolbarProps {
     /// What screen readers call the bar.
     pub label: Prop<SharedString>,
-    /// The fields' labels, in order.
+    /// The fields' labels, in order; a field without one is left out.
     #[prop(default)]
     pub fields: Prop<Vec<SharedString>>,
     /// What each field shows while it is empty.
@@ -39,7 +39,7 @@ pub struct KeyboardToolbarProps {
     /// The fields' texts; they keep what is typed until the app sets others.
     #[prop(default)]
     pub values: Prop<Vec<SharedString>>,
-    /// What screen readers say for the buttons to the field before and after, and the label of the one that closes the keyboard.
+    /// What screen readers say for the buttons to the field before and after, and the label of the one that closes the keyboard; a button without one is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -64,20 +64,27 @@ const DONE: usize = 2;
 /// Each instance's input accessory id.
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
-/// On iOS the bar rides the keyboard; elsewhere it stands at the foot of the frame the component fills. Return goes to the next field.
+/// On iOS the bar rides the keyboard; elsewhere it stands at the foot of the frame the component fills. Return goes to the next field; the buttons wait while no field has the focus.
 #[component]
 pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEvent>) -> impl IntoElement {
     let id = SharedString::from(format!("ely-keyboard-toolbar-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
     let word = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned()).unwrap_or_default());
-    let count = move || props.fields.with(Vec::len);
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
+    let shown = move || props.fields.with(|f| (0..f.len()).filter(|i| !f[*i].is_empty()).collect::<Vec<_>>());
     let typed = signal(props.values.get_untracked());
     effect(move || typed.set(props.values.get()));
     let focused = signal(None::<usize>);
+    // The place of the field with the focus among those shown.
+    let place = move || focused.get().and_then(|f| shown().iter().position(|i| *i == f));
+    let whole = element_ref();
+    whole.on_focus_out(move || focused.set(None));
     // The field asked for, numbered so that asking for the same one again is heard.
     let asked = signal((0_usize, 0_u32));
     let step = move |by: isize| {
-        let to = focused.get_untracked().unwrap_or_default().saturating_add_signed(by).min(count().saturating_sub(1));
-        asked.update(|a| *a = (to, a.1 + 1));
+        let (fields, at) = untracked(|| (shown(), place().unwrap_or_default()));
+        if let Some(to) = fields.get(at.saturating_add_signed(by).min(fields.len().saturating_sub(1))) {
+            asked.update(|a| *a = (*to, a.1 + 1));
+        }
     };
     let accessory = id.clone();
     let field = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
@@ -114,14 +121,18 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
     let floating = move || props.variant.get() == KeyboardToolbarVariant::Floating;
     let bar = move || {
         let arrow = move |which: usize, glyph: IconGlyph, by: isize| {
-            let end = move || focused.get().is_none_or(|f| if by < 0 { f == 0 } else { f + 1 >= count() });
-            icon_button().glyph(glyph).label(word(which)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(end)).on_press(move || step(by))
+            let end = move || place().is_none_or(|at| if by < 0 { at == 0 } else { at + 1 >= shown().len() });
+            when(move || named(which), move || {
+                icon_button().glyph(glyph).label(word(which)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(end)).on_press(move || step(by))
+            })
         };
-        let place = typeset(text(move || focused.get().map(|f| format!("{}/{}", f + 1, count())).unwrap_or_default()), text::BODY).flex_1().tabular_nums().text_color(color::muted_foreground);
-        let done = button().label(word(DONE)).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
-            dismiss_keyboard();
-            focused.set(None);
-            cx.emit(KeyboardToolbarEvent::Done);
+        let place = typeset(text(move || place().map(|at| format!("{}/{}", at + 1, shown().len())).unwrap_or_default()), text::BODY).flex_1().tabular_nums().text_color(color::muted_foreground);
+        let done = when(move || named(DONE), move || {
+            button().label(word(DONE)).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || focused.get().is_none())).on_press(move || {
+                dismiss_keyboard();
+                focused.set(None);
+                cx.emit(KeyboardToolbarEvent::Done);
+            })
         });
         view()
             .role(AccessibilityRole::Toolbar)
@@ -141,9 +152,10 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
             .child(done)
     };
     view()
+        .element_ref(&whole)
         .size_full()
         .justify_between()
-        .child(view().gap(space::S6).p(space::S4).child(each(move || (0..count()).collect::<Vec<_>>(), |i: &usize| *i, field)))
+        .child(view().gap(space::S6).p(space::S4).child(each(shown, |i: &usize| *i, field)))
         .child(when(|| os() != Os::Ios, bar))
         .child(input_accessory_view(&id).child(bar()))
 }

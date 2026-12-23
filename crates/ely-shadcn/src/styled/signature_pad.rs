@@ -35,9 +35,9 @@ pub struct SignaturePadProps {
     /// Shown on the pad until it is signed.
     #[prop(default)]
     pub prompt: Prop<SharedString>,
-    /// The label of the button that empties the pad.
+    /// The label of the button that empties the pad; empty shows no button.
     pub clear: Prop<SharedString>,
-    /// The label of the button that takes back the last stroke.
+    /// The label of the button that takes back the last stroke; empty shows no button.
     pub undo: Prop<SharedString>,
     /// The line beside the buttons once there is a stroke; screen readers hear it.
     #[prop(default)]
@@ -163,15 +163,19 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                 .child(typeset(text(props.signed).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))
         }));
     let quiet = move |label: Prop<SharedString>| button().label(label).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || strokes.with(Vec::is_empty)));
-    let undo = quiet(props.undo).on_press(move || {
-        strokes.update(|s| {
-            s.pop();
-        });
-        report();
+    let undo = when(move || !props.undo.with(|u| u.is_empty()), move || {
+        quiet(props.undo).on_press(move || {
+            strokes.update(|s| {
+                s.pop();
+            });
+            report();
+        })
     });
-    let clear = quiet(props.clear).on_press(move || {
-        strokes.set(Vec::new());
-        report();
+    let clear = when(move || !props.clear.with(|c| c.is_empty()), move || {
+        quiet(props.clear).on_press(move || {
+            strokes.set(Vec::new());
+            report();
+        })
     });
     look::card(view())
         .w_full()

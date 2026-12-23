@@ -35,7 +35,7 @@ pub enum SurveyQuestionVariant {
 pub struct SurveyQuestionProps {
     /// The question; screen readers name the answers by it.
     pub question: Prop<SharedString>,
-    /// The answers, or what the lowest and the highest step of a scale mean.
+    /// The answers, one without a text left out, or what the lowest and the highest step of a scale mean.
     #[prop(default)]
     pub options: Prop<Vec<SharedString>>,
     /// The line over the question, such as "Question 2 of 5"; empty shows none.
@@ -97,16 +97,18 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
     effect(move || chosen.set(props.value.get()));
     let several = move || variant.get() == SurveyQuestionVariant::Multi;
     let has = move |i: u32| chosen.with(|c| if several() { c.contains(&i) } else { c.first() == Some(&i) });
+    let end = move || if variant.get() == SurveyQuestionVariant::Scale { STEPS } else { props.options.with(Vec::len) as u32 };
     let pick = move |i: u32| {
+        let (several, end) = (untracked(several), untracked(end));
         chosen.update(|c| {
-            if !untracked(several) {
-                *c = vec![i];
-            } else if let Some(at) = c.iter().position(|x| *x == i) {
-                c.remove(at);
-            } else {
+            let on = several && c.contains(&i);
+            // An index with no answer behind it goes, whether the app set it or the list got shorter.
+            c.retain(|x| several && *x != i && *x < end);
+            if !on {
                 c.push(i);
-                c.sort_unstable();
             }
+            c.sort_unstable();
+            c.dedup();
         });
         cx.emit(SurveyQuestionEvent::Change(chosen.get_untracked()));
     };
@@ -167,7 +169,7 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
         state_transition(radio)
     };
     let set = move || nsh_base::radio_group().accessibility_label(move || Some(props.question.get()));
-    let count = move || (0..props.options.with(Vec::len) as u32).collect::<Vec<_>>();
+    let count = move || props.options.with(|o| (0..o.len() as u32).filter(|i| !o[*i as usize].is_empty()).collect::<Vec<_>>());
     let answers = dynamic(move || match variant.get() {
         SurveyQuestionVariant::Single => set().gap(space::S2).child(each(count, |i: &u32| *i, move |i: ReadSignal<u32>, _: ReadSignal<usize>| one(i.get_untracked()))).into_element(),
         SurveyQuestionVariant::Multi => view()

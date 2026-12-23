@@ -24,8 +24,7 @@ pub enum AddressFormVariant {
 pub struct AddressFormProps {
     /// The title over the fields.
     pub title: Prop<SharedString>,
-    /// The fields' labels: street, city, region, postal code, country.
-    #[prop(default)]
+    /// The fields' labels: street, city, region, postal code, country; a field without one is left out.
     pub labels: Prop<Vec<SharedString>>,
     /// The countries to choose from.
     #[prop(default)]
@@ -71,6 +70,7 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
     effect(move || parts.set(props.value.with(filled)));
     let wide = signal(0.0_f32);
     let paired = move || props.variant.get() == AddressFormVariant::Grid && wide.get() >= FOLD;
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
     let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
     let part = move |i: usize| move || SharedString::from(parts.with(|p| p[i].clone()));
     let set = move |i: usize, text: &String| {
@@ -80,13 +80,15 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
     let bad = move || parts.with(|p| !p[POSTAL].is_empty() && !postal_ok(&p[POSTAL]));
     let field = move |i: usize| text_field().label(label(i)).value(Prop::bind(part(i))).on_change(move |t: &String| set(i, t));
     let pair = move || view().gap(space::S6).style_when(paired, |s| s.flex_row().gap(space::S4));
-    let cell = move || view().style_when(paired, |s| s.flex_1().min_w(space::S0));
-    let postal = field(POSTAL).invalid(Prop::bind(bad)).hint(Prop::bind(move || if bad() { props.error.get() } else { SharedString::default() }));
-    let country = select()
-        .label(label(COUNTRY))
-        .items(Prop::bind(move || props.countries.with(|c| c.iter().map(|n| SelectItem::new(n.clone(), n.clone())).collect())))
-        .value(Prop::bind(move || Some(part(COUNTRY)()).filter(|c| !c.is_empty())))
-        .on_change(move |c: &String| set(COUNTRY, c));
+    let half = move || view().style_when(paired, |s| s.flex_1().min_w(space::S0));
+    let postal = move || field(POSTAL).invalid(Prop::bind(bad)).hint(Prop::bind(move || if bad() { props.error.get() } else { SharedString::default() }));
+    let country = move || {
+        select()
+            .label(label(COUNTRY))
+            .items(Prop::bind(move || props.countries.with(|c| c.iter().filter(|n| !n.is_empty()).map(|n| SelectItem::new(n.clone(), n.clone())).collect())))
+            .value(Prop::bind(move || Some(part(COUNTRY)()).filter(|c| !c.is_empty())))
+            .on_change(move |c: &String| set(COUNTRY, c))
+    };
     view()
         .role(AccessibilityRole::Group)
         .label(props.title)
@@ -94,7 +96,11 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
         .gap(space::S6)
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(head(props.title, Prop::from(SharedString::default())))
-        .child(field(STREET))
-        .child(pair().child(cell().child(field(CITY))).child(cell().child(field(REGION))))
-        .child(pair().child(cell().child(postal)).child(cell().child(country)))
+        .child(when(move || named(STREET), move || field(STREET)))
+        .child(when(move || named(CITY) || named(REGION), move || {
+            pair().child(when(move || named(CITY), move || half().child(field(CITY)))).child(when(move || named(REGION), move || half().child(field(REGION))))
+        }))
+        .child(when(move || named(POSTAL) || named(COUNTRY), move || {
+            pair().child(when(move || named(POSTAL), move || half().child(postal()))).child(when(move || named(COUNTRY), move || half().child(country())))
+        }))
 }

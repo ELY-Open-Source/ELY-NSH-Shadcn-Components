@@ -21,21 +21,21 @@ use crate::{
 pub struct QueryBuilderProps {
     /// The label over the conditions.
     pub title: Prop<SharedString>,
-    /// The fields a condition can test.
+    /// The fields a condition can test; one without a name is left out.
     #[prop(default)]
     pub fields: Prop<Vec<SharedString>>,
-    /// The operators a condition can use.
+    /// The operators a condition can use; one without a name is left out.
     #[prop(default)]
     pub operators: Prop<Vec<SharedString>>,
     /// Shown while a value is empty.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// The two words that join the conditions: all must hold, any may hold.
+    /// The two words that join the conditions: all must hold, any may hold; without both there is no choice between them.
     #[prop(default)]
     pub combinators: Prop<Vec<SharedString>>,
-    /// The label of the button that adds a condition.
+    /// The label of the button that adds a condition; empty shows no button.
     pub add: Prop<SharedString>,
-    /// What screen readers say for a condition's remove button; `{n}` is its place from 1.
+    /// What screen readers say for a condition's remove button, `{n}` its place from 1; empty shows no button.
     pub remove: Prop<SharedString>,
     /// The caption over the query read back.
     pub preview: Prop<SharedString>,
@@ -75,18 +75,23 @@ fn row_value(index: usize) -> SharedString {
     index.to_string().into()
 }
 
-/// Each condition is one joined box; the last one left cannot be removed.
+/// Each condition is one joined box; the last one left cannot be removed, and one removed hands the focus on to the add button.
 #[component]
 pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> impl IntoElement {
     let rules = signal(vec![Rule { id: 0, field: 0, op: 0, value: String::new() }]);
     let (next, any) = (stored(1_u32), signal(false));
     let arrivals = Arrivals::new();
-    let list = move |part: Part| if part == Part::Field { props.fields } else { props.operators };
+    let list = move |part: Part| {
+        let all = if part == Part::Field { props.fields } else { props.operators };
+        all.with(|l| l.iter().filter(|name| !name.is_empty()).cloned().collect::<Vec<_>>())
+    };
     // An index past the end of a list that got shorter means its last entry.
-    let held = move |part: Part, index: usize| index.min(list(part).with(Vec::len).saturating_sub(1));
-    let word = move |part: Part, index: usize| list(part).with(|l| l.get(held(part, index)).cloned()).unwrap_or_default();
+    let held = move |part: Part, index: usize| index.min(list(part).len().saturating_sub(1));
+    let word = move |part: Part, index: usize| list(part).get(held(part, index)).cloned().unwrap_or_default();
     let joint = move |any: bool| props.combinators.with(|c| c.get(usize::from(any)).cloned()).unwrap_or_default();
     let several = computed(move || rules.with(Vec::len) > 1);
+    let removable = move || !props.remove.with(|r| r.is_empty());
+    let adder = element_ref();
     let query = move || {
         let parts = rules.with(|r| r.iter().map(|r| format!("{} {} {}", word(Part::Field, r.field), word(Part::Op, r.op), r.value).trim_end().to_string()).collect::<Vec<_>>());
         parts.join(&format!(" {} ", joint(any.get())))
@@ -104,23 +109,30 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
         let id = rule.get_untracked().id;
         let at = move |part: Part| rule.with(|r| held(part, if part == Part::Field { r.field } else { r.op }));
         let choice = move |part: Part| {
-            select()
-                .label(Prop::bind(move || word(part, at(part))))
-                .items(Prop::bind(move || list(part).with(|l| l.iter().enumerate().map(|(i, name)| SelectItem::new(row_value(i), name.clone())).collect())))
-                .value(Prop::bind(move || Some(row_value(at(part)))))
-                .variant(SelectVariant::Ghost)
-                .size(Size::Small)
-                .on_change(move |v: &String| {
-                    let Ok(i) = v.parse::<usize>() else { return };
-                    edit(id, &|r: &mut Rule| if part == Part::Field { r.field = i } else { r.op = i });
-                })
-                .flex_1()
-                .min_w(space::S0)
+            when(move || !list(part).is_empty(), move || {
+                select()
+                    .label(Prop::bind(move || word(part, at(part))))
+                    .items(Prop::bind(move || list(part).into_iter().enumerate().map(|(i, name)| SelectItem::new(row_value(i), name)).collect()))
+                    .value(Prop::bind(move || Some(row_value(at(part)))))
+                    .variant(SelectVariant::Ghost)
+                    .size(Size::Small)
+                    .on_change(move |v: &String| {
+                        let Ok(i) = v.parse::<usize>() else { return };
+                        edit(id, &|r: &mut Rule| if part == Part::Field { r.field = i } else { r.op = i });
+                    })
+                    .flex_1()
+                    .min_w(space::S0)
+            })
+        };
+        // What screen readers call the value: the field and the operator it goes with.
+        let tested = move || {
+            let words = format!("{} {}", word(Part::Field, at(Part::Field)), word(Part::Op, at(Part::Op))).trim().to_string();
+            if words.is_empty() { props.title.get().to_string() } else { words }
         };
         let value = nsh_base::input()
             .value(move || rule.get().value)
             .placeholder(move || props.placeholder.get().to_string())
-            .label(move || format!("{} {}", word(Part::Field, at(Part::Field)), word(Part::Op, at(Part::Op))))
+            .label(tested)
             .auto_capitalize(AutoCapitalize::None)
             .auto_correct(false)
             .on_change(move |t: &str| edit(id, &|r: &mut Rule| r.value = t.to_string()));
@@ -143,11 +155,12 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                     .on_press(move || {
                         rules.update(|r| r.retain(|r| r.id != id));
                         changed();
+                        adder.focus();
                     }),
             )
         };
         let rule_line = || view().w(stroke::BORDER).self_stretch().bg(color::input);
-        let first = view().flex_row().style_when(beside, |s| s.w(space::S16 * 2.5)).child(choice(Part::Field)).child(when(move || !beside(), remove));
+        let first = view().flex_row().style_when(beside, |s| s.w(space::S16 * 2.5)).child(choice(Part::Field)).child(when(move || !beside() && removable(), remove));
         let second = view()
             .flex_row()
             .style_when(beside, |s| s.flex_1().min_w(space::S0))
@@ -166,7 +179,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .child(first)
             .child(view().bg(color::input).style_when(beside, |s| s.w(stroke::BORDER).self_stretch()).style_when(move || !beside(), |s| s.h(stroke::BORDER)))
             .child(second)
-            .child(when(beside, remove));
+            .child(when(move || beside() && removable(), remove));
         // The rail runs from the first condition to the last, the joining word on it before each but the first; one condition needs none.
         let stretch = move |shown: bool| view().w(stroke::BORDER).flex_1().bg(if shown { color::border } else { || AdaptiveColor::TRANSPARENT });
         let rail = view()
@@ -208,19 +221,23 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .child(typeset(text(move || joint(which)), text::LABEL));
         state_transition(radio)
     };
-    let join = nsh_base::radio_group()
-        .accessibility_label(move || Some(props.title.get()))
-        .flex_row()
-        .p(space::S1)
-        .rounded(radius::LG)
-        .bg(color::muted)
-        .child(joining(false))
-        .child(joining(true));
-    let add = button().label(props.add).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
-        let id = next.get();
-        next.replace(id + 1);
-        rules.update(|r| r.push(Rule { id, field: 0, op: 0, value: String::new() }));
-        changed();
+    let join = when(move || !joint(false).is_empty() && !joint(true).is_empty(), move || {
+        nsh_base::radio_group()
+            .accessibility_label(move || Some(props.title.get()))
+            .flex_row()
+            .p(space::S1)
+            .rounded(radius::LG)
+            .bg(color::muted)
+            .child(joining(false))
+            .child(joining(true))
+    });
+    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
+        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+            let id = next.get();
+            next.replace(id + 1);
+            rules.update(|r| r.push(Rule { id, field: 0, op: 0, value: String::new() }));
+            changed();
+        })
     });
     view()
         .role(AccessibilityRole::Group)

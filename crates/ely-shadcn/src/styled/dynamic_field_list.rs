@@ -34,15 +34,15 @@ pub struct DynamicFieldListProps {
     /// The values; the list keeps what is typed, moved and removed until the app sets others.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// The most values; `0` sets no limit.
+    /// The most values: the add button stops there. `0` sets no limit.
     #[prop(default)]
     pub max: Prop<u32>,
-    /// The label of the button that adds a field.
+    /// The label of the button that adds a field; empty shows no button.
     pub add: Prop<SharedString>,
     /// The line beside that button once the list is full.
     #[prop(default)]
     pub limit: Prop<SharedString>,
-    /// What screen readers say for a field's remove, up and down buttons; `{name}` is its value.
+    /// What screen readers say for a field's remove, up and down buttons, `{name}` its value or, while it has none, its label; a button without a text is left out.
     #[prop(default)]
     pub actions: Prop<Vec<SharedString>>,
     /// The look.
@@ -129,7 +129,7 @@ pub(crate) fn table_frame(rows: View, table: impl Fn() -> bool + 'static) -> Vie
     rows.style_when(table, |s| s.rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card))
 }
 
-/// Buttons after each field move it one place or remove it; a field just added takes the focus.
+/// Buttons after each field move it one place or remove it; a field just added takes the focus, one removed hands it on to the add button.
 #[component]
 pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldListEvent>) -> impl IntoElement {
     let table = move || props.variant.get() == DynamicFieldListVariant::Table;
@@ -159,12 +159,16 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
         changed();
     };
     let size = Prop::from(Size::Default);
+    let acts = move |which: usize| props.actions.with(|a| a.get(which).is_some_and(|t| !t.is_empty()));
+    let adder = element_ref();
     let row = move |item: ReadSignal<Item>, index: ReadSignal<usize>| {
         let id = item.get_untracked().id;
-        let action = move |which: usize| Prop::bind(move || SharedString::from(props.actions.with(|a| a.get(which).map(|t| t.replace("{name}", &item.get().text)).unwrap_or_default())));
+        let place = move || props.item_label.with(|l| l.replace("{n}", &(index.get() + 1).to_string()));
+        let named = move || Some(item.get().text).filter(|t| !t.is_empty()).unwrap_or_else(place);
+        let action = move |which: usize| Prop::bind(move || SharedString::from(props.actions.with(|a| a.get(which).map(|t| t.replace("{name}", &named())).unwrap_or_default())));
         let field = nsh_base::input()
             .value(move || item.get().text)
-            .label(move || props.item_label.with(|l| l.replace("{n}", &(index.get() + 1).to_string())))
+            .label(place)
             .auto_capitalize(AutoCapitalize::None)
             .auto_correct(false)
             .auto_focus(arrivals.is_added(id))
@@ -175,16 +179,21 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
         let field = field_box(view(), size, Prop::from(false), Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(field, size, Prop::from(false)));
         let press = move |glyph: IconGlyph, which: usize| icon_button().glyph(glyph).label(action(which)).variant(IconButtonVariant::Ghost).size(Size::Small);
         // On touch screens the buttons stand 12 pt apart, so that their targets meet without crossing.
-        let buttons = view()
-            .flex_row()
-            .items_center()
-            .gap(if is_desktop() { space::S0_5 } else { space::S3 })
-            .child(press(IconGlyph::ChevronUp, UP).disabled(Prop::bind(move || index.get() == 0)).on_press(move || shift(id, -1)))
-            .child(press(IconGlyph::ChevronDown, DOWN).disabled(Prop::bind(move || index.get() + 1 >= count())).on_press(move || shift(id, 1)))
-            .child(press(IconGlyph::Close, REMOVE).on_press(move || {
-                list.update(|l| l.retain(|i| i.id != id));
-                changed();
-            }));
+        let buttons = move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap(if is_desktop() { space::S0_5 } else { space::S3 })
+                .child(when(move || acts(UP), move || press(IconGlyph::ChevronUp, UP).disabled(Prop::bind(move || index.get() == 0)).on_press(move || shift(id, -1))))
+                .child(when(move || acts(DOWN), move || press(IconGlyph::ChevronDown, DOWN).disabled(Prop::bind(move || index.get() + 1 >= count())).on_press(move || shift(id, 1))))
+                .child(when(move || acts(REMOVE), move || {
+                    press(IconGlyph::Close, REMOVE).on_press(move || {
+                        list.update(|l| l.retain(|i| i.id != id));
+                        changed();
+                        adder.focus();
+                    })
+                }))
+        };
         let row = view()
             .flex_row()
             .items_center()
@@ -193,18 +202,20 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
             .style_when(move || table() && index.get() > 0, |s| s.border_t(stroke::BORDER).border_color(color::border))
             .style_when(table, |s| s.pr(space::S1))
             .child(boxless(field, table, || false).flex_1().min_w(space::S0))
-            .child(buttons);
+            .child(when(move || [UP, DOWN, REMOVE].into_iter().any(acts), buttons));
         arrivals.place(row, index)
     };
     let tally = when(move || props.max.get() > 0, move || {
         typeset(text(move || format!("{}/{}", count(), props.max.get())), text::BODY).tabular_nums().text_color(color::muted_foreground)
     });
-    let add = button().label(props.add).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(full)).on_press(move || {
-        let id = next.get();
-        next.replace(id + 1);
-        arrivals.add(id);
-        list.update(|l| l.push(Item { id, text: String::new() }));
-        changed();
+    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
+        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(full)).on_press(move || {
+            let id = next.get();
+            next.replace(id + 1);
+            arrivals.add(id);
+            list.update(|l| l.push(Item { id, text: String::new() }));
+            changed();
+        })
     });
     view()
         .role(AccessibilityRole::Group)

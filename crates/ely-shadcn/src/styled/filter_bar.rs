@@ -4,6 +4,7 @@ use nsh_core::{LiveRegion, prelude::*};
 
 use crate::{
     ButtonVariant, Size, button, tag,
+    adaptive::touch_min,
     styled::{icon::IconGlyph, look::appear, text::typeset},
     tokens::{color, radius, space, stroke, text},
 };
@@ -23,14 +24,14 @@ pub enum FilterBarVariant {
 pub struct FilterBarProps {
     /// What screen readers call the bar.
     pub label: Prop<SharedString>,
-    /// The filters in use, a chip each.
+    /// The filters in use, a chip each; an empty text is left out.
     #[prop(default)]
     pub filters: Prop<Vec<SharedString>>,
-    /// The label of the button that adds a filter.
+    /// The label of the button that adds a filter; empty shows no button.
     pub add: Prop<SharedString>,
-    /// The label of the button that clears them all; it shows while there are any.
+    /// The label of the button that clears them all, shown while there are any; empty shows no button.
     pub clear: Prop<SharedString>,
-    /// What screen readers say for a chip's remove button; `{name}` is the filter.
+    /// What screen readers say for a chip's remove button, `{name}` the filter; empty shows no button.
     pub remove: Prop<SharedString>,
     /// The count at the end; `{n}` is `results`. Screen readers hear it change.
     pub count: Prop<SharedString>,
@@ -54,19 +55,27 @@ pub enum FilterBarEvent {
     Clear,
 }
 
-/// A toolbar that wraps; a chip added later fades in.
+/// A toolbar that wraps; a chip added later fades in, and one removed hands the focus on to the add button.
 #[component]
 pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoElement {
     let drawn = stored(false);
     request_animation_frame(move |_| {
         drawn.replace(true);
     });
-    let chip = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
+    let adder = element_ref();
+    let used = move || props.filters.with(|f| f.iter().cloned().enumerate().filter(|(_, name)| !name.is_empty()).collect::<Vec<_>>());
+    // On touch screens each part stands in a line of its own touch height, clear of those over and under it.
+    let cell = || view().min_h(touch_min()).justify_center();
+    let chip = move |filter: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
+        let name = move || filter.get().1;
         let chip = tag()
-            .label(name)
-            .remove(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &name.get())))))
-            .on_remove(move || cx.emit(FilterBarEvent::Remove(index.get_untracked() as u32)));
-        if drawn.get() { appear(view()).child(chip) } else { view().child(chip) }
+            .label(Prop::bind(name))
+            .remove(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &name())))))
+            .on_remove(move || {
+                cx.emit(FilterBarEvent::Remove(filter.get_untracked().0 as u32));
+                adder.focus();
+            });
+        if drawn.get() { appear(cell()).child(chip) } else { cell().child(chip) }
     };
     view()
         .role(AccessibilityRole::Toolbar)
@@ -75,15 +84,21 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap(space::S2)
+        .gap_x(space::S2)
+        .gap_y(if is_desktop() { space::S2 } else { space::S0 })
         .style_when(
             move || props.variant.get() == FilterBarVariant::Card,
-            |s| s.p(space::S3).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card),
+            |s| s.px(space::S3).py(if is_desktop() { space::S3 } else { space::S1 }).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card),
         )
-        .child(each(props.filters, SharedString::clone, chip))
-        .child(button().label(props.add).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
-        .child(when(move || !props.filters.with(Vec::is_empty), move || {
-            button().label(props.clear).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Clear))
+        .child(each(used, |(_, name): &(usize, SharedString)| name.clone(), chip))
+        .child(when(move || !props.add.with(|a| a.is_empty()), move || {
+            cell().child(button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
+        }))
+        .child(when(move || !used().is_empty() && !props.clear.with(|c| c.is_empty()), move || {
+            cell().child(button().label(props.clear).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
+                cx.emit(FilterBarEvent::Clear);
+                adder.focus();
+            }))
         }))
         .child(
             typeset(text(move || props.count.with(|c| c.replace("{n}", &props.results.get().to_string()))).number_of_lines(1), text::BODY)

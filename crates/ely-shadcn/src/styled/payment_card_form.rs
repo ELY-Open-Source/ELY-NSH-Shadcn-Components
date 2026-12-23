@@ -28,8 +28,7 @@ pub enum PaymentCardFormVariant {
 pub struct PaymentCardFormProps {
     /// The title.
     pub title: Prop<SharedString>,
-    /// The labels: number, expiry, security code, holder.
-    #[prop(default)]
+    /// The labels: number, expiry, security code, holder; a field without one is left out and not asked for.
     pub labels: Prop<Vec<SharedString>>,
     /// The errors, in the order of `labels`.
     #[prop(default)]
@@ -57,7 +56,7 @@ const EXPIRY: usize = 1;
 const CVC: usize = 2;
 const HOLDER: usize = 3;
 const EXPIRY_MASK: &str = "##/##";
-const CVC_MASK: &str = "####";
+/// The digits of the shortest security code.
 const CVC_MIN: usize = 3;
 const AMEX: &str = "Amex";
 /// Below this width the network stands over the box, not in it.
@@ -89,6 +88,11 @@ fn digits(network: Option<&str>) -> usize {
     grouping(network).chars().filter(|c| *c == '#').count()
 }
 
+/// The security code of a card of `network`: as many digits as it has there, or room for the longest while the number tells none.
+fn code_mask(network: Option<&str>) -> &'static str {
+    if network.is_none_or(|n| n == AMEX) { "####" } else { "###" }
+}
+
 /// The Luhn checksum of `digits` holds.
 fn luhn(digits: &str) -> bool {
     let sum: u32 = digits.chars().rev().filter_map(|c| c.to_digit(10)).enumerate().map(|(i, d)| if i % 2 == 1 { if d * 2 > 9 { d * 2 - 9 } else { d * 2 } } else { d }).sum();
@@ -117,23 +121,27 @@ fn expiry_ok(mmyy: &str) -> bool {
 /// A number or a date is checked once it is all there; pressing the button checks everything and marks what is missing.
 #[component]
 pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEvent>) -> impl IntoElement {
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
     let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
     let error = move |i: usize, wrong: bool| if wrong { props.errors.with(|e| e.get(i).cloned().unwrap_or_default()) } else { SharedString::default() };
     let (number, expiry, cvc, holder) = (signal(String::new()), signal(String::new()), signal(String::new()), signal(String::new()));
     let tried = signal(false);
     let found = computed(move || number.with(|n| network(n)));
-    let number_ok = move || number.with(|n| n.len() == digits(found.get()) && luhn(n));
-    let date_ok = move || expiry.with(|e| e.len() == 4 && expiry_ok(e));
-    let code_ok = move || cvc.with(|c| c.len() >= CVC_MIN);
-    let holder_ok = move || !holder.with(|h| h.trim().is_empty());
-    let bad_number = move || !number_ok() && (tried.get() || number.with(String::len) == digits(found.get()));
+    // What the boxes show: another network may cut the end off what was typed.
+    let card = move || number.with(|n| n.chars().take(digits(found.get())).collect::<String>());
+    let code = move || cvc.with(|c| c.chars().take(code_mask(found.get()).len()).collect::<String>());
+    let number_ok = move || !named(NUMBER) || card().len() == digits(found.get()) && luhn(&card());
+    let date_ok = move || !named(EXPIRY) || expiry.with(|e| e.len() == 4 && expiry_ok(e));
+    let code_ok = move || !named(CVC) || code().len() >= if found.get().is_some() { code_mask(found.get()).len() } else { CVC_MIN };
+    let holder_ok = move || !named(HOLDER) || !holder.with(|h| h.trim().is_empty());
+    let bad_number = move || !number_ok() && (tried.get() || card().len() == digits(found.get()));
     let bad_date = move || !date_ok() && (tried.get() || expiry.with(String::len) == 4);
     let bad_code = move || !code_ok() && tried.get();
     let bad_holder = move || !holder_ok() && tried.get();
     let pay = move || {
         tried.set(true);
         if untracked(|| number_ok() && date_ok() && code_ok() && holder_ok()) {
-            cx.emit(PaymentCardFormEvent::Submit(number.get_untracked(), expiry.get_untracked(), cvc.get_untracked(), holder.get_untracked().to_uppercase()));
+            cx.emit(PaymentCardFormEvent::Submit(untracked(card), expiry.get_untracked(), untracked(code), holder.get_untracked().to_uppercase()));
         }
     };
     let masked = move |i: usize, typed: Signal<String>, wrong: Prop<bool>| {
@@ -147,19 +155,21 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
     let wide = signal(f32::INFINITY);
     let shown = computed(move || if bad_number() { None } else { found.get() });
     // It lies over the end of the box, where the mark of a wrong number shows instead.
-    let mark = dynamic(move || {
-        shown.get().map(|name| {
-            view()
-                .absolute()
-                .right(space::S3)
-                .bottom(space::S0)
-                .h(touch_height(field_height(Size::Default)))
-                .justify_center()
-                .pointer_events(PointerEvents::None)
-                .style_when(move || wide.get() < FOLD, |s| s.right(space::S0).bottom(auto()).top(space::S0).h(text::LABEL.line_height))
-                .child(badge().label(name).announce(Prop::bind(move || SharedString::from(props.network.with(|n| n.replace("{name}", name))))).variant(BadgeVariant::Secondary).size(Size::Small))
+    let mark = move || {
+        dynamic(move || {
+            shown.get().map(|name| {
+                view()
+                    .absolute()
+                    .right(space::S3)
+                    .bottom(space::S0)
+                    .h(touch_height(field_height(Size::Default)))
+                    .justify_center()
+                    .pointer_events(PointerEvents::None)
+                    .style_when(move || wide.get() < FOLD, |s| s.right(space::S0).bottom(auto()).top(space::S0).h(text::LABEL.line_height))
+                    .child(badge().label(name).announce(Prop::bind(move || SharedString::from(props.network.with(|n| n.replace("{name}", name))))).variant(BadgeVariant::Secondary).size(Size::Small))
+            })
         })
-    });
+    };
     // On the web a masked field is wider than half a phone: the clip holds it, clear of the box's ring and shake.
     let half = || view().flex_1().min_w(space::S0).overflow_hidden().m(-space::S2).p(space::S2);
     frame(view(), move || props.variant.get() == PaymentCardFormVariant::Plain)
@@ -167,38 +177,39 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
         .label(props.title)
         .max_w(space::S16 * 6.0)
         .child(head(props.title, Prop::from(SharedString::default())))
-        .child(
+        .child(when(move || named(NUMBER), move || {
             view()
                 .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
                 .child(masked(NUMBER, number, Prop::bind(bad_number)).mask(Prop::bind(move || SharedString::from(grouping(found.get())))))
-                .child(mark),
-        )
-        .child(
+                .child(mark())
+        }))
+        .child(when(move || named(EXPIRY) || named(CVC), move || {
             view()
                 .flex_row()
                 .gap(space::S4)
-                .child(half().child(masked(EXPIRY, expiry, Prop::bind(bad_date)).mask(EXPIRY_MASK)))
-                .child(half().child(masked(CVC, cvc, Prop::bind(bad_code)).mask(CVC_MASK))),
-        )
-        .child(
+                .child(when(move || named(EXPIRY), move || half().child(masked(EXPIRY, expiry, Prop::bind(bad_date)).mask(EXPIRY_MASK))))
+                .child(when(move || named(CVC), move || half().child(masked(CVC, cvc, Prop::bind(bad_code)).mask(Prop::bind(move || SharedString::from(code_mask(found.get())))))))
+        }))
+        .child(when(move || named(HOLDER), move || {
             text_field()
                 .label(label(HOLDER))
                 .invalid(Prop::bind(bad_holder))
                 .hint(Prop::bind(move || error(HOLDER, bad_holder())))
                 .on_change(move |t: &String| holder.set(t.clone()))
-                .on_submit(move |_: &String| pay()),
-        )
+                .on_submit(move |_: &String| pay())
+        }))
         .child(button().label(props.submit).on_press(pay))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{digits, network};
+    use super::{code_mask, digits, network};
 
     #[test]
     fn a_number_tells_its_network_and_its_length() {
         let found = ["", "4", "5", "55", "2221", "2721", "37", "6011", "9"].map(network);
         assert_eq!(found, [None, Some("Visa"), None, Some("Mastercard"), Some("Mastercard"), None, Some("Amex"), Some("Discover"), None]);
         assert_eq!((digits(network("37")), digits(network("4")), digits(None)), (15, 16, 16));
+        assert_eq!([network("37"), network("4"), None].map(|n| code_mask(n).len()), [4, 3, 4]);
     }
 }

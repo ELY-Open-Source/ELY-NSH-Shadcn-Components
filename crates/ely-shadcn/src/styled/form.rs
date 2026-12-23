@@ -73,6 +73,26 @@ pub(crate) fn head(title: Prop<SharedString>, body: Prop<SharedString>) -> View 
         .child(dynamic(move || (!body.with(|b| b.is_empty())).then(|| typeset(text(body), text::BODY).text_color(color::muted_foreground))))
 }
 
+/// `words` with each `{key}` of `values` filled in one pass: a value that reads like a key itself comes out as it is.
+pub(crate) fn fill(words: &str, values: &[(&str, &str)]) -> String {
+    let (mut filled, mut rest) = (String::with_capacity(words.len()), words);
+    while let Some(at) = rest.find('{') {
+        filled.push_str(&rest[..at]);
+        let open = &rest[at + 1..];
+        match values.iter().find_map(|(key, value)| Some((value, open.strip_prefix(key)?.strip_prefix('}')?))) {
+            Some((value, after)) => {
+                filled.push_str(value);
+                rest = after;
+            }
+            None => {
+                filled.push('{');
+                rest = open;
+            }
+        }
+    }
+    filled + rest
+}
+
 /// What its spinner and the gap after it add to the submit button.
 const SPINNER: Points = space::S6;
 
@@ -130,4 +150,17 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
                 .child(status)
                 .child(buttons),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    #[test]
+    fn a_value_that_reads_like_a_key_comes_out_as_it_is() {
+        let values = [("name", "{field}"), ("field", "up")];
+        assert_eq!(fill("sort by {name}, {field}", &values), "sort by {field}, up");
+        assert_eq!(fill("{other} {name {name}", &values), "{other} {name {field}");
+        assert_eq!(fill("", &values), "");
+    }
 }

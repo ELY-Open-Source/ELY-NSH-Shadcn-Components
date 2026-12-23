@@ -38,7 +38,7 @@ pub struct ConsentFormProps {
     pub optional: Prop<SharedString>,
     /// The label of the button that accepts; it takes presses once the terms are read and the box is checked.
     pub accept: Prop<SharedString>,
-    /// The label of the button that declines.
+    /// The label of the button that declines; empty shows no button.
     pub decline: Prop<SharedString>,
     /// The line beside the buttons until the terms are read.
     #[prop(default)]
@@ -90,8 +90,9 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
         .child(view().gap(space::S3).p(space::S4).on_layout(move |b: &Bounds<Points>| whole.set(b.size.height.0)).child(each(props.terms, SharedString::clone, term)));
     // The frame stands around the scroll view, whose own border would scroll with the terms on the web.
     let terms = view().rounded(radius::LG).border(stroke::BORDER).border_color(color::border).focus_within(ringed).child(terms);
+    // On touch screens the boxes stand as far apart as their touch areas reach.
     let boxes = view()
-        .gap(space::S3)
+        .gap(if is_desktop() { space::S3 } else { space::S6 })
         .child(checkbox().label(props.required).checked(agreed).disabled(Prop::bind(move || !read.get())).on_change(move |on: &bool| agreed.set(*on)))
         .child(when(move || !props.optional.with(|o| o.is_empty()), move || checkbox().label(props.optional).checked(extra).on_change(move |on: &bool| extra.set(*on))));
     let hint = typeset(text(props.hint), text::BODY)
@@ -104,7 +105,7 @@ pub fn ConsentForm(props: ConsentFormProps, cx: Scope<ConsentFormEvent>) -> impl
         .flex_row()
         .gap(space::S2)
         .ml(auto())
-        .child(button().label(props.decline).variant(ButtonVariant::Outline).on_press(move || cx.emit(ConsentFormEvent::Decline)))
+        .child(when(move || !props.decline.with(|d| d.is_empty()), move || button().label(props.decline).variant(ButtonVariant::Outline).on_press(move || cx.emit(ConsentFormEvent::Decline))))
         .child(
             button()
                 .label(props.accept)
