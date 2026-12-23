@@ -9,8 +9,9 @@ use crate::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
         image::{ImageVariant, image},
-        look::ringed,
+        look::{named, ringed},
         notification::Arrival,
+        scrubber::within,
         text::typeset,
     },
     tokens::{color, motion, radius, shadow, size, space, stroke, text},
@@ -70,7 +71,7 @@ pub fn MiniPlayer(props: MiniPlayerProps, cx: Scope<MiniPlayerEvent>) -> impl In
     let card = move || props.variant.get() == MiniPlayerVariant::Card;
     let playing = linked_signal(move || props.playing.get());
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let share = move || props.progress.get().clamp(0.0, 1.0) as f32;
+    let share = move || within(props.progress.get(), 0.0, 1.0, 0.0) as f32;
     let arrival = Arrival::new(true);
     let played = animated_value(untracked(share));
     effect(move || animate(&played, share(), motion::TICK, motion::LINEAR));
@@ -86,7 +87,7 @@ pub fn MiniPlayer(props: MiniPlayerProps, cx: Scope<MiniPlayerEvent>) -> impl In
         .focus_visible(ringed)
         .child(picture.w(move || if card() { Length::from(relative(1.0)) } else { Length::from(size::CONTROL_LARGE) }))
         .child(typeset(text(props.title).number_of_lines(1), text::LABEL).style_when(move || !card(), |s| s.flex_1()).style_when(card, |s| s.px(space::S1)));
-    let play = icon_button()
+    let play = move || icon_button()
         .glyph(move || if playing.get() { IconGlyph::Pause } else { IconGlyph::Play })
         .label(Prop::bind(move || name(usize::from(playing.get()))))
         .variant(IconButtonVariant::Primary)
@@ -95,7 +96,7 @@ pub fn MiniPlayer(props: MiniPlayerProps, cx: Scope<MiniPlayerEvent>) -> impl In
             playing.set(next);
             cx.emit(MiniPlayerEvent::Play(next));
         });
-    let close = icon_button()
+    let close = move || icon_button()
         .glyph(IconGlyph::Close)
         .label(Prop::bind(move || name(3)))
         .variant(IconButtonVariant::Ghost)
@@ -121,6 +122,6 @@ pub fn MiniPlayer(props: MiniPlayerProps, cx: Scope<MiniPlayerEvent>) -> impl In
         .style_when(move || !card(), |s| s.w_full().flex_row().items_center().border_t(stroke::BORDER))
         .child(line)
         .child(state_transition(expand))
-        .child(view().flex_row().gap(space::S1).style_when(card, |s| s.justify_between()).child(play).child(close));
+        .child(view().flex_row().gap(space::S1).style_when(card, |s| s.justify_between()).child(named(move || name(usize::from(playing.get())), play)).child(named(move || name(3), close)));
     arrival.bind(surface, space::S0, space::S8)
 }

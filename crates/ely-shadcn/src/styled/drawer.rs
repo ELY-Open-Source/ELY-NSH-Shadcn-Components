@@ -8,7 +8,7 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::scrim_style,
+        look::{named, scrim_style},
         text::typeset,
     },
     tokens::{color, opacity, radius, shadow, space, stroke, text},
@@ -80,7 +80,10 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .pr(space::S4)
         .py(space::S3)
         .child(typeset(text(props.title), text::TITLE).flex_1().role(AccessibilityRole::Header))
-        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(DrawerEvent::Close)));
+        .child(named(
+            move || props.close.get(),
+            move || icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(DrawerEvent::Close)),
+        ));
     let body = scroll().flex_1().child(column().min_h(relative(1.0)).gap(space::S4).px(space::S6).pt(space::S1).pb(space::S6).child(props.children));
     let ring = format!("rounded-full focus-visible:ring-[{}px] focus-visible:ring-ring/{}", stroke::RING.0, opacity::RING * 100.0);
     nsh_base::sheet()
@@ -99,7 +102,7 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .close_on_swipe(bottom)
         .detents(move || if bottom() { vec![SheetDetent::Medium, RAISED] } else { vec![] })
         .default_detent((window().height.0 < LOW).then_some(RAISED))
-        .grabber(bottom)
+        .grabber(move || bottom() && !props.grabber.with(|g| g.is_empty()))
         .grabber_accessibility_label(move || Some(props.grabber.get()))
         .grabber_class(Some(SharedString::from(ring)))
         .grabber_style(|s| s.self_center().w(space::S16).h(touch_height(space::S5)).items_center().justify_center())

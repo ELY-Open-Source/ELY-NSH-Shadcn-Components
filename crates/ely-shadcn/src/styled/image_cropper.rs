@@ -86,7 +86,7 @@ type Rect = [f64; 4];
 fn ratio(aspect: &str) -> Option<f64> {
     let (w, h) = aspect.split_once(':')?;
     let (w, h) = (w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?);
-    (w > 0.0 && h > 0.0).then_some(w / h)
+    Some(w / h).filter(|r| w > 0.0 && h > 0.0 && r.is_finite() && *r > 0.0)
 }
 
 /// The app's frame held inside the picture, or the first one when it is not four numbers.
@@ -140,7 +140,7 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
     let lock = move || {
         let (w, h) = size.get_untracked();
         let wanted = props.aspects.with_untracked(|a| a.get(aspect.get_untracked() as usize).and_then(|s| ratio(s)));
-        wanted.map(|r| if w > 0.0 { r * f64::from(h) / f64::from(w) } else { r })
+        wanted.map(|r| if w > 0.0 && h > 0.0 { r * f64::from(h) / f64::from(w) } else { r })
     };
     let commit = move |next: Rect| {
         let next = next.map(|share| (share * PARTS).round() / PARTS);
@@ -299,4 +299,38 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
                 })),
         );
     view().w_full().gap(space::S4).child(holds(stage, Part::Frame, 0).focus_visible(ringed)).child(tools)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_aspect_is_a_finite_ratio() {
+        assert_eq!(ratio("16:9"), Some(16.0 / 9.0));
+        for aspect in ["", "free", "0:1", "1:0", "-1:-1", "inf:1", "1:inf", "NaN:1", "1e300:1e-300"] {
+            assert_eq!(ratio(aspect), None, "{aspect}");
+        }
+    }
+
+    #[test]
+    fn a_moved_frame_stays_inside_the_picture() {
+        let steps = [-2.0, -0.3, -0.01, 0.0, 0.01, 0.3, 2.0];
+        let frames = [WHOLE, [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, LEAST, LEAST], [0.9, 0.9, LEAST, LEAST], [0.2, 0.5, 0.7, 0.3]];
+        for rect in frames {
+            for part in CORNERS.into_iter().chain([Part::Frame]) {
+                for (dx, dy) in steps.iter().flat_map(|dx| steps.map(|dy| (*dx, dy))) {
+                    for lock in [None, Some(1.0), Some(4.0 / 3.0), Some(0.5)] {
+                        let [x, y, w, h] = moved(rect, part, dx, dy, lock);
+                        let slack = 1e-9;
+                        let inside = x >= -slack && y >= -slack && x + w <= 1.0 + slack && y + h <= 1.0 + slack;
+                        assert!(inside && [x, y, w, h].iter().all(|v| v.is_finite()), "{rect:?} {part:?} {dx} {dy} {lock:?}: {x} {y} {w} {h}");
+                        if lock.is_none() {
+                            assert!(w >= LEAST - slack && h >= LEAST - slack, "{rect:?} {part:?} {dx} {dy}: {w} {h}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

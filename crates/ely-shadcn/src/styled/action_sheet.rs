@@ -80,7 +80,7 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
             Some(i) => props.actions.with(|a| a.get(i).cloned().unwrap_or_default()),
             None => props.cancel.get(),
         };
-        let danger = move || action.is_some() && props.danger.with(|d| *d == name());
+        let danger = move || action.is_some() && props.danger.with(|d| !d.is_empty() && *d == name());
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(name()))
             .on_press(move || report(action.map_or(ActionSheetEvent::Cancel, |i| ActionSheetEvent::Select(i as u32))))
@@ -116,7 +116,9 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
             .py(space::S3)
             .child(typeset(text(props.title), text::LABEL).text_center().role(AccessibilityRole::Header).text_color(color::popover_foreground))
             .child(dynamic(move || (!props.message.with(|m| m.is_empty())).then(|| typeset(text(props.message), text::BODY).text_center().text_color(color::muted_foreground))));
-        let actions = dynamic(move || (0..props.actions.with(Vec::len)).map(|i| ruled(row(Some(i)).into_element())).collect::<Vec<_>>());
+        // Each keeps the index the app gave it, whatever is empty before it.
+        let named = move || props.actions.with(|a| (0..a.len()).filter(|i| !a[*i].is_empty()).collect::<Vec<_>>());
+        let actions = dynamic(move || named().into_iter().map(|i| ruled(row(Some(i)).into_element())).collect::<Vec<_>>());
         view()
             .w_full()
             .flex_shrink(1.0)

@@ -54,7 +54,7 @@ pub enum OverlayEvent {
 }
 
 /// How much of the part the veil hides.
-const VEIL: f32 = 0.8;
+const VEIL: f32 = opacity::QUIET;
 
 /// While it is covered the part takes no presses, keys or screen reader; a keyboard focus in it goes to the button and comes back.
 #[component]

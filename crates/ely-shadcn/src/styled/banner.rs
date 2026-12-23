@@ -101,11 +101,12 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
     });
     let words = view()
         .flex_1()
+        .min_w(space::S0)
         .flex_row()
         .flex_wrap()
         .gap_x(space::S4)
         .style_when(move || !warning(), |s| s.justify_center())
-        .child(typeset(text(props.message), text::BODY).py((LINE - text::BODY.line_height) / 2.0).text_color(ink))
+        .child(typeset(text(props.message), text::BODY).max_w(relative(1.0)).py((LINE - text::BODY.line_height) / 2.0).text_color(ink).style_when(move || !warning(), |s| s.text_center()))
         .child(link);
     let strip = view()
         .role(AccessibilityRole::Alert)

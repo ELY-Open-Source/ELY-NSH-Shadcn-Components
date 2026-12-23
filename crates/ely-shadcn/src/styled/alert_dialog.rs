@@ -7,7 +7,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, button},
         icon::{IconGlyph, IconVariant, icon},
-        look::scrim,
+        look::{named, scrim},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
@@ -140,13 +140,13 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
             let answers = view()
                 .style_with(move |s| if compact() { s.flex_col_reverse() } else { s.flex_row().justify_end() })
                 .gap(space::S2)
-                .child(button().label(props.cancel).variant(ButtonVariant::Outline).on_press(move || answer(AlertDialogEvent::Cancel)))
-                .child(
+                .child(named(move || props.cancel.get(), move || button().label(props.cancel).variant(ButtonVariant::Outline).on_press(move || answer(AlertDialogEvent::Cancel))))
+                .child(named(move || props.confirm.get(), move || {
                     button()
                         .label(props.confirm)
                         .variant(move || if destructive() { ButtonVariant::Destructive } else { ButtonVariant::Default })
-                        .on_press(move || answer(AlertDialogEvent::Confirm)),
-                );
+                        .on_press(move || answer(AlertDialogEvent::Confirm))
+                }));
             let panel = view()
                 .w_full()
                 .max_w(px(WIDTH))

@@ -15,7 +15,7 @@ export function Demo() {
     <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap items-end gap-6">
-          <View class="min-w-72 flex-1 overflow-hidden rounded-xl border border-border">
+          <View class="min-w-64 flex-1 overflow-hidden rounded-xl border border-border">
             <Image src={docs} ratio={16 / 9} variant="bleed" />
             <If when={open()} else={<Button class="m-2 self-start" label={copy.miniplayer.reopen} variant="outline" onPress={() => open.set(true)} />}>
               <MiniPlayer src={cover} title={copy.audioplayer.title} progress={0.38} playing={playing()} labels={LABELS} onPlay={(e) => playing.set(e.playing)} onClose={() => open.set(false)} />

@@ -7,7 +7,7 @@ use crate::{
     Size,
     adaptive::touch_height,
     styled::{
-        scrubber::{THUMB, ground, played, rail, thumb, thumb_states},
+        scrubber::{THUMB, ground, played, rail, thumb, thumb_states, within},
         segmented_control::segmented_control,
         text::typeset,
         text_field::caption,
@@ -84,7 +84,7 @@ fn length(size: Size) -> Points {
 /// The arrow keys go from rate to rate.
 #[component]
 pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -> impl IntoElement {
-    let rate = linked_signal(move || props.value.get().clamp(RATES.0, RATES.1));
+    let rate = linked_signal(move || within(props.value.get(), RATES.0, RATES.1, 1.0));
     let pick = move |next: f64| {
         rate.set(next);
         cx.emit(PlaybackSpeedEvent::Change(next));
@@ -100,7 +100,7 @@ pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -
         let control = segmented_control()
             .label(props.label)
             .items(rates().into_iter().map(times).collect::<Vec<_>>())
-            .value(move || rates().iter().position(|r| is(rate.get(), *r)).unwrap_or_default() as u32)
+            .value(move || ((rate.get() - RATES.0) / RATES.2).round() as u32)
             .size(props.size)
             .on_change(move |i: &u32| pick(rates()[*i as usize]));
         // The segments bring the label; the rate stands across from it, over their end.

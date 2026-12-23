@@ -10,7 +10,7 @@ use crate::{
         alert_dialog::Passage,
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        look::ringed,
+        look::{named, ringed},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
@@ -129,7 +129,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             .focusable(false)
             .accessibility_elements_hidden(true)
             .on_press(close);
-        let place = move || SharedString::from(props.counter.with(|c| c.replace("{n}", &(at.get() + 1).to_string()).replace("{total}", &total.get().to_string())));
+        let count = move |i: usize| SharedString::from(props.counter.with(|c| c.replace("{n}", &(i + 1).to_string()).replace("{total}", &total.get().to_string())));
         let bar = view()
             .flex_row()
             .items_center()
@@ -137,8 +137,8 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             .px(space::S4)
             .pt_safe_area_plus(space::S3)
             .pointer_events(PointerEvents::BoxNone)
-            .child(typeset(text(place).number_of_lines(1), text::LABEL).tabular_nums().text_color(ink))
-            .child(round_button(|| IconGlyph::Close, control(2), ink).on_press(close));
+            .child(typeset(text(move || count(at.get())).number_of_lines(1), text::LABEL).tabular_nums().text_color(ink))
+            .child(named(move || control(2).get(), move || round_button(|| IconGlyph::Close, control(2), ink).on_press(close)));
         let room = signal((0.0_f32, 0.0_f32));
         let picture = dynamic(move || {
             let i = at.get();
@@ -187,16 +187,21 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                 .style_when(move || forward, |s| s.right(space::S4))
                 .style_when(move || !forward, |s| s.left(space::S4))
                 .pointer_events(PointerEvents::BoxNone)
-                .child(round_button(move || glyph, control(usize::from(forward)), ink).disabled(end).on_press(move || if forward { on() } else { back() }))
+                .child(named(
+                    move || control(usize::from(forward)).get(),
+                    move || round_button(move || glyph, control(usize::from(forward)), ink).disabled(end).on_press(move || if forward { on() } else { back() }),
+                ))
         };
         let beside = move || size::CONTROL + space::S4 * 2.0;
         let stage = view()
             .relative()
             .flex_1()
+            .min_h(space::S0)
             .pointer_events(PointerEvents::BoxNone)
             .child(
                 view()
                     .flex_1()
+                    .min_h(space::S0)
                     .mx(beside)
                     .items_center()
                     .justify_center()
@@ -217,7 +222,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             });
             state_transition(nsh_base::button())
                 .element_ref(&this)
-                .accessibility_label(move || Some(caption(i)))
+                .accessibility_label(move || Some(Some(caption(i)).filter(|c| !c.is_empty()).unwrap_or_else(|| count(i))))
                 .selected(here)
                 .on_press(move || go(Some(i)))
                 .size(touch_height(size::CONTROL_LARGE))

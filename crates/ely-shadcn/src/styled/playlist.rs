@@ -65,9 +65,9 @@ pub enum PlaylistEvent {
 const REST: [f32; 3] = [0.5, 0.9, 0.7];
 const BEAT: [f32; 4] = [0.3, 1.0, 0.5, 0.3];
 
-/// `h:mm:ss`, `m:ss` or `ss` as seconds; what is not a number counts as 0.
+/// `h:mm:ss`, `m:ss` or `ss` as seconds; what is not a number of them counts as 0.
 fn seconds(length: &str) -> f64 {
-    length.split(':').fold(0.0, |sum, part| sum * 60.0 + part.trim().parse::<f64>().unwrap_or(0.0))
+    length.split(':').fold(0.0, |sum, part| sum * 60.0 + part.trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0).unwrap_or(0.0))
 }
 
 /// The bars beside the current track.
@@ -114,7 +114,7 @@ pub fn Playlist(props: PlaylistProps, cx: Scope<PlaylistEvent>) -> impl IntoElem
             view().relative().w_full().items_center().child(number).child(glyph).into_element()
         });
         let button = nsh_base::button()
-            .accessibility_label(move || Some(if here() { SharedString::from(format!("{}, {}", title(), props.current_label.get())) } else { title() }))
+            .accessibility_label(move || Some(if here() && !props.current_label.with(|l| l.is_empty()) { SharedString::from(format!("{}, {}", title(), props.current_label.get())) } else { title() }))
             .accessibility_state(move || AccessibilityState { current: here().then_some(AccessibilityCurrent::True), ..AccessibilityState::default() })
             .on_press(move || {
                 chosen.set(i);
@@ -138,4 +138,16 @@ pub fn Playlist(props: PlaylistProps, cx: Scope<PlaylistEvent>) -> impl IntoElem
     };
     let rows = dynamic(move || view().role(AccessibilityRole::List).label(props.label).gap(move || if card() { space::S2 } else { space::S0_5 }).children((0..count.get()).map(row)));
     view().w_full().gap(space::S3).child(head).child(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seconds;
+
+    #[test]
+    fn a_length_is_a_number_of_seconds() {
+        for (length, found) in [("1:02:03", 3723.0), ("3:05", 185.0), ("42", 42.0), ("", 0.0), ("inf", 0.0), ("NaN", 0.0), ("-3:05", 5.0), ("live", 0.0)] {
+            assert_eq!(seconds(length), found, "{length}");
+        }
+    }
 }

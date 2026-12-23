@@ -134,9 +134,10 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
         .child(typeset(text(props.time).number_of_lines(1), text::CAPTION).line_height(text::BODY.line_height).tabular_nums().text_color(color::muted_foreground));
     let body = dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground)));
     let actions = dynamic(move || {
-        let labels = props.actions.get();
+        // Each keeps the index the app gave it, whatever is empty before it.
+        let labels: Vec<_> = props.actions.get().into_iter().take(ACTIONS).enumerate().filter(|(_, label)| !label.is_empty()).collect();
         (!labels.is_empty()).then(|| {
-            view().flex_row().flex_wrap().gap(space::S2).pt(space::S2).children(labels.into_iter().take(ACTIONS).enumerate().map(|(i, label)| {
+            view().flex_row().flex_wrap().gap(space::S2).pt(space::S2).children(labels.into_iter().map(|(i, label)| {
                 button()
                     .label(label)
                     .variant(if i == 0 { ButtonVariant::Default } else { ButtonVariant::Outline })

@@ -10,7 +10,7 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        scrubber::{ground, played, rail, thumb, thumb_states},
+        scrubber::{ground, played, rail, thumb, thumb_states, within},
         look::named,
         text::typeset,
     },
@@ -78,7 +78,7 @@ fn length(size: Size) -> Points {
 /// Arrows move the level by a hundredth; the readout is the level that is heard, 0% while muted.
 #[component]
 pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -> impl IntoElement {
-    let level = linked_signal(move || props.value.get().clamp(0.0, 1.0));
+    let level = linked_signal(move || within(props.value.get(), 0.0, 1.0, 0.0));
     let muted = signal(false);
     let heard = move || if muted.get() { 0.0 } else { level.get() };
     let word = move || if muted.get() { props.unmute.get() } else { props.mute.get() };

@@ -8,6 +8,7 @@ use crate::{
         button::button,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
+        look::named,
         text::typeset,
     },
     tokens::{color, size, space, stroke, text},
@@ -73,7 +74,10 @@ pub fn FullscreenModal(props: FullscreenModalProps, cx: Scope<FullscreenModalEve
                 .border_b(stroke::BORDER)
                 .border_color(color::border)
                 // The glyph, not its button, stands as far from the edge as the action.
-                .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).ml(-space::S2).on_press(move || cx.emit(FullscreenModalEvent::Close)))
+                .child(named(
+                    move || props.close.get(),
+                    move || icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).ml(-space::S2).on_press(move || cx.emit(FullscreenModalEvent::Close)),
+                ))
                 .child(typeset(text(props.title).number_of_lines(1), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
                 .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).size(Size::Small).on_press(move || cx.emit(FullscreenModalEvent::Action)))));
             let content = view()

@@ -56,15 +56,25 @@ pub enum ScrubberEvent {
     Seek(f64),
 }
 
-/// `seconds` as minutes:seconds, hours in front past the hour.
+/// `value` held between `least` and `most`; what is not a number is `otherwise`.
+pub(crate) fn within(value: f64, least: f64, most: f64, otherwise: f64) -> f64 {
+    if value.is_nan() { otherwise } else { value.clamp(least, most) }
+}
+
+/// `seconds` as minutes:seconds, hours in front past the hour; no time at all is 0.
 pub(crate) fn clock(seconds: f64) -> String {
-    let s = seconds.max(0.0).round() as u64;
+    let s = if seconds.is_finite() { seconds.max(0.0).round() as u64 } else { 0 };
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) }
 }
 
-/// The whole seconds played at `at` of `length`, and those left: they change together and add up to the length.
+/// The whole seconds played at `at` of `length`, and those left: they change together and add up to the length, where it is known.
 pub(crate) fn elapsed_and_left(at: f64, length: f64) -> (f64, f64) {
-    let played = at.max(0.0).floor();
+    let known = length.is_finite() && length > 0.0;
+    let at = within(at, 0.0, if known { length } else { f64::MAX }, 0.0);
+    let played = at.floor();
+    if !known {
+        return (played, 0.0);
+    }
     (played, if at >= length { 0.0 } else { length.ceil() - played })
 }
 
@@ -101,10 +111,10 @@ pub(crate) fn ground() -> View {
 /// Arrows step a second, Home and End jump to the ends; the time shows over the thumb while it is dragged.
 #[component]
 pub fn Scrubber(props: ScrubberProps, cx: Scope<ScrubberEvent>) -> impl IntoElement {
-    let at = linked_signal(move || props.value.get());
+    let at = linked_signal(move || within(props.value.get(), 0.0, f64::MAX, 0.0));
     let dragging = signal(false);
-    let length = move || props.duration.get().max(0.0);
-    let share = move |seconds: f64| if length() > 0.0 { (seconds / length()).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    let length = move || Some(props.duration.get()).filter(|d| d.is_finite()).unwrap_or(0.0).max(0.0);
+    let share = move |seconds: f64| if length() > 0.0 { within(seconds / length(), 0.0, 1.0, 0.0) as f32 } else { 0.0 };
     let cut = move || props.variant.get() == ScrubberVariant::Chapters && length() > 0.0;
     let loaded = animated_value(untracked(|| share(props.buffered.get())));
     effect(move || animate(&loaded, share(props.buffered.get()), motion::SLOW, motion::OUT));
@@ -181,4 +191,41 @@ pub fn Scrubber(props: ScrubberProps, cx: Scope<ScrubberEvent>) -> impl IntoElem
                 .child(track)
                 .child(time(text(move || SharedString::from(format!("-{}", clock(times().1)))))),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ODD: [f64; 9] = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, -0.0, 0.4, 59.6, 3600.0, 1e300];
+
+    #[test]
+    fn a_share_is_always_a_share() {
+        for value in ODD {
+            assert!((0.0..=1.0).contains(&within(value, 0.0, 1.0, 0.0)), "{value}");
+        }
+    }
+
+    #[test]
+    fn no_time_reads_as_zero() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -5.0] {
+            assert_eq!(clock(value), "00:00", "{value}");
+        }
+        assert_eq!(clock(3661.0), "1:01:01");
+    }
+
+    #[test]
+    fn played_and_left_add_up() {
+        for at in ODD {
+            for length in ODD {
+                let (played, left) = elapsed_and_left(at, length);
+                assert!(played.is_finite() && played >= 0.0 && left.is_finite() && left >= 0.0, "{at} of {length}: {played}, {left}");
+                if length.is_finite() && length > 0.0 {
+                    assert!(played <= length && played + left <= length.ceil(), "{at} of {length}: {played}, {left}");
+                }
+            }
+        }
+        assert_eq!(elapsed_and_left(90.0, 60.0), (60.0, 0.0));
+        assert_eq!(elapsed_and_left(12.5, 60.0), (12.0, 48.0));
+    }
 }

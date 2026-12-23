@@ -10,6 +10,7 @@ use crate::{
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
         look::ringed,
+        scrubber::within,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -63,7 +64,7 @@ const EDGE: f64 = 0.05;
 /// The divider follows a drag; the arrow keys move it by a hundredth.
 #[component]
 pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> impl IntoElement {
-    let split = linked_signal(move || props.value.get().clamp(0.0, 1.0));
+    let split = linked_signal(move || within(props.value.get(), 0.0, 1.0, 0.0));
     let wide = signal(0.0_f32);
     let fade = move || props.variant.get() == ImageCompareVariant::Fade;
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());

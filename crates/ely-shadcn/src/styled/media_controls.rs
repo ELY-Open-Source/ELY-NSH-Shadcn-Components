@@ -10,7 +10,7 @@ use crate::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
-        scrubber::scrubber,
+        scrubber::{scrubber, within},
         look::named,
         text::typeset,
     },
@@ -69,7 +69,7 @@ pub enum MediaControlsEvent {
 const SKIP: f64 = 10.0;
 
 /// Under this width the timeline stands over the buttons.
-const NARROW: f32 = space::S16.0 * 7.0;
+pub(crate) const NARROW: f32 = space::S16.0 * 7.0;
 
 /// How small the play glyph is as it changes.
 const AWAY: f32 = 0.6;
@@ -98,7 +98,7 @@ pub(crate) fn play_button(playing: impl Fn() -> bool + Copy + 'static, name: imp
 #[component]
 pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -> impl IntoElement {
     let playing = linked_signal(move || props.playing.get());
-    let at = linked_signal(move || props.at.get());
+    let at = linked_signal(move || within(props.at.get(), 0.0, f64::MAX, 0.0));
     let narrow = signal(!is_desktop());
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let seek = move |to: f64| {

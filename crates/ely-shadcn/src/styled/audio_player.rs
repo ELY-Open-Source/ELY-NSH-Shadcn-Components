@@ -15,7 +15,7 @@ use crate::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look,
+        look::{self, named},
         media_controls::play_button,
         scrubber::{clock, elapsed_and_left, scrubber, thumb_states},
         text::typeset,
@@ -257,7 +257,12 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
     };
     let title = move |style: TypeStyle| typeset(text(props.title).number_of_lines(1), style).text_color(color::card_foreground);
     let card = move || {
-        let step = move |glyph: IconGlyph, label: usize, event: AudioPlayerEvent| icon_button().glyph(glyph).label(labeled(label)).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(event.clone()));
+        let step = move |glyph: IconGlyph, label: usize, event: AudioPlayerEvent| {
+            named(move || name(label), move || {
+                let event = event.clone();
+                icon_button().glyph(glyph).label(labeled(label)).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(event.clone()))
+            })
+        };
         let head = view()
             .gap(space::S0_5)
             .child(title(text::TITLE))
@@ -274,9 +279,9 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
             .items_center()
             .gap(space::S2)
             .child(step(IconGlyph::Previous, 2, AudioPlayerEvent::Previous))
-            .child(play())
+            .child(named(move || name(usize::from(deck.playing.get())), play))
             .child(step(IconGlyph::Next, 3, AudioPlayerEvent::Next));
-        let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons).child(view().flex_1().items_end().child(repeat()));
+        let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons).child(view().flex_1().items_end().child(named(move || name(if deck.repeats.get() { 7 } else { 8 }), repeat)));
         look::card(view()).w_full().gap(space::S4).p(space::S6).child(head).child(wave).child(foot)
     };
     let strip = move || {
@@ -288,7 +293,7 @@ pub fn AudioPlayer(props: AudioPlayerProps, cx: Scope<AudioPlayerEvent>) -> impl
             .gap(space::S4)
             .px(space::S4)
             .py(space::S3)
-            .child(play())
+            .child(named(move || name(usize::from(deck.playing.get())), play))
             .child(view().flex_1().gap(space::S1).child(title(text::LABEL)).child(wave))
             .child(dynamic(move || drawn.get().then(|| time(false))))
     };

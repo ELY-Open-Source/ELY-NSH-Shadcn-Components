@@ -7,6 +7,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         button::{ButtonVariant, button, face, height},
+        look::named,
         popover::Side,
         text::typeset,
     },
@@ -109,12 +110,12 @@ pub fn Coachmark(props: CoachmarkProps, cx: Scope<CoachmarkEvent>) -> impl IntoE
         .child(typeset(text(props.title), text::LABEL).role(AccessibilityRole::Header).text_color(move || colors(primary()).1))
         .child(typeset(text(props.body), text::BODY).text_color(move || colors(primary()).2))
         .child(
-            view().flex_row().justify_end().pt(space::S2).child(
+            view().flex_row().justify_end().pt(space::S2).child(named(move || props.dismiss.get(), move || {
                 button().label(props.dismiss).variant(move || if primary() { ButtonVariant::Secondary } else { ButtonVariant::Default }).size(Size::Small).on_press(move || {
                     done.set(true);
                     cx.emit(CoachmarkEvent::Dismiss);
-                }),
-            ),
+                })
+            })),
         );
     nsh_base::popover()
         .open(move || Some(shown.get() && !done.get()))

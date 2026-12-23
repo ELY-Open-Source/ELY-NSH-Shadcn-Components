@@ -10,7 +10,7 @@ use crate::{
         badge::badge,
         button::{ButtonVariant, button, face},
         icon::{IconGlyph, icon},
-        look,
+        look::{self, named},
         notification::{NotificationVariant, notification},
         popover::Side,
         text::typeset,
@@ -105,9 +105,11 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .pr(space::S2)
             .py(space::S2)
             .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(color::foreground))
-            .child(button().label(action(0)).variant(ButtonVariant::Ghost).size(Size::Small).disabled(move || unread.get() == 0).on_press(move || {
-                read.set(ids.get_untracked());
-                cx.emit(NotificationCenterEvent::MarkAll);
+            .child(named(move || action(0).get(), move || {
+                button().label(action(0)).variant(ButtonVariant::Ghost).size(Size::Small).disabled(move || unread.get() == 0).on_press(move || {
+                    read.set(ids.get_untracked());
+                    cx.emit(NotificationCenterEvent::MarkAll);
+                })
             }));
         let row = move |item: ReadSignal<Vec<SharedString>>, index: ReadSignal<usize>| {
             let part = move |i: usize| Prop::bind(move || item.with(|item| item.get(i).cloned().unwrap_or_default()));
@@ -133,7 +135,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
                     .child(view().role(AccessibilityRole::List).label(props.label).child(each(kept, |item: &Vec<SharedString>| id(item), row)))
                     .child(when(move || kept.with(Vec::is_empty), nothing)),
             )
-            .child(when(move || !kept.with(Vec::is_empty), foot))
+            .child(when(move || !kept.with(Vec::is_empty) && !action(1).get().is_empty(), foot))
     };
     let bell = move || {
         let (pop, before) = (animated_value(1.0), stored(unread.get_untracked()));

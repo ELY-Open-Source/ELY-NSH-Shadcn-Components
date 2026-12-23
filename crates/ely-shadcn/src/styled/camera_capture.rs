@@ -9,7 +9,7 @@ use crate::{
         alert_dialog::compact,
         icon::{IconGlyph, icon},
         lightbox::round_button,
-        look::{dimmed, ringed},
+        look::{dimmed, named, ringed},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
@@ -70,7 +70,7 @@ const WIDE: f32 = 4.0 / 3.0;
 /// The side of the square that shows where it focuses, how large it starts and how strong the lines over the picture are.
 const TARGET: Points = space::S16;
 const START: f32 = 1.4;
-const FAINT: f32 = 0.3;
+const FAINT: f32 = opacity::LOW;
 
 /// The side of the window for a code.
 const WINDOW: Points = px(2.5 * space::S16.0);
@@ -194,13 +194,13 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .disabled_style(dimmed)
         .child(view().flex_1().rounded(radius::FULL).bg(color::stage_foreground).group_active(|s| s.scale(opacity::HOVER)));
     // Each mode has a shape of its own: struck out, on a fill, and with an A.
-    let mode = dynamic(move || match flash.get() {
+    let mode = move || dynamic(move || match flash.get() {
         0 => Some(view().absolute().w(stroke::LINE).h(space::S6).rounded(radius::FULL).bg(color::stage_foreground).rotate(Radians(-std::f32::consts::FRAC_PI_4)).into_element()),
         1 => None,
         _ => Some(typeset(text("A"), heavy).absolute().top(space::S0_5).right(space::S1_5).into_element()),
     });
     let lit = move || flash.get() == 1;
-    let lamp = round_button(|| IconGlyph::Flash, Prop::bind(move || name([3, 2, 4][flash.get() as usize])), color::stage_foreground)
+    let lamp = move || round_button(|| IconGlyph::Flash, Prop::bind(move || name([3, 2, 4][flash.get() as usize])), color::stage_foreground)
         .bg(move || if lit() { color::stage_foreground() } else { color::overlay() })
         .style_when(lit, |s| s.text_color(color::stage))
         .on_press(move || {
@@ -208,8 +208,8 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
             flash.set(next);
             cx.emit(CameraCaptureEvent::Flash(next));
         })
-        .child(mode);
-    let other = round_button(|| IconGlyph::Turn, Prop::bind(move || name(1)), color::stage_foreground).bg(color::overlay).on_press(move || cx.emit(CameraCaptureEvent::Switch));
+        .child(mode());
+    let other = move || round_button(|| IconGlyph::Turn, Prop::bind(move || name(1)), color::stage_foreground).bg(color::overlay).on_press(move || cx.emit(CameraCaptureEvent::Switch));
     let count = dynamic(move || {
         (shots.get() > 0).then(|| {
             typeset(text(move || shots.get().to_string()), heavy)
@@ -235,9 +235,9 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         .items_center()
         .justify_between()
         .pointer_events(PointerEvents::BoxNone)
-        .child(lamp)
+        .child(named(move || name([3, 2, 4][flash.get() as usize]), lamp))
         .child(state_transition(shutter))
-        .child(other);
+        .child(named(move || name(1), other));
     let picture = view()
         .relative()
         .w_full()

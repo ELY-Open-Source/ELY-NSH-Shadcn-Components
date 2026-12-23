@@ -9,7 +9,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, button, face, height},
         coachmark::colors,
-        look::ringed,
+        look::{named, ringed},
         popover::Side,
         text::typeset,
     },
@@ -113,8 +113,8 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
                 .items_center()
                 .gap(space::S2)
                 .pt(space::S2)
-                .child(view().flex_1().items_start().child(dynamic(move || (!last()).then(|| quiet(pick(props.keys, 2)).ml(-space::S3).on_press(move || leave(TourEvent::Skip))))))
-                .child((i > 0).then(|| quiet(pick(props.keys, 0)).on_press(move || go(i - 1))))
+                .child(view().flex_1().items_start().child(named(move || if last() { SharedString::default() } else { pick(props.keys, 2).get() }, move || quiet(pick(props.keys, 2)).ml(-space::S3).on_press(move || leave(TourEvent::Skip)))))
+                .child((i > 0).then(|| named(move || pick(props.keys, 0).get(), move || quiet(pick(props.keys, 0)).on_press(move || go(i - 1)))))
                 .child(
                     button()
                         .element_ref(&next)

@@ -23,3 +23,16 @@ fn it_works() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:clear"), "{:?}", app.screen().texts());
 }
+
+/// Two items with the same words both show.
+#[component]
+fn Twins() -> impl IntoElement {
+    let item = || vec![SharedString::from("rail fault"), "rail dipped".into(), "1m".into()];
+    view().child(notification_center().label("alerts").open("{n} unread").title("inbox").empty("nothing here").items(vec![item(), item()]).variant(NotificationCenterVariant::Inline))
+}
+
+#[test]
+fn two_items_with_the_same_words_both_show() {
+    let (app, _) = start::<Twins>();
+    assert_eq!(app.screen().texts().iter().filter(|t| t.contains("rail dipped")).count(), 2, "{:?}", app.screen().texts());
+}

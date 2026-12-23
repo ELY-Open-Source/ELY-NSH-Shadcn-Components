@@ -10,7 +10,8 @@ use crate::{
     styled::{
         icon::IconGlyph,
         lightbox::round_button,
-        media_controls::{MediaControlsVariant, media_controls},
+        look::named,
+        media_controls::{MediaControlsVariant, NARROW, media_controls},
         spinner::spinner,
         text::typeset,
     },
@@ -76,13 +77,17 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
     let (small, large, root) = (element_ref(), element_ref(), element_ref());
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let theater = move || props.variant.get() == VideoPlayerVariant::Theater;
-    let shown = animated_value(1.0);
+    let (shown, awake) = (animated_value(1.0), signal(true));
+    // What has faded takes no press: that press only brings it back.
+    let reach = move || if awake.get() { PointerEvents::Auto } else { PointerEvents::None };
     let wake = move || {
+        awake.set(true);
         animate(&shown, 1.0, motion::FAST, motion::OUT);
         let this = pokes.get().wrapping_add(1);
         pokes.replace(this);
         set_timeout(Duration::from_millis(IDLE as u64), move || {
             if pokes.get() == this && !paused.get_untracked() && !untracked(screen_reader) {
+                awake.set(false);
                 animate(&shown, 0.0, motion::SLOW, motion::OUT);
             }
         });
@@ -90,6 +95,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
     // A platform may keep faded buttons from a screen reader, so they stay while one runs.
     effect(move || {
         if paused.get() || screen_reader() {
+            awake.set(true);
             animate(&shown, 1.0, motion::FAST, motion::OUT);
         }
     });
@@ -110,11 +116,19 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
         let current = props.times.with(|t| t.iter().rposition(|start| *start <= at.get()));
         current.and_then(|i| props.cues.with(|c| c.get(i).cloned())).filter(|c| captions.get() && !c.is_empty())
     });
+    // Controls in two rows would cover a small picture and the buttons in its corner, so they stand under it; only a full screen has the height.
+    let room = signal(if is_desktop() { f32::MAX } else { 0.0 });
+    let under = move |fullscreen: bool| !fullscreen && room.get() < NARROW + space::S3.0 * 2.0;
     let plate = |words: Text, style: TypeStyle| typeset(words, style).px(space::S2).py(space::S1).rounded(radius::MD).bg(color::overlay).text_color(color::stage_foreground);
     let heavy = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
     let stage = move |fullscreen: bool| {
         let foot = animated_value(0.0);
-        let sound = round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(move || name(if muted.get() { 7 } else { 6 })), color::stage_foreground)
+        effect(move || {
+            if under(fullscreen) {
+                foot.set(0.0);
+            }
+        });
+        let sound = move || round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(move || name(if muted.get() { 7 } else { 6 })), color::stage_foreground)
             .bg(color::overlay)
             .on_press(move || muted.update(|m| *m = !*m));
         let words = move || {
@@ -122,7 +136,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             let line = view().absolute().bottom(space::S1_5).w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(color::stage_foreground).style_when(move || !captions.get(), |s| s.hidden());
             round_button(|| IconGlyph::Captions, Prop::bind(move || name(if captions.get() { 10 } else { 11 })), color::stage_foreground).bg(color::overlay).on_press(move || captions.update(|c| *c = !*c)).child(line)
         };
-        let screen = round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || name(if fullscreen { 9 } else { 8 })), color::stage_foreground)
+        let screen = move || round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || name(if fullscreen { 9 } else { 8 })), color::stage_foreground)
             .bg(color::overlay)
             .on_press(move || expand(!fullscreen));
         let corner = view()
@@ -132,9 +146,10 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .flex_row()
             .gap(space::S2)
             .bind_opacity(&shown)
-            .child(sound)
-            .child(dynamic(move || (!props.cues.with(Vec::is_empty)).then(words)))
-            .child(screen);
+            .pointer_events(reach)
+            .child(named(move || name(if muted.get() { 7 } else { 6 }), sound))
+            .child(named(move || if props.cues.with(Vec::is_empty) { SharedString::default() } else { name(if captions.get() { 10 } else { 11 }) }, words))
+            .child(named(move || name(if fullscreen { 9 } else { 8 }), screen));
         let title = dynamic(move || {
             (!props.title.with(|t| t.is_empty())).then(|| {
                 view().absolute().top(space::S3).left(space::S3).right(relative(0.5)).items_start().bind_opacity(&shown).pointer_events(PointerEvents::None).child(plate(text(props.title).number_of_lines(1), heavy))
@@ -167,13 +182,13 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .pointer_events(PointerEvents::None)
             .bind_transform(TransformKind::TranslateY, &foot.mul(&shown).mul(-1.0))
             .child(dynamic(move || cue.get().map(|line| plate(text(line), text::BODY).text_center())));
-        let controls = media_controls()
+        let controls = move |variant: MediaControlsVariant| media_controls()
             .label(props.title)
             .playing(Prop::bind(move || !paused.get()))
             .at(at)
             .duration(length)
             .labels(Prop::bind(move || (0..6).map(name).collect::<Vec<_>>()))
-            .variant(MediaControlsVariant::Float)
+            .variant(variant)
             .on_play(move |playing: &bool| {
                 paused.set(!*playing);
                 wake();
@@ -206,10 +221,22 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .on_buffer(move |now: &bool| waiting.set(*now))
             .on_end(move || paused.set(true))
             .on_error(move |message: &str| log::warn!(target: "ely::video", "the video failed: {message}"));
-        view()
+        let over = move || {
+            view()
+                .absolute()
+                .left(space::S3)
+                .right(space::S3)
+                .bottom(space::S3)
+                .bind_opacity(&shown)
+                .pointer_events(reach)
+                .on_layout(move |frame: &Bounds<Points>| foot.set((frame.size.height + space::S1).0))
+                .child(controls(MediaControlsVariant::Float))
+        };
+        let scene = view()
             .relative()
             .w_full()
             .overflow_hidden()
+            .rounded(move || if theater() || fullscreen { radius::NONE } else { radius::XL })
             .bg(color::stage)
             .style_with(move |s| match (fullscreen, theater()) {
                 (true, _) => s.flex_1(),
@@ -227,16 +254,12 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
             .child(wait)
             .child(caption)
             .child(corner)
-            .child(
-                view()
-                    .absolute()
-                    .left(space::S3)
-                    .right(space::S3)
-                    .bottom(space::S3)
-                    .bind_opacity(&shown)
-                    .on_layout(move |frame: &Bounds<Points>| foot.set((frame.size.height + space::S1).0))
-                    .child(controls),
-            )
+            .child(when(move || !under(fullscreen), over));
+        view()
+            .w_full()
+            .style_when(move || fullscreen, |s| s.flex_1())
+            .child(scene)
+            .child(when(move || under(fullscreen), move || view().pt(space::S2).child(controls(MediaControlsVariant::Default))))
     };
     let screen = move || {
         nsh_base::dialog()
@@ -249,8 +272,7 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
     view()
         .element_ref(&root)
         .w_full()
-        .overflow_hidden()
-        .rounded(move || if theater() { radius::NONE } else { radius::XL })
+        .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0))
         .child(stage(false))
         .child(when(full, screen))
 }

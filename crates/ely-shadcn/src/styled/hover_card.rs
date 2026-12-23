@@ -49,6 +49,9 @@ pub enum HoverCardEvent {
     Press,
 }
 
+/// The most figures.
+const FIGURES: usize = 3;
+
 /// The first letters of the first two words of `name`.
 fn initials(name: &str) -> String {
     name.split(|c: char| !c.is_alphanumeric()).filter_map(|word| word.chars().next()).take(2).collect()
@@ -76,7 +79,7 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
         .flex_row()
         .items_center()
         .gap(space::S3)
-        .child(
+        .child(when(move || props.title.with(|t| !initials(t).is_empty()), move || {
             view()
                 .size(size::CONTROL_LARGE)
                 .items_center()
@@ -84,13 +87,13 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
                 .rounded(radius::FULL)
                 .bg(color::muted)
                 .accessibility_elements_hidden(true)
-                .child(typeset(text(move || SharedString::from(props.title.with(|t| initials(t)))), text::LABEL).text_color(color::muted_foreground)),
-        )
+                .child(typeset(text(move || SharedString::from(props.title.with(|t| initials(t)))), text::LABEL).text_color(color::muted_foreground))
+        }))
         .child(view().flex_1().child(typeset(text(props.title).number_of_lines(1), text::LABEL)).child(line(props.subtitle, true)));
     let figures = dynamic(move || {
         let figures = props.values.get();
         (!compact() && !figures.is_empty()).then(|| {
-            view().flex_row().gap(space::S4).children(figures.into_iter().enumerate().map(|(i, value)| {
+            view().flex_row().gap(space::S4).children(figures.into_iter().take(FIGURES).enumerate().map(|(i, value)| {
                 let label = move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
                 view()
                     .flex_1()
