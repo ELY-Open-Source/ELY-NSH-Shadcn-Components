@@ -61,6 +61,8 @@ function gallery(): Plugin {
 
 export default defineConfig({
   root: HERE,
+  // A file that is not there is answered with 404, as the host does, and not with the page.
+  appType: "mpa",
   plugins: [page(), early(), gallery()],
   build: { outDir: "../dist", emptyOutDir: true, target: "es2024", assetsInlineLimit: 0, rolldownOptions: { input: [join(HERE, "index.html"), join(HERE, "404.html")] } },
   worker: { format: "es" },

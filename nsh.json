@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "build": 1,
   "rust": ["crates/ely-shadcn"],
+  "features": ["emoji-picker"],
   "theme": "crates/ely-shadcn/themes/neutral.json",
   "icon": "gallery/icon.png",
   "capabilities": { "host": ["stage", "home", "report"], "openUrl": { "schemes": ["https"] }, "clipboard": true, "picker": true },

@@ -55,6 +55,7 @@
 | P5 | 画面没有变化时追踪器停工，有变化就继续 | 端到端 `the light rests once nothing changes…` |
 | P6 | 文字先画出来，再准备绘制 | 端到端 `the words are painted before anything is set up to draw` |
 | P7 | 终章相邻的光束相隔 1° | 端到端 `the beams of the finale stand a degree apart…`，手机与桌面两种比例 |
+| P8 | 组件在网页上要取的数据随包发布 | 端到端 `every component opens…`：任何请求失败都算错误，预览服务对不存在的文件返回 404 |
 
 ## 找到的反例
 
@@ -73,6 +74,7 @@
 | P4 | wasm 加载失败、中途报错或画布丢失，页面收不到 | 首屏没有光，也不换版本 | Worker 里的拒绝重新抛出，页面监听 `error`、`webglcontextlost`、`webglcontextrestored` |
 | P5 | 画面静止时追踪器仍满速运行 | 首屏静止 12 秒后，页面占 1.51 核，图形进程 0.19 核 | 240 帧没有变化就停工。现为 0.07 与 0.01 核 |
 | P6 | 脚本先建 WebGL，再画文字 | 首次绘制前阻塞 86 ms，本机首次绘制 156 ms | 浏览器报告首次内容绘制后才运行脚本。现为 0 ms 与 104 ms |
+| P8 | 网页版的表情数据没有发布 | 线上 EmojiPicker 是空的，一个表情也没有 | 打包工具看不到 Rust 代码用了哪些部分。`nsh.json` 的 `features` 写明 `emoji-picker` |
 
 ## 已知误差
 

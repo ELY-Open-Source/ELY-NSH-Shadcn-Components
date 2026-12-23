@@ -48,7 +48,7 @@ const unlit = (page: Page) => page.evaluate(() => document.documentElement.class
 async function rest(page: Page) {
   let before = -1;
   const silent = async () => before === (before = await answers(page));
-  await expect.poll(silent, { intervals: [1000], timeout: 90_000 }).toBe(true);
+  await expect.poll(silent, { intervals: [1000], timeout: 180_000 }).toBe(true);
   return before;
 }
 
@@ -61,6 +61,8 @@ test("the words are painted before anything is set up to draw", async ({ page })
 });
 
 test("the light rests once nothing changes, and wakes when something does", async ({ page }) => {
+  // Without a graphics card its last frames take minutes.
+  test.setTimeout(480_000);
   await open(page);
   await expect.poll(() => answers(page)).toBeGreaterThan(0);
   const still = await rest(page);

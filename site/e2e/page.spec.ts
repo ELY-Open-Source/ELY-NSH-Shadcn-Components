@@ -1,0 +1,103 @@
+import { expect, type Page, test } from "@playwright/test";
+import components from "../../manifest.json" with { type: "json" };
+
+/** The points of scrolling from one component of the ring to the next, and the share of a plate below its component. */
+const STEP = 14;
+const STRIP = 0.1;
+const SCREENS = [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 390, height: 844 },
+];
+
+/** Opens the page and answers with the errors it runs into. */
+async function open(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("#scheme")).toBeVisible();
+  return errors;
+}
+
+/** Scrolls through the whole page, a screen at a time, so that every part of it starts. */
+async function pass(page: Page) {
+  for (;;) {
+    const more = await page.evaluate(() => {
+      const before = scrollY;
+      scrollBy({ top: innerHeight, behavior: "instant" });
+      return scrollY > before;
+    });
+    await page.waitForTimeout(120);
+    if (!more) return;
+  }
+}
+
+for (const viewport of SCREENS) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the page is whole at ${viewport.width} by ${viewport.height}, ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme });
+      const errors = await open(page);
+      await pass(page);
+      for (const heading of await page.getByRole("heading", { level: 2 }).all()) await expect(heading).not.toBeEmpty();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "points past the side").toBeLessThanOrEqual(0);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test("with less motion the page stands still and is whole", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const errors = await open(page);
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, 500);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.documentElement.classList.contains("lenis"))).toBe(false);
+  await pass(page);
+  expect(errors).toEqual([]);
+});
+
+test("the wheel moves the page smoothly", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "wheel events differ between engines");
+  await open(page);
+  await page.mouse.move(640, 400);
+  const places = page.evaluate(
+    () =>
+      new Promise<number[]>((done) => {
+        const seen: number[] = [];
+        const start = performance.now();
+        requestAnimationFrame(function look() {
+          if (seen.at(-1) !== scrollY) seen.push(scrollY);
+          if (performance.now() - start < 2500) requestAnimationFrame(look);
+          else done(seen);
+        });
+      }),
+  );
+  await page.mouse.wheel(0, 600);
+  const seen = await places;
+  expect(seen.length, `${seen}`).toBeGreaterThan(8);
+  expect(seen).toEqual(seen.toSorted((a, b) => a - b));
+});
+
+test("a component on the ring is alive: a switch is thrown where it is seen", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "the other engines lay the component over the scene");
+  const errors = await open(page);
+  const index = components.findIndex(({ name }) => name === "Switch");
+  await page.evaluate(([index, step]) => scrollTo({ top: document.querySelector("#spectrum")!.getBoundingClientRect().top + scrollY + index * step, behavior: "instant" }), [index, STEP]);
+  await expect(page.locator("#spectrum [role=slider]")).toHaveAttribute("aria-valuenow", String(index + 1));
+  const slot = (await page.locator("#spectrum .slot").boundingBox())!;
+  // The ring holds still under the pointer.
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height * 0.9);
+  const frame = page.locator("#space iframe, #over iframe").first();
+  await expect.poll(() => frame.evaluate((frame: HTMLIFrameElement) => !frame.inert)).toBe(true);
+  await page.waitForTimeout(1200);
+  const thrown = () => frame.evaluate((frame: HTMLIFrameElement) => frame.contentDocument!.querySelector("[role=switch]")?.getAttribute("aria-checked"));
+  const before = await thrown();
+  const at = await frame.evaluate((frame: HTMLIFrameElement) => {
+    const { left, top, width, height } = frame.contentDocument!.querySelector("[role=switch]")!.getBoundingClientRect();
+    return { x: (left + width / 2) / frame.clientWidth, y: (top + height / 2) / frame.clientHeight };
+  });
+  await page.mouse.click(slot.x + at.x * slot.width, slot.y + at.y * slot.height * (1 - STRIP));
+  await expect.poll(thrown).toBe(before === "true" ? "false" : "true");
+  expect(errors).toEqual([]);
+});
