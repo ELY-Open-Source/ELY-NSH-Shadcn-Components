@@ -101,6 +101,10 @@ const CHOSEN: f32 = 1.3;
 /// The rows of emoji in view, the last one cut to show that more follow.
 const ROWS: f32 = 4.5;
 
+/// The framework's emoji. Its web runtime asks the page for them, and an app's package has them only when its TSX uses NSH's own picker.
+#[cfg(any(target_arch = "wasm32", test))]
+const EMOJI: &str = include_str!("../../assets/emoji/emoji.tsv");
+
 /// The emoji in a row at `size`.
 fn columns(size: Size) -> f32 {
     match size {
@@ -122,6 +126,11 @@ fn sentence(words: &str) -> String {
 /// A tab scrolls to its group; the arrow keys walk the grid and Return chooses the highlighted emoji.
 #[component]
 pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl IntoElement {
+    #[cfg(target_arch = "wasm32")]
+    {
+        static GIVEN: std::sync::Once = std::sync::Once::new();
+        GIVEN.call_once(|| nsh_core::runtime_data::deliver("emoji", Some(EMOJI.into())));
+    }
     let panel = move || props.variant.get() == EmojiPickerVariant::Panel;
     let name = move |at: usize| props.groups.with(|g| g.get(at).cloned());
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
@@ -257,4 +266,14 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         .on_layout(move |b: &Bounds<Points>| room.set(b.size.width.0))
         .child(caption(text(props.label).number_of_lines(1)))
         .child(picker)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_web_has_the_emoji_of_the_framework() {
+        assert_eq!(EMOJI, nsh_base::EMOJI_DATA);
+    }
 }

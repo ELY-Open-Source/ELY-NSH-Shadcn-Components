@@ -44,6 +44,12 @@ test("every component opens, with something to see and without an error", async 
   expect(broken).toEqual([]);
 });
 
+test("the emoji picker has its emoji", async ({ page }) => {
+  const picker = components.find(({ name }) => name === "EmojiPicker")!;
+  await open(page, `#${picker.number}`);
+  await expect.poll(() => page.getByTestId("demo").getByRole("option").count()).toBeGreaterThan(100);
+});
+
 test("a component shows its code and its props", async ({ page }) => {
   const errors = await open(page, "#0001");
   await expect(page.getByRole("heading", { name: components[0].name, exact: true }).first()).toBeVisible();
