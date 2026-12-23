@@ -1,4 +1,4 @@
-//! 0038 TransferList: checked rows move right with the add key; the remove-all key brings every row back.
+//! 0038 TransferList: checked rows move across with their button, all with the other; a button with nothing to move takes no press; the filter bounds what moves.
 
 use ely_nsh_shadcn::{TransferListWords, transfer_list};
 use nsh_core::prelude::*;
@@ -14,7 +14,7 @@ fn words() -> TransferListWords {
 
 #[component]
 fn Probe() -> impl IntoElement {
-    let value = signal(String::from("none"));
+    let value = signal(String::from("nothing"));
     view()
         .child(transfer_list().items(vec!["mic".into(), "line".into(), "aux".into()]).words(words()).on_change(move |v: &Vec<String>| value.set(v.join(","))))
         .child(text(move || format!("value:{}", value.get())))
@@ -23,14 +23,25 @@ fn Probe() -> impl IntoElement {
 #[test]
 fn checked_rows_move_across() {
     let (mut app, _) = start::<Probe>();
+    assert!(app.press("label:add").is_err(), "nothing is checked, and the button takes a press");
     app.press("label:aux").unwrap();
     app.press("label:mic").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("2/3"), "{:?}", app.screen().texts());
     app.press("label:add").unwrap();
     assert!(app.settle());
-    assert!(app.shows("value:mic,aux"), "{:?}", app.screen().texts());
+    assert!(app.shows("value:mic,aux") && app.shows("0/1") && app.shows("0/2"), "{:?}", app.screen().texts());
     app.press("label:remove all").unwrap();
     assert!(app.settle());
-    assert!(app.shows("value:"));
+    assert!(app.shows("value:") && app.shows("none"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn all_moves_what_the_filter_shows() {
+    let (mut app, _) = start::<Probe>();
+    app.type_text("label:filter", "i").unwrap();
+    assert!(app.settle());
+    app.press("label:add all").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:mic,line"), "{:?}", app.screen().texts());
 }

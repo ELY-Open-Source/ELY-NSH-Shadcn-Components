@@ -1,46 +1,32 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { OtpInput } from "ely/shadcn";
-import { HStack } from "../../ely/aliases";
 import { copy, fill } from "../copy/inputs";
 import { Section } from "../section";
 
-const WINDOW = 120;
-const RESEND = 42;
+const EMAIL = "alex@example.com";
 
-/** m:ss of `seconds`. */
-function clock(seconds: number): string {
-  const s = Math.max(0, seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-/** 0020 OtpInput with its PinInput 0021 variant: type or paste a code; the bar under the cells counts the digits in. */
+/** 0020 OtpInput, with 0021 PinInput as its pin variant. */
 export function Demo() {
-  const verified = signal("");
-  const left = signal(WINDOW);
-  setInterval(() => left.set(left() - 1), 1000);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4 items-start">
-          <OtpInput label={copy.otp.label} onComplete={({ value }) => verified.set(value)} />
-          <HStack>
-            <Text class="text-sm text-muted-foreground">{fill(copy.otp.expires, { time: clock(left()) })}</Text>
-            <Text class="text-sm text-muted-foreground">{fill(copy.otp.resend, { time: clock(left() - (WINDOW - RESEND)) })}</Text>
-          </HStack>
-          <Text class="text-sm text-foreground">{fill(copy.otp.verified, { code: verified() })}</Text>
+        <View class="gap-6">
+          <OtpInput label={copy.otp.label} hint={fill(copy.otp.hint, { email: EMAIL })} />
           <OtpInput label={copy.pin.label} length={4} variant="pin" />
+          <OtpInput label={copy.letters.label} length={8} variant="letters" value="K7QX" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4 items-start">
-          <OtpInput label={copy.pin.label} length={4} size="small" />
-          <OtpInput label={copy.pin.label} length={4} size="large" />
+        <View class="flex-row flex-wrap items-end gap-8">
+          <OtpInput label={copy.size.small} length={4} value="48" size="small" />
+          <OtpInput label={copy.size.default} length={4} value="48" />
+          <OtpInput label={copy.size.large} length={4} value="48" size="large" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <View class="gap-4 items-start">
-          <OtpInput label={copy.otp.label} value="482901" invalid />
-          <OtpInput label={copy.pin.label} length={4} disabled />
+        <View class="gap-6">
+          <OtpInput label={copy.otp.label} value="482901" hint={copy.otp.error} invalid />
+          <OtpInput label={copy.pin.label} length={4} value="4829" variant="pin" disabled />
         </View>
       </Section>
     </View>

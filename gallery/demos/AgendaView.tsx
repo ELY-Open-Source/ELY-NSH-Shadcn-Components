@@ -1,32 +1,46 @@
-import { signal, Text, View } from "nsh";
-import { AgendaView } from "ely/shadcn";
-import { copy, fill } from "../copy/datetime";
+import { View } from "nsh";
+import { AgendaView, type AgendaViewProps } from "ely/shadcn";
+import { copy } from "../copy/datetime";
 import { Section } from "../section";
 
 const WEEKDAYS = copy.calendar.weekdays.split(" | ");
-const MONTHS = copy.calendar.months.split(" | ");
+const MONTHS = copy.calendar.months_short.split(" | ");
 const NAMES = copy.agenda.events.split(" | ").map((event) => event.split(" / "));
-const SLOTS: [number, string, string][] = [[0, "09:00", "10:30"], [0, "14:00", "18:00"], [1, "10:00", "12:00"], [1, "16:00", "16:30"], [3, "11:00", "13:00"], [3, "17:00", "18:00"]];
-const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const EVENTS = SLOTS.map(([day, from, to], i) => [iso(new Date(Date.now() + day * 86_400_000)), from, to, NAMES[i][0], NAMES[i][1]]);
+const TODAY = new Date();
 
-/** 0208 AgendaView: rows slide in one after another; today's lamp breathes beside its tag. */
+/** The ISO date some days from today. */
+function ahead(days: number): string {
+  const date = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+// The date, from, to and the chart color of each event.
+const TIMES = [
+  [ahead(0), "09:30", "09:45", "1"],
+  [ahead(0), "14:00", "15:00", "4"],
+  [ahead(1), "10:00", "10:30", "2"],
+  [ahead(3), "09:00", "09:30", "3"],
+  [ahead(3), "11:00", "12:30", "2"],
+  [ahead(3), "17:00", "17:30", "5"],
+];
+const EVENTS = TIMES.map(([date, from, to, color], i) => [date, from, to, ...NAMES[i], color]);
+
+/** 0208 AgendaView: the coming events, a heading for each day. */
 export function Demo() {
-  const opened = signal("");
-  const agenda = (events: string[][], variant?: "compact") => (
-    <AgendaView label={copy.agenda.label} events={events} weekdays={WEEKDAYS} months={MONTHS} today={copy.agenda.today} empty={copy.agenda.empty} variant={variant} onSelect={({ index }) => opened.set(events[index][3])} />
+  const agenda = (props?: Partial<AgendaViewProps>) => (
+    <AgendaView label={copy.agenda.label} events={EVENTS} weekdays={WEEKDAYS} months={MONTHS} today={copy.agenda.today} empty={copy.agenda.empty} {...props} />
   );
   return (
-    <View class="gap-6 w-full max-w-96">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          {agenda(EVENTS)}
-          <Text class="text-sm text-foreground">{fill(copy.agenda.picked, { title: opened() })}</Text>
-          {agenda(EVENTS, "compact")}
+        <View class="w-full max-w-md gap-6">
+          {agenda()}
+          {agenda({ variant: "compact" })}
         </View>
       </Section>
-      <Section title={copy.sections.states}>{agenda([])}</Section>
+      <Section title={copy.sections.states}>
+        <View class="w-full max-w-md">{agenda({ events: [] })}</View>
+      </Section>
     </View>
   );
 }

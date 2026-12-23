@@ -1,24 +1,83 @@
-//! 0210 Countdown: the time left splits into days, hours, minutes and seconds; a past moment shows the done line.
+//! 0210 Countdown: the time left splits into days, hours, minutes and seconds and follows the clock; at the moment, and after it, the closing words show; numbers too large for the width step down.
 
-use ely_nsh_shadcn::{CountdownVariant, countdown};
-use nsh_core::prelude::*;
+use std::time::{Duration, SystemTime};
 
-use crate::start;
+use ely_nsh_shadcn::{CountdownVariant, Size, countdown, tokens::text::{DISPLAY, STAT}};
+use nsh_core::{prelude::*, time::Clock};
+use nsh_testing::Headless;
+
+use crate::{start, start_on};
+
+fn units() -> Vec<SharedString> {
+    ["days", "hrs", "min", "sec"].map(SharedString::from).to_vec()
+}
 
 #[component]
 fn Probe() -> impl IntoElement {
     let now = nsh_core::time::unix_ms();
-    let units = ["days", "hrs", "min", "sec"].map(|u| SharedString::from(u.to_string())).to_vec();
     view()
-        .child(countdown().label("window").target(now + 90_061_500.0).units(units.clone()))
-        .child(countdown().label("closed").target(now - 1000.0).done("over").variant(CountdownVariant::Inline))
+        .child(countdown().label("window").target(now + 90_061_000.0).units(units()).done("over"))
+        .child(countdown().label("soon").target(now + 2000.0).units(units()).done("begun").variant(CountdownVariant::Inline))
+        .child(countdown().label("closed").target(now - 1000.0).done("ended").variant(CountdownVariant::Inline))
+}
+
+/// What screen readers hear of the countdown called `label`.
+fn heard(app: &Headless, label: &str) -> String {
+    app.screen().accessibility(Some(&format!("label:{label}"))).unwrap().and_then(|node| node.value).map(|text| text.to_string()).unwrap_or_default()
 }
 
 #[test]
-fn the_units_split_and_a_past_moment_is_done() {
-    let (mut app, _) = start::<Probe>();
-    assert!(app.settle(), "the app never settled");
+fn the_units_split_and_a_past_moment_is_over() {
+    let (app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(1_798_000_000)));
     let texts = app.screen().texts().join("|");
-    assert!(texts.contains("01|days") && texts.contains("01|hrs") && texts.contains("01|min"), "{texts}");
-    assert!(app.shows("over"), "{texts}");
+    assert!(texts.contains("days") && texts.contains("sec") && app.shows("ended"), "{texts}");
+    assert_eq!(heard(&app, "window"), "1 days 1 hrs 1 min 1 sec");
+    assert_eq!(heard(&app, "closed"), "ended");
+}
+
+#[test]
+fn it_follows_the_clock_down_to_the_moment() {
+    let (mut app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(1_798_000_000)));
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert!(app.settle());
+    assert_eq!(heard(&app, "window"), "1 days 1 hrs 1 min 0 sec");
+    app.run_for(Duration::from_secs(4)).unwrap();
+    assert!(app.settle());
+    assert!(heard(&app, "window").starts_with("1 days 1 hrs 0 min 5"), "{}", heard(&app, "window"));
+    assert_eq!(heard(&app, "soon"), "begun");
+    assert!(app.shows("begun"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Unset() -> impl IntoElement {
+    view().child(countdown().label("window").units(units()).done("over"))
+}
+
+#[test]
+fn without_a_moment_it_stands_at_zero() {
+    let (app, _) = start::<Unset>();
+    assert!(!app.shows("over"), "{:?}", app.screen().texts());
+    assert_eq!(heard(&app, "window"), "0 days 0 hrs 0 min 0 sec");
+}
+
+#[component]
+fn Hugged() -> impl IntoElement {
+    view().flex_row().child(countdown().label("window").units(units()).size(Size::Large))
+}
+
+#[component]
+fn Narrow() -> impl IntoElement {
+    view().w(px(200.0)).flex_row().child(countdown().label("window").units(units()).size(Size::Large))
+}
+
+/// The height of a digit on the screen.
+fn digit(app: &Headless) -> Points {
+    let nodes = app.screen().layout_nodes();
+    nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == "0")).unwrap().bounds.size.height
+}
+
+#[test]
+fn numbers_too_large_for_the_width_step_down() {
+    assert_eq!(digit(&start::<Hugged>().0), DISPLAY.line_height, "a parent as wide as the numbers shrinks them");
+    assert_eq!(digit(&start::<Narrow>().0), STAT.line_height);
 }

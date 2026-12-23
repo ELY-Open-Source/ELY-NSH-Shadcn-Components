@@ -1,31 +1,30 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { ChipSelect } from "ely/shadcn";
-import { copy, fill } from "../copy/selection";
+import { copy } from "../copy/selection";
 import { Section } from "../section";
 
-const TYPES = copy.chip.items.split(" | ");
-const START = [TYPES[0], TYPES[1]];
+const STATUSES = copy.chip.items.split(" | ");
+const CHOSEN = [STATUSES[0], STATUSES[1]];
 
-/** 0034 ChipSelect: chips latch with a check; the count follows. */
+/** 0034 ChipSelect: filters that turn on and off on their own. */
 export function Demo() {
-  const picked = signal(START.length);
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <ChipSelect label={copy.chip.label} items={TYPES} value={START} onChange={({ value }) => picked.set(value.length)} />
-          <Text class="text-sm text-foreground">{fill(copy.chip.count, { n: picked(), total: TYPES.length })}</Text>
-          <ChipSelect label={copy.chip.label} items={TYPES} value={START} variant="solid" />
+        <View class="gap-6">
+          <ChipSelect label={copy.chip.label} items={STATUSES} value={CHOSEN} />
+          <ChipSelect label={copy.chip.label} items={STATUSES} value={CHOSEN} variant="solid" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <ChipSelect label={copy.chip.label} items={TYPES} value={START} size="small" />
-          <ChipSelect label={copy.chip.label} items={TYPES} value={START} size="large" />
+        <View class="gap-6">
+          <ChipSelect label={copy.size.small} items={STATUSES} value={CHOSEN} size="small" />
+          <ChipSelect label={copy.size.default} items={STATUSES} value={CHOSEN} />
+          <ChipSelect label={copy.size.large} items={STATUSES} value={CHOSEN} size="large" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <ChipSelect label={copy.chip.label} items={TYPES} value={START} disabled />
+        <ChipSelect label={copy.chip.label} items={STATUSES} value={CHOSEN} disabled />
       </Section>
     </View>
   );

@@ -1,22 +1,22 @@
-//! 0200 DatePicker: a date field whose calendar drops from it, a sheet on phones (reference image 3 DROPDOWN, image 9 db grid).
+//! 0200 DatePicker: a box like a select's whose calendar drops from it, a sheet on phones.
 
-use chrono::{NaiveDateTime, NaiveTime};
+use chrono::{Datelike, NaiveDateTime, NaiveTime};
 use nsh_base::{CalendarEntry, DatePickerValue, DateTime, PickedDate, TimePrecision};
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::touch_height,
     motion::state_transition,
     styled::{
-        calendar::{ITEM, cell, day, item},
-        icon::{IconGlyph, IconVariant, icon, side},
-        look::{popup, popup_away, turn},
+        calendar::{band, cell, day, item, month_width, rows},
+        icon::{IconGlyph, IconVariant, icon},
+        look::{popup, popup_away, raised, scrim_style},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
-        time_picker::{SEGMENT, digits, segment, separator},
+        time_picker::{segment, segment_states, segments_height, separator},
     },
-    tokens::{color, space, text},
+    tokens::{color, opacity, radius, shadow, space, stroke, text},
 };
 
 /// The look of a [`DatePicker`]; `single` is the zero value.
@@ -25,7 +25,7 @@ pub enum DatePickerVariant {
     /// One date.
     #[default]
     Single,
-    /// Alias 0201 DateRangePicker: a start and an end, the days between banded.
+    /// Alias 0201 DateRangePicker: a start and an end, a band over the days between.
     Range,
     /// Alias 0203 DateTimePicker: a date and a time of day, set under the month.
     Time,
@@ -34,27 +34,27 @@ pub enum DatePickerVariant {
 /// The props of [`DatePicker`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DatePickerProps {
-    /// The label above the box, shown upper case; screen readers name the field by it.
+    /// The label above the box; screen readers name the box by it.
     pub label: Prop<SharedString>,
     /// The date, `2026-12-09`; `start/end` for a range, `2026-12-09T09:30` with a time.
     #[prop(default)]
     pub value: Prop<SharedString>,
-    /// What screen readers call the previous and next month keys and the clear key, then the time row's label.
+    /// The words, in order: what screen readers call the previous month, next month and clear buttons, the time's label, the placeholder.
     #[prop(default)]
-    pub keys: Prop<Vec<SharedString>>,
+    pub words: Prop<Vec<SharedString>>,
     /// The seven weekday names, Sunday first.
     #[prop(default)]
     pub weekdays: Prop<Vec<SharedString>>,
-    /// The twelve month names, January first.
+    /// The twelve month names, January first; without them the box shows ISO dates.
     #[prop(default)]
     pub months: Prop<Vec<SharedString>>,
-    /// The look.
+    /// What there is to pick.
     #[prop(default)]
     pub variant: Prop<DatePickerVariant>,
-    /// The box height: 32, 24 or 40 pt.
+    /// The box height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No opening; drawn gray with a dashed border.
+    /// No opening.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -65,6 +65,9 @@ pub enum DatePickerEvent {
     /// The value changed, in the shape of `value`; empty once cleared.
     Change(String),
 }
+
+/// What the box shows while it is empty and has no placeholder.
+const BLANK: &str = "YYYY-MM-DD";
 
 /// A date with an optional `THH:MM` time.
 fn moment(text: &str) -> Option<NaiveDateTime> {
@@ -82,96 +85,147 @@ fn parse(value: &str) -> DateTime {
     }
 }
 
-/// A picker value as `parse` reads it, or as the box shows it with `shown`.
-fn format(value: &DateTime, time: bool, shown: bool) -> String {
-    let at = |v: &Option<NaiveDateTime>| match v {
-        Some(v) if time => v.format(if shown { "%Y-%m-%d %H:%M" } else { "%Y-%m-%dT%H:%M" }).to_string(),
-        Some(v) => v.format("%Y-%m-%d").to_string(),
-        None => String::new(),
-    };
+/// A picker value as `parse` reads it, empty without a date.
+fn format(value: &DateTime, time: bool) -> String {
+    let at = |v: &Option<NaiveDateTime>| v.map(|v| v.format(if time { "%Y-%m-%dT%H:%M" } else { "%Y-%m-%d" }).to_string()).unwrap_or_default();
     match value {
         DateTime::Single(v) => at(v),
-        DateTime::Range(a, b) => format!("{}{}{}", at(a), if shown { " – " } else { "/" }, at(b)),
+        DateTime::Range(None, None) => String::new(),
+        DateTime::Range(a, b) => format!("{}/{}", at(a), at(b)),
     }
 }
 
-/// A date picker: the chevron turns as the month drops; picked days fill in ink, a range's middle bands muted.
+/// A picker value as the box shows it, none without a date: `Dec 9, 2026` in the names of `months`, else as an ISO date.
+fn shown(value: &DateTime, time: bool, months: &[SharedString]) -> Option<String> {
+    let at = |v: NaiveDateTime, year: bool| {
+        let (date, comma) = match months.get(v.month0() as usize) {
+            Some(month) if year => (format!("{month} {}, {}", v.day(), v.year()), ","),
+            Some(month) => (format!("{month} {}", v.day()), ","),
+            None => (v.format("%Y-%m-%d").to_string(), ""),
+        };
+        if time { format!("{date}{comma} {}", v.format("%H:%M")) } else { date }
+    };
+    match *value {
+        DateTime::Single(v) => v.map(|v| at(v, true)),
+        DateTime::Range(a, None) => a.map(|a| format!("{} –", at(a, true))),
+        DateTime::Range(None, Some(b)) => Some(format!("– {}", at(b, true))),
+        DateTime::Range(Some(a), Some(b)) => Some(format!("{} – {}", at(a, a.year() != b.year()), at(b, true))),
+    }
+}
+
+/// A press, Return or Space opens the calendar; a day, or a range's second, sets the value and closes it; Delete clears it.
 #[component]
 pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
+    let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let chosen = signal(parse(&props.value.get_untracked()));
-    effect(move || chosen.set(parse(&props.value.get())));
+    // The last value the app gave or heard of, which a range left without its end goes back to.
+    let whole = stored(chosen.get_untracked());
+    effect(move || {
+        chosen.set(parse(&props.value.get()));
+        whole.replace(chosen.get_untracked());
+    });
     let open = signal(false);
-    let key = move |at: usize| props.keys.with(|k| k.get(at).cloned());
+    let word = move |at: usize| props.words.with(|w| w.get(at).filter(|w| !w.is_empty()).cloned());
     let timed = move || variant.get() == DatePickerVariant::Time;
-    let shown = computed(move || format(&chosen.get(), timed(), true));
+    let words = computed(move || props.months.with(|m| shown(&chosen.get(), timed(), m)).map(SharedString::from));
+    let clearable = move || word(2).is_some() && !disabled.get();
+    let lean = signal(0.0_f32);
     let picker = dynamic(move || {
         let at = size.get();
-        let range = variant.get() == DatePickerVariant::Range;
         let entry = entry_type(at);
-        let blank = if range { "0000-00-00 – 0000-00-00" } else if timed() { "0000-00-00 00:00" } else { "0000-00-00" };
-        let empty = move || shown.with(|s| s.trim_matches(|c| c == ' ' || c == '–').is_empty());
-        let trigger = field_box(view(), size, Prop::from(false), props.disabled)
+        let room = touch_height(space::S5);
+        let trigger = field_box(view(), size, Prop::from(false), disabled)
             .h(touch_height(field_height(at)))
+            .style_when(open, |s| s.border_color(color::ring))
+            .child(icon().glyph(IconGlyph::Calendar).variant(IconVariant::Muted).size(Size::Small))
             .child(
-                text(move || if empty() { blank.into() } else { shown.get() })
-                    .number_of_lines(1)
-                    .flex_grow(1.0)
-                    .flex_shrink(1.0)
-                    .font_family(entry.font)
-                    .text_size(entry.size)
-                    .text_color(move || if empty() { color::muted_foreground() } else { color::card_foreground() }),
+                typeset(text(move || words.get().or_else(|| word(4)).unwrap_or_else(|| BLANK.into())).number_of_lines(1), entry)
+                    .flex_1()
+                    .tabular_nums()
+                    .text_color(move || if words.with(Option::is_some) { color::foreground() } else { color::muted_foreground() }),
             )
-            .child(dynamic(move || (!empty() && key(2).is_some()).then(|| view().w(space::S6))))
-            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
-        let glyph = side(Size::Small);
+            .child(dynamic(move || (clearable() && words.with(Option::is_some)).then(|| view().w(room - space::S1))));
         nsh_base::date_picker()
             .relative()
             .value(move || DatePickerValue::Controlled(chosen.get()))
-            .range(range)
+            .range(move || variant.get() == DatePickerVariant::Range)
             .time_precision(move || timed().then_some(TimePrecision::Minute))
-            .disabled(props.disabled)
+            .disabled(disabled)
             .accessibility_label(move || Some(props.label.get()))
-            .cleanable(move || key(2).is_some())
-            .clear_button_accessibility_label(move || key(2))
+            .cleanable(clearable)
+            .clear_button_accessibility_label(move || word(2))
             .clear_button(icon().glyph(IconGlyph::Close).variant(IconVariant::Muted).size(Size::Small))
-            .clear_button_style(|s| s.absolute().top(space::S0).bottom(space::S0).right(space::S8).items_center().justify_center())
-            .clear_button_class("hover:text-foreground")
-            .previous_accessibility_label(move || key(0))
-            .next_accessibility_label(move || key(1))
+            .clear_button_style(move |s| s.absolute().top(space::S0).bottom(space::S0).right(space::S2).w(room).items_center().justify_center())
+            .previous_accessibility_label(move || word(0))
+            .next_accessibility_label(move || word(1))
             .offset(space::S1)
-            .popup_style(popup)
+            // As wide as the calendar, however wide the box is.
+            .popup_class(is_desktop().then(|| SharedString::from("min-w-0!")))
+            .popup_style(|s| popup(s).p(space::S0))
             .popup_starting_style(popup_away)
             .popup_ending_style(popup_away)
-            .backdrop_style(|s| s.bg(color::background).opacity(0.6))
-            .content_style(|s| s.gap(space::S2).p(space::S3))
-            .header_style(|s| s.flex_row().items_center().gap(space::S1).pb(space::S2))
-            .body_style(|s| s.gap(space::S3))
-            .month_style(|s| s.flex_1())
-            .row_style(|s| s.flex_row())
-            .item_class(Some(SharedString::from(ITEM)))
-            .item_style(|s| cell(s, true))
-            .render_item(move |e: &CalendarEntry| item(e, props.weekdays, props.months))
-            .time_label(typeset(text(move || key(3).unwrap_or_default()), text::LABEL).text_color(color::muted_foreground))
-            .time_accessibility_label(move || key(3))
-            .time_style(|s| s.flex_row().items_center().justify_between().pt(space::S2))
-            .time_field_style(|s| s.flex_row().items_center())
-            .segment_class(Some(SharedString::from(SEGMENT)))
-            .segment_style(move |s| segment(s, at))
+            .backdrop_style(scrim_style)
+            .content_style(|s| s.p(space::S3))
+            .calendar_style(|s| s.w(month_width()).self_center())
+            .header_style(|s| s.pb(space::S1))
+            .body_style(rows)
+            .month_style(rows)
+            .item_class(Some(band()))
+            .item_style(cell)
+            .render_item(move |e: &CalendarEntry| item(e, props.weekdays, props.months, lean))
+            .time_label(typeset(text(move || word(3).unwrap_or_default()), text::LABEL).text_color(color::popover_foreground))
+            .time_accessibility_label(move || word(3))
+            .time_style(|s| s.gap(space::S4).mt(space::S3).pt(space::S3).border_t(stroke::BORDER).border_color(color::border))
+            .time_field_class(Some(SharedString::from(format!("border-input focus-within:border-ring focus-within:ring-[{}px] focus-within:ring-ring/{}", stroke::RING.0, opacity::RING * 100.0))))
+            .time_field_style(|s| s.items_center().h(segments_height(Size::Small)).px(space::S2).rounded(radius::MD).border(stroke::BORDER).bg(raised).shadow(shadow::XS))
+            .segment_class(Some(segment_states()))
+            .segment_style(|s| segment(s, Size::Small))
             .separator_style(separator)
-            .render_segment(digits)
-            .trigger(state_transition(trigger.hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))))
+            .trigger(state_transition(trigger))
             .on_open_change(move |e: &nsh_base::DatePickerEvent| {
                 if let nsh_base::DatePickerEvent::OpenChange(next, _) = e {
                     open.set(*next);
+                    if !next && matches!(chosen.get_untracked(), DateTime::Range(_, None)) {
+                        chosen.set(whole.get());
+                    }
                 }
             })
             .on_change_start(move |v: &PickedDate| chosen.set(v.value))
             .on_change(move |v: &PickedDate| {
                 chosen.set(v.value);
-                let out = format(&v.value, timed(), false);
-                cx.emit(DatePickerEvent::Change(if out == "/" { String::new() } else { out }));
+                whole.replace(v.value);
+                cx.emit(DatePickerEvent::Change(format(&v.value, timed())));
             })
     });
-    view().gap(space::S1).child(caption(text(props.label).number_of_lines(1))).child(picker)
+    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(picker)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn months() -> Vec<SharedString> {
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(SharedString::from).to_vec()
+    }
+
+    #[test]
+    fn the_box_reads_in_the_month_names() {
+        let read = |value: &str, time| shown(&parse(value), time, &months());
+        assert_eq!(read("2026-12-09", false).as_deref(), Some("Dec 9, 2026"));
+        assert_eq!(read("2026-12-09T09:30", true).as_deref(), Some("Dec 9, 2026, 09:30"));
+        assert_eq!(read("2026-12-01/2026-12-03", false).as_deref(), Some("Dec 1 – Dec 3, 2026"));
+        assert_eq!(read("2026-12-30/2027-01-02", false).as_deref(), Some("Dec 30, 2026 – Jan 2, 2027"));
+        assert_eq!(read("2026-12-01/", false).as_deref(), Some("Dec 1, 2026 –"));
+        assert_eq!(read("", false), None);
+        assert_eq!(read("/", false), None);
+    }
+
+    #[test]
+    fn a_value_is_reported_as_it_is_given() {
+        for value in ["2026-12-09", "2026-12-01/2026-12-03", ""] {
+            assert_eq!(format(&parse(value), false), value);
+        }
+        assert_eq!(format(&parse("2026-12-09T09:30"), true), "2026-12-09T09:30");
+        assert_eq!(format(&parse("/"), false), "");
+    }
 }

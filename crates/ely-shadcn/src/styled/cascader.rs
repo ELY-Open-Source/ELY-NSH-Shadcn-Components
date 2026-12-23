@@ -1,45 +1,45 @@
-//! 0036 Cascader: a path picked level by level, columns sliding in beside each other (reference image 3 DROPDOWN, image 6 rack map).
+//! 0036 Cascader: a path picked level by level, a column for each beside the last, dropped below a box like a select's.
 
 use nsh_base::TreeItem;
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::touch_height,
     motion::{animate, state_transition},
     styled::{
-        icon::{IconGlyph, IconVariant, icon, side},
-        look::{popup, popup_away, turn},
-        text_field::{caption, field_height},
-        tree_select::{find, picker, shown},
+        icon::{IconGlyph, IconVariant, icon},
+        look::{dimmed, ringed, row},
+        text::typeset,
+        tree_select::{Dropper, ROWS, branch, find, row_height},
     },
-    tokens::{color, motion, size, space, stroke, text},
+    tokens::{color, motion, space, stroke, text},
 };
 
 /// The props of [`Cascader`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CascaderProps {
-    /// The label above the box, shown upper case; screen readers name the field by it.
+    /// The label above the box; screen readers name the box by it.
     pub label: Prop<SharedString>,
     /// The levels: items with the items under them.
     #[prop(default)]
     pub items: Prop<Vec<TreeItem>>,
-    /// The chosen path's ids, top first; the field keeps what is chosen until the app sets another.
+    /// The chosen path's ids, top first; the box keeps what is chosen until the app sets another.
     #[prop(default)]
     pub value: Prop<Vec<SharedString>>,
     /// Shown while nothing is chosen.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// What screen readers call the key back to the level above (touch screens, one column at a time).
+    /// What screen readers call the button back to the level above, on touch screens, which show one level at a time.
     #[prop(default)]
     pub back: Prop<SharedString>,
     /// Shown between the levels' labels in the box.
     #[prop(default)]
     pub separator: Prop<SharedString>,
-    /// The box and row height: 32, 24 or 40 pt.
+    /// The box height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No opening; drawn gray with a dashed border.
+    /// No opening.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -51,11 +51,14 @@ pub enum CascaderEvent {
     Change(Vec<String>),
 }
 
+/// The width of a column beside others.
+const COLUMN: Points = Points(space::S16.0 * 3.0);
+
 /// The items one level under the path `trail`, the top level for an empty one.
 fn level(items: &[TreeItem], trail: &[SharedString]) -> Vec<TreeItem> {
     let mut row = items.to_vec();
     for id in trail {
-        match row.iter().find(|i| &i.id == id) {
+        match row.iter().find(|i| i.id == *id) {
             Some(item) => row = item.children.clone(),
             None => return Vec::new(),
         }
@@ -63,143 +66,109 @@ fn level(items: &[TreeItem], trail: &[SharedString]) -> Vec<TreeItem> {
     row
 }
 
-/// Columns of levels: a press on a branch opens the next column, a press on a leaf chooses the path and closes; touch screens show the last column with a back key.
+/// A press on a branch opens the next column, a press on a leaf chooses the path and closes the popup; touch screens show the last column under a way back.
 #[component]
 pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElement {
-    let size = props.size;
+    let (size, open) = (props.size, signal(false));
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let open = signal(false);
     let trail = signal(Vec::<SharedString>::new());
+    // The side the next column comes from: the right going down, the left going back.
+    let from = signal(1.0_f32);
     effect(move || {
         if open.get() {
             trail.set(chosen.get_untracked().split_last().map(|(_, up)| up.to_vec()).unwrap_or_default());
         }
     });
-    let path = computed(move || {
+    let path = move || {
         let names: Vec<String> = chosen.with(|path| props.items.with(|items| path.iter().filter_map(|id| find(items, id)).map(|i| i.label.to_string()).collect()));
-        SharedString::from(names.join(&props.separator.get()))
-    });
-    let label = text::LABEL;
+        (!names.is_empty()).then(|| SharedString::from(names.join(&props.separator.get())))
+    };
     let pick = move |depth: usize, item: &TreeItem| {
         let mut next = trail.get_untracked();
         next.truncate(depth);
         next.push(item.id.clone());
-        if item.children.is_empty() && !item.expandable {
-            chosen.set(next.clone());
-            open.set(false);
-            cx.emit(CascaderEvent::Change(next.iter().map(ToString::to_string).collect()));
-        } else {
+        if branch(item) {
+            from.set(1.0);
             trail.set(next);
+            return;
+        }
+        open.set(false);
+        if chosen.get_untracked() != next {
+            chosen.set(next.clone());
+            cx.emit(CascaderEvent::Change(next.iter().map(ToString::to_string).collect()));
         }
     };
-    let column = move |depth: usize| {
-        let enter = animated_value(if depth == 0 { 0.0 } else { space::S4.0 });
-        animate(&enter, 0.0, motion::BASE, motion::OUT);
+    let option = move |depth: usize, item: TreeItem| {
         let at = size.get_untracked();
-        let rows = props.items.with_untracked(|items| trail.with_untracked(|t| level(items, &t[..depth.min(t.len())])));
-        view()
-            .w(size::HEADER * 4.0)
-            .border_l(if depth > 0 { stroke::BORDER } else { space::S0 })
-            .border_color(color::border)
-            .role(AccessibilityRole::List)
-            .bind_transform(TransformKind::TranslateX, &enter)
-            .children(rows.into_iter().map(move |item| {
-                let on = {
-                    let id = item.id.clone();
-                    move || trail.with(|t| t.get(depth) == Some(&id)) || chosen.with(|c| c.get(depth) == Some(&id))
-                };
-                let branch = !item.children.is_empty() || item.expandable;
-                let name = item.label.clone();
-                state_transition(
-                    nsh_base::button()
-                        .accessibility_label(Some(name.clone()))
-                        .on_press(move || pick(depth, &item))
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S2)
-                        .h(touch_height(field_height(at)))
-                        .px(space::S3)
-                        .bg({
-                            let on = on.clone();
-                            move || if on() { color::primary() } else { color::card() }
-                        })
-                        .hover({
-                            let on = on.clone();
-                            move |s| s.bg(move || if on() { color::primary() } else { color::muted() })
-                        })
-                        .focus({
-                            let on = on.clone();
-                            move |s| s.bg(move || if on() { color::primary() } else { color::muted() })
-                        })
-                        .text_color(move || if on() { color::primary_foreground() } else { color::card_foreground() }),
-                )
-                .child(
-                    text(name)
-                        .number_of_lines(1)
-                        .flex_grow(1.0)
-                        .font_family(label.font)
-                        .font_weight(FontWeight(label.weight))
-                        .text_size(label.size)
-                        ,
-                )
-                .child(branch.then(|| icon().glyph(IconGlyph::ArrowRight).size(Size::Small)))
-            }))
+        let name = item.label.clone();
+        let (id, deeper) = (item.id.clone(), branch(&item));
+        let here = {
+            let id = id.clone();
+            computed(move || trail.with(|t| t.get(depth) == Some(&id)))
+        };
+        let on = computed(move || !deeper && chosen.with(|c| c.get(depth) == Some(&id) && c.len() == depth + 1));
+        let end = dynamic(move || if deeper { Some(icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)) } else { on.get().then(|| icon().glyph(IconGlyph::Check).size(Size::Small)) });
+        let button = nsh_base::button()
+            .accessibility_label(Some(name.clone()))
+            .disabled(item.disabled)
+            .selected(on)
+            .expanded(move || deeper.then(|| here.get()))
+            .on_press(move || pick(depth, &item))
+            .style_with(move |s| row(s, at))
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .bg(move || if here.get() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .disabled_style(dimmed)
+            .child(typeset(text(name).number_of_lines(1), text::BODY).flex_1().style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))))
+            .child(end);
+        state_transition(button)
     };
-    let glyph = side(Size::Small);
-    let back = move || {
-        state_transition(
-            nsh_base::button()
-                .accessibility_label(move || Some(props.back.get()))
-                .on_press(move || trail.update(|t| {
+    let back = move |above: &[SharedString]| {
+        let at = size.get_untracked();
+        let name = above.last().and_then(|id| props.items.with_untracked(|items| find(items, id))).map(|i| i.label).unwrap_or_default();
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(props.back.get()))
+            .on_press(move || {
+                from.set(-1.0);
+                trail.update(|t| {
                     t.pop();
-                }))
-                .hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))
-                .flex_row()
-                .items_center()
-                .h(touch_height(field_height(size.get_untracked())))
-                .px(space::S3)
-                .border_b(stroke::BORDER)
-                .border_color(color::border)
-                .focus(|s| s.bg(color::muted)),
-        )
-        .child(view().rotate(Radians(std::f32::consts::PI)).child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Muted).size(Size::Small)))
-    };
-    let columns = move || {
-        dynamic(move || {
-        let depth = trail.with(Vec::len);
-        let deeper = props.items.with(|items| !level(items, &trail.get()).is_empty());
-        let last = if deeper { depth } else { depth.saturating_sub(1) };
-        if is_desktop() {
-            view().flex_row().children((0..=last).map(column)).into_element()
-        } else {
-            view().child((last > 0).then(back)).child(column(last)).into_element()
-        }
-        })
-    };
-    let list = dynamic(move || {
-        nsh_base::popover()
-            .open(move || Some(open.get()))
-            .on_open_change(move |e: &nsh_base::PopoverEvent| {
-                if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
-                    open.set(*next);
-                }
+                });
             })
-            .placement(Placement::Bottom)
-            .align(Align::Start)
-            .offset(space::S1)
-            .popup_style(popup)
-            .popup_starting_style(popup_away)
-            .popup_ending_style(popup_away)
-            .trigger(
-                picker(nsh_base::button(), size.get(), open, props.disabled)
-                    .disabled(props.disabled)
-                    .accessibility_label(move || Some(props.label.get()))
-                    .focus(|s| s.border_color(color::ring))
-                    .child(shown(text(move || if path.with(|s| s.is_empty()) { props.placeholder.get() } else { path.get() }).number_of_lines(1), size.get(), move || chosen.with(Vec::is_empty), props.disabled))
-                    .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))),
-            )
-            .child(columns())
-    });
-    view().gap(space::S1).child(caption(text(props.label).number_of_lines(1))).child(list)
+            .style_with(move |s| row(s, at))
+            .text_color(color::muted_foreground)
+            .focus_visible(ringed)
+            .child(icon().glyph(IconGlyph::ChevronLeft).size(Size::Small))
+            .child(typeset(text(name).number_of_lines(1), text::LABEL).flex_1());
+        state_transition(button)
+    };
+    let content = move |width: Signal<Points>| {
+        let single = !is_desktop();
+        let columns = computed(move || {
+            let path = trail.get();
+            let deeper = props.items.with(|items| !level(items, &path).is_empty());
+            let last = if deeper { path.len() } else { path.len().saturating_sub(1) };
+            ((if single { last } else { 0 })..=last).map(|depth| path[..depth].to_vec()).collect::<Vec<_>>()
+        });
+        let column = move |above: ReadSignal<Vec<SharedString>>, _: ReadSignal<usize>| {
+            let above = above.get_untracked();
+            let depth = above.len();
+            let enter = animated_value(if depth == 0 && from.get_untracked() > 0.0 { 1.0 } else { 0.0 });
+            animate(&enter, 1.0, motion::BASE, motion::OUT);
+            let rows = props.items.with_untracked(|items| level(items, &above));
+            view()
+                .w(move || if single { width.get() - stroke::BORDER * 2.0 } else { COLUMN })
+                .p(space::S1)
+                .when(depth > 0 && !single, |v| v.border_l(stroke::BORDER).border_color(color::border))
+                .role(AccessibilityRole::List)
+                .bind_opacity(&enter)
+                .bind_transform(TransformKind::TranslateX, &enter.interpolate(&[0.0, 1.0], &[from.get_untracked() * space::S2.0, 0.0]))
+                .child((single && depth > 0).then(|| back(&above)))
+                .child(scroll().max_h(touch_height(row_height(size.get_untracked())) * ROWS).children(rows.into_iter().map(|item| option(depth, item)).collect::<Vec<_>>()))
+        };
+        view().flex_row().items_stretch().child(each(columns, |above: &Vec<SharedString>| above.clone(), column)).into_element()
+    };
+    Dropper { label: props.label, placeholder: props.placeholder, size, open, disabled: props.disabled }.present(path, content)
 }

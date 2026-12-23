@@ -1,57 +1,57 @@
-//! 0209 TimezonePicker: a time zone chosen from a list, each row with its UTC offset and its live clock (reference image 3 DROPDOWN, image 7 14:32:00).
+//! 0209 TimezonePicker: a time zone from a searched list, each with its offset from UTC and its clock.
 
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
-use nsh_base::{SelectEntry, SelectItem, SelectValue};
-use nsh_core::{TransformKind, prelude::*};
+use nsh_base::{CommandEntry, CommandItem};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::touch_height,
     motion::state_transition,
     styled::{
-        icon::{IconGlyph, IconVariant, icon, side},
-        look::{popup, popup_away, row, row_states, turn},
+        combobox::Finder,
+        icon::{IconGlyph, icon},
         text::typeset,
-        text_field::{caption, entry_type, field_box, field_height},
+        text_field::caption,
     },
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    tokens::{color, motion, space, text},
 };
 
-/// The look of a [`TimezonePicker`]; `outline` is the zero value.
+/// The look of a [`TimezonePicker`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TimezonePickerVariant {
-    /// The field box with the zone's clock at its end.
+    /// The field box under its label.
     #[default]
-    Outline,
-    /// A hairline under the zone only.
-    Quiet,
+    Default,
+    /// No label, and no box until a pointer is on it, for toolbars.
+    Ghost,
 }
 
 /// The props of [`TimezonePicker`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TimezonePickerProps {
-    /// The label above the box, shown upper case; screen readers name the field by it.
+    /// The label above the box, not shown in the ghost look; screen readers name the picker by it.
     pub label: Prop<SharedString>,
     /// Each zone: its name and its offset from UTC, `+09:00`.
     #[prop(default)]
     pub zones: Prop<Vec<Vec<SharedString>>>,
-    /// The chosen zone's name.
+    /// The chosen zone's name; the picker keeps what is chosen until the app sets another.
     #[prop(default)]
     pub value: Prop<Option<SharedString>>,
     /// Shown while nothing is chosen.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// What screen readers call the clear key; empty, no clear key.
+    /// The words, in order: what screen readers call the clear button (empty, no clear button), the search row's placeholder, the line while nothing matches.
     #[prop(default)]
-    pub clear: Prop<SharedString>,
+    pub words: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<TimezonePickerVariant>,
-    /// The box height: 32, 24 or 40 pt.
+    /// The box height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No opening; drawn gray with a dashed border.
+    /// No opening.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -78,90 +78,114 @@ fn minutes(offset: &str) -> i64 {
     })
 }
 
-/// The wall clock `HH:MM:SS` at `offset` for the moment `ms`.
-fn clock(ms: f64, offset: &str) -> String {
-    let seconds = (ms / 1000.0).floor() as i64 + minutes(offset) * 60;
-    let day = seconds.rem_euclid(86_400);
-    format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60)
+/// The wall clock `HH:MM` at `offset`, `minute` minutes after the Unix epoch.
+fn clock(minute: i64, offset: &str) -> String {
+    let day = (minute + minutes(offset)).rem_euclid(24 * 60);
+    format!("{:02}:{:02}", day / 60, day % 60)
 }
 
-/// A time zone picker: every clock ticks live; the box's clock rolls in when the zone changes.
+/// The minute now, since the Unix epoch.
+fn minute() -> i64 {
+    (nsh_core::time::unix_ms() / 60_000.0).floor() as i64
+}
+
+/// Every clock follows the time; Delete or Backspace on the closed box clears it, as its clear button does.
 #[component]
 pub fn TimezonePicker(props: TimezonePickerProps, cx: Scope<TimezonePickerEvent>) -> impl IntoElement {
-    let (variant, size) = (props.variant, props.size);
+    let (size, disabled) = (props.size, props.disabled);
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let open = signal(false);
-    let now = signal(nsh_core::time::unix_ms());
-    set_interval(Duration::from_millis(motion::TICK as u64), move || now.set(nsh_core::time::unix_ms()));
-    let offset = move |name: &str| props.zones.with(|z| z.iter().find(|z| z.first().is_some_and(|n| n == name)).and_then(|z| z.get(1).cloned()).unwrap_or_default());
-    let items = move || props.zones.with(|z| z.iter().filter_map(|z| z.first()).map(|n| SelectItem::new(n.clone(), n.clone())).collect::<Vec<_>>());
-    let roll = animated_value(0.0);
-    effect(move || {
-        chosen.with(|_| ());
-        if !reduce_motion() {
-            roll.keyframes([Keyframe::new(-space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
+    let now = signal(minute());
+    set_interval(Duration::from_millis(motion::TICK as u64), move || {
+        if now.get_untracked() != minute() {
+            now.set(minute());
         }
     });
-    let cleanable = move || !props.clear.with(|c| c.is_empty());
-    let readout = move |name: SharedString, style: TypeStyle| {
-        let zone = name.clone();
+    let word = move |at: usize| props.words.with(|w| w.get(at).cloned().unwrap_or_default());
+    let offset = move |name: &str| props.zones.with(|z| z.iter().find(|z| z.first().is_some_and(|n| n == name)).and_then(|z| z.get(1).cloned()));
+    let named = move || chosen.get().filter(|name| offset(name).is_some());
+    let time = move |name: SharedString| {
+        let at = move || offset(&name).unwrap_or_default();
+        let figures = |words: AnyElement, tone: fn() -> AdaptiveColor| view().text_color(tone).child(words);
+        let (of, shown) = (at.clone(), at);
         view()
             .flex_row()
             .items_center()
-            .gap(space::S2)
-            .child(typeset(text(move || offset(&zone)), text::CAPTION).px(space::S1).rounded(radius::SM).border(stroke::BORDER).border_color(color::border).text_color(color::muted_foreground))
-            .child(typeset(text(move || clock(now.get(), &offset(&name))), style).text_color(color::muted_foreground))
+            .gap(space::S3)
+            .child(figures(typeset(text(of), text::BODY).tabular_nums().into_element(), color::muted_foreground))
+            .child(figures(typeset(text(move || clock(now.get(), &shown())), text::BODY).tabular_nums().into_element(), color::foreground))
     };
-    let list = dynamic(move || {
-        let at = size.get();
-        let quiet = variant.get() == TimezonePickerVariant::Quiet;
-        let entry = entry_type(at);
-        let trigger = field_box(view(), size, Prop::from(false), props.disabled)
-            .h(touch_height(field_height(at)))
-            .when(quiet, |v| v.rounded(radius::NONE).border(space::S0).border_b(stroke::BORDER).border_color(color::border).bg(color::popover))
-            .child(
-                text(move || chosen.get().unwrap_or_else(|| props.placeholder.get()))
-                    .number_of_lines(1)
-                    .flex_grow(1.0)
-                    .flex_shrink(1.0)
-                    .font_family(entry.font)
-                    .text_size(entry.size)
-                    .text_color(move || if chosen.with(Option::is_some) { color::card_foreground() } else { color::muted_foreground() }),
-            )
-            .child(dynamic(move || chosen.get().map(|name| readout(name, entry).bind_transform(TransformKind::TranslateY, &roll).bind_opacity(&roll.interpolate(&[-space::S2.0, 0.0], &[0.0, 1.0])))))
-            .child(dynamic(move || (cleanable() && chosen.with(Option::is_some)).then(|| view().w(space::S6))))
-            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
-        let glyph = side(Size::Small);
-        nsh_base::select()
-            .relative()
-            .items(items)
-            .value(move || SelectValue::Controlled(chosen.get()))
-            .disabled(props.disabled)
-            .accessibility_label(move || Some(props.label.get()))
-            .cleanable(cleanable)
-            .clear_button_accessibility_label(move || Some(props.clear.get()))
-            .clear_button(icon().glyph(IconGlyph::Close).variant(IconVariant::Muted).size(Size::Small))
-            .clear_button_style(|s| s.absolute().top(space::S0).bottom(space::S0).right(space::S8).items_center().justify_center())
-            .clear_button_class("hover:text-foreground")
-            .offset(space::S1)
-            .popup_style(popup)
-            .popup_starting_style(popup_away)
-            .popup_ending_style(popup_away)
-            .backdrop_style(|s| s.bg(color::background).opacity(0.6))
-            .item_class(Some(row_states()))
-            .item_style(move |s| row(s, at))
-            .render_item(move |e: &SelectEntry| view().flex_row().items_center().flex_1().gap(space::S2).child(text(e.title.clone()).number_of_lines(1).flex_1()).child(readout(e.value.clone(), text::CAPTION)))
-            .trigger(state_transition(trigger.hit_slop(touch_slop(nsh_core::Size::new(glyph, glyph)))))
-            .on_open_change(move |e: &nsh_base::SelectEvent| {
-                if let nsh_base::SelectEvent::OpenChange(next, _) = e {
-                    open.set(*next);
-                }
-            })
-            .on_change(move |value: &Option<SharedString>| {
-                chosen.set(value.clone());
-                cx.emit(TimezonePickerEvent::Change(value.as_deref().unwrap_or_default().to_string()));
-            })
-    });
-    view().gap(space::S1).child(caption(text(props.label).number_of_lines(1))).child(list)
+    let choose = move |next: Option<SharedString>| {
+        if chosen.get_untracked() != next {
+            chosen.set(next.clone());
+            cx.emit(TimezonePickerEvent::Change(next.as_deref().unwrap_or_default().to_string()));
+        }
+    };
+    let clearable = move || !word(0).is_empty() && named().is_some() && !disabled.get();
+    let open = signal(false);
+    let finder = Finder {
+        open,
+        label: props.label,
+        search: Prop::bind(move || word(1)),
+        empty: Prop::bind(move || word(2)),
+        items: Prop::bind(move || {
+            props.zones.with(|z| z.iter().filter_map(|z| z.first().map(|name| CommandItem::new(name.clone(), name.clone()).keywords(z.get(1).cloned()))).collect::<Vec<_>>())
+        }),
+        chosen: Prop::bind(move || named().into_iter().collect()),
+        many: false,
+        size,
+        disabled,
+        row: Rc::new(move |e: &CommandEntry| {
+            view().flex_1().flex_row().items_center().gap(space::S3).child(typeset(text(e.label.clone()).number_of_lines(1), text::BODY).flex_1()).child(time(e.id.clone())).into_element()
+        }),
+        choose: Rc::new(move |id: &SharedString| choose(Some(id.clone()))),
+        typed: Rc::new(|_: &str| {}),
+        erase: Rc::new(move || {
+            if clearable() {
+                choose(None);
+            }
+        }),
+    };
+    let room = move || touch_height(space::S5);
+    let ghost = move || props.variant.get() == TimezonePickerVariant::Ghost;
+    let rest = vec![dynamic(move || named().map(time)), dynamic(move || clearable().then(|| view().w(room)))];
+    let trigger = finder
+        .trigger(named, props.placeholder, rest)
+        .style_when(move || ghost() && !open.get(), |s| s.border_color(AdaptiveColor::TRANSPARENT).bg(AdaptiveColor::TRANSPARENT).shadow_none())
+        .hover(move |s| s.style_when(ghost, |s| s.bg(color::accent)));
+    let clear = move || {
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(word(0)))
+            .on_press(move || choose(None))
+            .focusable(false)
+            .absolute()
+            .top(space::S0)
+            .bottom(space::S0)
+            .right(space::S8)
+            .w(room)
+            .items_center()
+            .justify_center()
+            .text_color(color::muted_foreground)
+            .hover(|s| s.text_color(color::foreground))
+            .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+        state_transition(button)
+    };
+    let reading = move || named().unwrap_or_else(|| props.placeholder.get());
+    view()
+        .gap(space::S2)
+        .child(dynamic(move || (!ghost()).then(|| caption(text(props.label).number_of_lines(1)))))
+        .child(view().relative().child(finder.present(trigger, reading, None)).child(dynamic(move || clearable().then(clear))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock;
+
+    #[test]
+    fn a_clock_is_the_offset_from_utc() {
+        assert_eq!(clock(0, "+00:00"), "00:00");
+        assert_eq!(clock(0, "+05:30"), "05:30");
+        assert_eq!(clock(0, "-03:30"), "20:30");
+        assert_eq!(clock(24 * 60 - 1, "+09:00"), "08:59");
+    }
 }

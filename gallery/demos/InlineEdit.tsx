@@ -1,23 +1,23 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { InlineEdit } from "ely/shadcn";
-import { copy, fill } from "../copy/inputs";
+import { copy } from "../copy/inputs";
 import { Section } from "../section";
 
-/** 0024 InlineEdit: press the text to edit it in place; return saves, escape cancels. */
+/** 0024 InlineEdit: a press edits the text in its place; Return saves, Escape cancels. */
 export function Demo() {
-  const saved = signal("");
-  const commit = ({ value }: { value: string }) => saved.set(value);
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-3 items-start">
-          <InlineEdit value={copy.inline.title.value} label={copy.inline.title.label} placeholder={copy.inline.title.placeholder} variant="title" onCommit={commit} />
-          <InlineEdit value={copy.inline.name.value} label={copy.inline.name.label} onCommit={commit} />
-          <Text class="text-sm text-foreground">{fill(copy.inline.saved, { value: saved() })}</Text>
+        <View class="w-full max-w-sm rounded-xl border border-border p-6">
+          <InlineEdit value="acme-web" label={copy.inline.title.label} placeholder={copy.inline.title.placeholder} variant="title" />
+          <InlineEdit value={copy.inline.description.value} label={copy.inline.description.label} placeholder={copy.inline.description.placeholder} />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <InlineEdit value={copy.inline.name.value} label={copy.inline.name.label} disabled />
+        <View class="gap-2">
+          <InlineEdit label={copy.inline.description.label} placeholder={copy.inline.description.placeholder} />
+          <InlineEdit value={copy.inline.description.value} label={copy.inline.description.label} disabled />
+        </View>
       </Section>
     </View>
   );
