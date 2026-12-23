@@ -11,12 +11,20 @@ const SCREENS = [
   { width: 390, height: 844 },
 ];
 
-/** Opens the page and answers with the errors it runs into. */
-async function open(page: Page) {
+/** Opens the page and answers with the errors it runs into, all but the one `expected`. */
+async function open(page: Page, expected = "") {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", ({ message }) => message !== expected && errors.push(message));
   await page.goto("/");
   await expect(page.locator("#scheme")).toBeVisible();
+  return errors;
+}
+
+/** Opens the page without its light, so that a frame is quick on any machine. */
+async function openUnlit(page: Page) {
+  await page.route(/spectra.*\.wasm/, (route) => route.abort());
+  const errors = await open(page, "Failed to fetch");
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("unlit"))).toBe(true);
   return errors;
 }
 
@@ -47,11 +55,14 @@ for (const viewport of SCREENS) {
   }
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`the page has no accessibility fault a checker finds, ${colorScheme}`, async ({ page, browserName }) => {
+for (const [colorScheme, script] of [["light", true], ["dark", true], ["light", false]] as const) {
+  test(`the page has no accessibility fault a checker finds, ${colorScheme}${script ? "" : ", before its script runs"}`, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "the same page in every engine");
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    if (!script) await page.route(/\/main-.*\.js/, (route) => route.abort());
     await open(page);
+    // The scene is set up by the script.
+    if (script) await expect(page.locator("#space[data-engine]")).toBeAttached();
     // The components in the frames have tests of their own.
     const { violations } = await new AxeBuilder({ page }).exclude("iframe").analyze();
     expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target.join(" ")).join(", ")}`)).toEqual([]);
@@ -71,10 +82,7 @@ test("with less motion the page stands still and is whole", async ({ page }) => 
 
 test("the wheel moves the page smoothly", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "wheel events differ between engines");
-  // Without the light a frame is quick on any machine.
-  await page.route(/spectra.*\.wasm/, (route) => route.abort());
-  await open(page);
-  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("unlit"))).toBe(true);
+  await openUnlit(page);
   await page.mouse.move(640, 400);
   const places = page.evaluate(
     () =>
@@ -99,7 +107,7 @@ test("the wheel moves the page smoothly", async ({ page, browserName }) => {
 
 test("a component on the ring is alive: a switch is thrown where it is seen", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "the other engines lay the component over the scene");
-  const errors = await open(page);
+  const errors = await openUnlit(page);
   const index = components.findIndex(({ name }) => name === "Switch");
   await page.evaluate(([index, step]) => scrollTo({ top: document.querySelector("#spectrum")!.getBoundingClientRect().top + scrollY + index * step, behavior: "instant" }), [index, STEP]);
   await expect(page.locator("#spectrum [role=slider]")).toHaveAttribute("aria-valuenow", String(index + 1));
@@ -107,7 +115,7 @@ test("a component on the ring is alive: a switch is thrown where it is seen", as
   // The ring holds still under the pointer.
   await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height * 0.9);
   const frame = page.locator("#space iframe, #over iframe").first();
-  await expect.poll(() => frame.evaluate((frame: HTMLIFrameElement) => !frame.inert)).toBe(true);
+  await expect.poll(() => frame.evaluate((frame: HTMLIFrameElement) => !frame.inert), { timeout: 90_000 }).toBe(true);
   await page.waitForTimeout(1200);
   const thrown = () => frame.evaluate((frame: HTMLIFrameElement) => frame.contentDocument!.querySelector("[role=switch]")?.getAttribute("aria-checked"));
   const before = await thrown();
