@@ -1,21 +1,22 @@
-//! 0119 PageDots: which slide of a set shows, a row of square dots under a vermilion carriage that slides to the current one, or bar segments filling as the set advances (reference image 2 LED rows, image 1 dot grid).
+//! 0119 PageDots: which slide of a set shows, a pill springing along a row of dots, or bars filling as the set advances.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_min,
-    motion::{animate, state_transition},
-    tokens::{color, motion, space, stroke},
+    motion::{animate, spring, state_transition},
+    styled::look::ringed,
+    tokens::{color, motion, radius, space},
 };
 
 /// The look of [`PageDots`]; `dots` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PageDotsVariant {
-    /// Square dots; the carriage slides to the current one.
+    /// Dots, a pill over the current one.
     #[default]
     Dots,
-    /// Bar segments; those up to the current one fill.
+    /// Bars, those up to the current one filled.
     Bars,
 }
 
@@ -34,7 +35,7 @@ pub struct PageDotsProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<PageDotsVariant>,
-    /// The dot side: 8, 4 or 12 pt.
+    /// The dot's side: 6, 8 or 12 pt; a bar is half as tall and four times as long.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -47,65 +48,59 @@ pub enum PageDotsEvent {
     Change(u32),
 }
 
-/// A press, Return or Space on a dot reports it; the carriage slides over `BASE`.
+/// A press, Return or Space on a dot reports it; the pill springs to the current dot.
 #[component]
 pub fn PageDots(props: PageDotsProps, cx: Scope<PageDotsEvent>) -> impl IntoElement {
-    let (value, variant) = (props.value, props.variant);
-    let bars = move || variant.get() == PageDotsVariant::Bars;
+    let value = props.value;
+    let bars = move || props.variant.get() == PageDotsVariant::Bars;
     let dot = move || match props.size.get() {
-        Size::Small => space::S1,
+        Size::Small => space::S1_5,
         Size::Default => space::S2,
         Size::Large => space::S3,
     };
-    let along = move || if bars() { dot().0 * 4.0 } else { dot().0 };
-    let (cell_w, cell_h) = (move || along().max(touch_min().0), move || dot().max(touch_min()));
-    let gap = if touch_min().0 > 0.0 { space::S0 } else { space::S2 };
-    let pitch = move || cell_w() + gap.0;
-    let slide = animated_value(value.get_untracked() as f32);
-    effect(move || animate(&slide, value.get() as f32, motion::BASE, motion::OUT));
-    let pages = computed(move || (0..props.total.get()).collect::<Vec<u32>>());
+    let (wide, high) = (move || if bars() { dot() * 4.0 } else { dot() }, move || if bars() { dot() / 2.0 } else { dot() });
+    let long = move || if bars() { wide() } else { dot() * 2.0 };
+    let cell = move || nsh_core::Size::new((wide() + space::S3).max(touch_min()), (dot() + space::S3).max(touch_min()));
+    let at = animated_value(value.get_untracked() as f32);
+    effect(move || spring(&at, value.get() as f32, motion::SNAP));
     let item = move |page: ReadSignal<u32>, _: ReadSignal<usize>| {
-        let on = move || page.get() == value.get();
-        let lit = move || if bars() { page.get() <= value.get() } else { on() };
-        state_transition(nsh_base::button())
-            .accessibility_label(move || {
-                Some(props.item_label.with(|l| l.replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &props.total.get().to_string())).into())
-            })
-            .selected(on)
+        let here = move || page.get() == value.get();
+        let fill = animated_value(if page.get_untracked() <= value.get_untracked() { 1.0 } else { 0.0 });
+        effect(move || animate(&fill, if page.get() <= value.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
+        nsh_base::button()
+            .accessibility_label(move || Some(props.item_label.with(|l| l.replace("{n}", &(page.get() + 1).to_string()).replace("{total}", &props.total.get().to_string())).into()))
+            .selected(here)
             .on_press(move || cx.emit(PageDotsEvent::Change(page.get_untracked())))
-            .w(move || px(cell_w()))
-            .h(cell_h)
+            .w(move || cell().width)
+            .h(move || cell().height)
             .items_center()
             .justify_center()
+            .group()
+            .child(view().absolute().w(move || if here() { long() } else { wide() }).h(high).rounded(radius::FULL).group_focus_visible(ringed))
             .child(
-                view()
-                    .w(move || px(along()))
-                    .h(dot)
-                    .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .bg(move || if lit() && bars() { color::foreground() } else { AdaptiveColor::TRANSPARENT }),
+                state_transition(view())
+                    .w(wide)
+                    .h(high)
+                    .rounded(radius::FULL)
+                    .overflow_hidden()
+                    .bg(color::input)
+                    .group_hover(|s| s.bg(color::muted_foreground))
+                    .child(dynamic(move || bars().then(|| view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &fill)))),
             )
-            .border(stroke::BORDER)
-            .border_color(AdaptiveColor::TRANSPARENT)
-            .hover(|s| s.bg(color::muted_foreground))
-            .focus_visible(|s| s.border_color(color::ring))
     };
-    view()
-        .role(AccessibilityRole::Group)
-        .label(props.label)
-        .relative()
-        .flex_row()
-        .gap(gap)
-        .child(each(pages, |p: &u32| *p, item))
-        .child(dynamic(move || {
-            (!bars()).then(|| {
-                view()
-                    .absolute()
-                    .top(move || (cell_h() - dot()) / 2.0)
-                    .left(move || px((cell_w() - along()) / 2.0))
-                    .size(dot)
-                    .bg(color::primary)
-                    .bind_transform(TransformKind::TranslateX, &slide.interpolate(&[0.0, 1.0], &[0.0, pitch()]))
-            })
-        }))
+    let pill = dynamic(move || {
+        (!bars()).then(|| {
+            view()
+                .absolute()
+                .top((cell().height - dot()) / 2.0)
+                .left((cell().width - long()) / 2.0)
+                .w(long())
+                .h(dot())
+                .rounded(radius::FULL)
+                .bg(color::primary)
+                .pointer_events(PointerEvents::None)
+                .bind_transform(TransformKind::TranslateX, &at.interpolate(&[0.0, 1.0], &[0.0, cell().width.0]))
+        })
+    });
+    view().role(AccessibilityRole::Group).label(props.label).flex_row().child(each(move || (0..props.total.get()).collect::<Vec<u32>>(), |p: &u32| *p, item)).child(pill)
 }

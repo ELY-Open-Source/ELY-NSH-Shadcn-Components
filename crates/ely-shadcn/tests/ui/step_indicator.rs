@@ -1,9 +1,9 @@
-//! 0118 StepIndicator: screen readers hear each step with its number, name and state.
+//! 0118 StepIndicator: screen readers hear each step with its number, name and state, and the current one as current.
 
 use std::time::SystemTime;
 
 use ely_nsh_shadcn::step_indicator;
-use nsh_core::{prelude::*, time::Clock};
+use nsh_core::{AccessibilityCurrent, prelude::*, time::Clock};
 
 use crate::start_on;
 
@@ -20,4 +20,5 @@ fn steps_are_named_with_state() {
     assert!(screen.matches("label:step 1 of 3: warm, done").unwrap(), "{:?}", screen.texts());
     assert!(screen.matches("label:step 2 of 3: zero, now").unwrap());
     assert!(screen.matches("label:step 3 of 3: trim, next").unwrap());
+    assert_eq!(screen.accessibility_state("label:step 2 of 3: zero, now").unwrap().current, Some(AccessibilityCurrent::Step));
 }

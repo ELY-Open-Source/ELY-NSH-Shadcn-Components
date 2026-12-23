@@ -1,28 +1,28 @@
-//! 0116 Anchor: a jump to a section of the page on a vertical ruler; the section in view extends its tick into a vermilion pointer, the index look numbers each stop (reference image 6 datasheet index, image 1 ruler ticks).
+//! 0116 Anchor: a link to a section of the page, on a rule whose part beside the section in view is lit.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, size, space, stroke, text},
+    motion::{spring, state_transition},
+    styled::{look::ringed, text::typeset},
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
-/// The look of an [`Anchor`]; `ruler` is the zero value.
+/// The look of an [`Anchor`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AnchorVariant {
-    /// A tick on the ruler before the title.
+    /// The title beside the rule.
     #[default]
-    Ruler,
-    /// The section's two-digit number between the tick and the title.
+    Default,
+    /// The section's number before the title.
     Index,
 }
 
 /// The props of [`Anchor`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct AnchorProps {
-    /// The section's title, upper case.
+    /// The section's title.
     pub label: Prop<SharedString>,
     /// What screen readers say for the jump, `{name}` the title.
     pub jump: Prop<SharedString>,
@@ -44,38 +44,32 @@ pub enum AnchorEvent {
     Press,
 }
 
-/// A press, Return or Space reports; the tick extends over `BASE` while current, part way on hover.
+/// A press, Return or Space reports; the lit part of the rule springs out from its middle. Stack anchors without a gap to join their rules.
 #[component]
 pub fn Anchor(props: AnchorProps, cx: Scope<AnchorEvent>) -> impl IntoElement {
     let current = props.current;
-    let hot = signal(false);
     let reach = animated_value(if current.get_untracked() { 1.0 } else { 0.0 });
-    effect(move || animate(&reach, if current.get() { 1.0 } else if hot.get() { 0.5 } else { 0.0 }, motion::BASE, motion::OUT));
-    state_transition(nsh_base::link())
+    effect(move || spring(&reach, if current.get() { 1.0 } else { 0.0 }, motion::SNAP));
+    let link = nsh_base::link()
         .current(current)
         .accessibility_label(move || Some(SharedString::from(props.jump.with(|j| j.replace("{name}", &props.label.get())))))
         .on_press(move || cx.emit(AnchorEvent::Press))
-        .on_mouse_enter(move |_: &MouseEvent| hot.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hot.set(false))
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .min_h(move || touch_height(size::CONTROL_SMALL))
+        .min_h(touch_height(size::CONTROL_SMALL))
+        .pl(space::S3)
+        .pr(space::S2)
         .border_l(stroke::BORDER)
         .border_color(color::border)
+        .rounded_r(radius::SM)
         .text_color(move || if current.get() { color::foreground() } else { color::muted_foreground() })
         .hover(|s| s.text_color(color::foreground))
-        .focus_visible(|s| s.text_color(color::ring))
-        .child(
-            view()
-                .w(space::S4)
-                .h(stroke::BORDER)
-                .bg(move || if current.get() { color::primary() } else { color::border() })
-                .origin_left()
-                .bind_transform(TransformKind::ScaleX, &reach.interpolate(&[0.0, 1.0], &[0.5, 1.0])),
-        )
+        .focus_visible(|s| ringed(s).border_color(color::border))
+        .child(view().absolute().left(-stroke::BORDER).top(space::S0).bottom(space::S0).w(stroke::LINE).bg(color::primary).bind_opacity(&reach).bind_transform(TransformKind::ScaleY, &reach))
         .child(dynamic(move || {
-            (props.variant.get() == AnchorVariant::Index).then(|| typeset(text(move || format!("{:02}", props.index.get())), text::CAPTION).text_color(color::muted_foreground))
+            (props.variant.get() == AnchorVariant::Index).then(|| typeset(text(move || props.index.get().to_string()), text::BODY).min_w(space::S3).tabular_nums().text_color(color::muted_foreground))
         }))
-        .child(typeset(text(props.label).number_of_lines(1), text::LABEL))
+        .child(typeset(text(props.label).number_of_lines(1), text::BODY));
+    state_transition(link)
 }

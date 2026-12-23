@@ -1,34 +1,37 @@
-import { signal, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { BackButton } from "ely/shadcn";
 import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/links";
 import { Section } from "../section";
 
-/** 0117 BackButton: hover pulls the arrow left, a press shoots it out. */
+const WORDS = { label: copy.back.label, announce: copy.back.a11y, parent: copy.back.parent };
+
+/** 0117 BackButton: a button above a page, or the previous screen's name in a navigation bar. */
 export function Demo() {
-  const backs = signal(0);
-  const press = () => backs.set(backs() + 1);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <HStack>
-            <BackButton label={copy.back.label} announce={copy.back.a11y} onPress={press} />
-            <Text class="text-sm text-foreground self-center">{copy.back.current}</Text>
-          </HStack>
-          <HStack>
-            <BackButton label={copy.back.label} announce={copy.back.a11y} parent={copy.back.parent} variant="bare" onPress={press} />
-            <Text class="text-sm text-foreground self-center">{copy.back.current}</Text>
-          </HStack>
+        <View class="gap-6">
+          <View class="flex-row items-center gap-3">
+            <BackButton {...WORDS} />
+            <Text class="text-lg font-semibold text-foreground">acme-web</Text>
+          </View>
+          <View class="h-12 w-full max-w-sm flex-row items-center justify-between rounded-lg border border-border px-1">
+            <View class="flex-1 items-start">
+              <BackButton {...WORDS} variant="ghost" />
+            </View>
+            <Text class="text-sm font-medium text-foreground">acme-web</Text>
+            <View class="flex-1" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
         <HStack>
-          <BackButton label={copy.back.label} announce={copy.back.a11y} size="small" onPress={press} />
-          <BackButton label={copy.back.label} announce={copy.back.a11y} size="large" onPress={press} />
+          <BackButton {...WORDS} size="small" />
+          <BackButton {...WORDS} />
+          <BackButton {...WORDS} size="large" />
         </HStack>
       </Section>
-      <Text class="text-sm text-muted-foreground">{"<".repeat(backs() % 12)}</Text>
     </View>
   );
 }

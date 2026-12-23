@@ -1,39 +1,44 @@
-//! 0003 ToggleButton: `nsh_base::Toggle`'s on/off behavior in Button's look, filled while on (reference image 2 ON / OFF).
+//! 0003 ToggleButton: a button that stays on until it is pressed again, shaded while on.
 
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_slop,
-    styled::button::{ButtonVariant, face, height},
-    tokens::{space, stroke},
+    adaptive::{touch_min, touch_slop},
+    styled::{
+        button::{ButtonVariant, face, height},
+        icon::{IconGlyph, icon},
+    },
+    tokens::{color, size, space},
 };
 
-/// The look of a [`ToggleButton`] while on; `ink` is the zero value.
+/// The look of a [`ToggleButton`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ToggleButtonVariant {
-    /// Ink fill while on.
+    /// No fill until it is on or a pointer is on it.
     #[default]
     Default,
-    /// Accent fill while on (image 2 ON).
+    /// A border over the page.
     Outline,
 }
 
 /// The props of [`ToggleButton`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ToggleButtonProps {
-    /// The label, shown upper case.
+    /// The label.
     pub label: Prop<SharedString>,
+    /// An icon before the label.
+    pub icon: Prop<Option<IconGlyph>>,
     /// On or off; the app owns it and sets it from `onChange`.
     #[prop(default)]
     pub pressed: Prop<bool>,
-    /// The look while on.
+    /// The look.
     #[prop(default)]
     pub variant: Prop<ToggleButtonVariant>,
-    /// The height: 32, 40 or 48 pt.
+    /// The height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn gray with a dashed border.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -45,31 +50,32 @@ pub enum ToggleButtonEvent {
     Change(bool),
 }
 
-/// A press target that stays filled while on; screen readers hear it pressed or not.
+/// A press target that stays shaded while on; screen readers hear it pressed or not.
 #[component]
 pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> impl IntoElement {
-    let (on, variant) = (props.pressed, props.variant);
-    let look = move || match (on.get(), variant.get()) {
-        (false, _) => ButtonVariant::Outline,
-        (true, ToggleButtonVariant::Default) => ButtonVariant::Default,
-        (true, ToggleButtonVariant::Outline) => ButtonVariant::Default,
-    };
-    let width = signal(px(0.0));
+    let (on, size) = (props.pressed, props.size);
     let toggle = nsh_base::toggle()
         .pressed(on)
         .disabled(props.disabled)
-        .hit_slop(move || touch_slop(nsh_core::Size::new(width.get(), height(props.size.get()))))
+        .accessibility_label(move || Some(props.label.get()))
+        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
+        .min_w(touch_min())
         .on_change(move |next: &bool| cx.emit(ToggleButtonEvent::Change(*next)))
         .flex_row()
         .items_center()
         .justify_center()
-        .h(move || height(props.size.get()));
-    face(toggle, look).child(
-        view()
-            .h_full()
-            .justify_center()
-            .px(move || if props.size.get() == Size::Small { space::S3 } else { space::S4 })
-            .on_layout(move |bounds: &Bounds<Points>| width.set(bounds.size.width + stroke::BORDER + stroke::BORDER))
-            .child(text(props.label).number_of_lines(1)),
-    )
+        .gap(space::S2)
+        .h(move || height(size.get()))
+        .px(move || match size.get() {
+            Size::Small => space::S2_5,
+            Size::Default => space::S3,
+            Size::Large => space::S4,
+        });
+    face(toggle, move || match props.variant.get() {
+        ToggleButtonVariant::Default => ButtonVariant::Ghost,
+        ToggleButtonVariant::Outline => ButtonVariant::Outline,
+    })
+    .style_when(move || on.get(), |s| s.bg(color::accent).text_color(color::accent_foreground))
+    .child(dynamic(move || props.icon.get().map(|glyph| icon().glyph(glyph).size(Size::Small))))
+    .child(text(props.label).number_of_lines(1))
 }

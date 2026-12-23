@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_min, touch_slop},
     motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
@@ -12,7 +12,7 @@ use crate::{
         radio_group::{hint, ring},
         text_field::{hint_line, shake},
     },
-    tokens::{color, motion, radius, shadow, space, stroke, text},
+    tokens::{color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The props of [`Checkbox`].
@@ -100,10 +100,11 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
                     on.set(*next);
                     cx.emit(CheckboxEvent::Change(*next));
                 })
+                .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, ring(size.get()).1.line_height)))
+                .min_w(touch_min())
                 .flex_row()
                 .items_start()
                 .gap(space::S2)
-                .min_h(move || touch_height(ring(size.get()).0))
                 .group()
                 .bind_transform(TransformKind::TranslateX, &nudge)
                 .indicator(

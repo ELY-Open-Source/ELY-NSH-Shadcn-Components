@@ -1,4 +1,4 @@
-//! 0010 LoadingButton: presses report until it loads; while loading it takes none.
+//! 0010 LoadingButton: presses report until it loads; while loading it takes none and screen readers hear it busy.
 
 use ely_nsh_shadcn::loading_button;
 use nsh_core::prelude::*;
@@ -20,4 +20,5 @@ fn it_takes_no_presses_while_loading() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("presses:1"));
     assert!(!app.screen().enabled("submit").unwrap());
+    assert!(app.screen().accessibility_state("label:submit").unwrap().busy);
 }

@@ -1,23 +1,24 @@
-//! 0044 TriStateCheckbox: an "all" box over its children, showing a check, a dash for a partial set, or nothing (reference image 2 TRISTATECHECKBOX).
+//! 0044 TriStateCheckbox: a box that checks every child under it, showing a dash while only some are checked.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    adaptive::{touch_height, touch_min},
+    motion::state_transition,
     styled::{
         checkbox::{check_box, option_label},
-        icon::{IconGlyph, icon},
+        checkbox_group::{mark, with_item},
+        icon::IconGlyph,
         radio_group::ring,
     },
-    tokens::{color, motion, size, space, stroke, text},
+    tokens::space,
 };
 
 /// The props of [`TriStateCheckbox`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TriStateCheckboxProps {
-    /// The parent box's label, shown upper case.
+    /// The parent box's label.
     pub label: Prop<SharedString>,
     /// The children's labels, in order.
     #[prop(default)]
@@ -25,13 +26,10 @@ pub struct TriStateCheckboxProps {
     /// The checked children's labels; the set keeps what was pressed until the app sets another list.
     #[prop(default)]
     pub value: Prop<Vec<SharedString>>,
-    /// The tag beside the parent while only some children are checked.
-    #[prop(default)]
-    pub mixed: Prop<SharedString>,
     /// The box and type size.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No presses; drawn gray.
+    /// No presses.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -49,87 +47,35 @@ pub fn TriStateCheckbox(props: TriStateCheckboxProps, cx: Scope<TriStateCheckbox
     let (size, disabled) = (props.size, props.disabled);
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let all = computed(move || {
-        let n = chosen.with(Vec::len);
-        n > 0 && n == props.items.with(Vec::len)
-    });
-    let some = computed(move || !all.get() && chosen.with(|c| !c.is_empty()));
+    let all = computed(move || !chosen.with(Vec::is_empty) && chosen.with(Vec::len) == props.items.with(Vec::len));
+    let some = computed(move || !all.get() && !chosen.with(Vec::is_empty));
     let report = move |picked: Vec<SharedString>| {
         chosen.set(picked.clone());
         cx.emit(TriStateCheckboxEvent::Change(picked.iter().map(ToString::to_string).collect()));
     };
-    let (pop, dash, tag) = (animated_value(0.0), animated_value(0.0), animated_value(0.0));
-    effect(move || animate(&pop, if all.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-    effect(move || animate(&dash, if some.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-    effect(move || animate(&tag, if some.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let micro = text::CAPTION;
-    let child = move |name: ReadSignal<SharedString>, _index: ReadSignal<usize>| {
-        let on = move || chosen.with(|c| c.contains(&name.get()));
-        let mark = animated_value(0.0);
-        effect(move || animate(&mark, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-        state_transition(
-            nsh_base::checkbox()
-                .checked(move || on())
-                .disabled(disabled)
-                .accessibility_label(move || Some(name.get()))
-                .on_change(move |next: &bool| {
-                    let tag = name.get_untracked();
-                    report(props.items.with_untracked(|items| items.iter().filter(|i| if **i == tag { *next } else { chosen.with_untracked(|c| c.contains(i)) }).cloned().collect()));
-                })
-                .group()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .min_h(move || touch_height(size::CONTROL_SMALL))
-                .child(view().w(space::S3).h(stroke::BORDER).bg(color::border))
-                .child(check_box(view(), size, on, move || false, disabled).child(view().bind_transform(TransformKind::Scale, &mark).child(icon().glyph(IconGlyph::Check).size(Size::Small))))
-                .child(option_label(text(name), size, disabled)),
-        )
+    let row = move |input: nsh_base::CheckboxElement| {
+        state_transition(input).disabled(disabled).group().flex_row().items_center().gap(space::S2).min_h(move || touch_height(ring(size.get()).1.line_height))
     };
-    view()
-        .gap(space::S1)
-        .child(state_transition(
-            nsh_base::checkbox()
-                .checked(move || all.get())
-                .indeterminate(move || some.get())
-                .disabled(disabled)
-                .accessibility_label(move || Some(props.label.get()))
-                .on_change(move |next: &bool| report(if *next { props.items.get_untracked() } else { Vec::new() }))
-                .group()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .min_h(move || touch_height(size::CONTROL))
-                .child(
-                    check_box(view(), size, move || all.get(), move || false, disabled)
-                        .child(view().absolute().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
-                        .child(
-                            view()
-                                .w(move || ring(size.get()).0 / 2.0)
-                                .h(stroke::BORDER)
-                                .bg(move || if disabled.get() { color::muted_foreground() } else { color::foreground() })
-                                .bind_transform(TransformKind::ScaleX, &dash),
-                        ),
-                )
-                .child(option_label(text(props.label), size, disabled))
-                .child(
-                    text(props.mixed)
-                        .px(space::S1)
-                        .border(stroke::BORDER)
-                        .border_color(color::primary)
-                        .font_family(micro.font)
-                        .font_weight(FontWeight(micro.weight))
-                        .text_size(micro.size)
-                        .line_height(micro.line_height)
-                        .text_color(color::foreground)
-                        .bind_opacity(&tag),
-                ),
-        ))
-        .child(
-            view()
-                .ml(move || ring(size.get()).0 / 2.0)
-                .border_l(stroke::BORDER)
-                .border_color(color::border)
-                .child(each(props.items, SharedString::clone, child)),
+    let child = move |name: ReadSignal<SharedString>, _: ReadSignal<usize>| {
+        let on = move || chosen.with(|c| c.contains(&name.get()));
+        row(nsh_base::checkbox())
+            .checked(move || on())
+            .accessibility_label(move || Some(name.get()))
+            .on_change(move |next: &bool| report(props.items.with_untracked(|items| chosen.with_untracked(|c| with_item(items, c, &name.get_untracked(), *next)))))
+            .indicator(check_box(view(), size, on, || false, disabled).child(mark(IconGlyph::Check, on)))
+            .child(option_label(text(name), size, disabled))
+    };
+    let parent = row(nsh_base::checkbox())
+        .checked(move || all.get())
+        .indeterminate(move || some.get())
+        .accessibility_label(move || Some(props.label.get()))
+        .on_change(move |next: &bool| report(if *next { props.items.get_untracked() } else { Vec::new() }))
+        .indicator(
+            check_box(view(), size, move || all.get() || some.get(), || false, disabled)
+                .child(mark(IconGlyph::Check, move || all.get()))
+                .child(mark(IconGlyph::Minus, move || some.get())),
         )
+        .child(option_label(text(props.label), size, disabled));
+    let gap = if touch_min().0 > 0.0 { space::S0 } else { space::S3 };
+    view().gap(gap).child(parent).child(view().gap(gap).ml(move || ring(size.get()).0 + space::S2).child(each(props.items, SharedString::clone, child)))
 }

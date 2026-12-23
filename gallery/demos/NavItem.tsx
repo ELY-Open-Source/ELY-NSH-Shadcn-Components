@@ -4,23 +4,22 @@ import { copy } from "../copy/links";
 import { Section } from "../section";
 
 const NAMES = copy.nav.items.split(" | ");
-const GLYPHS = ["menu", "copy", "eye", "edit", "alert"] as const;
+const GLYPHS = ["home", "activity", "globe", "users", "bell"] as const;
+const COUNTS = [0, 0, 0, 0, 3];
 
-/** 0114 NavItem: the current destination lights its rail; the bar look runs it along the top edge. */
+/** 0114 NavItem: the rows of a sidebar, or the cells of a phone's bottom bar. */
 export function Demo() {
   const at = signal(0);
   const items = (variant?: "bar") =>
-    NAMES.map((name, i) => (
-      <NavItem label={name} glyph={GLYPHS[i]} count={i === 4 ? 3 : 0} countLabel={copy.nav.badge} current={at() === i} variant={variant} onPress={() => at.set(i)} />
-    ));
+    NAMES.map((name, i) => <NavItem label={name} glyph={GLYPHS[i]} count={COUNTS[i]} countLabel={copy.nav.badge} current={at() === i} variant={variant} onPress={() => at.set(i)} />);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-6">
-          <View class="w-64 border border-border" role="navigation" accessibilityLabel={copy.nav.label}>
+          <View class="w-60 gap-1 rounded-xl border border-border p-2" role="navigation" accessibilityLabel={copy.nav.label}>
             {items()}
           </View>
-          <View class="flex-row border-t border-border" role="navigation" accessibilityLabel={copy.nav.label}>
+          <View class="w-full max-w-sm flex-row rounded-xl border border-border px-1" role="navigation" accessibilityLabel={copy.nav.label}>
             {items("bar")}
           </View>
         </View>

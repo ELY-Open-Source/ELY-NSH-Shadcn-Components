@@ -9,7 +9,7 @@ use crate::start;
 fn Probe() -> impl IntoElement {
     let value = signal(String::from("none"));
     view()
-        .child(tri_state_checkbox().label("all").items(vec!["ch1".into(), "ch2".into(), "ch3".into()]).mixed("partial").on_change(move |v: &Vec<String>| value.set(v.join(","))))
+        .child(tri_state_checkbox().label("all").items(vec!["ch1".into(), "ch2".into(), "ch3".into()]).on_change(move |v: &Vec<String>| value.set(v.join(","))))
         .child(text(move || format!("value:{}", value.get())))
 }
 

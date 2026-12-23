@@ -1,36 +1,43 @@
-//! 0115 MenuItem: one row of a menu, its name with a shortcut key at the right and a note under it; the row under the pointer slides in a vermilion tick, the keyboard's lights it, a destructive one reads red (reference image 2 patch lists, image 6 key legends).
+//! 0115 MenuItem: one row of a menu, an icon and its name with a note under it, its shortcut at the end.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, size, space, stroke, text},
+    motion::state_transition,
+    styled::{
+        icon::{IconGlyph, IconVariant, icon},
+        look::dimmed,
+        text::typeset,
+    },
+    tokens::{color, opacity, radius, size, space, text},
 };
 
-/// The look of a [`MenuItem`]; `plain` is the zero value.
+/// The look of a [`MenuItem`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MenuItemVariant {
-    /// Ink words.
+    /// The text color of the menu.
     #[default]
     Default,
-    /// Destructive-color words, for an action that erases.
+    /// The destructive color, for an action that deletes.
     Destructive,
 }
 
 /// The props of [`MenuItem`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct MenuItemProps {
-    /// The words, upper case; screen readers hear a menu item.
+    /// The name; screen readers hear a menu item.
     pub label: Prop<SharedString>,
-    /// The shortcut shown at the right; empty shows none.
+    /// An icon before the name.
+    pub icon: Prop<Option<IconGlyph>>,
+    /// The shortcut at the end; empty shows none.
     #[prop(default)]
     pub shortcut: Prop<SharedString>,
-    /// The note under the words; empty shows none. Screen readers read it after the name.
+    /// The note under the name; empty shows none. Screen readers read it after the name.
     #[prop(default)]
     pub description: Prop<SharedString>,
-    /// No choosing; drawn gray.
+    /// No choosing.
     #[prop(default)]
     pub disabled: Prop<bool>,
     /// The look.
@@ -45,61 +52,39 @@ pub enum MenuItemEvent {
     Select,
 }
 
-/// A press, Return or Space chooses it; hover slides the tick in over `FAST`.
+/// A press, Return or Space chooses it; the row under the pointer or the keyboard is shaded.
 #[component]
 pub fn MenuItem(props: MenuItemProps, cx: Scope<MenuItemEvent>) -> impl IntoElement {
-    let disabled = props.disabled;
-    let hot = signal(false);
-    let tick = animated_value(0.0);
-    effect(move || animate(&tick, if hot.get() && !disabled.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-    let ink = move || {
-        if disabled.get() {
-            color::muted_foreground()
-        } else if props.variant.get() == MenuItemVariant::Destructive {
-            color::destructive()
-        } else {
-            color::foreground()
-        }
-    };
-    state_transition(nsh_base::menu_item())
-        .disabled(disabled)
-        .destructive(move || props.variant.get() == MenuItemVariant::Destructive)
+    let destructive = move || props.variant.get() == MenuItemVariant::Destructive;
+    let shade = move || if destructive() { color::destructive().opacity(opacity::TINT) } else { color::accent() };
+    let line = text::BODY.line_height;
+    let glyph = dynamic(move || {
+        props.icon.get().map(|glyph| {
+            let tone = move || if destructive() { IconVariant::Current } else { IconVariant::Muted };
+            view().h(line).justify_center().child(icon().glyph(glyph).variant(tone).size(Size::Small))
+        })
+    });
+    let words = view().flex_1().gap(space::S0_5).child(typeset(text(props.label).number_of_lines(1), text::BODY)).child(dynamic(move || {
+        (!props.description.with(|d| d.is_empty())).then(|| typeset(text(props.description), text::CAPTION).text_color(color::muted_foreground))
+    }));
+    let shortcut = dynamic(move || {
+        (!props.shortcut.with(|k| k.is_empty())).then(|| typeset(text(props.shortcut).number_of_lines(1), text::CAPTION).line_height(line).text_color(color::muted_foreground))
+    });
+    let row = nsh_base::menu_item()
+        .disabled(props.disabled)
+        .destructive(destructive)
         .accessibility_label(move || Some(props.label.get()))
         .accessibility_description(move || props.description.with(|d| (!d.is_empty()).then(|| d.clone())))
-        .on_mouse_enter(move |_: &MouseEvent| hot.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hot.set(false))
         .on_select(move || cx.emit(MenuItemEvent::Select))
-        .group()
-        .relative()
-        .flex_row()
-        .items_center()
-        .gap(space::S3)
-        .min_h(move || touch_height(size::CONTROL))
-        .px(space::S3)
-        .py(space::S1)
-        .overflow_hidden()
-        .text_color(ink)
-        .hover(|s| s.bg(color::muted))
-        .focus(|s| s.bg(color::muted))
-        .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(color::primary).opacity(0.0).group_hover(|s| s.opacity(1.0)).group_focus_visible(|s| s.opacity(1.0)).bind_transform(TransformKind::TranslateX, &tick.interpolate(&[0.0, 1.0], &[-stroke::BORDER.0, 0.0])))
-        .child(
-            view()
-                .flex_grow(1.0)
-                .flex_shrink(1.0)
-                .gap(space::S1)
-                .bind_transform(TransformKind::TranslateX, &tick.interpolate(&[0.0, 1.0], &[0.0, space::S1.0]))
-                .child(typeset(text(props.label).number_of_lines(1), text::LABEL))
-                .child(dynamic(move || {
-                    (!props.description.with(|d| d.is_empty())).then(|| typeset(text(props.description), text::BODY).text_color(color::muted_foreground))
-                })),
-        )
-        .child(dynamic(move || {
-            (!props.shortcut.with(|k| k.is_empty())).then(|| {
-                typeset(text(props.shortcut), text::BODY)
-                    .px(space::S1)
-                    .border(stroke::BORDER)
-                    .border_color(color::border)
-                    .text_color(color::muted_foreground)
-            })
-        }))
+        .justify_center()
+        .min_h(touch_height(size::CONTROL_SMALL))
+        .px(space::S2)
+        .py(space::S1_5)
+        .rounded(radius::SM)
+        .text_color(move || if destructive() { color::destructive() } else { color::popover_foreground() })
+        .hover(move |s| s.bg(shade))
+        .focus(move |s| s.bg(shade))
+        .disabled_style(dimmed)
+        .child(view().flex_row().items_start().gap(space::S2).child(glyph).child(words).child(shortcut));
+    state_transition(row)
 }

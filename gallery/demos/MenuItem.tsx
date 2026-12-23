@@ -1,31 +1,24 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { MenuItem } from "ely/shadcn";
 import { copy } from "../copy/links";
 import { Section } from "../section";
 
-const ITEMS = copy.menu.items.split(" | ");
-const KEYS = copy.menu.shortcuts.split(" | ");
+const [REDEPLOY, COPY, PROMOTE, ASSIGN, DELETE] = copy.menu.items.split(" | ");
 
-/** 0115 MenuItem: hover slides the vermilion tick in; the erase item reads red, the lock item is unavailable. */
+/** 0115 MenuItem: rows with icons, shortcuts and a note; one unavailable, one that deletes. */
 export function Demo() {
-  const chosen = signal("");
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="w-80 border border-foreground py-1 bg-card" role="menu">
-          {ITEMS.map((name, i) => (
-            <MenuItem
-              label={name}
-              shortcut={KEYS[i] ?? ""}
-              description={i === 0 ? copy.menu.description : ""}
-              disabled={i === 3}
-              variant={i === ITEMS.length - 1 ? "destructive" : undefined}
-              onSelect={() => chosen.set(name)}
-            />
-          ))}
+        <View class="w-72 rounded-lg border border-border bg-popover p-1 shadow-md" role="menu" accessibilityLabel={copy.menu.label}>
+          <MenuItem label={REDEPLOY} icon="turn" shortcut="⌘R" />
+          <MenuItem label={COPY} icon="link" shortcut="⇧⌘C" />
+          <MenuItem label={PROMOTE} icon="upload" description={copy.menu.description} />
+          <MenuItem label={ASSIGN} icon="globe" disabled />
+          <View class="-mx-1 my-1 h-px bg-border" />
+          <MenuItem label={DELETE} icon="trash" shortcut="⌘⌫" variant="destructive" />
         </View>
       </Section>
-      <Text class="text-sm text-muted-foreground">{chosen()}</Text>
     </View>
   );
 }

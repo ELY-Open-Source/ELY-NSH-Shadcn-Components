@@ -1,29 +1,32 @@
 import { signal, View } from "nsh";
 import { Checkbox } from "ely/shadcn";
+import { HStack } from "../../ely/aliases";
 import { copy } from "../copy/switches";
 import { Section } from "../section";
 
-/** 0041 Checkbox: the box fills and pops its check; left off, it shows the error. */
+/** 0041 Checkbox: a label and help beside the box; left off where it is needed, it shows the error. */
 export function Demo() {
-  const armed = signal(false);
+  const accepted = signal(false);
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-4">
-          <Checkbox label={copy.check.label} hint={copy.check.hint} checked={armed()} onChange={({ value }) => armed.set(value)} />
-          <Checkbox label={copy.check.label} error={armed() ? "" : copy.check.error} checked={armed()} onChange={({ value }) => armed.set(value)} />
+          <Checkbox label={copy.check.approval} hint={copy.check.approval_hint} checked />
+          <Checkbox label={copy.check.updates} />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <Checkbox label={copy.check.label} checked size="small" />
-          <Checkbox label={copy.check.label} checked size="large" />
-        </View>
+        <HStack size="large">
+          <Checkbox label={copy.size.small} size="small" checked />
+          <Checkbox label={copy.size.default} checked />
+          <Checkbox label={copy.size.large} size="large" checked />
+        </HStack>
       </Section>
       <Section title={copy.sections.states}>
         <View class="gap-4">
-          <Checkbox label={copy.check.label} checked disabled />
-          <Checkbox label={copy.check.label} disabled />
+          <Checkbox label={copy.check.terms} error={accepted() ? "" : copy.check.error} checked={accepted()} onChange={({ value }) => accepted.set(value)} />
+          <Checkbox label={copy.check.approval} checked disabled />
+          <Checkbox label={copy.check.updates} disabled />
         </View>
       </Section>
     </View>

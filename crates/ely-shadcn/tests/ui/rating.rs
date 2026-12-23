@@ -1,4 +1,4 @@
-//! 0054 Rating: a press on a step lights every step up to it; screen readers hear the chosen step selected.
+//! 0054 Rating: a press on a star fills every star up to it; screen readers hear the chosen one checked.
 
 use ely_nsh_shadcn::rating;
 use nsh_core::prelude::*;

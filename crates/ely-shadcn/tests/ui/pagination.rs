@@ -34,3 +34,12 @@ fn next_and_cells_change_the_page() {
     assert!(app.shows("page:12"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:more pages").unwrap());
 }
+
+#[test]
+fn a_phone_keeps_the_cells_on_one_row() {
+    let (app, _) = start::<Probe>();
+    let nodes = app.screen().layout_nodes();
+    let top = |label: &str| nodes.iter().find(|n| n.id == app.screen().id(label).unwrap()).unwrap().bounds.origin.y;
+    assert!(app.screen().matches("label:page 1").unwrap() && app.screen().matches("label:page 3").unwrap());
+    assert_eq!(top("label:previous page"), top("label:next page"));
+}
