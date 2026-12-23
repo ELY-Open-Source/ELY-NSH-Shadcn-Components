@@ -92,11 +92,9 @@ fn mark(level: &str) -> Option<(IconGlyph, Option<fn() -> AdaptiveColor>)> {
 
 /// `word` in lower case with its first letter large.
 fn sentence(word: &str) -> String {
-    let mut word = word.to_lowercase();
-    if let Some(first) = word.get_mut(..1) {
-        first.make_ascii_uppercase();
-    }
-    word
+    let word = word.to_lowercase();
+    let mut rest = word.chars();
+    rest.next().into_iter().flat_map(char::to_uppercase).collect::<String>() + rest.as_str()
 }
 
 /// Lines of errors and warnings stand on a tint of their color; scrolling back pauses, the toggle goes on.

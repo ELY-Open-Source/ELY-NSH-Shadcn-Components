@@ -88,10 +88,10 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     let narrow = computed(move || (wide.get() > 0.0).then(|| wide.get() < COMPACT));
     let closed = signal(Vec::<usize>::new());
     // Panels the app adds go to the center or the dock by their place; those it takes away leave.
-    let known = signal(props.panels.with_untracked(Vec::len));
+    let known = stored(props.panels.with_untracked(Vec::len));
     effect(move || {
-        let (count, before) = (props.panels.with(Vec::len), known.get_untracked());
-        known.set(count);
+        let count = props.panels.with(Vec::len);
+        let before = known.replace(count);
         let Some(api) = area.api::<DockAreaApi>().filter(|_| count != before) else { return };
         for i in before..count {
             api.add_panel(PanelId::from(i.to_string()), Some(if i < CENTER { DockPlacement::Center } else { DockPlacement::Bottom }), None);
