@@ -33,6 +33,7 @@
 - A25 advisor 拆分评审（2026-12-23，第二次）全部采纳。行数口径：`git ls-files` 里的 rs、py、ts、tsx、mjs、js、css、html、json、md、yml，不含锁文件与 `gallery/reference.json`；T23 后重量。
 - A24 减半的边界：`styled/` 六行窗口的重复率为 437/49,654，重复代码很少。减行靠删生成物入库、死代码、合并样板，不靠压缩排版，不删功能与测试覆盖。
 - A26 两个 main 会话并行（2026-12-23 11:05 起）：10:04 开始的会话在 `main` 与 `next` 上做组件、审计和仪表盘；另一个会话在 `spectra` 分支做 T31 与 T54 的追踪器部分，只改 `crates/spectra`、`docs/invariants.md`、`site/src/light`、`tools/light.mjs` 和 CI 的证明步骤。
+- A27 审计查到的追踪器缺陷，交 `spectra` 分支处理：`trace.rs:208` 片尾 360 条光束里 110 条起点超出 i16 被截断，最大偏 5.22°；`scene.rs:205-216` 圆角重复命中，随机测试 0.26%；`trace.rs:175` 脉冲用相折射率，应为群折射率；`Tracer::around`、`Scene::glass` 传 4 会 panic；`light/worker.ts:35` WASM 加载失败没有降级；`worker.ts:42-50` 画面静止时仍满速追踪，占 1.73 核；`light/table.ts:160` 不处理上下文丢失，`:161` 在首次绘制前同步建 WebGL。
 
 ## §0 准备
 

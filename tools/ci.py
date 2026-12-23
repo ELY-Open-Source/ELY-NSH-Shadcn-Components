@@ -18,7 +18,6 @@ COMMENT = re.compile(r"^\s*(//[/!]?|#)(?:\s|$)")
 SHOWN = 20
 STATE_FLAGS = {"disabled", "checked", "selected", "open", "expanded", "pressed", "loading", "required", "read_only", "charging",
                "invalid", "indeterminate", "lit", "current", "playing", "connected", "done"}
-RESTYLING = True
 DASHED = {"dropzone.rs", "file_upload.rs", "image_uploader.rs"}
 LEFTOVERS = [
     ("全大写", re.compile(r"\.uppercase\(\)|\buppercase\b|[Uu]pper case")),
@@ -140,7 +139,7 @@ def main():
             print(f"     {failure}")
         if len(failures) > SHOWN:
             print(f"     …另 {len(failures) - SHOWN} 条")
-    sys.exit(1 if any(failures and not (RESTYLING and "残留" in title) for title, failures in results) else 0)
+    sys.exit(1 if any(failures for _, failures in results) else 0)
 
 
 if __name__ == "__main__":
