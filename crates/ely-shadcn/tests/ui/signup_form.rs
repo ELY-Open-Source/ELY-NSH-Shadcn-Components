@@ -1,4 +1,4 @@
-//! 0129 SignupForm: a bad email and a mismatch show their errors; the key reports only a valid form.
+//! 0129 SignupForm: a bad email and a mismatch show their errors, the strength is said in words; the button reports only a valid form.
 
 use ely_nsh_shadcn::{SignupFormEvent, signup_form};
 use nsh_core::prelude::*;
@@ -12,7 +12,7 @@ fn Probe() -> impl IntoElement {
         .child(
             signup_form()
                 .title("register")
-                .labels(vec!["name".into(), "email".into(), "password".into(), "confirm".into(), "terms".into()])
+                .labels(vec!["name".into(), "email".into(), "password".into(), "confirm".into(), "terms".into(), "show".into()])
                 .strength(vec!["weak".into(), "fair".into(), "strong".into()])
                 .strength_label("strength {name}")
                 .errors(vec!["differ".into(), "bad email".into()])
@@ -33,8 +33,7 @@ fn validates_then_submits() {
     app.type_text("label:password", "Rack-48v!x").unwrap();
     app.type_text("label:confirm", "Rack").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("bad email") && app.shows("differ"), "{:?}", app.screen().texts());
-    assert!(app.screen().matches("label:strength strong").unwrap());
+    assert!(app.shows("bad email") && app.shows("differ") && app.shows("strength strong"), "{:?}", app.screen().texts());
     assert!(!app.screen().enabled("text:create").unwrap());
     app.type_text("label:email", "@ely.io").unwrap();
     app.type_text("label:confirm", "-48v!x").unwrap();
@@ -44,4 +43,29 @@ fn validates_then_submits() {
     app.press("create").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:ann/ann@ely.io/Rack-48v!x"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn return_sends_nothing_until_all_is_right() {
+    let (mut app, _) = start::<Probe>();
+    app.type_text("label:name", "ann").unwrap();
+    app.type_text("label:email", "ann@ely.io").unwrap();
+    app.type_text("label:password", "Rack-48v!x").unwrap();
+    app.type_text("label:confirm", "Rack-48v!x").unwrap();
+    app.submit("label:confirm").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("sent:"), "{:?}", app.screen().texts());
+    app.press("label:terms").unwrap();
+    app.submit("label:confirm").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("sent:ann/ann@ely.io/Rack-48v!x"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn an_empty_password_has_no_strength() {
+    let (mut app, _) = start::<Probe>();
+    assert!(app.screen().texts().iter().all(|t| !t.starts_with("strength")), "{:?}", app.screen().texts());
+    app.type_text("label:password", "abc").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("strength weak"), "{:?}", app.screen().texts());
 }

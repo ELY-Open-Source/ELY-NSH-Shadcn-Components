@@ -1,24 +1,25 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { SignupForm } from "ely/shadcn";
 import { copy } from "../copy/forms";
 import { Section } from "../section";
 
-const LABELS = [copy.signup.name_label, copy.signup.email_label, copy.signup.password_label, copy.signup.confirm_label, copy.signup.terms];
+const LABELS = [copy.signup.name_label, copy.signup.email_label, copy.signup.password_label, copy.signup.confirm_label, copy.signup.terms, copy.signup.show_a11y];
 const STRENGTH = copy.signup.strength.split(" | ");
 const ERRORS = [copy.signup.mismatch, copy.signup.email_error];
 
-/** 0129 SignupForm: the meter's segments fill as the password grows strong; the key wakes once all is valid. */
+/** 0129 SignupForm: the button wakes once every field is right. */
 export function Demo() {
-  const made = signal("");
+  const form = (variant?: "plain") => (
+    <SignupForm title={copy.signup.title} description={copy.signup.body} labels={LABELS} strength={STRENGTH} strengthLabel={copy.signup.strength_a11y} errors={ERRORS} submit={copy.signup.submit} variant={variant} />
+  );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <SignupForm title={copy.signup.title} labels={LABELS} strength={STRENGTH} strengthLabel={copy.signup.strength_a11y} errors={ERRORS} submit={copy.signup.submit} onSubmit={({ name }) => made.set(name)} />
-          <SignupForm title={copy.signup.title} labels={LABELS} strength={STRENGTH} strengthLabel={copy.signup.strength_a11y} errors={ERRORS} submit={copy.signup.submit} variant="bare" />
+        <View class="gap-10">
+          {form()}
+          {form("plain")}
         </View>
       </Section>
-      {made() ? <Text class="text-sm text-foreground">{made()}</Text> : null}
     </View>
   );
 }

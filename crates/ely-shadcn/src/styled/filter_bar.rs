@@ -1,23 +1,22 @@
-//! 0132 FilterBar: the active filters as removable tags, an add key, clear-all and the result count (reference image 3 TAGS, image 7 readouts).
+//! 0132 FilterBar: the filters in use as chips to remove, buttons to add one or clear them all, and the count left.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{LiveRegion, prelude::*};
 
 use crate::{
-    ButtonVariant, Size, TagVariant, button,
-    motion::animate,
-    styled::text::typeset,
-    tag,
-    tokens::{color, motion, radius, space, stroke, text},
+    ButtonVariant, Size, button, tag,
+    adaptive::touch_min,
+    styled::{icon::IconGlyph, look::appear, text::typeset},
+    tokens::{color, radius, space, stroke, text},
 };
 
-/// The look of a [`FilterBar`]; `strip` is the zero value.
+/// The look of a [`FilterBar`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FilterBarVariant {
-    /// Outline tags on the page over a hairline.
+    /// On the page.
     #[default]
-    Strip,
-    /// Ink tags in a framed tray.
-    Tray,
+    Default,
+    /// In a bordered bar, for the head of a table or a list.
+    Card,
 }
 
 /// The props of [`FilterBar`].
@@ -25,18 +24,18 @@ pub enum FilterBarVariant {
 pub struct FilterBarProps {
     /// What screen readers call the bar.
     pub label: Prop<SharedString>,
-    /// The active filters.
+    /// The filters in use, a chip each; an empty text is left out.
     #[prop(default)]
     pub filters: Prop<Vec<SharedString>>,
-    /// The add key's label.
+    /// The label of the button that adds a filter; empty shows no button.
     pub add: Prop<SharedString>,
-    /// The clear-all key's label.
+    /// The label of the button that clears them all, shown while there are any; empty shows no button.
     pub clear: Prop<SharedString>,
-    /// What screen readers hear on a tag's remove key; `{name}` is the filter.
+    /// What screen readers say for a chip's remove button, `{name}` the filter; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The count readout; `{n}` is `results`.
+    /// The count at the end; `{n}` is `results`. Screen readers hear it change.
     pub count: Prop<SharedString>,
-    /// The number of results.
+    /// How many results the filters leave.
     #[prop(default)]
     pub results: Prop<u32>,
     /// The look.
@@ -47,69 +46,65 @@ pub struct FilterBarProps {
 /// What a [`FilterBar`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FilterBarEvent {
-    /// A tag's remove key: its index.
+    /// A chip's remove button was pressed: the filter's index. The app takes it out of `filters`.
     #[args(index)]
     Remove(u32),
-    /// The add key.
+    /// The add button was pressed.
     Add,
-    /// The clear-all key.
+    /// The clear button was pressed.
     Clear,
 }
 
-/// A filter bar; tags pop in, and the count blinks accent as it changes.
+/// A toolbar that wraps; a chip added later fades in, and one removed hands the focus on to the add button.
 #[component]
 pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoElement {
-    let tray = move || props.variant.get() == FilterBarVariant::Tray;
-    let flash = animated_value(0.0);
-    effect(move || {
-        props.results.get();
-        if !reduce_motion() {
-            flash.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
-        }
+    let drawn = stored(false);
+    request_animation_frame(move |_| {
+        drawn.replace(true);
     });
-    let chip = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        let pop = animated_value(0.0);
-        animate(&pop, 1.0, motion::BASE, motion::OUT);
-        view().bind_transform(TransformKind::Scale, &pop.interpolate(&[0.0, 1.0], &[0.8, 1.0])).bind_opacity(&pop).child(
-            tag()
-                .label(name)
-                .remove(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &name.get())))))
-                .variant(Prop::bind(move || if tray() { TagVariant::Primary } else { TagVariant::Outline }))
-                .size(Size::Small)
-                .on_remove(move || cx.emit(FilterBarEvent::Remove(index.get_untracked() as u32))),
-        )
+    let adder = element_ref();
+    let used = move || props.filters.with(|f| f.iter().cloned().enumerate().filter(|(_, name)| !name.is_empty()).collect::<Vec<_>>());
+    // On touch screens each part stands in a line of its own touch height, clear of those over and under it.
+    let cell = || view().min_h(touch_min()).justify_center();
+    let chip = move |filter: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
+        let name = move || filter.get().1;
+        let chip = tag()
+            .label(Prop::bind(name))
+            .remove(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &name())))))
+            .on_remove(move || {
+                cx.emit(FilterBarEvent::Remove(filter.get_untracked().0 as u32));
+                adder.focus();
+            });
+        if drawn.get() { appear(cell()).child(chip) } else { cell().child(chip) }
     };
     view()
-        .accessible(true)
         .role(AccessibilityRole::Toolbar)
         .label(props.label)
         .w_full()
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap(space::S2)
-        .p(move || if tray() { space::S2 } else { space::S0 })
-        .pb(space::S2)
-        .rounded(radius::MD)
-        .border(move || if tray() { stroke::BORDER } else { space::S0 })
-        .border_b(stroke::BORDER)
-        .border_color(move || if tray() { color::foreground() } else { color::border() })
-        .bg(move || if tray() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-        .child(each(props.filters, SharedString::clone, chip))
-        .child(button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
-        .child(dynamic(move || {
-            (!props.filters.with(Vec::is_empty)).then(|| button().label(props.clear).variant(ButtonVariant::Link).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Clear)))
+        .gap_x(space::S2)
+        .gap_y(if is_desktop() { space::S2 } else { space::S0 })
+        .style_when(
+            move || props.variant.get() == FilterBarVariant::Card,
+            |s| s.px(space::S3).py(if is_desktop() { space::S3 } else { space::S1 }).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card),
+        )
+        .child(each(used, |(_, name): &(usize, SharedString)| name.clone(), chip))
+        .child(when(move || !props.add.with(|a| a.is_empty()), move || {
+            cell().child(button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
+        }))
+        .child(when(move || !used().is_empty() && !props.clear.with(|c| c.is_empty()), move || {
+            cell().child(button().label(props.clear).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
+                cx.emit(FilterBarEvent::Clear);
+                adder.focus();
+            }))
         }))
         .child(
-            view()
-                .flex_grow(1.0)
-                .items_end()
-                .child(
-                    view()
-                        .relative()
-                        .px(space::S2)
-                        .child(view().absolute().inset(space::S0).bg(color::primary).bind_opacity(&flash))
-                        .child(typeset(text(move || props.count.with(|c| c.replace("{n}", &props.results.get().to_string()))), text::LABEL).text_color(color::foreground)),
-                ),
+            typeset(text(move || props.count.with(|c| c.replace("{n}", &props.results.get().to_string()))).number_of_lines(1), text::BODY)
+                .ml(auto())
+                .tabular_nums()
+                .text_color(color::muted_foreground)
+                .accessibility_live_region(|| LiveRegion::Polite),
         )
 }

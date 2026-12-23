@@ -1,7 +1,7 @@
-//! 0139 SurveyQuestion: a single answer replaces, several answers add up, a scale step reports and steps by arrow; screen readers hear the checks; the chosen step keeps its accent under the pointer.
+//! 0139 SurveyQuestion: a single answer replaces, several answers add up, a scale step reports and steps by arrow; screen readers hear the checks; the chosen step keeps its fill under the pointer.
 
 use ely_nsh_shadcn::{SurveyQuestionVariant, survey_question};
-use nsh_core::{platform::Os, prelude::*};
+use nsh_core::{Checked, platform::Os, prelude::*};
 
 use crate::{start, start_desktop};
 
@@ -27,6 +27,20 @@ fn answers_report() {
     app.press("label:3").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("one:1 many:0,1 step:2"), "{:?}", app.screen().texts());
+    app.press("label:cue").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("one:1 many:0 step:2"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn screen_readers_hear_what_is_chosen() {
+    let (mut app, _) = start::<Probe>();
+    let checked = |app: &nsh_testing::Headless, selector: &str| app.screen().accessibility_state(selector).unwrap().checked;
+    assert_eq!(checked(&app, "role:radio[tcxo]"), Some(Checked::False), "nothing is chosen at first");
+    app.press("label:adat").unwrap();
+    app.press("label:cue").unwrap();
+    assert!(app.settle());
+    assert_eq!(["role:radio[tcxo]", "role:radio[adat]", "role:checkbox[main]", "role:checkbox[cue]"].map(|s| checked(&app, s)), [Checked::False, Checked::True, Checked::False, Checked::True].map(Some));
 }
 
 #[component]
@@ -52,7 +66,7 @@ fn arrows_step() {
 }
 
 #[test]
-fn a_chosen_step_keeps_its_accent_under_the_pointer() {
+fn a_chosen_step_keeps_its_fill_under_the_pointer() {
     let mut app = start_desktop::<Scale>();
     app.press("label:3").unwrap();
     assert!(app.settle());
@@ -62,5 +76,5 @@ fn a_chosen_step_keeps_its_accent_under_the_pointer() {
     let resting = app.screen().view_style(&step).unwrap().unwrap().background_color;
     app.hover("label:3").unwrap();
     assert!(app.settle());
-    assert_eq!(app.screen().view_style(&step).unwrap().unwrap().background_color, resting, "a gray fill covers the chosen step's accent under the pointer, under its paper text");
+    assert_eq!(app.screen().view_style(&step).unwrap().unwrap().background_color, resting, "a gray fill covers the chosen step's under the pointer, under its light text");
 }

@@ -1,33 +1,27 @@
-import { signal, View } from "nsh";
-import { Button, SurveyQuestion } from "ely/shadcn";
+import { View } from "nsh";
+import { SurveyQuestion } from "ely/shadcn";
 import { copy, fill } from "../copy/forms";
 import { Section } from "../section";
 
-const TOTAL = 3;
+const ONE = copy.survey.single_options.split(" | ");
+const MANY = copy.survey.multi_options.split(" | ");
+const ENDS = [copy.survey.scale_low, copy.survey.scale_high];
+const progress = (n: number) => fill(copy.survey.progress, { n, total: 3 });
 
-/** 0139 SurveyQuestion: a chosen row's rail draws down, the scale's carriage slides; a missing answer shakes. */
+/** 0139 SurveyQuestion: one answer, several answers or a scale. */
 export function Demo() {
-  const single = signal<number[]>([]);
-  const tried = signal(false);
   return (
-    <View class="gap-6">
+    <View class="w-full max-w-lg gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-8">
-          <SurveyQuestion
-            question={copy.survey.single}
-            options={copy.survey.single_options.split(" | ")}
-            progress={fill(copy.survey.progress, { n: 1, total: TOTAL })}
-            required={copy.survey.required}
-            error={copy.survey.required_error}
-            invalid={tried() && single().length === 0}
-            value={single()}
-            onChange={({ value }) => single.set(value)}
-          />
-          <SurveyQuestion question={copy.survey.multi} options={copy.survey.multi_options.split(" | ")} progress={fill(copy.survey.progress, { n: 2, total: TOTAL })} variant="multi" />
-          <SurveyQuestion question={copy.survey.scale} options={[copy.survey.scale_low, copy.survey.scale_high]} progress={fill(copy.survey.progress, { n: 3, total: TOTAL })} variant="scale" />
+        <View class="gap-10">
+          <SurveyQuestion question={copy.survey.single} options={ONE} progress={progress(1)} required={copy.survey.required} value={[1]} />
+          <SurveyQuestion question={copy.survey.multi} options={MANY} progress={progress(2)} value={[0, 2]} variant="multi" />
+          <SurveyQuestion question={copy.survey.scale} options={ENDS} progress={progress(3)} value={[3]} variant="scale" />
         </View>
       </Section>
-      <Button label={copy.wizard.next} variant="default" onPress={() => tried.set(true)} />
+      <Section title={copy.sections.states}>
+        <SurveyQuestion question={copy.survey.scale} options={ENDS} progress={progress(3)} required={copy.survey.required} error={copy.survey.required_error} invalid variant="scale" />
+      </Section>
     </View>
   );
 }

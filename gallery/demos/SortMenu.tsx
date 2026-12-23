@@ -1,26 +1,23 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { SortMenu } from "ely/shadcn";
 import { copy } from "../copy/forms";
 import { Section } from "../section";
 
 const KEYS = copy.sort.keys.split(" | ");
 
-/** 0134 SortMenu: the arrow turns as the direction flips; the list drops one step in. */
+/** 0134 SortMenu: choose a field and a direction. */
 export function Demo() {
-  const key = signal(0);
-  const down = signal(false);
-  const menu = (variant?: "bare") => (
-    <SortMenu label={copy.sort.label} keys={KEYS} value={key()} direction={down() ? "descending" : "ascending"} ascending={copy.sort.ascending} descending={copy.sort.descending} trigger={copy.sort.trigger_a11y} variant={variant} onChange={({ key: k, descending }) => { key.set(k); down.set(descending); }} />
+  const menu = (variant?: "ghost") => (
+    <SortMenu label={copy.sort.label} keys={KEYS} direction="descending" ascending={copy.sort.ascending} descending={copy.sort.descending} trigger={copy.sort.trigger_a11y} variant={variant} />
   );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="flex-row flex-wrap gap-4">
           {menu()}
-          {menu("bare")}
+          {menu("ghost")}
         </View>
       </Section>
-      <Text class="text-sm text-foreground">{`${KEYS[key()]} ${down() ? copy.sort.descending : copy.sort.ascending}`}</Text>
     </View>
   );
 }

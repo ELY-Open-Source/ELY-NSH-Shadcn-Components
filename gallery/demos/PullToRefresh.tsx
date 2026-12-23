@@ -1,28 +1,41 @@
-import { signal, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { PullToRefresh } from "ely/shadcn";
 import { copy } from "../copy/mobile";
 import { Section } from "../section";
 
-const p = copy.pull;
-const LABELS = [p.pull, p.release, p.loading, p.done];
+const EVENTS = copy.pull.items.split(" | ");
+const LABELS = [copy.pull.pull, copy.pull.release, copy.pull.loading, copy.pull.done];
+const now = () => new Date().toTimeString().slice(0, 5);
 
-/** 0293 PullToRefresh: the pull fills the cells and flips the call at the mark; the cells step while it syncs and the sync time lights after. */
+/** 0293 PullToRefresh: pull the list down, or press F5 on it. */
 export function Demo() {
-  const busy = signal(false);
-  const at = signal("");
-  const sync = () => {
-    busy.set(true);
-    setTimeout(() => {
-      busy.set(false);
-      at.set(new Date().toTimeString().slice(0, 8));
-    }, 1200);
+  const phone = (variant?: "spinner") => {
+    const busy = signal(false);
+    const at = signal("09:41");
+    const refresh = () => {
+      busy.set(true);
+      setTimeout(() => {
+        busy.set(false);
+        at.set(now());
+      }, 1200);
+    };
+    return (
+      <View class="h-112 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background">
+        <View class="h-12 items-center justify-center border-b border-border">
+          <Text class="font-semibold text-foreground">{copy.pull.label}</Text>
+        </View>
+        <View class="flex-1" accessibilityState={{ busy: busy() }}>
+          <PullToRefresh label={copy.pull.label} items={EVENTS} labels={LABELS} loading={busy()} updated={at()} variant={variant} onRefresh={refresh} />
+        </View>
+      </View>
+    );
   };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <PullToRefresh label={p.label} items={p.items.split(" | ")} labels={LABELS} loading={busy()} updated={at()} onRefresh={sync} />
-          <PullToRefresh label={p.label} items={p.items.split(" | ")} labels={LABELS} loading={busy()} updated={at()} onRefresh={sync} variant="rule" />
+        <View class="gap-6">
+          {phone()}
+          {phone("spinner")}
         </View>
       </Section>
     </View>

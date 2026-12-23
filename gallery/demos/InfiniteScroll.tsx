@@ -1,40 +1,59 @@
 import { signal, View } from "nsh";
 import { InfiniteScroll } from "ely/shadcn";
-import { copy, fill } from "../copy/mobile";
+import { copy } from "../copy/mobile";
 import { Section } from "../section";
 
-const i = copy.infinite;
-const LABELS = [i.loading, i.end, i.retry];
-const PAGE = 30;
-const LAST = 150;
+const LABELS = [copy.infinite.loading, copy.infinite.end, copy.infinite.retry];
+const PATHS = ["/api/projects", "/api/deployments", "/login", "/api/usage", "/docs/limits"];
+const REGIONS = ["iad1", "fra1", "hnd1"];
+const PAGE = 20;
+const ALL = 80;
 
-/** 0296 InfiniteScroll: the foot steps its cells while rows load; the third load fails and offers retry; the end plate closes the log. */
+const paths = (count: number) => Array.from({ length: count }, (_, i) => `GET ${PATHS[(i * 7) % PATHS.length]}`);
+const answers = (count: number) => Array.from({ length: count }, (_, i) => `200 · ${12 + ((i * 37) % 90)} ms · ${REGIONS[i % REGIONS.length]}`);
+
+/** 0296 InfiniteScroll: the second load fails once, to be tried again. */
 export function Demo() {
-  const count = signal(PAGE);
-  const loading = signal(false);
-  const error = signal("");
-  const loads = signal(0);
-  const range = () => Array.from({ length: count() }, (_, n) => n + 1);
-  const more = () => {
-    loading.set(true);
-    setTimeout(() => {
-      loading.set(false);
-      loads.set(loads() + 1);
-      if (loads() === 2) error.set(i.failed);
-      else count.set(Math.min(LAST, count() + PAGE));
-    }, 600);
+  const phone = (variant?: "numbered") => {
+    const count = signal(PAGE);
+    const loading = signal(false);
+    const error = signal("");
+    const failed = signal(false);
+    const load = () => {
+      error.set("");
+      loading.set(true);
+      setTimeout(() => {
+        loading.set(false);
+        if (count() === PAGE * 2 && !failed()) {
+          failed.set(true);
+          error.set(copy.infinite.failed);
+        } else count.set(count() + PAGE);
+      }, 900);
+    };
+    return (
+      <View class="h-112 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background" accessibilityState={{ busy: loading() }}>
+        <InfiniteScroll label={copy.infinite.label} rows={paths(count())} details={answers(count())} labels={LABELS} loading={loading()} done={count() >= ALL} error={error()} variant={variant} onMore={load} onRetry={load} />
+      </View>
+    );
   };
-  const retry = () => {
-    error.set("");
-    loads.set(loads() + 1);
-    more();
-  };
+  const foot = (state: { loading?: boolean; done?: boolean; error?: string }) => (
+    <View class="h-90 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background">
+      <InfiniteScroll label={copy.infinite.label} rows={paths(3)} details={answers(3)} labels={LABELS} {...state} />
+    </View>
+  );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <InfiniteScroll label={i.label} rows={range().map((n) => fill(i.row, { n }))} details={range().map((n) => fill(i.detail, { n }))} labels={LABELS} loading={loading()} done={count() >= LAST} error={error()} onMore={more} onRetry={retry} />
-          <InfiniteScroll label={i.label} rows={range().map((n) => fill(i.row, { n }))} details={range().map((n) => fill(i.detail, { n }))} labels={LABELS} loading={loading()} done={count() >= LAST} error={error()} onMore={more} onRetry={retry} variant="plain" />
+        <View class="gap-6">
+          {phone()}
+          {phone("numbered")}
+        </View>
+      </Section>
+      <Section title={copy.sections.states}>
+        <View class="gap-6">
+          {foot({ loading: true })}
+          {foot({ error: copy.infinite.failed })}
+          {foot({ done: true })}
         </View>
       </Section>
     </View>
