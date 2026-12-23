@@ -28,29 +28,62 @@ impl Glass {
     }
 }
 
-/// `direction` past a surface with unit `normal` facing it, from index `from` into `into`; none when it is reflected whole.
-pub fn refract(direction: Vector, normal: Vector, from: f32, into: f32) -> Option<Vector> {
-    let ratio = from / into;
-    let cos_in = -direction.dot(normal);
-    let left = 1.0 - ratio * ratio * (1.0 - cos_in * cos_in);
-    (left >= 0.0).then(|| direction * ratio + normal * (ratio * cos_in - left.sqrt()))
+/// The cosine of the angle at which `direction` meets a surface with unit `normal` facing it.
+pub fn facing(direction: Vector, normal: Vector) -> f32 {
+    (-direction.dot(normal)).max(0.0)
 }
 
-/// `direction` thrown back by a surface with unit `normal`.
-pub fn reflect(direction: Vector, normal: Vector) -> Vector {
-    direction - normal * (2.0 * direction.dot(normal))
+/// `direction` past a surface met at `cos_in`, and the cosine of its angle there, for the `ratio` of the indices before and behind; none when it is reflected whole.
+pub fn refract(direction: Vector, normal: Vector, cos_in: f32, ratio: f32) -> Option<(Vector, f32)> {
+    let left = 1.0 - ratio * ratio * (1.0 - cos_in * cos_in);
+    (left >= 0.0).then(|| (direction * ratio + normal * (ratio * cos_in - left.sqrt()), left.sqrt()))
+}
+
+/// `direction` thrown back by a surface met at `cos_in`.
+pub fn reflect(direction: Vector, normal: Vector, cos_in: f32) -> Vector {
+    direction + normal * (2.0 * cos_in)
 }
 
 /// The share of unpolarized light a surface throws back, for the cosines of the angles on its two sides.
 pub fn reflectance(cos_in: f32, cos_out: f32, from: f32, into: f32) -> f32 {
-    let across = (from * cos_in - into * cos_out) / (from * cos_in + into * cos_out);
-    let along = (from * cos_out - into * cos_in) / (from * cos_out + into * cos_in);
-    (across * across + along * along) / 2.0
+    (thrown(from * cos_in, into * cos_out) + thrown(from * cos_out, into * cos_in)) / 2.0
+}
+
+/// The share of light of one polarization a surface throws back, for what it lets through `before` and `beyond` it.
+fn thrown(before: f32, beyond: f32) -> f32 {
+    let part = (before - beyond) / (before + beyond);
+    part * part
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn a_surface_throws_back_no_more_than_all() {
+        let (before, beyond): (f32, f32) = kani::any();
+        kani::assume(before >= 0.0 && beyond >= 0.0 && before + beyond > 0.0 && before + beyond < f32::INFINITY);
+        assert!((0.0..=1.0).contains(&thrown(before, beyond)));
+    }
+
+    #[kani::proof]
+    fn the_cosine_behind_a_surface_is_a_number_not_below_zero() {
+        let any = || Vector::new(kani::any(), kani::any());
+        if let Some((_, cos_out)) = refract(any(), any(), kani::any(), kani::any()) {
+            assert!(cos_out >= 0.0);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::{PI, TAU};
+
     use super::*;
+    use crate::{
+        color::{COUNT, FIRST},
+        trace::Random,
+    };
 
     const D: f64 = 587.5618;
     const F: f64 = 486.1327;
@@ -70,21 +103,39 @@ mod tests {
     }
 
     #[test]
-    fn refraction_keeps_snells_law_and_runs_backwards() {
-        let normal = Vector::new(0.0, -1.0);
-        for degrees in [0.0_f32, 15.0, 40.0, 75.0] {
-            let angle = degrees.to_radians();
-            let bent = refract(Vector::new(angle.sin(), angle.cos()), normal, 1.0, 1.5).unwrap();
-            assert!((angle.sin() - 1.5 * bent.x).abs() < 1e-6);
-            let back = refract(-bent, -normal, 1.5, 1.0).unwrap();
-            assert!((back.x + angle.sin()).abs() < 1e-5 && (back.y + angle.cos()).abs() < 1e-5);
+    fn every_glass_bends_shorter_waves_more_at_every_nanometer() {
+        for glass in Glass::ALL {
+            let indices: Vec<_> = (0..COUNT).map(|i| glass.index((FIRST + i) as f64 + 0.5)).collect();
+            assert!(indices.iter().all(|index| (1.3..2.5).contains(index)), "{glass:?}");
+            assert!(indices.is_sorted_by(|a, b| a > b), "{glass:?}");
+        }
+    }
+
+    #[test]
+    fn light_keeps_snells_law_at_any_angle_and_finds_its_way_back() {
+        let mut random = Random(6);
+        for _ in 0..20_000 {
+            let (normal, slant) = (Vector::at(random.next() * TAU), (random.next() - 0.5) * PI);
+            let direction = normal.turned() * slant.sin() - normal * slant.cos();
+            let (from, into) = (1.0 + random.next() * 1.5, 1.0 + random.next() * 1.5);
+            let cos_in = facing(direction, normal);
+            let Some((through, cos_out)) = refract(direction, normal, cos_in, from / into) else {
+                assert!(from * slant.sin().abs() > into * (1.0 - 1e-6), "only past the critical angle");
+                let back = reflect(direction, normal, cos_in);
+                assert!((back.length() - 1.0).abs() < 1e-6 && (back.dot(normal) - cos_in).abs() < 1e-6);
+                continue;
+            };
+            assert!((from * slant.sin() - into * through.dot(normal.turned())).abs() < 1e-5);
+            assert!((through.length() - 1.0).abs() < 1e-5 && (0.0..=1.0).contains(&reflectance(cos_in, cos_out, from, into)));
+            let (back, _) = refract(-through, -normal, cos_out, into / from).unwrap_or((-direction, 0.0));
+            assert!((back + direction).length() < 2e-3, "{direction:?} came back as {back:?}");
         }
     }
 
     #[test]
     fn light_past_the_critical_angle_stays_inside() {
         let critical = (1.0_f32 / 1.5).asin();
-        let from_inside = |angle: f32| refract(Vector::new(angle.sin(), angle.cos()), Vector::new(0.0, -1.0), 1.5, 1.0);
+        let from_inside = |angle: f32| refract(Vector::new(angle.sin(), angle.cos()), Vector::new(0.0, -1.0), angle.cos(), 1.5);
         assert!(from_inside(critical - 0.01).is_some());
         assert!(from_inside(critical + 0.01).is_none());
     }

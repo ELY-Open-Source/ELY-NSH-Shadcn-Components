@@ -32,6 +32,11 @@ const BUFFERS = 2;
 const scope = self as unknown as { postMessage(message: Answer, transfer: Transferable[]): void; onmessage: (event: MessageEvent<Order>) => void };
 const answer = (message: Answer, transfer: Transferable[]) => scope.postMessage(message, transfer);
 
+// A rejection would stay in here; thrown, it reaches the page as an error of the worker.
+addEventListener("unhandledrejection", ({ reason }) => {
+  throw reason;
+});
+
 const loaded = WebAssembly.instantiateStreaming(fetch(wasm)).then(({ instance }) => instance.exports as unknown as Exports);
 const free: ArrayBuffer[] = [];
 let rays = 0;

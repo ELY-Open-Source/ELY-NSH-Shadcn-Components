@@ -18,16 +18,20 @@ const exhibits: Exhibit[] = [];
 function light() {
   const canvas = document.querySelector<HTMLCanvasElement>("#light")!;
   try {
-    return new LightTable(canvas);
+    return new LightTable(canvas, unlit);
   } catch (error) {
-    // The page is whole without its light; its digits hold the spectrum instead.
     console.warn(error);
-    document.documentElement.classList.add("unlit");
-    const some = colors.filter((_, i) => i % 20 === 0);
-    document.querySelector("#spectrum-paint")!.innerHTML = some.map((color, i) => `<stop offset="${i / (some.length - 1)}" stop-color="${color}"/>`).join("");
-    document.documentElement.style.setProperty("--fan", `conic-gradient(from 90deg, ${some.join()})`);
+    unlit();
     return null;
   }
+}
+
+/** Makes the page whole without its light: its digits hold the spectrum instead. */
+function unlit() {
+  document.documentElement.classList.add("unlit");
+  const some = colors.filter((_, i) => i % 20 === 0);
+  document.querySelector("#spectrum-paint")!.innerHTML = some.map((color, i) => `<stop offset="${i / (some.length - 1)}" stop-color="${color}"/>`).join("");
+  document.documentElement.style.setProperty("--fan", `conic-gradient(from 90deg, ${some.join()})`);
 }
 
 /** Puts `exhibit` in the light while it is on screen. */

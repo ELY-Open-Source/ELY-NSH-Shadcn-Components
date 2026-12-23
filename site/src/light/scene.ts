@@ -1,4 +1,4 @@
-import numerals from "./numerals.json";
+import numerals from "./numerals.json" with { type: "json" };
 
 export type Digit = keyof typeof numerals;
 

@@ -157,7 +157,8 @@ export class LightTable {
   /** How bright the light is drawn. */
   exposure = 1;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  /** Draws on `canvas`; `failed` hears of a tracer that stopped. */
+  constructor(private readonly canvas: HTMLCanvasElement, failed: () => void) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
     if (!gl || !gl.getExtension("EXT_color_buffer_float")) throw new Error("no floating point canvas");
     this.gl = gl;
@@ -172,6 +173,7 @@ export class LightTable {
     for (let i = 0; i < count; i++) {
       const worker = new Tracer();
       worker.onmessage = ({ data }: MessageEvent<Answer>) => (data.kind === "palette" ? this.dye(data.palette) : this.ready.push({ worker, ...data }));
+      worker.onerror = failed;
       this.workers.push(worker);
       this.tell(worker, { kind: "start", seed: i + 1, rays: RAYS });
     }

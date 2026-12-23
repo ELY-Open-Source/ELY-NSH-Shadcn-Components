@@ -3,18 +3,10 @@
 use std::cell::RefCell;
 
 use crate::{
-    color,
-    scene::Contour,
-    trace::{Light, Segment, Tracer, View},
+    color, numbers,
+    trace::{Segment, Tracer, View},
     vector::Vector,
 };
-
-/// The records of a scene: a rounded rectangle, a path.
-const RECTANGLE: f32 = 0.0;
-const PATH: f32 = 1.0;
-/// The pieces of a path: a new contour, a line, a curve.
-const MOVE: f32 = 0.0;
-const LINE: f32 = 1.0;
 
 struct State {
     tracer: Tracer,
@@ -44,43 +36,15 @@ extern "C" fn input(length: usize) -> *mut f32 {
 /// Takes the shapes written to [`input`].
 #[unsafe(no_mangle)]
 extern "C" fn shapes() {
-    STATE.with_borrow_mut(|state| {
-        state.tracer.scene.clear();
-        let mut numbers = state.input.iter().copied();
-        while let (Some(kind), Some(glass)) = (numbers.next(), numbers.next()) {
-            let mut next = || numbers.next().unwrap_or_default();
-            if kind == RECTANGLE {
-                let (low, size, radius) = (Vector::new(next(), next()), Vector::new(next(), next()), next());
-                state.tracer.scene.rectangle(low, size, radius, glass as usize);
-            } else if kind == PATH {
-                let count = next() as usize;
-                let mut contours = Vec::<Contour>::new();
-                for _ in 0..count {
-                    let piece = next();
-                    if piece == MOVE {
-                        contours.push(Contour { start: Vector::new(next(), next()), pieces: Vec::new() });
-                        continue;
-                    }
-                    let control = (piece != LINE).then(|| Vector::new(next(), next()));
-                    let to = Vector::new(next(), next());
-                    if let Some(contour) = contours.last_mut() {
-                        contour.pieces.push((control, to));
-                    }
-                }
-                state.tracer.scene.path(&contours, glass as usize);
-            }
-        }
-    });
+    STATE.with_borrow_mut(|state| numbers::shapes(&mut state.tracer.scene, &state.input));
 }
 
-/// Takes the beams written to [`input`]: place, angle, width, spread, band, shown part and power of each.
+/// Takes the beams written to [`input`].
 #[unsafe(no_mangle)]
 extern "C" fn beams() {
     STATE.with_borrow_mut(|state| {
         state.tracer.lights.clear();
-        for &[x, y, angle, width, spread, first, last, from, to, power] in state.input.as_chunks().0 {
-            state.tracer.lights.push(Light { from: Vector::new(x, y), angle, width, spread, band: (first, last), shown: (from, to), power });
-        }
+        state.tracer.lights.extend(numbers::beams(&state.input));
     });
 }
 
