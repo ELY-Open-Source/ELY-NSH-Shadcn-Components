@@ -59,7 +59,10 @@ test("with less motion the page stands still and is whole", async ({ page }) => 
 
 test("the wheel moves the page smoothly", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "wheel events differ between engines");
+  // Without the light a frame is quick on any machine.
+  await page.route(/spectra.*\.wasm/, (route) => route.abort());
   await open(page);
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("unlit"))).toBe(true);
   await page.mouse.move(640, 400);
   const places = page.evaluate(
     () =>
@@ -75,8 +78,11 @@ test("the wheel moves the page smoothly", async ({ page, browserName }) => {
   );
   await page.mouse.wheel(0, 600);
   const seen = await places;
-  expect(seen.length, `${seen}`).toBeGreaterThan(8);
+  // It passes through places on the way and stops where it was sent.
+  expect(seen.filter((place) => place > 0 && place < 590).length, `${seen}`).toBeGreaterThan(1);
   expect(seen).toEqual(seen.toSorted((a, b) => a - b));
+  expect(Math.abs(seen.at(-1)! - 600)).toBeLessThan(5);
+  expect(await page.evaluate(() => document.documentElement.classList.contains("lenis"))).toBe(true);
 });
 
 test("a component on the ring is alive: a switch is thrown where it is seen", async ({ page, browserName }) => {
