@@ -1,40 +1,42 @@
-//! 0244 CameraCapture: a viewfinder over the camera feed; crop brackets and thirds or a sweeping scan window, a focus reticle that snaps to a tap, a shutter that blinks the frame white, flash and camera keys; a hatched plate when there is no feed (reference image 1 crop marks and crosshairs, image 4 transport keys).
+//! 0244 CameraCapture: what a camera sees, with a shutter, a flash and the other camera, or a window to scan a code in.
 
-use nsh_core::{PointerEvents, TransformKind, prelude::*};
+use nsh_core::{ResizeMode, TransformKind, element::{Timing, linked_signal}, prelude::*};
 
 use crate::{
     Size,
-    motion::state_transition,
+    motion::{animate, duration, state_transition},
     styled::{
-        icon::{IconGlyph, IconVariant, icon},
-        icon_button::{IconButtonVariant, icon_button},
+        alert_dialog::compact,
+        icon::{IconGlyph, icon},
+        lightbox::{black, bright, round_button},
+        look::{dimmed, ringed},
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
 /// The look of a [`CameraCapture`]; `photo` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CameraCaptureVariant {
-    /// Crop brackets and the rule-of-thirds lines.
+    /// Lines that cut the picture in thirds.
     #[default]
     Photo,
-    /// A square scan window a vermilion line sweeps.
+    /// A window to hold a code in, with a line that goes over it while the camera runs.
     Scan,
 }
 
 /// The props of [`CameraCapture`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CameraCaptureProps {
-    /// What screen readers call the viewfinder.
+    /// What screen readers call the picture.
     pub label: Prop<SharedString>,
-    /// The camera feed's stream URL; empty shows the plate.
+    /// The URL of the camera's stream; empty shows that there is none.
     #[prop(default)]
     pub src: Prop<SharedString>,
-    /// What screen readers say and the plate: capture, switch camera, flash on, flash off, flash auto, the plate's title, its line.
+    /// What screen readers call the shutter, the other camera, and the flash while it is on, off and automatic; then the title and the line shown without a camera.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The flash: 0 off, 1 on, 2 auto.
+    /// The flash: 0 off, 1 on, 2 automatic; the camera keeps what was pressed until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// The look.
@@ -45,186 +47,207 @@ pub struct CameraCaptureProps {
 /// What a [`CameraCapture`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum CameraCaptureEvent {
-    /// The shutter.
+    /// The shutter was pressed.
     Capture,
-    /// The switch key.
+    /// The button of the other camera was pressed.
     Switch,
-    /// The flash key: 0 off, 1 on, 2 auto.
+    /// The flash button was pressed: 0 off, 1 on, 2 automatic.
     #[args(mode)]
     Flash(u32),
-    /// A tap asked to focus there: shares of the width and height.
+    /// A press on the picture asked to focus there: shares of its width and height.
     #[args(x, y)]
     Focus(f64, f64),
 }
 
-/// The focus reticle's side.
-const RETICLE: Points = space::S16;
+/// The flash modes.
+const MODES: u32 = 3;
 
-/// The app owns the camera; the viewfinder reports the shutter, the keys and where a tap asks to focus.
+/// The widest it gets, and its width over height on phones and elsewhere.
+const WIDTH: f32 = 7.0 * space::S16.0;
+const TALL: f32 = 3.0 / 4.0;
+const WIDE: f32 = 4.0 / 3.0;
+
+/// The side of the square that shows where it focuses, how large it starts and how strong the lines over the picture are.
+const TARGET: Points = space::S16;
+const START: f32 = 1.4;
+const FAINT: f32 = 0.3;
+
+/// The side of the window for a code.
+const WINDOW: Points = px(2.5 * space::S16.0);
+
+/// The shares are reported to this many parts of one.
+const PARTS: f64 = 1_000.0;
+
+/// The app owns the camera: it hears the shutter, the buttons and where to focus.
 #[component]
 pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -> impl IntoElement {
-    let flash = signal(props.value.get_untracked() % 3);
-    effect(move || flash.set(props.value.get() % 3));
-    let (size, shots) = (signal((0.0_f32, 0.0_f32)), signal(0_u32));
+    let flash = linked_signal(move || props.value.get() % MODES);
+    let (size, shots) = (stored((0.0_f32, 0.0_f32)), signal(0_u32));
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let live = move || props.src.with(|s| !s.is_empty());
-    let scan = move || props.variant.get() == CameraCaptureVariant::Scan;
-    let (fx, fy, snap, blink, sweep) = (animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(0.0), animated_value(0.0));
-    effect(move || {
-        let (w, h) = size.get();
-        fx.set(w / 2.0);
-        fy.set(h / 2.0);
-    });
-    effect(move || {
-        if scan() && live() && !reduce_motion() {
-            sweep.keyframes([Keyframe::new(0.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::PULSE * 2.0).infinite());
-        } else {
-            sweep.set(0.5);
+    let live = computed(move || props.src.with(|s| !s.is_empty()));
+    let (x, y, snap, seen, blink) = (animated_value(0.0), animated_value(0.0), animated_value(1.0), animated_value(0.0), animated_value(0.0));
+    let heavy = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+    let thirds = || {
+        let line = || view().absolute().bg(|| bright().opacity(FAINT));
+        let level = move |share: f32| line().left(space::S0).right(space::S0).h(stroke::BORDER).top(relative(share));
+        let upright = move |share: f32| line().top(space::S0).bottom(space::S0).w(stroke::BORDER).left(relative(share));
+        view().absolute().inset(space::S0).child(level(1.0 / 3.0)).child(level(2.0 / 3.0)).child(upright(1.0 / 3.0)).child(upright(2.0 / 3.0))
+    };
+    let window = || {
+        let sweep = animated_value(0.5);
+        if !reduce_motion() {
+            sweep.keyframes([Keyframe::new(0.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::PULSE).easing(motion::STANDARD).infinite());
         }
-    });
-    let bracket = |top: bool, left: bool| {
+        let mark = |top: bool, left: bool| {
+            let mark = view().absolute().size(space::S6).border_color(bright);
+            let mark = if top { mark.top(space::S0).border_t(stroke::RING) } else { mark.bottom(space::S0).border_b(stroke::RING) };
+            let mark = if left { mark.left(space::S0).border_l(stroke::RING) } else { mark.right(space::S0).border_r(stroke::RING) };
+            match (top, left) {
+                (true, true) => mark.rounded_tl(radius::LG),
+                (true, false) => mark.rounded_tr(radius::LG),
+                (false, true) => mark.rounded_bl(radius::LG),
+                (false, false) => mark.rounded_br(radius::LG),
+            }
+        };
+        let travel = [space::S3.0, WINDOW.0 - space::S3.0];
+        let line = view().absolute().top(space::S0).left(space::S2).right(space::S2).h(stroke::LINE).rounded(radius::FULL).bg(bright).bind_transform(TransformKind::TranslateY, &sweep.interpolate(&[0.0, 1.0], &travel));
+        let frame = view().size(WINDOW).child(mark(true, true)).child(mark(true, false)).child(mark(false, true)).child(mark(false, false)).child(line);
+        let veil = || view().flex_1().bg(color::overlay);
+        // The picture is dark around it; it stands in the middle of what the buttons leave.
+        let beside = view().flex_row().child(veil()).child(frame).child(veil());
+        view().absolute().inset(space::S0).child(veil()).child(beside).child(veil()).child(view().h(space::S16).bg(color::overlay))
+    };
+    let feed = move || {
+        let target = view()
+            .absolute()
+            .top(-TARGET / 2.0)
+            .left(-TARGET / 2.0)
+            .size(TARGET)
+            .rounded(radius::MD)
+            .border(stroke::LINE)
+            .border_color(bright)
+            .bind_opacity(&seen)
+            .bind_transform(TransformKind::TranslateX, &x)
+            .bind_transform(TransformKind::TranslateY, &y)
+            .bind_transform(TransformKind::Scale, &snap);
+        let guides = view()
+            .absolute()
+            .inset(space::S0)
+            .pointer_events(PointerEvents::None)
+            .child(dynamic(move || if props.variant.get() == CameraCaptureVariant::Scan { window() } else { thirds() }))
+            .child(target)
+            .child(view().absolute().inset(space::S0).bg(bright).bind_opacity(&blink));
         view()
             .absolute()
-            .size(space::S6)
-            .border_color(color::card_foreground)
-            .pointer_events(PointerEvents::None)
-            .style_when(move || top, |s| s.top(space::S4).border_t(stroke::BORDER))
-            .style_when(move || !top, |s| s.bottom(space::S4).border_b(stroke::BORDER))
-            .style_when(move || left, |s| s.left(space::S4).border_l(stroke::BORDER))
-            .style_when(move || !left, |s| s.right(space::S4).border_r(stroke::BORDER))
+            .inset(space::S0)
+            .accessible(true)
+            .role(AccessibilityRole::Image)
+            .label(props.label)
+            .on_layout(move |frame: &Bounds<Points>| _ = size.replace((frame.size.width.0, frame.size.height.0)))
+            .claim_touches(TouchClaim::on_start())
+            .on_responder_release(move |e: &ResponderEvent| {
+                let (w, h) = size.get();
+                x.set(e.location.x.0);
+                y.set(e.location.y.0);
+                snap.set(START);
+                animate(&snap, 1.0, motion::BASE, motion::OUT);
+                seen.set(1.0);
+                seen.timing_with(0.0, Timing { delay_ms: motion::TICK, ..Timing::new(duration(motion::SLOW)(), motion::IN) });
+                let share = |at: Points, of: f32| (f64::from(at.0) / f64::from(of.max(1.0)) * PARTS).round() / PARTS;
+                cx.emit(CameraCaptureEvent::Focus(share(e.location.x, w), share(e.location.y, h)));
+            })
+            .child(video(move || props.src.get().to_string()).absolute().inset(space::S0).object_fit(ResizeMode::Cover).muted(true).repeat(true))
+            .child(guides)
     };
-    let third = |across: bool, share: f32| {
-        let l = view().absolute().bg(color::card_foreground).opacity(0.35).pointer_events(PointerEvents::None);
-        if across { l.left(space::S0).right(space::S0).h(stroke::BORDER).top(move || px(size.get().1 * share)) } else { l.top(space::S0).bottom(space::S0).w(stroke::BORDER).left(move || px(size.get().0 * share)) }
+    let nothing = move || {
+        view()
+            .absolute()
+            .inset(space::S0)
+            .items_center()
+            .justify_center()
+            .gap(space::S1)
+            .px(space::S6)
+            .pb(space::S16)
+            .text_color(bright)
+            .child(view().pb(space::S2).child(icon().glyph(IconGlyph::CameraOff).size(Size::Large)))
+            .child(typeset(text(move || name(5)), text::LABEL).text_center())
+            .child(typeset(text(move || name(6)), text::BODY).text_center().text_color(|| bright().opacity(1.0 - FAINT)))
     };
-    let window = view()
-        .absolute()
-        .inset(space::S0)
-        .items_center()
-        .justify_center()
-        .pointer_events(PointerEvents::None)
-        .style_when(move || !scan(), |s| s.hidden())
-        .child(
-            view()
-                .relative()
-                .size(space::S16 * 3.0)
-                .border(stroke::BORDER)
-                .border_color(color::card_foreground)
-                .overflow_hidden()
-                .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(color::primary).bind_transform(TransformKind::TranslateY, &sweep.interpolate(&[0.0, 1.0], &[0.0, (space::S16 * 3.0).0]))),
-        );
-    let reticle = view()
-        .absolute()
-        .top(-RETICLE / 2.0)
-        .left(-RETICLE / 2.0)
-        .size(RETICLE)
-        .border(stroke::BORDER)
-        .border_color(color::primary)
-        .pointer_events(PointerEvents::None)
-        .bind_transform(TransformKind::TranslateX, &fx)
-        .bind_transform(TransformKind::TranslateY, &fy)
-        .bind_transform(TransformKind::Scale, &snap.interpolate(&[0.0, 1.0], &[1.0, 1.4]))
-        .bind_opacity(&snap.interpolate(&[0.0, 1.0], &[0.6, 1.0]))
-        .style_when(scan, |s| s.hidden())
-        .child(view().absolute().top(px(RETICLE.0 / 2.0 - space::S1.0)).left(px(RETICLE.0 / 2.0 - space::S1.0)).size(space::S2).border(stroke::BORDER).border_color(color::primary));
-    let preview = view()
-        .absolute()
-        .inset(space::S0)
-        .accessible(true)
-        .role(AccessibilityRole::Image)
-        .label(props.label)
-        .on_layout(move |b: &Bounds<Points>| size.set((b.size.width.0, b.size.height.0)))
-        .claim_touches(TouchClaim::on_start())
-        .on_responder_release(move |e: &ResponderEvent| {
-            let (w, h) = size.get_untracked();
-            fx.set(e.location.x.0);
-            fy.set(e.location.y.0);
-            if !reduce_motion() {
-                snap.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
-            }
-            cx.emit(CameraCaptureEvent::Focus((e.location.x.0 / w.max(1.0)) as f64, (e.location.y.0 / h.max(1.0)) as f64));
-        })
-        .child(video(move || props.src.get().to_string()).absolute().inset(space::S0).muted(true))
-        .child(view().absolute().inset(space::S0).style_when(scan, |s| s.hidden()).child(third(true, 1.0 / 3.0)).child(third(true, 2.0 / 3.0)).child(third(false, 1.0 / 3.0)).child(third(false, 2.0 / 3.0)))
-        .child(bracket(true, true))
-        .child(bracket(true, false))
-        .child(bracket(false, true))
-        .child(bracket(false, false))
-        .child(window)
-        .child(reticle)
-        .child(view().absolute().inset(space::S0).bg(color::card_foreground).bind_opacity(&blink).pointer_events(PointerEvents::None))
-        .style_when(move || !live(), |s| s.hidden());
-    let plate = view()
-        .absolute()
-        .inset(space::S0)
-        .items_center()
-        .justify_center()
-        .gap(space::S2)
-        .p(space::S6)
-        .style_when(live, |s| s.hidden())
-        .child(icon().glyph(IconGlyph::Camera).variant(IconVariant::Muted).size(Size::Large))
-        .child(typeset(text(move || name(5)), text::LABEL).text_color(color::card_foreground))
-        .child(typeset(text(move || name(6)), text::BODY).text_center().text_color(color::border));
-    let modes = [IconButtonVariant::Ghost, IconButtonVariant::Primary, IconButtonVariant::Outline];
-    let shutter = state_transition(nsh_base::button())
+    let shutter = nsh_base::button()
         .accessibility_label(move || Some(name(0)))
-        .disabled(move || !live())
+        .disabled(move || !live.get())
         .on_press(move || {
             shots.update(|n| *n += 1);
             if !reduce_motion() {
-                blink.keyframes([Keyframe::new(0.9), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
+                blink.set(opacity::HOVER);
+                animate(&blink, 0.0, motion::SLOW, motion::OUT);
             }
             cx.emit(CameraCaptureEvent::Capture);
         })
+        .group()
         .size(space::S16)
-        .items_center()
-        .justify_center()
+        .p(space::S1)
         .rounded(radius::FULL)
-        .border(stroke::BORDER * 2.0)
-        .border_color(color::card_foreground)
-        .active(|s| s.border_color(color::primary))
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(view().size(space::S12).rounded(radius::FULL).bg(move || if live() { color::card_foreground() } else { color::border() }));
-    let bar = view()
+        .border(stroke::RING)
+        .border_color(bright)
+        .focus_visible(|s| ringed(s).ring_color(bright))
+        .disabled_style(dimmed)
+        .child(view().flex_1().rounded(radius::FULL).bg(bright).group_active(|s| s.scale(opacity::HOVER)));
+    // Each mode has a shape of its own: struck out, on a fill, and with an A.
+    let mode = dynamic(move || match flash.get() {
+        0 => Some(view().absolute().w(stroke::LINE).h(space::S6).rounded(radius::FULL).bg(bright).rotate(Radians(-std::f32::consts::FRAC_PI_4)).into_element()),
+        1 => None,
+        _ => Some(typeset(text("A"), heavy).absolute().top(space::S0_5).right(space::S1_5).into_element()),
+    });
+    let lit = move || flash.get() == 1;
+    let lamp = round_button(|| IconGlyph::Flash, Prop::bind(move || name([3, 2, 4][flash.get() as usize])), bright)
+        .bg(move || if lit() { bright() } else { color::overlay() })
+        .style_when(lit, |s| s.text_color(black))
+        .on_press(move || {
+            let next = (flash.get_untracked() + 1) % MODES;
+            flash.set(next);
+            cx.emit(CameraCaptureEvent::Flash(next));
+        })
+        .child(mode);
+    let other = round_button(|| IconGlyph::Turn, Prop::bind(move || name(1)), bright).bg(color::overlay).on_press(move || cx.emit(CameraCaptureEvent::Switch));
+    let count = dynamic(move || {
+        (shots.get() > 0).then(|| {
+            typeset(text(move || shots.get().to_string()), heavy)
+                .absolute()
+                .top(space::S3)
+                .left(space::S3)
+                .min_w(space::S6)
+                .px(space::S2)
+                .py(space::S1)
+                .rounded(radius::FULL)
+                .bg(color::overlay)
+                .text_center()
+                .tabular_nums()
+                .text_color(bright)
+        })
+    });
+    let buttons = view()
+        .absolute()
+        .left(space::S6)
+        .right(space::S6)
+        .bottom(space::S4)
         .flex_row()
         .items_center()
         .justify_between()
-        .px(space::S4)
-        .py(space::S3)
-        .bg(color::card)
-        .child(
-            view()
-                .flex_1()
-                .child(
-                    icon_button()
-                        .glyph(IconGlyph::Flash)
-                        .label(Prop::bind(move || name([3, 2, 4][flash.get() as usize])))
-                        .variant(move || modes[flash.get() as usize])
-                        .on_press(move || {
-                            let next = (flash.get_untracked() + 1) % 3;
-                            flash.set(next);
-                            cx.emit(CameraCaptureEvent::Flash(next));
-                        }),
-                ),
-        )
-        .child(shutter)
-        .child(view().flex_1().items_end().child(icon_button().glyph(IconGlyph::Turn).label(Prop::bind(move || name(1))).variant(IconButtonVariant::Primary).on_press(move || cx.emit(CameraCaptureEvent::Switch))));
-    view()
+        .pointer_events(PointerEvents::BoxNone)
+        .child(lamp)
+        .child(state_transition(shutter))
+        .child(other);
+    let picture = view()
+        .relative()
         .w_full()
-        .rounded(radius::MD)
+        .aspect_ratio(move || if compact() { TALL } else { WIDE })
+        .rounded(radius::XL)
         .overflow_hidden()
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .child(
-            view()
-                .relative()
-                .w_full()
-                .aspect_ratio(3.0 / 4.0)
-                .max_h(space::S16 * 7.0)
-                .child(preview)
-                .child(plate)
-                .child(typeset(text(move || SharedString::from(format!("{:04}", shots.get()))), text::CAPTION).absolute().top(space::S2).left(space::S2).px(space::S1).bg(color::card).text_color(color::card_foreground)),
-        )
-        .child(bar)
+        .bg(black)
+        .child(dynamic(move || if live.get() { feed() } else { nothing() }))
+        .child(count)
+        .child(buttons);
+    // The height follows the width this gives, not the one it was offered.
+    view().w_full().max_w(px(WIDTH)).child(picture)
 }

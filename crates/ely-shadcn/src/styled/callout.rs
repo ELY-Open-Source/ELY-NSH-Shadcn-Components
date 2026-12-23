@@ -1,29 +1,33 @@
-//! 0196 Callout: a note pinned to a point of a drawing by a square leader, its title and text in a ruled box (reference image 1 callout leaders, image 7 warning plates).
+//! 0196 Callout: a note that points at what stands over it.
 
 use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    styled::{icon::{IconGlyph, icon}, text::typeset},
+    styled::{
+        icon::{IconGlyph, icon},
+        look,
+        text::typeset,
+    },
     tokens::{color, radius, space, stroke, text},
 };
 
-/// The look of a [`Callout`]; `note` is the zero value.
+/// The look of a [`Callout`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CalloutVariant {
-    /// An ink leader and a card box.
+    /// The words alone.
     #[default]
-    Note,
-    /// A vermilion leader and rail with the warning glyph.
+    Default,
+    /// A warning triangle before the title.
     Warning,
 }
 
 /// The props of [`Callout`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct CalloutProps {
-    /// The note's title.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// The note.
+    /// The note under it; empty shows none.
     #[prop(default)]
     pub body: Prop<SharedString>,
     /// The look.
@@ -31,58 +35,43 @@ pub struct CalloutProps {
     pub variant: Prop<CalloutVariant>,
 }
 
-/// A callout: an anchor dot, a leader down and across, and the note box at its end.
+/// The widest it gets.
+const WIDTH: f32 = 5.0 * space::S16.0;
+
+/// The side of the square whose upper corner is the arrow, and how high that corner stands over the box.
+const SQUARE: Points = space::S2_5;
+const TIP: f32 = SQUARE.0 * std::f32::consts::FRAC_1_SQRT_2;
+
+/// As wide as its words, up to 320 pt; the arrow stands over the start of the title.
 #[component]
 pub fn Callout(props: CalloutProps) -> impl IntoElement {
-    let warn = move || props.variant.get() == CalloutVariant::Warning;
-    let line = move || if warn() { color::primary() } else { color::foreground() };
+    let mark = dynamic(move || {
+        (props.variant.get() == CalloutVariant::Warning)
+            .then(|| view().h(text::LABEL.line_height).justify_center().text_color(color::warning).child(icon().glyph(IconGlyph::Warning).size(Size::Small)))
+    });
+    let words = view()
+        .flex_shrink(1.0)
+        .gap(space::S0_5)
+        .child(typeset(text(props.title), text::LABEL))
+        .child(dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground))));
+    let arrow = view()
+        .absolute()
+        .top(px(TIP) - SQUARE / 2.0)
+        .left(space::S5)
+        .size(SQUARE)
+        .rotate(Radians(std::f32::consts::FRAC_PI_4))
+        .border_t(stroke::BORDER)
+        .border_l(stroke::BORDER)
+        .border_color(color::border)
+        .bg(color::card);
     view()
-        .accessible(true)
         .role(AccessibilityRole::Group)
         .label(props.title)
-        .flex_row()
-        .items_start()
         .self_start()
-        .max_w(relative(1.0))
-        .child(
-            canvas(move || {
-                let (dot, run, line_w) = (space::S2.0, space::S6.0, stroke::BORDER.0);
-                let ink = nsh_core::prelude::color(line());
-                Painter::new()
-                    .fill_color(ink)
-                    .fill_rect(0.0, 0.0, dot, dot)
-                    .fill_rect((dot - line_w) / 2.0, dot, line_w, run)
-                    .fill_rect((dot - line_w) / 2.0, dot + run - line_w, run + dot / 2.0, line_w)
-            })
-            .w(space::S6 + space::S2)
-            .h(space::S6 + space::S2),
-        )
-        .child(
-            view()
-                .mt(space::S6)
-                .max_w(space::S16 * 5.0)
-                .flex_shrink(1.0)
-                .flex_row()
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(line)
-                .bg(color::card)
-                .overflow_hidden()
-                .child(view().w(stroke::BORDER).bg(color::primary).style_when(move || !warn(), |s| s.hidden()))
-                .child(
-                    view()
-                        .flex_1()
-                        .gap(space::S1)
-                        .p(space::S3)
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap(space::S2)
-                                .child(view().text_color(color::primary).style_when(move || !warn(), |s| s.hidden()).child(icon().glyph(IconGlyph::Alert).size(Size::Small)))
-                                .child(typeset(text(props.title), text::LABEL).flex_shrink(1.0).text_color(color::foreground)),
-                        )
-                        .child(typeset(text(props.body), text::BODY).text_color(color::muted_foreground)),
-                ),
-        )
+        .max_w(px(WIDTH))
+        .flex_shrink(1.0)
+        .min_h(auto())
+        .pt(px(TIP))
+        .child(look::card(view()).flex_row().items_start().gap(space::S2).px(space::S4).py(space::S3).rounded(|| radius::LG).child(mark).child(words))
+        .child(arrow)
 }

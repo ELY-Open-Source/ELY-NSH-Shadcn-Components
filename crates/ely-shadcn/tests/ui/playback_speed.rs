@@ -11,7 +11,7 @@ fn Probe() -> impl IntoElement {
     view()
         .p(px(40.0))
         .child(playback_speed().label("speed").normal("normal").on_change(move |r: &f64| said.set(format!("rate {r}"))))
-        .child(playback_speed().label("ruler").normal("normal").variant(PlaybackSpeedVariant::Ruler).on_change(move |r: &f64| said.set(format!("ruler {r}"))))
+        .child(playback_speed().label("ruler").normal("normal").variant(PlaybackSpeedVariant::Slider).on_change(move |r: &f64| said.set(format!("ruler {r}"))))
         .child(text(move || format!("said:{}", said.get())))
 }
 

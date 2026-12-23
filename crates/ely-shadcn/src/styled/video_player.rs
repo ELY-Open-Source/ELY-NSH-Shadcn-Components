@@ -1,48 +1,50 @@
-//! 0232 VideoPlayer: a picture under a floating transport plate; the plate and the corner keys fade out while it plays untouched, captions rise on an ink plate, a buffering tag scans, the full-screen key lifts it over the app (reference image 7 chart panel tags, image 4 transport keys).
+//! 0232 VideoPlayer: a video with its title, captions and controls over it, which leave while it plays untouched.
 
 use std::time::Duration;
 
-use nsh_core::{PointerEvents, TransformKind, prelude::*};
+use nsh_core::{ResizeMode, TransformKind, prelude::*};
 
 use crate::{
+    Size,
     motion::animate,
     styled::{
         icon::IconGlyph,
-        icon_button::{IconButtonVariant, icon_button},
+        lightbox::{black, bright, round_button},
         media_controls::{MediaControlsVariant, media_controls},
+        spinner::spinner,
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
-/// The look of a [`VideoPlayer`]; `inline` is the zero value.
+/// The look of a [`VideoPlayer`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum VideoPlayerVariant {
-    /// A framed 16:9 picture in the page.
+    /// A 16:9 picture with round corners.
     #[default]
-    Inline,
-    /// A bare 21:9 picture on ink, the plate across its foot.
+    Default,
+    /// A 21:9 picture with square corners, to run across a page.
     Theater,
 }
 
 /// The props of [`VideoPlayer`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct VideoPlayerProps {
-    /// The file or stream URL.
+    /// The URL of the file or stream.
     pub src: Prop<SharedString>,
-    /// The tag in the top left.
+    /// The title, over the picture's top left corner.
     #[prop(default)]
     pub title: Prop<SharedString>,
     /// The picture shown until the first frame.
     #[prop(default)]
     pub poster: Prop<SharedString>,
-    /// What screen readers say and the buffering tag: play, pause, skip back, skip ahead, settings, the rail, mute, unmute, full screen, leave full screen, captions on, captions off, buffering.
+    /// What screen readers say: play, pause, skip back, skip ahead, settings, the timeline, mute, unmute, enter full screen, exit full screen, captions while they show, captions while they do not; last the words shown while it waits for data.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The caption cues.
+    /// The captions, in order; empty shows no captions button.
     #[prop(default)]
     pub cues: Prop<Vec<SharedString>>,
-    /// Each cue's start, in seconds.
+    /// Where each caption starts, in seconds; it stands until the next one.
     #[prop(default)]
     pub times: Prop<Vec<f64>>,
     /// The look.
@@ -53,38 +55,39 @@ pub struct VideoPlayerProps {
 /// What a [`VideoPlayer`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum VideoPlayerEvent {
-    /// It started (true) or paused.
+    /// The play button started (true) or paused it.
     #[args(playing)]
     Play(bool),
-    /// It entered (true) or left full screen.
+    /// It went to the full screen (true) or came back.
     #[args(full)]
     Fullscreen(bool),
-    /// The settings key.
+    /// The settings button was pressed.
     Settings,
 }
 
-/// Milliseconds without a pointer move before the plate fades while playing.
-const IDLE: u64 = 2400;
+/// How long the controls stay without a pointer, a finger or a key, in milliseconds.
+const IDLE: f32 = motion::HOLD * 2.0;
 
-/// The platform's player under the app's own keys; seeks go through the element's ref, full screen moves the picture into an overlay and back to where it was.
+/// The controls come back for a pointer, a finger, a key or the focus, and stay while it is paused or a screen reader runs.
 #[component]
 pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl IntoElement {
-    let (paused, muted, captions, full, buffering) = (signal(true), signal(false), signal(true), signal(false), signal(false));
-    let (at, length, pokes) = (signal(0.0_f64), signal(0.0_f64), signal(0_u32));
-    let (refs, root) = ((element_ref(), element_ref()), element_ref());
+    let (paused, muted, captions, full, waiting) = (signal(true), signal(false), signal(true), signal(false), signal(false));
+    let (at, length, pokes) = (signal(0.0_f64), signal(0.0_f64), stored(0_u32));
+    let (small, large, root) = (element_ref(), element_ref(), element_ref());
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let theater = move || props.variant.get() == VideoPlayerVariant::Theater;
     let shown = animated_value(1.0);
     let wake = move || {
         animate(&shown, 1.0, motion::FAST, motion::OUT);
-        pokes.update(|n| *n += 1);
-        let this = pokes.get_untracked();
-        set_timeout(Duration::from_millis(IDLE), move || {
-            if pokes.get_untracked() == this && !paused.get_untracked() && !untracked(screen_reader) {
+        let this = pokes.get().wrapping_add(1);
+        pokes.replace(this);
+        set_timeout(Duration::from_millis(IDLE as u64), move || {
+            if pokes.get() == this && !paused.get_untracked() && !untracked(screen_reader) {
                 animate(&shown, 0.0, motion::SLOW, motion::OUT);
             }
         });
     };
-    // A platform may keep faded keys from a screen reader, so they stay while one runs.
+    // A platform may keep faded buttons from a screen reader, so they stay while one runs.
     effect(move || {
         if paused.get() || screen_reader() {
             animate(&shown, 1.0, motion::FAST, motion::OUT);
@@ -92,38 +95,81 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
     });
     root.on_focus_in(wake);
     let seek = move |to: f64| {
-        let target = if full.get_untracked() { refs.1 } else { refs.0 };
-        target.seek(to);
+        if full.get_untracked() { large.seek(to) } else { small.seek(to) }
         at.set(to);
     };
-    let cue = computed(move || props.times.with(|t| t.iter().rposition(|s| *s <= at.get())).and_then(|i| props.cues.with(|c| c.get(i).cloned())));
-    let scan = animated_value(0.0);
-    effect(move || {
-        if buffering.get() && !reduce_motion() {
-            scan.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
-        } else {
-            scan.set(0.0);
+    let expand = move |next: bool| {
+        full.set(next);
+        if !next {
+            // The picture in the page goes on where the large one was.
+            small.seek(at.get_untracked());
         }
+        cx.emit(VideoPlayerEvent::Fullscreen(next));
+    };
+    let cue = computed(move || {
+        let current = props.times.with(|t| t.iter().rposition(|start| *start <= at.get()));
+        current.and_then(|i| props.cues.with(|c| c.get(i).cloned())).filter(|c| captions.get() && !c.is_empty())
     });
+    let plate = |words: Text, style: TypeStyle| typeset(words, style).px(space::S2).py(space::S1).rounded(radius::MD).bg(color::overlay).text_color(bright);
+    let heavy = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
     let stage = move |fullscreen: bool| {
-        let theater = move || props.variant.get() == VideoPlayerVariant::Theater;
+        let foot = animated_value(0.0);
+        let sound = round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(move || name(if muted.get() { 7 } else { 6 })), bright)
+            .bg(color::overlay)
+            .on_press(move || muted.update(|m| *m = !*m));
+        let words = move || {
+            // A line under the glyph while they show, for those who do not see a shade.
+            let line = view().absolute().bottom(space::S1_5).w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(bright).style_when(move || !captions.get(), |s| s.hidden());
+            round_button(|| IconGlyph::Captions, Prop::bind(move || name(if captions.get() { 10 } else { 11 })), bright).bg(color::overlay).on_press(move || captions.update(|c| *c = !*c)).child(line)
+        };
+        let screen = round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || name(if fullscreen { 9 } else { 8 })), bright)
+            .bg(color::overlay)
+            .on_press(move || expand(!fullscreen));
         let corner = view()
             .absolute()
-            .top(space::S2)
-            .right(space::S2)
+            .top(space::S3)
+            .right(space::S3)
             .flex_row()
-            .gap(space::S1)
+            .gap(space::S2)
             .bind_opacity(&shown)
-            .child(icon_button().glyph(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }).label(Prop::bind(move || name(if muted.get() { 7 } else { 6 }))).variant(IconButtonVariant::Primary).on_press(move || muted.update(|m| *m = !*m)))
-            .child(icon_button().glyph(IconGlyph::Captions).label(Prop::bind(move || name(if captions.get() { 10 } else { 11 }))).variant(move || if captions.get() { IconButtonVariant::Primary } else { IconButtonVariant::Ghost }).on_press(move || captions.update(|c| *c = !*c)))
-            .child(icon_button().glyph(if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }).label(Prop::bind(move || name(if fullscreen { 9 } else { 8 }))).variant(IconButtonVariant::Primary).on_press(move || {
-                let next = !full.get_untracked();
-                full.set(next);
-                cx.emit(VideoPlayerEvent::Fullscreen(next));
-            }));
+            .child(sound)
+            .child(dynamic(move || (!props.cues.with(Vec::is_empty)).then(words)))
+            .child(screen);
+        let title = dynamic(move || {
+            (!props.title.with(|t| t.is_empty())).then(|| {
+                view().absolute().top(space::S3).left(space::S3).right(relative(0.5)).items_start().bind_opacity(&shown).pointer_events(PointerEvents::None).child(plate(text(props.title).number_of_lines(1), heavy))
+            })
+        });
+        let wait = when(waiting, move || {
+            let words = move || name(12);
+            view().absolute().inset(space::S0).items_center().justify_center().pointer_events(PointerEvents::None).child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(space::S2)
+                    .px(space::S3)
+                    .py(space::S2)
+                    .rounded(radius::FULL)
+                    .bg(color::overlay)
+                    .text_color(bright)
+                    // The words beside it say it already.
+                    .child(view().accessibility_elements_hidden(true).child(spinner().label(Prop::bind(words)).size(Size::Small)))
+                    .child(typeset(text(words), heavy)),
+            )
+        });
+        // It stands at the foot of the picture, over the controls while those show.
+        let caption = view()
+            .absolute()
+            .left(space::S4)
+            .right(space::S4)
+            .bottom(space::S4)
+            .items_center()
+            .pointer_events(PointerEvents::None)
+            .bind_transform(TransformKind::TranslateY, &foot.mul(&shown).mul(-1.0))
+            .child(dynamic(move || cue.get().map(|line| plate(text(line), text::BODY).text_center())));
         let controls = media_controls()
             .label(props.title)
-            .playing(move || !paused.get())
+            .playing(Prop::bind(move || !paused.get()))
             .at(at)
             .duration(length)
             .labels(Prop::bind(move || (0..6).map(name).collect::<Vec<_>>()))
@@ -138,90 +184,73 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
                 wake();
             })
             .on_settings(move || cx.emit(VideoPlayerEvent::Settings));
+        let this = if fullscreen { large } else { small };
+        let picture = video(move || props.src.get().to_string())
+            .element_ref(&this)
+            .poster(move || props.poster.get().to_string())
+            .absolute()
+            .inset(space::S0)
+            .object_fit(move || if theater() && !fullscreen { ResizeMode::Cover } else { ResizeMode::Contain })
+            .paused(move || paused.get() || full.get() != fullscreen)
+            .muted(muted)
+            .on_load(move |info: &VideoInfo| {
+                length.set(f64::from(info.duration));
+                this.seek(at.get_untracked());
+            })
+            .on_progress(move |p: &VideoProgress| {
+                if full.get_untracked() == fullscreen {
+                    at.set(f64::from(p.current_time));
+                    length.set(f64::from(p.duration));
+                }
+            })
+            .on_buffer(move |now: &bool| waiting.set(*now))
+            .on_end(move || paused.set(true))
+            .on_error(move |message: &str| log::warn!(target: "ely::video", "the video failed: {message}"));
         view()
             .relative()
             .w_full()
-            .style_when(move || fullscreen, |s| s.size_full())
-            .style_when(move || !fullscreen, |s| s.aspect_ratio(if theater() { 21.0 / 9.0 } else { 16.0 / 9.0 }))
             .overflow_hidden()
-            .bg(color::card)
+            .bg(black)
+            .style_with(move |s| match (fullscreen, theater()) {
+                (true, _) => s.flex_1(),
+                (_, true) => s.aspect_ratio(21.0 / 9.0),
+                _ => s.aspect_ratio(16.0 / 9.0),
+            })
             .on_mouse_move(move |_: &MouseEvent| wake())
             // A press or a key inside wakes the controls; neither a Tab stop nor an element screen readers meet, so they are read on their own.
             .focusable(false)
             .accessible(false)
-            .on_press(move || wake())
+            .on_press(wake)
             .on_key_down(move |_: &KeyEvent| wake())
-            .child(
-                video(move || props.src.get().to_string())
-                    .element_ref(if fullscreen { &refs.1 } else { &refs.0 })
-                    .poster(move || props.poster.get().to_string())
-                    .absolute()
-                    .inset(space::S0)
-                    .paused(move || paused.get() || full.get() != fullscreen)
-                    .muted(muted)
-                    .on_load(move |info: &VideoInfo| {
-                        length.set(info.duration as f64);
-                        let target = if fullscreen { refs.1 } else { refs.0 };
-                        target.seek(at.get_untracked());
-                    })
-                    .on_progress(move |p: &VideoProgress| {
-                        if full.get_untracked() == fullscreen {
-                            at.set(p.current_time as f64);
-                            length.set(p.duration as f64);
-                        }
-                    })
-                    .on_buffer(move |waiting: &bool| buffering.set(*waiting))
-                    .on_end(move || paused.set(true))
-                    .on_error(move |message: &str| log::warn!(target: "ely::video", "the video failed: {message}")),
-            )
-            .child(view().absolute().top(space::S2).left(space::S2).bind_opacity(&shown).pointer_events(PointerEvents::None).child(typeset(text(props.title), text::CAPTION).px(space::S1).bg(color::card).text_color(color::card_foreground)))
+            .child(picture)
+            .child(title)
+            .child(wait)
+            .child(caption)
             .child(corner)
             .child(
                 view()
                     .absolute()
-                    .top(space::S0)
-                    .bottom(space::S0)
-                    .left(space::S0)
-                    .right(space::S0)
-                    .items_center()
-                    .justify_center()
-                    .pointer_events(PointerEvents::None)
-                    .style_when(move || !buffering.get(), |s| s.hidden())
-                    .child(
-                        view()
-                            .relative()
-                            .overflow_hidden()
-                            .px(space::S2)
-                            .py(space::S1)
-                            .bg(color::card)
-                            .border(stroke::BORDER)
-                            .border_color(color::border)
-                            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S4).bg(color::primary).opacity(0.5).bind_transform(TransformKind::TranslateX, &scan.interpolate(&[0.0, 1.0], &[-space::S4.0, space::S16.0 * 2.0])))
-                            .child(typeset(text(move || name(12)), text::LABEL).text_color(color::card_foreground)),
-                    ),
+                    .left(space::S3)
+                    .right(space::S3)
+                    .bottom(space::S3)
+                    .bind_opacity(&shown)
+                    .on_layout(move |frame: &Bounds<Points>| foot.set((frame.size.height + space::S1).0))
+                    .child(controls),
             )
-            .child(
-                view()
-                    .absolute()
-                    .left(space::S4)
-                    .right(space::S4)
-                    .bottom(space::S16 + space::S8)
-                    .items_center()
-                    .pointer_events(PointerEvents::None)
-                    .child(dynamic(move || match cue.get().filter(|_| captions.get()) {
-                        Some(line) => typeset(text(line), text::INPUT).text_center().px(space::S2).py(space::S1).rounded(radius::SM).bg(color::card).text_color(color::card_foreground).into_element(),
-                        None => view().into_element(),
-                    })),
-            )
-            .child(view().absolute().left(space::S2).right(space::S2).bottom(space::S2).bind_opacity(&shown).child(controls))
+    };
+    let screen = move || {
+        nsh_base::dialog()
+            .label(props.title)
+            .presentation(ModalPresentation::FullScreen)
+            .animation(move || if reduce_motion() { ModalAnimation::None } else { ModalAnimation::Fade })
+            .on_cancel(move || expand(false))
+            .child(view().flex_1().bg(black).p_safe_area().child(stage(true)))
     };
     view()
         .element_ref(&root)
         .w_full()
-        .rounded(radius::MD)
         .overflow_hidden()
-        .border(move || if props.variant.get() == VideoPlayerVariant::Theater { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
+        .rounded(move || if theater() { radius::NONE } else { radius::XL })
         .child(stage(false))
-        .child(when(move || full.get(), move || overlay().absolute().inset(space::S0).bg(color::card).child(stage(true))))
+        .child(when(full, screen))
 }

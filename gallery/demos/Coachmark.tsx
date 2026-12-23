@@ -3,15 +3,16 @@ import { Coachmark } from "ely/shadcn";
 import { copy } from "../copy/overlays";
 import { Section } from "../section";
 
-/** 0194 Coachmark: a vermilion ring widens from the beacon until the bubble is acknowledged. */
+/** 0194 Coachmark: two controls of an app explained where they stand. */
 export function Demo() {
-  const mark = (variant?: "ink") => <Coachmark target={copy.coachmark.target} title={copy.coachmark.title} body={copy.coachmark.body} dismiss={copy.coachmark.dismiss} variant={variant} />;
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-6 pb-48">
-          {mark()}
-          {mark("ink")}
+        <View class="flex-row flex-wrap gap-x-6 gap-y-44 pb-44">
+          <View class="w-72">
+            <Coachmark target={copy.coachmark.target} title={copy.coachmark.title} body={copy.coachmark.body} dismiss={copy.coachmark.dismiss} />
+          </View>
+          <Coachmark target={copy.coachmark.invite_target} title={copy.coachmark.invite_title} body={copy.coachmark.invite_body} dismiss={copy.coachmark.dismiss} variant="primary" />
         </View>
       </Section>
     </View>

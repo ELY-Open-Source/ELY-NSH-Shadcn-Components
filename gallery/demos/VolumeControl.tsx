@@ -3,22 +3,20 @@ import { VolumeControl } from "ely/shadcn";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const v = copy.volume;
-
-/** 0239 VolumeControl: drag the level; the key mutes and brings it back. */
+/** 0239 VolumeControl: a track, a row of steps, and the other two sizes. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-4">
-          <VolumeControl label={v.label} value={0.62} mute={v.mute_a11y} unmute={v.unmute_a11y} />
-          <VolumeControl label={v.label} value={0.84} mute={v.mute_a11y} unmute={v.unmute_a11y} variant="meter" />
+          <VolumeControl label={copy.volume.label} value={0.62} mute={copy.volume.mute_a11y} unmute={copy.volume.unmute_a11y} />
+          <VolumeControl label={copy.volume.label} value={0.75} mute={copy.volume.mute_a11y} unmute={copy.volume.unmute_a11y} variant="meter" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
         <View class="gap-4">
-          <VolumeControl label={v.label} value={0.4} mute={v.mute_a11y} unmute={v.unmute_a11y} size="small" />
-          <VolumeControl label={v.label} value={0.4} mute={v.mute_a11y} unmute={v.unmute_a11y} size="large" />
+          <VolumeControl label={copy.volume.label} value={0.4} mute={copy.volume.mute_a11y} unmute={copy.volume.unmute_a11y} size="small" />
+          <VolumeControl label={copy.volume.label} value={0.4} mute={copy.volume.mute_a11y} unmute={copy.volume.unmute_a11y} size="large" />
         </View>
       </Section>
     </View>

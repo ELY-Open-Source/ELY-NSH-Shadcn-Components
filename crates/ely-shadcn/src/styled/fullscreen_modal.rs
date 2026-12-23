@@ -1,42 +1,46 @@
-//! 0189 FullscreenModal: a task that takes the whole screen until it is saved or closed, its bar holding close, title and the one action (reference image 4 transport bar, image 2 panels).
+//! 0189 FullscreenModal: a task that takes the whole screen until it is finished or closed, under a bar with its title and its action.
 
 use nsh_core::prelude::*;
 
 use crate::{
-    ButtonVariant, IconButtonVariant, Size, button, icon_button,
-    adaptive::touch_height,
-    styled::{icon::IconGlyph, text::typeset},
+    Size,
+    styled::{
+        button::button,
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        text::typeset,
+    },
     tokens::{color, size, space, stroke, text},
 };
 
-/// The look of a [`FullscreenModal`]; `card` is the zero value.
+/// The look of a [`FullscreenModal`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FullscreenModalVariant {
-    /// A card bar ruled in ink.
+    /// The content in a column of a readable width, for a form or a guide.
     #[default]
-    Card,
-    /// An ink bar with bone type.
-    Ink,
+    Default,
+    /// The content across the screen, for an editor, a table or a log.
+    Wide,
 }
 
 /// The props of [`FullscreenModal`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct FullscreenModalProps {
-    /// Shown while true.
+    /// Shown while true; the app sets it to false on `close`.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The bar's title.
+    /// The title in the bar.
     pub title: Prop<SharedString>,
-    /// What screen readers hear on the close key.
+    /// What screen readers call the close button.
     #[prop(default)]
     pub close: Prop<SharedString>,
-    /// The action key; empty shows none.
+    /// The label of the button that finishes the task; empty shows no button.
     #[prop(default)]
     pub action: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<FullscreenModalVariant>,
-    /// The task.
+    /// The task; it scrolls under the bar.
     #[prop(lazy)]
     pub children: Prop<Children>,
 }
@@ -44,16 +48,19 @@ pub struct FullscreenModalProps {
 /// What a [`FullscreenModal`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FullscreenModalEvent {
-    /// The action key was pressed.
+    /// The action button was pressed.
     Action,
-    /// The close key, Escape or the back button asked it to close.
+    /// The close button, Escape or the back button asked it to close.
     Close,
 }
 
-/// A full-screen modal: it slides up from the bottom edge, or appears at once when motion is reduced.
+/// The widest the content of the `default` look gets.
+const COLUMN: f32 = 10.0 * space::S16.0;
+
+/// A modal that slides up from the bottom edge and leaves by it.
 #[component]
 pub fn FullscreenModal(props: FullscreenModalProps, cx: Scope<FullscreenModalEvent>) -> impl IntoElement {
-    let ink = move || props.variant.get() == FullscreenModalVariant::Ink;
+    let wide = move || props.variant.get() == FullscreenModalVariant::Wide;
     when(
         move || props.open.get(),
         move || {
@@ -61,21 +68,28 @@ pub fn FullscreenModal(props: FullscreenModalProps, cx: Scope<FullscreenModalEve
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .min_h(touch_height(size::HEADER))
-                .px(space::S2)
-                .bg(move || if ink() { color::foreground() } else { color::card() })
+                .min_h(size::HEADER + space::S2)
+                .px(space::S4)
                 .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(FullscreenModalEvent::Close)))
-                .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary))
-                .child(typeset(text(props.title), text::TITLE).flex_1().number_of_lines(1).role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
-                .child(view().style_when(move || props.action.with(|a| a.is_empty()), |s| s.hidden()).child(button().label(props.action).variant(ButtonVariant::Default).size(Size::Small).on_press(move || cx.emit(FullscreenModalEvent::Action))));
+                .border_color(color::border)
+                // The glyph, not its button, stands as far from the edge as the action.
+                .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).ml(-space::S2).on_press(move || cx.emit(FullscreenModalEvent::Close)))
+                .child(typeset(text(props.title).number_of_lines(1), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
+                .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| button().label(props.action).size(Size::Small).on_press(move || cx.emit(FullscreenModalEvent::Action)))));
+            let content = view()
+                .w_full()
+                .style_when(move || !wide(), |s| s.max_w(px(COLUMN)).self_center())
+                .gap(space::S6)
+                .px(space::S6)
+                .pt(space::S8)
+                .pb_safe_area_plus(space::S8)
+                .child(props.children);
             nsh_base::dialog()
                 .label(props.title)
                 .presentation(ModalPresentation::FullScreen)
                 .animation(move || if reduce_motion() { ModalAnimation::None } else { ModalAnimation::Slide })
                 .on_cancel(move || cx.emit(FullscreenModalEvent::Close))
-                .child(view().flex_1().bg(color::background).child(bar).child(scroll().flex_1().child(view().w_full().max_w(space::S16 * 12.0).self_center().p(space::S6).gap(space::S4).child(props.children))))
+                .child(view().flex_1().bg(color::background).pt_safe_area().px_safe_area().child(bar).child(scroll().flex_1().child(content)))
         },
     )
 }

@@ -1,21 +1,33 @@
 import { View } from "nsh";
 import { ImageCropper } from "ely/shadcn";
-import panel from "../assets/panel.png?url";
+import launch from "../assets/site-launch.webp?url";
+import signin from "../assets/site-signin.webp?url";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const c = copy.cropper;
-const ASPECTS = c.aspects.split(" | ");
-const LABELS = [c.area_a11y, c.tl_a11y, c.tr_a11y, c.bl_a11y, c.br_a11y, c.rotate, c.reset];
+const ASPECTS = copy.cropper.aspects.split(" | ");
+const LABELS = [
+  copy.cropper.area_a11y,
+  copy.cropper.tl_a11y,
+  copy.cropper.tr_a11y,
+  copy.cropper.bl_a11y,
+  copy.cropper.br_a11y,
+  copy.cropper.rotate,
+  copy.cropper.reset,
+];
 
-/** 0237 ImageCropper: drag a corner or the frame, or focus one and use the arrow keys; an aspect locks the corners. */
+/** 0237 ImageCropper: a picture for a project page, with its thirds always there or only while the frame moves. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <ImageCropper src={panel} label={c.label} aspects={ASPECTS} labels={LABELS} />
-          <ImageCropper src={panel} label={c.label} aspects={ASPECTS} labels={LABELS} variant="plain" />
+        <View class="w-full max-w-[22rem]">
+          <ImageCropper src={launch} label={copy.cropper.label} aspects={ASPECTS} labels={LABELS} />
+        </View>
+      </Section>
+      <Section title={copy.cropper.plain}>
+        <View class="w-full max-w-[22rem]">
+          <ImageCropper src={signin} label={copy.cropper.label} aspects={ASPECTS} labels={LABELS} value={[0.44, 0.06, 0.52, 0.88]} variant="plain" />
         </View>
       </Section>
     </View>

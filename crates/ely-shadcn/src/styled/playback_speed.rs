@@ -1,45 +1,45 @@
-//! 0240 PlaybackSpeed: playback rates from 0.5× to 2× in quarter steps, as segments or a ruler a reticle slides along; the readout tags 1× with the normal word (reference image 2 segment rows, image 4 tape counters).
+//! 0240 PlaybackSpeed: how fast to play, from half to twice the speed in quarter steps.
 
-use nsh_base::{SliderThumbContext, SliderValue};
-use nsh_core::{PointerEvents, prelude::*};
+use nsh_base::SliderValue;
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::state_transition,
     styled::{
-        badge::{BadgeVariant, badge},
+        scrubber::{THUMB, ground, played, rail, thumb, thumb_states},
         segmented_control::segmented_control,
         text::typeset,
+        text_field::caption,
     },
-    tokens::{color, radius, space, stroke, text},
+    tokens::{color, space, text},
 };
 
-/// The look of a [`PlaybackSpeed`]; `segments` is the zero value.
+/// The look of a [`PlaybackSpeed`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PlaybackSpeedVariant {
-    /// One segment per rate.
+    /// A segment for each rate.
     #[default]
-    Segments,
-    /// The rates printed along a ruler, a reticle on the chosen one.
-    Ruler,
+    Default,
+    /// A track with the rates under it.
+    Slider,
 }
 
 /// The props of [`PlaybackSpeed`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PlaybackSpeedProps {
-    /// The caption; screen readers name the control by it.
+    /// The label; screen readers name the control by it.
     pub label: Prop<SharedString>,
-    /// The rate.
+    /// The rate, 0.5 to 2; the control keeps the one chosen until the app sets another.
     #[prop(default = 1.0)]
     pub value: Prop<f64>,
-    /// The word the readout shows at 1×.
+    /// The word shown beside the rate at 1×.
     #[prop(default)]
     pub normal: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<PlaybackSpeedVariant>,
-    /// The segment height or ruler length.
+    /// The height of the segments, 32, 36 or 40 pt, or the length of the track, 192, 256 or 320 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -67,7 +67,12 @@ fn times(rate: f64) -> SharedString {
     SharedString::from(format!("{}×", digits.trim_end_matches('0').trim_end_matches('.')))
 }
 
-/// The ruler length at `size`.
+/// Whether `rate` is the offered `other`: closer to it than to its neighbors.
+fn is(rate: f64, other: f64) -> bool {
+    (rate - other).abs() < RATES.2 / 2.0
+}
+
+/// The length of the track at `size`.
 fn length(size: Size) -> Points {
     match size {
         Size::Small => space::S16 * 3.0,
@@ -76,76 +81,61 @@ fn length(size: Size) -> Points {
     }
 }
 
-/// Segments the arrow keys walk, or a ruler a drag and the arrow keys step a quarter at a time.
+/// The arrow keys go from rate to rate.
 #[component]
 pub fn PlaybackSpeed(props: PlaybackSpeedProps, cx: Scope<PlaybackSpeedEvent>) -> impl IntoElement {
-    let rate = signal(props.value.get_untracked());
-    effect(move || rate.set(props.value.get()));
+    let rate = linked_signal(move || props.value.get().clamp(RATES.0, RATES.1));
     let pick = move |next: f64| {
         rate.set(next);
         cx.emit(PlaybackSpeedEvent::Change(next));
     };
-    let head = view()
-        .flex_row()
-        .items_end()
-        .justify_between()
-        .gap(space::S2)
-        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .child(view().style_when(move || (rate.get() - 1.0).abs() > f64::EPSILON, |s| s.hidden()).child(badge().label(props.normal).variant(BadgeVariant::Secondary).size(Size::Small)))
-                .child(typeset(text(move || times(rate.get())), text::LABEL).text_color(color::primary)),
-        );
-    let body = dynamic(move || {
-        let ruled = props.variant.get() == PlaybackSpeedVariant::Ruler;
-        let segments = segmented_control()
-                .label(props.label)
-                .items(rates().into_iter().map(times).collect::<Vec<_>>())
-                .value(move || rates().iter().position(|r| (r - rate.get()).abs() < RATES.2 / 2.0).unwrap_or(2) as u32)
-                .size(props.size)
-                .on_change(move |i: &u32| pick(rates()[*i as usize]));
-        let marks = view()
-            .absolute()
-            .left(space::S0)
-            .right(space::S0)
-            .top(touch_height(space::S10) / 2.0)
+    let readout = move || {
+        view()
             .flex_row()
-            .justify_between()
-            .pointer_events(PointerEvents::None)
-            .children(rates().into_iter().map(|r| {
-                let whole = r.fract() == 0.0;
-                view()
-                    .w(space::S0)
-                    .items_center()
-                    .gap(space::S1)
-                    .child(view().w(stroke::BORDER).h(if whole { space::S3 } else { space::S2 }).bg(move || if whole { color::foreground() } else { color::muted_foreground() }))
-                    .child(typeset(text(times(r)), text::CAPTION).whitespace_nowrap().text_color(move || if (rate.get() - r).abs() < f64::EPSILON { color::primary() } else { color::muted_foreground() }))
-            }).collect::<Vec<_>>());
-        let ruler = view()
-            .relative()
-            .w(length(props.size.get()))
-            .pb(space::S4)
-            .child(marks)
-            .child(
-                nsh_base::slider()
-                    .value(move || Some(SliderValue::Single(rate.get())))
-                    .min(RATES.0)
-                    .max(RATES.1)
-                    .step(RATES.2)
-                    .accessibility_label(move || Some(props.label.get()))
-                    .on_change(move |next: &SliderValue| pick(next.end()))
-                    .w_full()
-                    .track_style(|s| s.w_full().h(touch_height(space::S10)).justify_center())
-                    .indicator_style(|s| s.h(stroke::BORDER).w_full().bg(color::border))
-                    .range_style(|s| s.bg(color::foreground))
-                    .thumb_style(|s| state_transition(s.w(space::S10).h(space::S6).rounded(radius::SM).border(stroke::BORDER).items_center().justify_center()))
-                    .thumb_class(Some(SharedString::from("bg-card border-foreground data-dragging:border-primary focus-visible:border-ring")))
-                    .render_thumb(move |_: &SliderThumbContext| view().size_full().items_center().justify_center().child(typeset(text(move || times(rate.get())), text::CAPTION).text_color(color::primary))),
-            );
-        if ruled { ruler.into_element() } else { segments.into_element() }
-    });
-    view().gap(space::S2).child(head).child(body)
+            .gap(space::S1_5)
+            .child(dynamic(move || (is(rate.get(), 1.0) && !props.normal.with(|n| n.is_empty())).then(|| typeset(text(props.normal).number_of_lines(1), text::BODY).text_color(color::muted_foreground))))
+            .child(typeset(text(move || times(rate.get())).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground))
+    };
+    let segments = move || {
+        let control = segmented_control()
+            .label(props.label)
+            .items(rates().into_iter().map(times).collect::<Vec<_>>())
+            .value(move || rates().iter().position(|r| is(rate.get(), *r)).unwrap_or_default() as u32)
+            .size(props.size)
+            .on_change(move |i: &u32| pick(rates()[*i as usize]));
+        // The segments bring the label; the rate stands across from it, over their end.
+        view().relative().self_start().max_w(relative(1.0)).child(control).child(readout().absolute().top(space::S0).right(space::S0))
+    };
+    let slider = move || {
+        let control = nsh_base::slider()
+            .value(move || Some(SliderValue::Single(rate.get())))
+            .min(RATES.0)
+            .max(RATES.1)
+            .step(RATES.2)
+            .accessibility_label(move || Some(props.label.get()))
+            .on_change(move |next: &SliderValue| pick(next.end()))
+            .w_full()
+            // The thumb's middle stands on the first and the last rate.
+            .track_style(|s| s.w_full().h(touch_height(space::S5)).justify_center().px(THUMB / 2.0))
+            .indicator_style(rail)
+            .range_style(|s| played(s).ml(-THUMB / 2.0))
+            .thumb_style(thumb)
+            .thumb_class(Some(thumb_states()));
+        let mark = move |r: f64| {
+            let share = ((r - RATES.0) / (RATES.1 - RATES.0)) as f32;
+            let tone = move || if is(rate.get(), r) { color::foreground() } else { color::muted_foreground() };
+            view().absolute().left(relative(share)).w(space::S0).items_center().child(typeset(text(times(r)), text::CAPTION).whitespace_nowrap().tabular_nums().text_color(tone))
+        };
+        view()
+            .w(move || length(props.size.get()))
+            .max_w(relative(1.0))
+            .gap(space::S1)
+            .child(view().flex_row().justify_between().gap(space::S4).pb(space::S1).child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0)).child(readout()))
+            .child(view().justify_center().child(ground()).child(control))
+            .child(view().h(text::CAPTION.line_height).mx(THUMB / 2.0).children(rates().into_iter().map(mark)))
+    };
+    dynamic(move || match props.variant.get() {
+        PlaybackSpeedVariant::Default => segments(),
+        PlaybackSpeedVariant::Slider => slider(),
+    })
 }

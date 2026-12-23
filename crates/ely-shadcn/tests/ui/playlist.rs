@@ -14,7 +14,7 @@ fn Probe() -> impl IntoElement {
     let said = signal(String::new());
     view()
         .child(playlist().label("queue").tracks(names("a b c")).durations(names("01:30 02:00 02:00")).playing(true).count("{n} tracks").current_label("now").on_select(move |i: &u32| said.set(format!("pick {i}"))))
-        .child(playlist().label("blocks").tracks(names("x")).variant(PlaylistVariant::Blocks))
+        .child(playlist().label("blocks").tracks(names("x")).variant(PlaylistVariant::Card))
         .child(text(move || format!("said:{}", said.get())))
 }
 

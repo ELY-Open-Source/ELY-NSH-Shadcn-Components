@@ -1,40 +1,48 @@
-//! 0186 Popover: a key that opens a titled card tied to it, for detail or small tasks beside the work (reference image 1 callout leaders, image 3 DROPDOWN panel).
+//! 0186 Popover: a button that opens a small panel beside it, for detail or a quick setting without leaving the page.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
-    IconButtonVariant, Size, icon_button,
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, look::{popup, popup_away}, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        button::{ButtonVariant, face, height},
+        icon::{IconGlyph, IconVariant, icon},
+        icon_button::{IconButtonVariant, icon_button},
+        look::{popup, popup_away, turn},
+        text::typeset,
+    },
+    tokens::{color, space, text},
 };
 
-/// The look of a [`Popover`]; `card` is the zero value.
+/// The look of a [`Popover`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PopoverVariant {
-    /// A card panel with an ink title rule.
+    /// The title and the close button over the content, with room around them.
     #[default]
-    Card,
-    /// An ink panel with bone type.
-    Ink,
+    Default,
+    /// The content alone, up to the panel's edges, for a list or a calendar; `title` only names the panel for screen readers.
+    Flush,
 }
 
 /// The props of [`Popover`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PopoverProps {
-    /// The key's name.
+    /// The button's label.
     pub trigger: Prop<SharedString>,
-    /// The card's title.
+    /// The panel's title.
     #[prop(default)]
     pub title: Prop<SharedString>,
-    /// What screen readers hear on the close key.
+    /// What screen readers call the close button; empty shows no button.
     #[prop(default)]
     pub close: Prop<SharedString>,
+    /// Shown. The popover opens and closes by itself; the app sets this to follow `toggle` and to close it after a choice in it.
+    #[prop(default)]
+    pub open: Prop<bool>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<PopoverVariant>,
-    /// The card's body.
+    /// The content.
     #[prop(lazy)]
     pub children: Prop<Children>,
 }
@@ -42,37 +50,85 @@ pub struct PopoverProps {
 /// What a [`Popover`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PopoverEvent {
-    /// It opened (`true`) or closed (`false`).
+    /// It opened (true) or closed: by its button, the close button, Escape or a press outside.
+    #[args(open)]
     Toggle(bool),
 }
 
-/// A popover: the key's info glyph turns as the card drops in beside it.
+/// The side of its trigger a popup stands on: it grows out of that side and goes back into it.
+#[derive(Clone, Copy)]
+pub(crate) struct Side(Signal<Placement>);
+
+impl Side {
+    pub(crate) fn new() -> Self {
+        Self(signal(Placement::Bottom))
+    }
+
+    /// The popup was placed on `side`.
+    pub(crate) fn set(self, side: Placement) {
+        if self.0.get_untracked() != side {
+            self.0.set(side);
+        }
+    }
+
+    fn above(self) -> bool {
+        self.0.get() == Placement::Top
+    }
+
+    /// The popup's look.
+    pub(crate) fn popup(self, style: StyleRefinement) -> StyleRefinement {
+        let style = popup(style);
+        if self.above() { style.origin_bottom() } else { style }
+    }
+
+    /// Where the popup starts and ends: a step towards its trigger.
+    pub(crate) fn away(self, style: StyleRefinement) -> StyleRefinement {
+        let style = popup_away(style);
+        if self.above() { style.translate_none().translate_y(space::S1) } else { style }
+    }
+}
+
+/// A panel over the page, which stays usable; the keyboard focus goes into the panel as it opens and back to the button as it closes.
 #[component]
 pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement {
-    let ink = move || props.variant.get() == PopoverVariant::Ink;
-    let open = signal(false);
-    let turn = animated_value(0.0);
-    effect(move || animate(&turn, if open.get() { std::f32::consts::FRAC_PI_4 } else { 0.0 }, motion::BASE, motion::OUT));
+    let open = signal(props.open.get_untracked());
+    effect(move || {
+        let next = props.open.get();
+        untracked(|| open.set(next));
+    });
+    let (side, panel) = (Side::new(), element_ref());
     let set = move |next: bool| {
         open.set(next);
         cx.emit(PopoverEvent::Toggle(next));
     };
-    let key = state_transition(nsh_base::button())
+    let flush = move || props.variant.get() == PopoverVariant::Flush;
+    let trigger = nsh_base::button()
         .accessibility_label(move || Some(props.trigger.get()))
+        .self_start()
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .self_start()
-        .h(touch_height(size::CONTROL))
-        .px(space::S3)
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(move || if open.get() { color::primary() } else { color::foreground() })
-        .bg(color::card)
-        .hover(|s| s.bg(color::muted))
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(view().bind_transform(TransformKind::Rotate, &turn).child(icon().glyph(IconGlyph::Plus).size(Size::Small)))
-        .child(typeset(text(props.trigger), text::LABEL).text_color(color::foreground));
+        .h(touch_height(height(Size::Default)))
+        .px(space::S4);
+    let trigger = face(trigger, || ButtonVariant::Outline)
+        .style_when(move || open.get(), |s| s.bg(color::accent))
+        .child(text(props.trigger).number_of_lines(1))
+        .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
+    let closable = move || !props.close.with(|c| c.is_empty());
+    let head = dynamic(move || {
+        (!flush() && (closable() || !props.title.with(|t| t.is_empty()))).then(|| {
+            view()
+                .flex_row()
+                .items_center()
+                .gap(space::S2)
+                .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header))
+                .child(dynamic(move || {
+                    let button = || icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small);
+                    // Its glyph, not its edge, lines up with the content.
+                    closable().then(|| button().my(-space::S1_5).mr(-space::S2).on_press(move || set(false)))
+                }))
+        })
+    });
     nsh_base::popover()
         .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
@@ -80,32 +136,31 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
                 set(*next);
             }
         })
-        .placement(Placement::Bottom)
+        .on_open(move || {
+            if is_desktop() {
+                panel.focus();
+            }
+        })
+        .on_position(move |e: &nsh_base::PopoverEvent| {
+            if let nsh_base::PopoverEvent::Position(at, ..) = e {
+                side.set(*at);
+            }
+        })
         .align(Align::Start)
-        .offset(space::S2)
-        .popup_style(popup)
-        .popup_starting_style(popup_away)
-        .popup_ending_style(popup_away)
-        .trigger(key)
+        .offset(space::S1)
+        .margin(space::S4)
+        .popup_style(move |s| side.popup(s).w(space::S16 * 5.0).max_w(relative(1.0)))
+        .popup_starting_style(move |s| side.away(s))
+        .popup_ending_style(move |s| side.away(s))
+        .trigger(trigger)
         .child(
             view()
-                .accessible(true)
+                .element_ref(&panel)
+                .focusable(true)
                 .role(AccessibilityRole::Dialog)
                 .label(props.title)
-                .w(space::S16 * 5.0)
-                .bg(move || if ink() { color::foreground() } else { color::card() })
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S2)
-                        .pl(space::S3)
-                        .border_b(stroke::BORDER)
-                        .border_color(move || if ink() { color::background() } else { color::foreground() })
-                        .child(view().size(space::S2).bg(color::primary))
-                        .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(move || if ink() { color::background() } else { color::foreground() }))
-                        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || set(false))),
-                )
-                .child(view().p(space::S3).gap(space::S2).text_color(move || if ink() { color::background() } else { color::foreground() }).child(props.children)),
+                .style_when(move || !flush(), |s| s.p(space::S3).gap(space::S3))
+                .child(head)
+                .child(props.children),
         )
 }

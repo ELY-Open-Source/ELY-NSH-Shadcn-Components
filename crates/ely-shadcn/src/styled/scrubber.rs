@@ -1,31 +1,31 @@
-//! 0242 Scrubber: a timeline rail; the buffered ground under a vermilion played fill, chapter gaps cut through both, a playhead that lifts a time tag while dragged (reference image 4 tape counters, image 3 0051 sliders).
+//! 0242 Scrubber: a timeline to seek along, with the time played, the time left and how much has loaded.
 
 use nsh_base::{SliderThumbContext, SliderValue};
-use nsh_core::{PointerEvents, TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::{StyleRefinement, linked_signal}, prelude::*};
 
 use crate::{
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::animate,
     styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`Scrubber`]; `rail` is the zero value.
+/// The look of a [`Scrubber`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ScrubberVariant {
-    /// One rail, the times at its ends.
+    /// One track between the times.
     #[default]
-    Rail,
-    /// The rail cut at each chapter, the chapter under the playhead named above it.
+    Default,
+    /// The track cut where each chapter starts, the current one named over it.
     Chapters,
 }
 
 /// The props of [`Scrubber`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ScrubberProps {
-    /// What screen readers call the rail.
+    /// What screen readers call the track.
     pub label: Prop<SharedString>,
-    /// The playhead, in seconds.
+    /// The position, in seconds.
     #[prop(default)]
     pub value: Prop<f64>,
     /// The length, in seconds.
@@ -34,13 +34,13 @@ pub struct ScrubberProps {
     /// How far it has loaded, in seconds.
     #[prop(default)]
     pub buffered: Prop<f64>,
-    /// Each chapter's start, in seconds.
+    /// Where each chapter starts, in seconds, in order.
     #[prop(default)]
     pub marks: Prop<Vec<f64>>,
-    /// Each chapter's name.
+    /// Each chapter's name, in the same order.
     #[prop(default)]
     pub chapters: Prop<Vec<SharedString>>,
-    /// What screen readers say before the buffered time.
+    /// The word screen readers say before the loaded time; empty says nothing.
     #[prop(default)]
     pub buffer_label: Prop<SharedString>,
     /// The look.
@@ -51,7 +51,7 @@ pub struct ScrubberProps {
 /// What a [`Scrubber`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ScrubberEvent {
-    /// A drag, press or key moved the playhead: the seconds asked for.
+    /// A drag, a press or a key moved the position: the seconds asked for.
     #[args(value)]
     Seek(f64),
 }
@@ -62,61 +62,92 @@ pub(crate) fn clock(seconds: f64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) }
 }
 
-/// The playhead follows a drag natively; arrows step a second, Home and End jump to the ends; the buffered ground eases after the loader.
+/// The whole seconds played at `at` of `length`, and those left: they change together and add up to the length.
+pub(crate) fn elapsed_and_left(at: f64, length: f64) -> (f64, f64) {
+    let played = at.max(0.0).floor();
+    (played, if at >= length { 0.0 } else { length.ceil() - played })
+}
+
+/// The height of a media track, and the side of its thumb.
+pub(crate) const RAIL: Points = space::S1;
+pub(crate) const THUMB: Points = px(space::S3.0 + space::S0_5.0);
+
+/// The indicator, inside which the range and the thumb are placed: the track's length.
+pub(crate) fn rail(style: StyleRefinement) -> StyleRefinement {
+    style.w_full().h(RAIL)
+}
+
+/// The played part of a media track.
+pub(crate) fn played(style: StyleRefinement) -> StyleRefinement {
+    style.rounded(radius::FULL).bg(color::primary)
+}
+
+/// The round thumb of a media track.
+pub(crate) fn thumb(style: StyleRefinement) -> StyleRefinement {
+    style.size(THUMB).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bg(color::primary_foreground).shadow(shadow::SM)
+}
+
+/// The soft ring around that thumb under a pointer, dragged or with the keyboard focus.
+pub(crate) fn thumb_states() -> SharedString {
+    let ring = format!("ring-[{}px]", stroke::RING.0);
+    format!("ring-ring/{} hover:{ring} data-dragging:{ring} focus-visible:{ring}", opacity::RING * 100.0).into()
+}
+
+/// The ground of a media track, behind the slider that fills it.
+pub(crate) fn ground() -> View {
+    view().absolute().left(space::S0).right(space::S0).h(RAIL).rounded(radius::FULL).bg(color::muted)
+}
+
+/// Arrows step a second, Home and End jump to the ends; the time shows over the thumb while it is dragged.
 #[component]
 pub fn Scrubber(props: ScrubberProps, cx: Scope<ScrubberEvent>) -> impl IntoElement {
-    let at = signal(props.value.get_untracked());
-    effect(move || at.set(props.value.get()));
+    let at = linked_signal(move || props.value.get());
     let dragging = signal(false);
     let length = move || props.duration.get().max(0.0);
-    let loaded = animated_value(0.0);
-    effect(move || {
-        let span = length();
-        animate(&loaded, if span > 0.0 { (props.buffered.get() / span).clamp(0.0, 1.0) as f32 } else { 0.0 }, motion::SLOW, motion::OUT);
-    });
-    let chapter = move || props.marks.with(|m| m.iter().rposition(|start| *start <= at.get()));
-    let name = move || chapter().and_then(|i| props.chapters.with(|c| c.get(i).cloned())).unwrap_or_default();
-    let readout = |e: Text| typeset(e, text::LABEL);
-    let head = view()
-        .flex_row()
-        .items_end()
-        .justify_between()
-        .gap(space::S2)
-        .child(readout(text(move || SharedString::from(clock(at.get())))).text_color(move || if dragging.get() { color::primary() } else { color::foreground() }))
-        .child(typeset(text(move || if props.variant.get() == ScrubberVariant::Chapters { name() } else { SharedString::default() }), text::CAPTION).text_color(color::muted_foreground).number_of_lines(1))
-        .child(readout(text(move || SharedString::from(format!("-{}", clock(length() - at.get()))))).text_color(color::muted_foreground));
-    let rail = space::S1;
+    let share = move |seconds: f64| if length() > 0.0 { (seconds / length()).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    let cut = move || props.variant.get() == ScrubberVariant::Chapters && length() > 0.0;
+    let loaded = animated_value(untracked(|| share(props.buffered.get())));
+    effect(move || animate(&loaded, share(props.buffered.get()), motion::SLOW, motion::OUT));
+    let name = move || {
+        let chapter = props.marks.with(|m| m.iter().rposition(|start| *start <= at.get()));
+        chapter.and_then(|i| props.chapters.with(|c| c.get(i).cloned())).unwrap_or_default()
+    };
+    let times = move || elapsed_and_left(at.get(), length());
+    let time = |words: Text| typeset(words.number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground);
     let buffer = view()
         .absolute()
         .left(space::S0)
         .right(space::S0)
-        .top(touch_height(space::S10) / 2.0 - rail / 2.0)
-        .h(rail)
-        .bg(color::muted_foreground)
-        .opacity(0.4)
-        .origin_left()
-        .bind_transform(TransformKind::ScaleX, &loaded)
-        .pointer_events(PointerEvents::None)
-        .accessible(true)
-        .label(move || SharedString::from(format!("{} {}", props.buffer_label.get(), clock(props.buffered.get()))));
+        .h(RAIL)
+        .rounded(radius::FULL)
+        .overflow_hidden()
+        .accessible(move || !props.buffer_label.with(|l| l.is_empty()))
+        .label(move || SharedString::from(format!("{} {}", props.buffer_label.get(), clock(props.buffered.get()))))
+        .child(view().size_full().origin_left().bg(|| color::muted_foreground().opacity(opacity::RING)).bind_transform(TransformKind::ScaleX, &loaded));
     let gaps = dynamic(move || {
-        let span = length();
-        let starts = props.marks.get();
-        let cut = props.variant.get() == ScrubberVariant::Chapters && span > 0.0;
-        view()
-            .absolute()
-            .left(space::S0)
-            .right(space::S0)
-            .top(touch_height(space::S10) / 2.0 - rail)
-            .h(rail * 2.0)
-            .flex_row()
-            .pointer_events(PointerEvents::None)
-            .children((0..starts.len()).filter(|_| cut).map(|i| {
-                let (start, end) = (starts[i], starts.get(i + 1).copied().unwrap_or(span).min(span));
-                view().flex_grow((end - start).max(0.0) as f32).basis(space::S0).h_full().border_l(if i == 0 { space::S0 } else { stroke::BORDER }).border_color(color::background)
-            }).collect::<Vec<_>>())
+        let starts = if cut() { props.marks.get() } else { vec![] };
+        let gap = |start: f64| view().absolute().top(space::S0).bottom(space::S0).left(relative(share(start))).ml(-stroke::LINE / 2.0).w(stroke::LINE).bg(color::background);
+        view().absolute().left(space::S0).right(space::S0).h(RAIL).pointer_events(PointerEvents::None).children(starts.into_iter().filter(|start| *start > 0.0).map(gap).collect::<Vec<_>>())
     });
-    let control = nsh_base::slider()
+    let tag = move |_: &SliderThumbContext| {
+        let lift = animated_value(0.0);
+        effect(move || animate(&lift, if dragging.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
+        view().size_full().items_center().child(
+            typeset(text(move || SharedString::from(clock(times().0))), text::CAPTION)
+                .absolute()
+                .bottom(space::S6)
+                .whitespace_nowrap()
+                .tabular_nums()
+                .px(space::S2)
+                .py(space::S1)
+                .rounded(radius::MD)
+                .bg(color::foreground)
+                .text_color(color::background)
+                .bind_opacity(&lift)
+                .bind_transform(TransformKind::TranslateY, &lift.interpolate(&[0.0, 1.0], &[space::S1.0, 0.0])),
+        )
+    };
+    let slider = nsh_base::slider()
         .value(move || Some(SliderValue::Single(at.get().min(length()))))
         .min(0.0)
         .max(move || length().max(f64::EPSILON))
@@ -130,29 +161,24 @@ pub fn Scrubber(props: ScrubberProps, cx: Scope<ScrubberEvent>) -> impl IntoElem
         })
         .on_change_end(move |_: &SliderValue| dragging.set(false))
         .w_full()
-        .track_style(|s| s.w_full().h(touch_height(space::S10)).justify_center())
-        .indicator_style(move |s| s.h(rail).w_full().bg(AdaptiveColor::TRANSPARENT).border_b(stroke::BORDER).border_color(color::border))
-        .range_style(|s| s.bg(color::primary))
-        .thumb_style(|s| state_transition(s.w(stroke::BORDER).h(space::S6).rounded(radius::NONE).items_center()))
-        .thumb_class(Some(SharedString::from(format!("bg-foreground data-dragging:bg-primary focus-visible:outline-[{}px] focus-visible:outline-ring", stroke::BORDER.0))))
-        .render_thumb(move |_: &SliderThumbContext| {
-            let lift = animated_value(0.0);
-            effect(move || animate(&lift, if dragging.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
+        .track_style(|s| s.w_full().h(touch_height(space::S5)).justify_center())
+        .indicator_style(rail)
+        .range_style(played)
+        .thumb_style(thumb)
+        .thumb_class(Some(thumb_states()))
+        .render_thumb(tag);
+    let track = view().flex_1().justify_center().child(ground()).child(buffer).child(gaps).child(slider);
+    view()
+        .w_full()
+        .gap(space::S1)
+        .child(dynamic(move || cut().then(|| typeset(text(name).number_of_lines(1), text::LABEL).text_color(color::foreground))))
+        .child(
             view()
-                .size_full()
+                .flex_row()
                 .items_center()
-                .child(view().absolute().top(-space::S1).size(space::S2).bg(move || if dragging.get() { color::primary() } else { color::foreground() }))
-                .child(
-                    readout(text(move || SharedString::from(clock(at.get()))))
-                        .absolute()
-                        .whitespace_nowrap()
-                        .bottom(space::S8)
-                        .px(space::S1)
-                        .bg(color::primary)
-                        .text_color(color::primary_foreground)
-                        .bind_opacity(&lift)
-                        .bind_transform(TransformKind::TranslateY, &lift.interpolate(&[0.0, 1.0], &[space::S1.0, 0.0])),
-                )
-        });
-    view().w_full().gap(space::S1).child(head).child(view().relative().w_full().child(buffer).child(control).child(gaps))
+                .gap(space::S3)
+                .child(time(text(move || SharedString::from(clock(times().0)))))
+                .child(track)
+                .child(time(text(move || SharedString::from(format!("-{}", clock(times().1)))))),
+        )
 }

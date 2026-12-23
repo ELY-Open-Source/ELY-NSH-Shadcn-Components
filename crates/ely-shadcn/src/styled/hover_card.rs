@@ -1,42 +1,40 @@
-//! 0187 HoverCard: a preview of what a name points at, shown while the pointer rests on it: a code plate, its title, a line and readouts (reference image 2 module rack, image 8 readout windows).
+//! 0187 HoverCard: a name in a sentence and, while a pointer rests on it, a card with what it stands for.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{platform::InputModality, prelude::*};
 
 use crate::{
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{look::{popup, popup_away}, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{link::link, popover::Side, text::typeset},
+    tokens::{color, radius, size, space, text},
 };
 
-/// The look of a [`HoverCard`]; `card` is the zero value.
+/// The look of a [`HoverCard`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum HoverCardVariant {
-    /// A card with its readouts in a ruled row.
+    /// The description and the figures under the title.
     #[default]
-    Card,
-    /// A compact card: plate, title and line only.
+    Default,
+    /// The initials, the title and its line alone, for people.
     Compact,
 }
 
 /// The props of [`HoverCard`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct HoverCardProps {
-    /// The name that shows the card.
+    /// The name in the page; screen readers hear a link.
     pub trigger: Prop<SharedString>,
-    /// The card's title.
+    /// The card's title; its initials stand beside it.
     #[prop(default)]
     pub title: Prop<SharedString>,
     /// The line under the title.
     #[prop(default)]
     pub subtitle: Prop<SharedString>,
-    /// The description.
+    /// The description; empty shows none.
     #[prop(default)]
     pub body: Prop<SharedString>,
-    /// The readouts' values.
+    /// The figures, up to three.
     #[prop(default)]
     pub values: Prop<Vec<SharedString>>,
-    /// The readouts' names.
+    /// What each figure counts, in the same order.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -47,81 +45,78 @@ pub struct HoverCardProps {
 /// What a [`HoverCard`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum HoverCardEvent {
-    /// The name was pressed.
+    /// The name was pressed; on touch screens this also shows or hides the card.
     Press,
 }
 
-/// A hover card: the name's dashed rule draws solid while the card is up; the readouts rise in one after another.
+/// The first letters of the first two words of `name`.
+fn initials(name: &str) -> String {
+    name.split(|c: char| !c.is_alphanumeric()).filter_map(|word| word.chars().next()).take(2).collect()
+}
+
+/// The card also shows while the keyboard is on the name; Escape, or the pointer or the focus leaving, takes it away.
 #[component]
 pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoElement {
     let compact = move || props.variant.get() == HoverCardVariant::Compact;
-    let shown = signal(false);
-    let rule = animated_value(0.0);
-    effect(move || animate(&rule, if shown.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let name = state_transition(nsh_base::link())
-        .accessibility_label(move || Some(props.trigger.get()))
-        .on_press(move || cx.emit(HoverCardEvent::Press))
-        .self_start()
-        .min_h(touch_height(size::CONTROL_SMALL))
-        .justify_center()
-        .focus_visible(|s| s.bg(color::muted))
-        .child(typeset(text(props.trigger), text::LABEL).text_color(color::foreground))
+    let (open, side, name) = (signal(false), Side::new(), element_ref());
+    name.on_focus_in(move || {
+        if untracked(input_modality) == Some(InputModality::Keyboard) {
+            open.set(true);
+        }
+    });
+    name.on_focus_out(move || open.set(false));
+    let trigger = link().text(props.trigger).element_ref(&name).self_start().on_press(move || cx.emit(HoverCardEvent::Press));
+    let line = |content: Prop<SharedString>, muted: bool| {
+        dynamic(move || {
+            let color = move || if muted { color::muted_foreground() } else { color::popover_foreground() };
+            (!content.with(|c| c.is_empty())).then(|| typeset(text(content), text::BODY).text_color(color))
+        })
+    };
+    let head = view()
+        .flex_row()
+        .items_center()
+        .gap(space::S3)
         .child(
             view()
-                .relative()
-                .h(stroke::BORDER)
-                .border_b(stroke::BORDER)
-                .border_dashed()
-                .border_color(color::muted_foreground)
-                .child(view().absolute().inset(space::S0).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
-        );
-    let code = move || props.title.with(|t| t.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>());
-    let readout = move |i: usize| {
-        let lift = animated_value(0.0);
-        if !reduce_motion() {
-            lift.keyframes([Keyframe::new(space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE + motion::FAST * i as f32).easing(motion::OUT));
-        }
-        view()
-            .flex_1()
-            .gap(space::S1)
-            .p(space::S2)
-            .border_l(if i > 0 { stroke::BORDER } else { space::S0 })
-            .border_color(color::border)
-            .bind_transform(TransformKind::TranslateY, &lift)
-            .child(typeset(text(move || props.values.with(|v| v.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(color::foreground))
-            .child(typeset(text(move || props.labels.with(|v| v.get(i).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
-    };
+                .size(size::CONTROL_LARGE)
+                .items_center()
+                .justify_center()
+                .rounded(radius::FULL)
+                .bg(color::muted)
+                .accessibility_elements_hidden(true)
+                .child(typeset(text(move || SharedString::from(props.title.with(|t| initials(t)))), text::LABEL).text_color(color::muted_foreground)),
+        )
+        .child(view().flex_1().child(typeset(text(props.title).number_of_lines(1), text::LABEL)).child(line(props.subtitle, true)));
+    let figures = dynamic(move || {
+        let figures = props.values.get();
+        (!compact() && !figures.is_empty()).then(|| {
+            view().flex_row().gap(space::S4).children(figures.into_iter().enumerate().map(|(i, value)| {
+                let label = move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+                view()
+                    .flex_1()
+                    .child(typeset(text(value).number_of_lines(1), text::LABEL).tabular_nums())
+                    .child(typeset(text(label).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))
+            }))
+        })
+    });
     nsh_base::hover_card()
+        .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::HoverCardEvent| {
             if let nsh_base::HoverCardEvent::OpenChange(next, _) = e {
-                shown.set(*next);
+                open.set(*next);
             }
         })
-        .placement(Placement::Bottom)
+        .on_position(move |e: &nsh_base::HoverCardEvent| {
+            if let nsh_base::HoverCardEvent::Position(at, ..) = e {
+                side.set(*at);
+            }
+        })
         .align(Align::Start)
-        .offset(space::S2)
-        .popup_style(popup)
-        .popup_starting_style(popup_away)
-        .popup_ending_style(popup_away)
-        .trigger(name)
-        .child(
-            view()
-                .w(space::S16 * 5.0)
-                .child(
-                    view()
-                        .flex_row()
-                        .gap(space::S3)
-                        .p(space::S3)
-                        .child(view().size(size::CONTROL_LARGE).items_center().justify_center().rounded(radius::SM).bg(color::foreground).child(typeset(text(code), text::LABEL).text_color(color::background)))
-                        .child(
-                            view()
-                                .flex_1()
-                                .gap(space::S1)
-                                .child(typeset(text(props.title), text::LABEL).text_color(color::foreground))
-                                .child(typeset(text(props.subtitle), text::CAPTION).text_color(color::muted_foreground))
-                                .child(typeset(text(props.body), text::BODY).text_color(color::foreground).style_when(compact, |s| s.hidden())),
-                        ),
-                )
-                .child(dynamic(move || view().flex_row().border_t(stroke::BORDER).border_color(color::border).style_when(compact, |s| s.hidden()).children((0..props.values.with(Vec::len)).map(readout)))),
-        )
+        .offset(space::S1)
+        .margin(space::S4)
+        .popup_style(move |s| side.popup(s).w(space::S16 * if compact() { 4.0 } else { 5.0 }).max_w(relative(1.0)))
+        .popup_starting_style(move |s| side.away(s))
+        .popup_ending_style(move |s| side.away(s))
+        .trigger(trigger)
+        .child(view().gap(space::S3).p(space::S3).child(head).child(dynamic(move || (!compact()).then(|| line(props.body, false)))).child(figures))
 }
