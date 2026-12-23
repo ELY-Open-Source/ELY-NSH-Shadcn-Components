@@ -1,46 +1,46 @@
-//! 0136 KeyValueEditor: a two-column table of keys and values, rows added and removed, a repeated key flagged (reference image 7 parameter tables, image 3 TEXTFIELD).
+//! 0136 KeyValueEditor: rows of a key and its value, for environment variables, headers or metadata.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     ButtonVariant, IconButtonVariant, Size, button, icon_button,
     adaptive::touch_height,
-    motion::animate,
     styled::{
-        icon::IconGlyph,
+        dynamic_field_list::{Arrivals, boxless, table_frame},
+        icon::{IconGlyph, IconVariant, icon},
         text::typeset,
-        text_field::{caption, entry, field_box, shake},
+        text_field::{caption, entry, field_box, field_height, hint_line, shake},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, font, size, space, stroke, text},
 };
 
-/// The look of a [`KeyValueEditor`]; `table` is the zero value.
+/// The look of a [`KeyValueEditor`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum KeyValueEditorVariant {
-    /// Ruled rows in a framed table.
+    /// A box for each key and each value.
     #[default]
+    Default,
+    /// The pairs in one bordered table, a rule between them.
     Table,
-    /// Keys in mono on an ink column, values on the card.
-    Ink,
 }
 
 /// The props of [`KeyValueEditor`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct KeyValueEditorProps {
-    /// The title, upper case.
+    /// The label over the rows.
     pub title: Prop<SharedString>,
-    /// The key column's heading.
+    /// The heading of the keys; screen readers call each key's field by it.
     pub key_label: Prop<SharedString>,
-    /// The value column's heading.
+    /// The heading of the values; screen readers call a value's field by its key.
     pub value_label: Prop<SharedString>,
-    /// The first pairs, as `KEY=VALUE`.
+    /// The pairs, each as `KEY=VALUE`; the editor keeps what is typed until the app sets others.
     #[prop(default)]
     pub pairs: Prop<Vec<SharedString>>,
-    /// The add key's label.
+    /// The label of the button that adds a row; empty shows no button.
     pub add: Prop<SharedString>,
-    /// What screen readers hear on a row's remove key; `{name}` is its key.
+    /// What screen readers say for a row's remove button, `{name}` its key or, while it has none, `key_label`; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// Shown under the table while a key repeats.
+    /// The error under the rows while two of them have the same key.
     #[prop(default)]
     pub duplicate: Prop<SharedString>,
     /// The look.
@@ -51,7 +51,7 @@ pub struct KeyValueEditorProps {
 /// What a [`KeyValueEditor`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum KeyValueEditorEvent {
-    /// A key, a value or a row changed: the pairs as `KEY=VALUE`.
+    /// A key or a value was typed, a row added or removed: every pair as `KEY=VALUE`.
     Change(Vec<String>),
 }
 
@@ -65,118 +65,143 @@ struct Pair {
 
 /// What joins a key to its value.
 const JOIN: char = '=';
+/// Below this width a value goes under its key.
+const FOLD: f32 = space::S16.0 * 7.0;
 
-/// A pair editor; a row slides down into place as it is added, a repeated key turns vermilion and shakes the note.
+/// The row numbered `id` that `pair` stands for.
+fn parse(id: usize, pair: &str) -> Pair {
+    let (key, value) = pair.split_once(JOIN).unwrap_or((pair, ""));
+    Pair { id: id as u32, key: key.to_string(), value: value.to_string() }
+}
+
+/// The share of a row a value takes, half as much again as its key.
+fn wider<E: Styled>(element: E) -> E {
+    element.flex_grow(1.5).flex_shrink(1.0).basis(space::S0).min_w(space::S0)
+}
+
+/// Keys and values in the code face; a key used twice is marked on both rows, and a row removed hands the focus on to the add button.
 #[component]
 pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>) -> impl IntoElement {
-    let ink = move || props.variant.get() == KeyValueEditorVariant::Ink;
-    let parse = |pairs: &Vec<SharedString>| {
-        pairs
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                let (key, value) = p.split_once(JOIN).unwrap_or((p, ""));
-                Pair { id: i as u32, key: key.to_string(), value: value.to_string() }
-            })
-            .collect::<Vec<_>>()
-    };
-    let rows = signal(props.pairs.with_untracked(parse));
-    let next = signal(rows.with_untracked(Vec::len) as u32);
+    let table = move || props.variant.get() == KeyValueEditorVariant::Table;
+    let given = |pairs: &Vec<SharedString>| pairs.iter().enumerate().map(|(i, p)| parse(i, p)).collect::<Vec<_>>();
+    let rows = signal(props.pairs.with_untracked(given));
+    let next = stored(rows.with_untracked(Vec::len) as u32);
+    let arrivals = Arrivals::new();
+    let written = |rows: &Vec<Pair>| rows.iter().map(|p| format!("{}{JOIN}{}", p.key, p.value)).collect::<Vec<_>>();
     effect(move || {
-        let fresh = props.pairs.with(parse);
-        next.set(fresh.len() as u32);
-        rows.set(fresh);
+        let fresh = props.pairs.with(given);
+        // An app that hands back what was reported changes nothing.
+        if written(&fresh) != rows.with_untracked(written) {
+            next.replace(fresh.len() as u32);
+            rows.set(fresh);
+        }
     });
     let repeated = move |key: &str| !key.is_empty() && rows.with(|r| r.iter().filter(|p| p.key == key).count() > 1);
-    let any_repeat = move || rows.with(|r| r.iter().any(|p| repeated(&p.key)));
-    let changed = move || cx.emit(KeyValueEditorEvent::Change(rows.with(|r| r.iter().map(|p| format!("{}{JOIN}{}", p.key, p.value)).collect())));
+    let any_repeated = computed(move || rows.with(|r| r.iter().any(|p| !p.key.is_empty() && r.iter().filter(|q| q.key == p.key).count() > 1)));
+    let changed = move || cx.emit(KeyValueEditorEvent::Change(rows.with_untracked(written)));
     let offset = animated_value(0.0);
     effect(move || {
-        if any_repeat() {
+        if any_repeated.get() {
             shake(&offset);
         }
     });
-    let set = move |id: u32, key: bool, text: String| {
-        rows.update(|r| {
-            if let Some(p) = r.iter_mut().find(|p| p.id == id) {
-                if key { p.key = text } else { p.value = text }
-            }
-        });
+    let edit = move |id: u32, set: &dyn Fn(&mut Pair)| {
+        rows.update(|r| r.iter_mut().filter(|p| p.id == id).for_each(set));
         changed();
     };
-    let row = move |pair: ReadSignal<Pair>, _: ReadSignal<usize>| {
+    let wide = signal(0.0_f32);
+    let beside = move || wide.get() >= FOLD;
+    let size = Prop::from(Size::Default);
+    let tall = touch_height(field_height(Size::Default));
+    let removable = move || !props.remove.with(|r| r.is_empty());
+    let adder = element_ref();
+    let hint = move |words: Prop<SharedString>| move || if beside() { String::new() } else { words.get().to_string() };
+    let row = move |pair: ReadSignal<Pair>, index: ReadSignal<usize>| {
         let id = pair.get_untracked().id;
         let bad = move || pair.with(|p| repeated(&p.key));
-        let enter = animated_value(0.0);
-        animate(&enter, 1.0, motion::BASE, motion::OUT);
-        let key = nsh_base::input().value(move || pair.get().key).label(props.key_label).auto_capitalize(AutoCapitalize::Characters).auto_correct(false).on_change(move |t: &str| set(id, true, t.to_string()));
-        let value = nsh_base::input().value(move || pair.get().value).label(move || pair.get().key).auto_correct(false).on_change(move |t: &str| set(id, false, t.to_string()));
+        let wrong = Prop::bind(bad);
+        let mono = |input: nsh_base::Input| input.font_family(|| font::MONO).text_size(|| text::CODE.size);
+        let key = nsh_base::input()
+            .value(move || pair.get().key)
+            .label(props.key_label)
+            .placeholder(hint(props.key_label))
+            .auto_capitalize(AutoCapitalize::Characters)
+            .auto_correct(false)
+            .auto_focus(arrivals.is_added(id))
+            // A key holds no `=`: it would be read back as a part of the value.
+            .on_change(move |t: &str| edit(id, &|p: &mut Pair| p.key = t.replace(JOIN, "")));
+        let value = nsh_base::input()
+            .value(move || pair.get().value)
+            .label(move || Some(pair.get().key).filter(|k| !k.is_empty()).unwrap_or_else(|| props.value_label.get().to_string()))
+            .placeholder(hint(props.value_label))
+            .auto_capitalize(AutoCapitalize::None)
+            .auto_correct(false)
+            .on_change(move |t: &str| edit(id, &|p: &mut Pair| p.value = t.to_string()));
+        let cell = move |input: nsh_base::Input, wrong: Prop<bool>| field_box(view(), size, wrong, Prop::from(false)).h(tall).child(mono(entry(input, size, wrong)));
+        let key = boxless(cell(key, wrong), table, bad).child(when(bad, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)));
+        let value = boxless(cell(value, Prop::from(false)), table, || false);
+        let named = move || Some(SharedString::from(pair.get().key)).filter(|k| !k.is_empty()).unwrap_or_else(|| props.key_label.get());
+        let remove = move || {
+            let button = icon_button()
+                .glyph(IconGlyph::Close)
+                .label(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &named())))))
+                .variant(IconButtonVariant::Ghost)
+                .size(Size::Small)
+                .on_press(move || {
+                    rows.update(|r| r.retain(|p| p.id != id));
+                    changed();
+                    adder.focus();
+                });
+            view().w(touch_height(size::CONTROL_SMALL)).h(tall).items_center().justify_center().child(button)
+        };
+        let fields = view()
+            .flex_1()
+            .min_w(space::S0)
+            .gap(move || if table() { space::S0 } else { space::S2 })
+            .style_when(beside, |s| s.flex_row())
+            // Cells without padding, as the headings' are, split the row at the same place.
+            .child(view().style_when(beside, |s| s.flex_1().min_w(space::S0)).child(key))
+            .child(view().style_when(beside, wider).child(value));
+        let row = view()
+            .flex_row()
+            .gap(space::S1)
+            .py(move || if table() { space::S0 } else if beside() { space::S1 } else { space::S2 })
+            .style_when(move || table() && (index.get() > 0 || beside()), |s| s.border_t(stroke::BORDER).border_color(color::border))
+            .style_when(table, |s| s.pr(space::S1))
+            .child(fields)
+            .child(when(removable, remove));
+        arrivals.place(row, index)
+    };
+    let heading = move |words: Prop<SharedString>| typeset(text(words).number_of_lines(1), text::BODY).style_when(table, |s| s.px(space::S3 + stroke::BORDER)).text_color(color::muted_foreground);
+    // The room the remove buttons and the end of a table's row take after the fields.
+    let after = move || (if removable() { touch_height(size::CONTROL_SMALL) + space::S1 } else { space::S0 }) + if table() { space::S1 } else { space::S0 };
+    let headings = when(beside, move || {
         view()
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .py(space::S1)
-            .border_t(stroke::BORDER)
-            .border_color(color::border)
-            .bind_opacity(&enter)
-            .bind_transform(TransformKind::TranslateY, &enter.interpolate(&[0.0, 1.0], &[-space::S2.0, 0.0]))
-            .child(
-                field_box(view(), Prop::from(Size::Small), Prop::bind(bad), Prop::from(false))
-                    .flex_grow(1.0)
-                    .basis(space::S0)
-                    .h(touch_height(size::CONTROL_SMALL))
-                    .bg(move || if ink() { color::card() } else { color::card() })
-                    .child(entry(key, Prop::from(Size::Small), Prop::bind(bad)).text_color(move || if ink() { color::card_foreground() } else { color::card_foreground() })),
-            )
-            .child(typeset(text(JOIN.to_string()), text::LABEL).text_color(color::muted_foreground))
-            .child(field_box(view(), Prop::from(Size::Small), Prop::from(false), Prop::from(false)).flex_grow(1.5).basis(space::S0).h(touch_height(size::CONTROL_SMALL)).child(entry(value, Prop::from(Size::Small), Prop::from(false))))
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::Close)
-                    .label(Prop::bind(move || SharedString::from(props.remove.with(|r| r.replace("{name}", &pair.get().key)))))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Small)
-                    .on_press(move || {
-                        rows.update(|r| r.retain(|p| p.id != id));
-                        changed();
-                    }),
-            )
-    };
+            .pr(after)
+            .style_when(table, |s| s.gap(space::S0).h(size::CONTROL))
+            .child(view().flex_1().min_w(space::S0).child(heading(props.key_label)))
+            .child(wider(view()).child(heading(props.value_label)))
+    });
+    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
+        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+            let id = next.get();
+            next.replace(id + 1);
+            arrivals.add(id);
+            rows.update(|r| r.push(Pair { id, key: String::new(), value: String::new() }));
+            changed();
+        })
+    });
     view()
-        .accessible(true)
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
         .gap(space::S2)
-        .child(typeset(text(props.title).number_of_lines(1), text::LABEL))
-        .child(
-            view()
-                .role(AccessibilityRole::Table)
-                .p(space::S2)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::card)
-                .child(
-                    view()
-                        .flex_row()
-                        .gap(space::S2)
-                        .pb(space::S1)
-                        .pr(space::S12)
-                        .child(caption(text(props.key_label)).flex_grow(1.0).basis(space::S0))
-                        .child(caption(text(props.value_label)).flex_grow(1.5).basis(space::S0).pl(space::S4)),
-                )
-                .child(each(rows, |p: &Pair| p.id, row)),
-        )
-        .child(dynamic(move || {
-            any_repeat().then(|| typeset(text(props.duplicate), text::BODY).text_color(color::destructive).bind_transform(TransformKind::TranslateX, &offset))
-        }))
-        .child(
-            view().flex_row().child(button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
-                let id = next.get_untracked();
-                next.set(id + 1);
-                rows.update(|r| r.push(Pair { id, key: String::new(), value: String::new() }));
-                changed();
-            })),
-        )
+        .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
+        .child(caption(text(props.title)))
+        .child(table_frame(view().role(AccessibilityRole::Table), table).child(headings).child(each(rows, |p: &Pair| p.id, row)))
+        .child(when(any_repeated, move || hint_line(text(props.duplicate), Prop::from(true)).role(AccessibilityRole::Alert).bind_transform(TransformKind::TranslateX, &offset)))
+        .child(view().flex_row().child(add))
 }

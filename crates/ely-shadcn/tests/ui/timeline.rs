@@ -1,7 +1,7 @@
-//! 0151 Timeline: a press opens an event's detail and reports it.
+//! 0151 Timeline: a press opens an event's detail and reports it; the arrow keys go on from it; done, current and later events differ in their mark.
 
-use ely_nsh_shadcn::timeline;
-use nsh_core::prelude::*;
+use ely_nsh_shadcn::{TimelineVariant, timeline};
+use nsh_core::{ViewKind, platform::Os, prelude::*};
 
 use crate::start;
 
@@ -28,4 +28,47 @@ fn a_press_opens_and_reports() {
     app.press("label:09:00 boot").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(0)") && app.shows("cold start"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().accessibility_state("label:09:00 boot").unwrap().expanded, Some(true));
+    assert_eq!(app.screen().accessibility_description("label:09:00 boot").unwrap().as_deref(), Some("cold start"), "the open detail is not heard");
+    assert!(app.screen().matches("label:2026-12-13 lock now").unwrap(), "the current event does not say so");
+    app.press("label:09:00 boot").unwrap();
+    assert!(app.settle());
+    assert!(!app.shows("cold start"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn the_arrow_keys_open_the_next_and_the_one_before() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("linux", |e| e.os = Os::Linux).unwrap();
+    app.press_keys(&["tab", "down"]).unwrap();
+    assert!(app.settle());
+    assert!(app.shows("adat locked") && app.shows("picked:Some(1)"), "the keys start at the current event: {:?}", app.screen().texts());
+    app.press_key("up").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("cold start") && !app.shows("adat locked"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Marks() -> impl IntoElement {
+    let at = signal(1_u32);
+    view()
+        .child(ely_nsh_shadcn::button().label("finish").on_press(move || at.set(3)))
+        .child(timeline().label("plain").events(vec!["a".into(), "b".into(), "c".into()]).now("now").current(at).variant(TimelineVariant::Stacked))
+}
+
+/// The check marks on screen, the only drawings where no event has a detail.
+fn checks(app: &nsh_testing::Headless) -> usize {
+    app.screen().layout_nodes().iter().filter(|n| n.kind == ViewKind::Canvas && !n.hidden).count()
+}
+
+#[test]
+fn only_what_is_done_is_checked_and_only_the_current_event_is_tagged() {
+    let (mut app, _) = start::<Marks>();
+    assert_eq!(checks(&app), 1);
+    assert_eq!(app.screen().accessibility_state("label:a").unwrap().expanded, None, "an event without a detail says it opens");
+    assert!(app.shows("now"), "{:?}", app.screen().texts());
+    app.press("finish").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert_eq!(checks(&app), 3);
+    assert!(!app.shows("now"), "{:?}", app.screen().texts());
 }

@@ -1,32 +1,35 @@
-//! 0034 ChipSelect: filter chips that latch, a check snapping in on each chosen one (reference image 2 key caps, image 5 tag row).
+//! 0034 ChipSelect: a set of chips that turn on and off on their own, a check in each one that is on.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    adaptive::{touch_min, touch_slop},
+    motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
+        look::{dimmed, raised, ringed},
+        radio_group::ring,
+        text::typeset,
         text_field::caption,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`ChipSelect`]; `outline` is the zero value.
+/// The look of a [`ChipSelect`]'s chosen chips; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ChipSelectVariant {
-    /// Chosen chips turn ink.
+    /// A border in the primary color around a faint fill of it.
     #[default]
     Outline,
-    /// Chosen chips turn vermilion.
+    /// Filled in the primary color.
     Solid,
 }
 
 /// The props of [`ChipSelect`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ChipSelectProps {
-    /// The heading above the chips, shown upper case; screen readers name the group by it.
+    /// The heading above the chips; screen readers name the group by it.
     pub label: Prop<SharedString>,
     /// The chips' labels, in order.
     #[prop(default)]
@@ -34,13 +37,13 @@ pub struct ChipSelectProps {
     /// The chosen chips' labels; the set keeps what is chosen until the app sets another list.
     #[prop(default)]
     pub value: Prop<Vec<SharedString>>,
-    /// The look.
+    /// The look of the chosen chips.
     #[prop(default)]
     pub variant: Prop<ChipSelectVariant>,
-    /// The chip height: 24, 16 or 32 pt.
+    /// The chip height: 24, 32 or 36 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No choosing; drawn gray.
+    /// No choosing.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -52,69 +55,76 @@ pub enum ChipSelectEvent {
     Change(Vec<String>),
 }
 
-/// The drawn chip height at `size`.
-fn chip_height(size: Size) -> Points {
-    match size {
-        Size::Small => space::S4,
-        Size::Default => space::S6,
-        Size::Large => size::CONTROL,
-    }
+/// A chip's height, the room beside its mark and the type of its word at `size`; on touch screens rows of chips stand 44 pt apart.
+fn metrics(size: Size) -> (Points, Points, TypeStyle) {
+    let (height, beside, word) = match size {
+        Size::Small => (space::S6, space::S1, TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }),
+        Size::Default => (size::CONTROL_SMALL, space::S2, text::LABEL),
+        Size::Large => (size::CONTROL, space::S2_5, text::LABEL),
+    };
+    (if is_desktop() { height } else { size::TOUCH_MIN - space::S2 }, beside, word)
 }
 
-/// Wrapping chips, each its own toggle; the arrow keys move between them, Space or Return latches one.
+/// Chips that wrap; the arrow keys move between them, Space or Return turns one on or off.
 #[component]
 pub fn ChipSelect(props: ChipSelectProps, cx: Scope<ChipSelectEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let label = text::LABEL;
-    let chip = move |name: ReadSignal<SharedString>, _index: ReadSignal<usize>| {
+    let metrics = move || metrics(size.get());
+    let chip = move |name: ReadSignal<SharedString>, _: ReadSignal<usize>| {
         let on = move || chosen.with(|c| c.contains(&name.get()));
-        let check = animated_value(0.0);
-        effect(move || animate(&check, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-        let fill = move || match variant.get() {
-            ChipSelectVariant::Outline => (color::primary(), color::primary_foreground()),
-            ChipSelectVariant::Solid => (color::primary(), color::primary_foreground()),
-        };
-        state_transition(
-            nsh_base::toggle()
-                .pressed(move || on())
-                .disabled(disabled)
-                .accessibility_label(move || Some(name.get()))
-                .on_change(move |pressed: &bool| {
-                    let tag = name.get_untracked();
-                    let next: Vec<SharedString> = props.items.with_untracked(|items| {
-                        items.iter().filter(|i| if **i == tag { *pressed } else { chosen.with_untracked(|c| c.contains(i)) }).cloned().collect()
-                    });
-                    chosen.set(next.clone());
-                    cx.emit(ChipSelectEvent::Change(next.iter().map(ToString::to_string).collect()));
-                })
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .h(move || chip_height(size.get()))
-                .min_h(move || touch_height(chip_height(size.get())))
-                .px(space::S2)
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if disabled.get() { color::muted_foreground() } else if on() { fill().0 } else { color::input() })
-                .bg(move || if on() && !disabled.get() { fill().0 } else { color::card() })
-                .text_color(move || if disabled.get() { color::muted_foreground() } else if on() { fill().1 } else { color::card_foreground() })
-                .hover(|s| s.border_color(color::foreground))
-                .focus_visible(|s| s.border_color(color::ring))
-                .child(view().w(move || if on() { size::ICON_SMALL } else { space::S0 }).overflow_hidden().bind_transform(TransformKind::Scale, &check).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
-                .child(
-                    text(name)
-                        .number_of_lines(1)
-                        .font_family(label.font)
-                        .font_weight(FontWeight(label.weight))
-                        .text_size(label.size)
-                        ,
-                ),
-        )
+        let filled = move || on() && variant.get() == ChipSelectVariant::Solid;
+        let pop = animated_value(if untracked(on) { 1.0 } else { 0.0 });
+        effect(move || spring(&pop, if on() { 1.0 } else { 0.0 }, motion::SNAP));
+        let paint = move || if filled() { (color::primary_foreground(), color::primary()) } else if on() { (color::primary(), color::primary_foreground()) } else { (raised(), color::foreground()) };
+        let mark = state_transition(view())
+            .size(move || ring(if size.get() == Size::Small { Size::Small } else { Size::Default }).0)
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
+            .border_color(move || if on() { paint().0 } else { color::input() })
+            .bg(move || paint().0)
+            .text_color(move || paint().1)
+            .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Check).size(Size::Small)));
+        let chip = nsh_base::toggle()
+            .pressed(move || on())
+            .disabled(disabled)
+            .accessibility_label(move || Some(name.get()))
+            .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, metrics().0)))
+            .min_w(touch_min())
+            .on_change(move |pressed: &bool| {
+                let tag = name.get_untracked();
+                let next: Vec<SharedString> = props.items.with_untracked(|items| {
+                    items.iter().filter(|i| if **i == tag { *pressed } else { chosen.with_untracked(|c| c.contains(i)) }).cloned().collect()
+                });
+                chosen.set(next.clone());
+                cx.emit(ChipSelectEvent::Change(next.iter().map(ToString::to_string).collect()));
+            })
+            .max_w(relative(1.0))
+            .flex_row()
+            .items_center()
+            .gap(space::S1_5)
+            .h(move || metrics().0)
+            .pl(move || metrics().1)
+            .pr(move || metrics().1 + space::S1)
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
+            .border_color(move || if on() { color::primary() } else { color::input() })
+            .bg(move || if filled() { color::primary() } else if on() { color::primary().opacity(opacity::CHOSEN) } else { raised() })
+            .text_color(move || if filled() { color::primary_foreground() } else { color::foreground() })
+            .shadow(shadow::XS)
+            .hover(|s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+            .focus_visible(ringed)
+            .disabled_style(dimmed)
+            .child(mark)
+            .child(dynamic(move || typeset(text(name).number_of_lines(1), metrics().2).flex_shrink(1.0)));
+        state_transition(chip)
     };
     view()
-        .gap(space::S2)
+        .gap(space::S3)
         .flex_shrink(1.0)
         .min_h(auto())
         .max_w(relative(1.0))

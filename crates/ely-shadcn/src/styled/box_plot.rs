@@ -1,41 +1,45 @@
-//! 0223 BoxPlot: per group whiskers to 1.5 IQR, outlier rings, a box over the quartiles and a vermilion median (reference image 9 tolerance bands, image 8 grid).
+//! 0223 BoxPlot: how the samples of each group spread, a box from quartile to quartile, its median, whiskers and outliers.
 
-use nsh_base::plot::{AppearKey, AxisPlacement, BandScale, BarBase, DotRadius, Scale, TickFormat};
-use nsh_core::{element::RowAccessor, prelude::*};
+use nsh_base::plot::{AxisPlacement, BandScale, BarBase, BarCornerRadii, Scale};
+use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
     adaptive::touch_height,
     styled::{
-        line_chart::{HEIGHT, axis_room, chart_header, even, key, plot_motion, rows, scrub, tick_style},
-        text::typeset,
+        chart_legend::WASH,
+        chart_tooltip::{Entry, Reading},
+        line_chart::{Bottom, Frame, HEIGHT, Ticks, chart, field, figure, header, nearest_band, places, rows},
     },
-    tokens::{color, space, stroke, text},
+    tokens::{color, opacity, radius, space, stroke},
 };
 
 /// The look of a [`BoxPlot`]; `box` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum BoxPlotVariant {
-    /// Outlined boxes.
+    /// A box over the middle half of the samples, rings for outliers.
     #[default]
     Box,
-    /// The samples as dots over the whisker, no box.
+    /// The samples themselves as points, and the median.
     Points,
 }
 
 /// The props of [`BoxPlot`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct BoxPlotProps {
-    /// The caption; screen readers name the chart by it.
+    /// The title; screen readers name the chart by it.
     pub label: Prop<SharedString>,
-    /// The group names along the bottom axis.
+    /// The groups' names under the chart.
     #[prop(default)]
     pub groups: Prop<Vec<SharedString>>,
-    /// Each group's samples.
+    /// Each group's samples, in any order.
     #[prop(default)]
     pub values: Prop<Vec<Vec<f64>>>,
     /// The unit after each value.
     #[prop(default)]
     pub unit: Prop<SharedString>,
+    /// What the card calls the five numbers of a group: low whisker, lower quartile, median, upper quartile, high whisker.
+    #[prop(default)]
+    pub stats: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<BoxPlotVariant>,
@@ -44,115 +48,140 @@ pub struct BoxPlotProps {
 /// What a [`BoxPlot`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum BoxPlotEvent {
-    /// The cross line moved to another group; `null` once the pointer leaves.
+    /// The pointer, an arrow key or a finger moved to another group: its index, or `null` once it left.
     #[args(index)]
     Hover(Option<u32>),
 }
 
-/// The fields of a group's row: low whisker, lower quartile, median, upper quartile, high whisker, then the median band's two edges.
-const STATS: usize = 7;
-/// Samples drawn as dots per group, at most.
-const DOTS: usize = 24;
-/// The median band's half height, a share of the whole range.
-const MEDIAN: f64 = 0.006;
-/// Whisker reach past the quartiles, in interquartile ranges (Tukey).
+/// How far a whisker reaches past its quartile at most, in heights of the box (Tukey).
 const FENCE: f64 = 1.5;
 
-/// The `q` quantile of sorted `s`, linear between neighbors.
-fn quantile(s: &[f64], q: f64) -> f64 {
-    let at = q * (s.len() - 1) as f64;
-    let (lo, hi) = (at.floor() as usize, at.ceil() as usize);
-    s[lo] + (s[hi] - s[lo]) * (at - lo as f64)
+/// The most samples of a group drawn as points; of more, every few are.
+const POINTS: usize = 48;
+
+/// A group's samples in order and what they come to.
+#[derive(Debug, Clone, PartialEq)]
+struct Group {
+    sorted: Vec<f64>,
+    /// Low whisker, lower quartile, median, upper quartile, high whisker; not numbers without a sample.
+    stats: [f64; 5],
 }
 
-/// The columns: [`STATS`] fields, up to [`DOTS`] samples, then those samples past the fences; a row per group.
-fn columns(groups: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    let span = groups.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-    let half = (span.1 - span.0).abs() * MEDIAN;
-    let mut out = vec![Vec::new(); STATS + 2 * DOTS];
-    for g in groups {
-        let mut s = g.clone();
-        s.sort_by(f64::total_cmp);
-        let (q1, q3) = if s.is_empty() { (f64::NAN, f64::NAN) } else { (quantile(&s, 0.25), quantile(&s, 0.75)) };
-        let fence = (q1 - (q3 - q1) * FENCE, q3 + (q3 - q1) * FENCE);
-        let inside = |v: &&f64| **v >= fence.0 && **v <= fence.1;
-        let stats = if s.is_empty() { [f64::NAN; 5] } else { [*s.iter().find(inside).unwrap_or(&q1), q1, quantile(&s, 0.5), q3, *s.iter().rev().find(inside).unwrap_or(&q3)] };
-        for (i, v) in stats.iter().chain([stats[2] - half, stats[2] + half].iter()).enumerate() {
-            out[i].push(*v);
-        }
-        for j in 0..DOTS {
-            let v = g.get(j).copied().unwrap_or(f64::NAN);
-            out[STATS + j].push(v);
-            out[STATS + DOTS + j].push(if v < fence.0 || v > fence.1 { v } else { f64::NAN });
-        }
+impl Group {
+    fn of(samples: &[f64]) -> Self {
+        let mut sorted: Vec<f64> = samples.iter().copied().filter(|v| v.is_finite()).collect();
+        sorted.sort_by(f64::total_cmp);
+        let Some(last) = sorted.len().checked_sub(1) else { return Self { sorted, stats: [f64::NAN; 5] } };
+        let quantile = |share: f64| {
+            let at = share * last as f64;
+            let (lo, hi) = (sorted[at.floor() as usize], sorted[at.ceil() as usize]);
+            lo + (hi - lo) * at.fract()
+        };
+        let [lower, median, upper] = [0.25, 0.5, 0.75].map(quantile);
+        let reach = (upper - lower) * FENCE;
+        let low = sorted.iter().copied().find(|v| *v >= lower - reach).unwrap_or(lower);
+        let high = sorted.iter().copied().rfind(|v| *v <= upper + reach).unwrap_or(upper);
+        Self { stats: [low.min(lower), lower, median, upper, high.max(upper)], sorted }
     }
-    out
+
+    /// The samples past the whiskers.
+    fn outliers(&self) -> Vec<f64> {
+        self.sorted.iter().copied().filter(|v| *v < self.stats[0] || *v > self.stats[4]).collect()
+    }
+
+    /// The samples, thinned evenly to [`POINTS`].
+    fn points(&self) -> Vec<f64> {
+        self.sorted.iter().copied().step_by(self.sorted.len().div_ceil(POINTS).max(1)).collect()
+    }
 }
 
-/// A box plot: whiskers, boxes and outlier rings grow out of their medians' rows one after another; the cross line reads the group's five numbers, median in accent.
+/// The columns before the points': the five numbers, then the lengths of the box under its median, of the median's line and of the box over it.
+const COLUMNS: usize = 8;
+
+/// The columns of the plot: [`COLUMNS`], then one per point of the group with the most, `line` the thickness of a median.
+fn columns(groups: &[Group], points: bool, line: f64) -> Vec<Vec<f64>> {
+    let dots: Vec<Vec<f64>> = groups.iter().map(|g| if points { g.points() } else { g.outliers() }).collect();
+    let most = dots.iter().map(Vec::len).max().unwrap_or(0);
+    let fixed = |column: usize| {
+        let cell = move |g: &Group| {
+            let [_, lower, median, upper, _] = g.stats;
+            let under = (median - line / 2.0 - lower).max(0.0);
+            match column {
+                5 => under,
+                6 => line,
+                7 => (upper - lower - under - line).max(0.0),
+                stat => g.stats[stat],
+            }
+        };
+        groups.iter().map(cell).collect::<Vec<_>>()
+    };
+    let point = |at: usize| dots.iter().map(|d| d.get(at).copied().unwrap_or(f64::NAN)).collect();
+    (0..COLUMNS).map(fixed).chain((0..most).map(point)).collect()
+}
+
+/// Boxes that grow in once and then follow their samples; the group under the pointer, the arrow keys or a finger reads its five numbers.
 #[component]
 pub fn BoxPlot(props: BoxPlotProps, cx: Scope<BoxPlotEvent>) -> impl IntoElement {
     let hovered = signal(None::<u32>);
-    let table = computed(move || props.values.with(|v| columns(v)));
-    let stat = move |field: usize, group: usize| table.with(|t| t[field].get(group).copied().unwrap_or(f64::NAN));
-    let readout = dynamic(move || {
-        view().flex_row().items_center().gap(space::S2).children(hovered.get().map(|g| {
-            let g = g as usize;
-            let unit = props.unit.get();
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(typeset(text(props.groups.with(|n| n.get(g).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
-                .child(view().flex_row().border(stroke::BORDER).border_color(color::border).children((0..5).map(move |i| {
-                    let cell = typeset(text(format!("{:.1}", stat(i, g))), text::LABEL).px(space::S1).text_color(if i == 2 { color::primary } else { color::foreground });
-                    if i == 0 { cell } else { cell.border_l(stroke::BORDER).border_color(color::border) }
-                })))
-                .child(typeset(text(unit), text::CAPTION).text_color(color::muted_foreground))
-        }))
+    let points = move || props.variant.get() == BoxPlotVariant::Points;
+    let groups = computed(move || props.values.with(|v| v.iter().map(|s| Group::of(s)).collect::<Vec<_>>()));
+    let names = computed(move || props.groups.get());
+    let count = computed(move || groups.with(Vec::len));
+    let digits = computed(move || groups.with(|g| places(g.iter().flat_map(|g| g.stats))));
+    let ticks = computed(move || groups.with(|g| Ticks::around(g.iter().flat_map(|g| g.sorted.iter().copied()))));
+    let table = computed(move || groups.with(|g| columns(g, points(), ticks.with(|t| t.span(stroke::LINE)))));
+    let reading = computed(move || {
+        let row = hovered.get().map(|r| r as usize)?;
+        let stats = groups.with(|g| g.get(row).map(|g| g.stats))?;
+        let name = |i: usize| props.stats.with(|s| s.get(i).cloned().unwrap_or_default());
+        let entry = |i: usize| Entry { mark: None, name: name(i), value: figure(stats[i], digits.get(), &props.unit.get()) };
+        Some(Reading { title: names.with(|n| n.get(row).cloned().unwrap_or_default()), entries: (0..stats.len()).rev().map(entry).collect() })
     });
+    let faded = Some(Percentage(opacity::DISABLED));
+    let whisker = move |from: usize, to: usize| nsh_base::plot::rule().value(field(to)).base(BarBase::Row(field(from))).inactive_opacity(faded).stroke_color(color::chart_1).stroke_width(stroke::BORDER);
+    let part = move |of: usize, corners: BarCornerRadii, strength: f32| {
+        nsh_base::plot::bar()
+            .value(field(of))
+            .base(BarBase::Row(field(1)))
+            .stack(Some(SharedString::from("box")))
+            .corner_radii(corners)
+            .inactive_opacity(faded)
+            .fill_color(move || if strength < 1.0 && points() { AdaptiveColor::TRANSPARENT } else { color::chart_1().opacity(strength) })
+    };
+    let corner = space::S0_5;
+    let (foot, head) = (Corners { bottom_left: corner, bottom_right: corner, ..Corners::default() }, Corners { top_left: corner, top_right: corner, ..Corners::default() });
+    // A plot with a `dot()` mark follows the pointer from dot to dot; the dots of a line without a stroke leave it to the groups.
+    let dot = move |at: usize| {
+        let style = move |s: StyleRefinement| {
+            let s = s.size(space::S1_5).rounded(radius::FULL).border(stroke::BORDER).border_color(move || if points() { AdaptiveColor::TRANSPARENT } else { color::chart_1() });
+            s.bg(move || if points() { color::chart_1().opacity(opacity::DISABLED) } else { color::background() })
+        };
+        nsh_base::plot::line().y(field(COLUMNS + at)).stroke_none().dot(true).dot_style(style)
+    };
+    let mut band = BandScale::default();
+    band.padding_inner = Percentage(0.5);
+    band.padding_outer = Percentage(0.25);
+    band.max_band_width = Some(space::S12);
+    let frame = Frame { label: props.label, height: touch_height(HEIGHT), values: (AxisPlacement::Left, ticks), bottom: Bottom::Bands(names), count, reading };
     let report = move |row: Option<u32>| {
         hovered.set(row);
         cx.emit(BoxPlotEvent::Hover(row));
     };
-    let chart = dynamic(move || {
-        let points = props.variant.get() == BoxPlotVariant::Points;
-        let mut band = BandScale::default();
-        band.padding_inner = Percentage(0.4);
-        band.padding_outer = Percentage(0.2);
-        let field = |i: usize| RowAccessor::key(key(i));
-        view()
-            .relative()
-            .ml(move || props.values.with(|v| axis_room(v.iter().flatten().copied(), 4)))
-            .mb(text::CAPTION.line_height)
-            .child(
-                nsh_base::plot::plot()
-                    .data(move || table.with(|t| rows(t)))
-                    .y(Some(field(2)))
-                    .x_scale(Some(Scale::Band(band)))
-                    .accessibility_label(move || Some(props.label.get()))
-                    .motion(plot_motion())
-                    .appear_generation(Some(AppearKey::from(0u32)))
-                    .w_full()
-                    .h(touch_height(HEIGHT))
-                    .cross_line_style(|s| s.w(stroke::BORDER).bg(color::primary))
-                    .on_hover_change(move |index: &Option<u32>| report(*index))
-                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
-                    .child(nsh_base::plot::rule().value(field(4)).base(BarBase::Row(field(0))).stagger(Percentage(0.5)).stroke_color(color::foreground).stroke_width(stroke::BORDER))
-                    .children((!points).then(|| nsh_base::plot::bar().value(field(3)).base(BarBase::Row(field(1))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.4))).fill_color(color::card).stroke_color(color::foreground).stroke_width(stroke::LINE)))
-                    .children((0..DOTS).filter(|_| points).map(move |j| nsh_base::plot::dot().value(field(STATS + j)).r(DotRadius::Points(stroke::BORDER)).stagger(Percentage(0.6)).fill_color(color::foreground)))
-                    .children((0..DOTS).filter(|_| !points).map(move |j| nsh_base::plot::dot().value(field(STATS + DOTS + j)).r(DotRadius::Points(space::S1)).stagger(Percentage(0.6)).fill_color(color::card).stroke_color(color::primary).stroke_width(stroke::LINE)))
-                    .child(nsh_base::plot::bar().value(field(6)).base(BarBase::Row(field(5))).stagger(Percentage(0.5)).fill_color(color::primary))
-                    .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Left).ticks(4).label_style(tick_style()).line_style(|s| s.bg(color::foreground)))
-                    .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Bottom).format(TickFormat::from_fn(move |_, i| props.groups.with(|g| g.get(i).cloned().unwrap_or_default()))).label_style(tick_style()).line_style(|s| s.bg(color::foreground))),
-            )
-            .child(scrub(move |at| even(props.values.with_untracked(Vec::len), true, at), report))
-    });
-    view()
-        .gap(space::S2)
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .max_w(relative(1.0))
-        .child(chart_header(props.label, readout))
-        .child(chart)
+    let plot = frame.plot(
+        move |plot| {
+            plot.data(move || table.with(|t| rows(t)))
+                .y(Some(field(2)))
+                .x_scale(Some(Scale::Band(band)))
+                .child(whisker(0, 1))
+                .child(whisker(3, 4))
+                .child(when(points, move || whisker(1, 3)))
+                .child(part(5, foot.into(), WASH))
+                .child(part(6, BarCornerRadii::default(), 1.0))
+                .child(part(7, head.into(), WASH))
+                .child(each(move || (0..table.with(Vec::len).saturating_sub(COLUMNS)).collect::<Vec<_>>(), |at| *at, move |at, _| dot(at.get_untracked())))
+        },
+        move |share| nearest_band(count.get_untracked(), share),
+        report,
+    );
+    chart(header(props.label, Vec::new), plot)
 }

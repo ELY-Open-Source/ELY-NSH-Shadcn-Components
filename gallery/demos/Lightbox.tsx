@@ -1,26 +1,29 @@
 import { signal, View } from "nsh";
 import { Button, Lightbox } from "ely/shadcn";
-import take1 from "../assets/take1.png?url";
-import take2 from "../assets/take2.png?url";
-import take3 from "../assets/take3.png?url";
+import { HStack } from "../../ely/aliases";
+import dashboard from "../assets/site-dashboard.webp?url";
+import pricing from "../assets/site-pricing.webp?url";
+import store from "../assets/site-store.webp?url";
 import { copy } from "../copy/overlays";
 import { Section } from "../section";
 
+const IMAGES = [store, pricing, dashboard];
 const CAPTIONS = copy.lightbox.captions.split(" | ");
 const CONTROLS = [copy.lightbox.prev_a11y, copy.lightbox.next_a11y, copy.lightbox.close_a11y];
 
-/** 0188 Lightbox: each picture slides in from the side it was stepped from; the arrow keys step too. */
+/** 0188 Lightbox: three screenshots on black, and over the page. */
 export function Demo() {
-  const open = signal<"" | "dark" | "blur">("");
+  const open = signal<"default" | "blur" | null>(null);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-3">
-          <Button label={copy.lightbox.open} variant="default" onPress={() => open.set("dark")} />
-          <Button label={copy.lightbox.open} variant="outline" onPress={() => open.set("blur")} />
-        </View>
+        <HStack>
+          <Button label={copy.lightbox.open} variant="outline" onPress={() => open.set("default")} />
+          <Button label={copy.lightbox.open_blur} variant="outline" onPress={() => open.set("blur")} />
+        </HStack>
       </Section>
-      <Lightbox open={open() !== ""} images={[take1, take2, take3]} captions={CAPTIONS} controls={CONTROLS} counter={copy.lightbox.counter} variant={open() === "blur" ? "blur" : undefined} onClose={() => open.set("")} />
+      <Lightbox open={open() === "default"} images={IMAGES} captions={CAPTIONS} controls={CONTROLS} counter={copy.lightbox.counter} onClose={() => open.set(null)} />
+      <Lightbox open={open() === "blur"} images={IMAGES} captions={CAPTIONS} controls={CONTROLS} counter={copy.lightbox.counter} variant="blur" onClose={() => open.set(null)} />
     </View>
   );
 }

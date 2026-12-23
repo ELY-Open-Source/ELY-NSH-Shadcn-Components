@@ -1,34 +1,45 @@
-//! 0260 ColorPicker: a color by saturation and brightness, hue and opacity, typed in HEX, RGB or HSL or taken from the theme's swatches, its contrast on the page read beside it (reference image 1 palette row, image 8 trace legend).
+//! 0260 ColorPicker: a color by its saturation and brightness, hue and opacity, typed or taken from the theme's swatches, with its contrast against a card.
 
-use nsh_core::{Color, TransformKind, element::StyleRefinement, prelude::*};
+use nsh_core::{
+    Color, TransformKind,
+    element::{StyleRefinement, linked_signal},
+    prelude::*,
+};
 
 use crate::{
-    IconGlyph, SegmentedControlVariant, Size, icon,
-    adaptive::touch_height,
-    motion::state_transition,
-    styled::{color_swatch_picker::SWATCHES, segmented_control::segmented_control, text::typeset, text_field::caption},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    Size,
+    adaptive::{touch_height, touch_min},
+    motion::spring,
+    styled::{
+        button::{ButtonVariant, face},
+        color_swatch_picker::SWATCHES,
+        icon::{IconGlyph, IconVariant, icon},
+        look::ringed,
+        text::typeset,
+        text_field::{caption, field_box, field_height},
+    },
+    tokens::{TypeStyle, color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`ColorPicker`]; `panel` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ColorPickerVariant {
-    /// The saturation and brightness field over the hue and opacity rails.
+    /// The saturation and brightness area over the hue and opacity sliders.
     #[default]
     Panel,
-    /// The hue rail and the typed value only.
+    /// The hue slider, the typed value and the swatches.
     Compact,
 }
 
 /// The props of [`ColorPicker`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ColorPickerProps {
-    /// The heading above the picker, shown upper case; screen readers name the field by it.
+    /// The heading above the picker; screen readers name the area and the hue slider by it.
     pub label: Prop<SharedString>,
-    /// The color, any CSS form (`#ff5a1f`); the picker keeps what is picked until the app sets another.
+    /// The color in any CSS form, such as `#ff5a1f`; the picker keeps what is picked until the app sets another, and starts at the primary color.
     #[prop(default)]
     pub value: Prop<SharedString>,
-    /// The words, in order: HEX, RGB, HSL, opacity, the eyedropper, the swatches, the contrast (`{n}`), AA pass, AA fail.
+    /// The words, in order: hex, RGB and HSL, the opacity slider, the eyedropper, the swatches, the contrast with `{n}`, enough contrast, too little.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -39,19 +50,25 @@ pub struct ColorPickerProps {
 /// What a [`ColorPicker`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ColorPickerEvent {
-    /// A pick ended: the color in the chosen form.
+    /// A drag ended, or a key, a swatch or the field changed the color: the color in the form shown.
     #[args(value)]
     Change(String),
 }
 
-/// The text contrast WCAG asks for at AA.
+/// The contrast WCAG asks of text at level AA.
 const AA: f32 = 4.5;
+
+/// The forms a color is written in, in the order of `labels`.
+const FORMATS: [nsh_base::ColorFormat; 3] = [nsh_base::ColorFormat::Hex, nsh_base::ColorFormat::Rgb, nsh_base::ColorFormat::Hsl];
+
+/// How large the sample is for a moment as a pick lands.
+const LANDED: f32 = 1.2;
 
 /// The relative luminance of `c` (WCAG 2).
 fn luminance(c: Hsla) -> f32 {
     let rgb = c.to_rgb();
-    let lin = |v: f32| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-    0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b)
+    let linear = |v: f32| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
 }
 
 /// The contrast of `a` on `b`, from 1 to 21.
@@ -60,165 +77,167 @@ fn contrast(a: Hsla, b: Hsla) -> f32 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
-/// A color picker: the sample chip swells as a pick lands, the contrast badge turns vermilion under AA, and the thumbs are square crosshairs.
+/// `value` as a color; empty is none, and one that is no color is logged.
+fn parse(value: &str) -> Option<Hsla> {
+    let parsed = Color::parse(value).map(Hsla::from);
+    if parsed.is_none() && !value.is_empty() {
+        log::warn!(target: "ely::color", "not a CSS color: {value}");
+    }
+    parsed
+}
+
+/// The lightest color of each side of the theme: a thumb's rim shows on any color.
+fn rim() -> AdaptiveColor {
+    AdaptiveColor { light: color::background().light, dark: color::foreground().dark }
+}
+
+/// A round thumb in the color under it, its rim light in either appearance.
+fn thumb(style: StyleRefinement) -> StyleRefinement {
+    style.size(space::S4).rounded(radius::FULL).border(stroke::LINE).border_color(rim).shadow(shadow::SM)
+}
+
+/// The soft ring around a thumb with the keyboard focus.
+fn thumb_states() -> SharedString {
+    format!("ring-ring/{} focus-visible:ring-[{}px]", opacity::RING * 100.0, stroke::RING.0).into()
+}
+
+/// The sample swells as a pick lands; the arrow keys move the area's and the sliders' thumbs.
 #[component]
 pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl IntoElement {
     let panel = move || props.variant.get() == ColorPickerVariant::Panel;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let parse = move |s: &str| match Color::parse(s) {
-        Some(c) => {
-            let hsla: Hsla = c.into();
-            Some(hsla)
-        }
-        None => {
-            log::warn!(target: "ely::color", "not a CSS color: {s}");
-            None
-        }
-    };
-    let picked = signal(parse(&props.value.get_untracked()).unwrap_or_else(|| nsh_core::prelude::color(color::primary())));
-    effect(move || {
-        if let Some(c) = parse(&props.value.get()) {
-            picked.set(c);
-        }
-    });
-    let format = signal(0u32);
-    let formats = [nsh_base::ColorFormat::Hex, nsh_base::ColorFormat::Rgb, nsh_base::ColorFormat::Hsl];
+    let given = computed(move || props.value.with(|v| parse(v)));
+    let picked = linked_signal(move || given.get().unwrap_or_else(|| untracked(|| nsh_core::prelude::color(color::primary()))));
+    let format = signal(0_usize);
     let ratio = computed(move || contrast(picked.get(), nsh_core::prelude::color(color::card())));
     let swell = animated_value(1.0);
-    let thumb = |s: StyleRefinement| s.size(space::S4).rounded(radius::NONE).border(stroke::BORDER).border_color(color::foreground);
-    let rail = move |channel: nsh_base::ColorChannel, name: Option<usize>| {
+    let slider = move |channel: nsh_base::ColorChannel, name: Prop<SharedString>| {
         nsh_base::color_slider()
             .color_space(nsh_base::ColorSpace::Hsb)
             .channel(channel)
-            .accessibility_label(move || Some(name.map_or_else(|| props.label.get(), word)))
+            .accessibility_label(move || Some(name.get()))
             .w_full()
-            .h(touch_height(size::CONTROL_SMALL))
+            .h(touch_height(space::S4))
             .justify_center()
-            .track_style(|s| s.h(space::S3).rounded(radius::NONE).border(stroke::BORDER).border_color(color::foreground))
-            .thumb_style(move |s| thumb(s).h(space::S6).w(space::S2))
+            .track_style(|s| s.h(space::S3).rounded(radius::FULL))
+            .fill_thumb(true)
+            .checkerboard_color(move || Some(nsh_core::prelude::color(color::border())))
+            .thumb_style(thumb)
+            .thumb_class(Some(thumb_states()))
     };
-    let swatches = move || {
-        view()
-            .flex_row()
-            .flex_wrap()
-            .gap(space::S1)
-            .accessible(true)
-            .role(AccessibilityRole::Radiogroup)
-            .label(move || word(5))
-            .children(SWATCHES.iter().map(|role| {
-                let paint = nsh_core::prelude::color(role());
-                nsh_base::color_swatch()
-                    .color(Some(paint))
-                    .size(touch_height(size::CONTROL_SMALL))
-                    .rounded(radius::SM)
-                    .border(stroke::BORDER)
-                    .border_color(color::border)
-                    .selected_style(|s| s.border(stroke::BORDER).border_color(color::ring))
-            }))
+    let area = move || {
+        nsh_base::color_area()
+            .accessibility_label(move || Some(props.label.get()))
+            .w_full()
+            .h(space::S16 * 2.0)
+            .panel_style(|s| s.rounded(radius::MD))
+            .fill_thumb(true)
+            .thumb_style(thumb)
+            .thumb_class(Some(thumb_states()))
     };
-    let field = move || {
-        state_transition(
-            nsh_base::color_field()
-                .format(move || formats[format.get() as usize])
-                .accessibility_label(move || Some(word(format.get() as usize)))
-                .flex_1()
-                .min_w(space::S0)
-                .h(touch_height(size::CONTROL))
-                .px(space::S2)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::input)
-                .bg(color::card)
-                .focus_within(|s| s.border_color(color::ring))
-                .font_family(text::INPUT.font)
-                .text_size(text::INPUT.size)
-                .text_color(color::card_foreground),
-        )
-    };
-    let badge = move || {
-        let pass = move || ratio.get() >= AA;
-        view()
-            .flex_row()
-            .items_center()
-            .gap(space::S2)
-            .child(typeset(text(move || word(6).replace("{n}", &format!("{:.1}", ratio.get()))), text::LABEL).text_color(color::foreground))
-            .child(state_transition(
-                typeset(text(move || word(if pass() { 7 } else { 8 })), text::CAPTION)
-                    .px(space::S1)
-                    .rounded(radius::SM)
-                    .border(stroke::BORDER)
-                    .border_color(move || if pass() { color::foreground() } else { color::destructive() })
-                    .bg(move || if pass() { color::foreground() } else { AdaptiveColor::TRANSPARENT })
-                    .text_color(move || if pass() { color::background() } else { color::destructive() }),
-            ))
-    };
-    view()
-        .w_full()
+    let sample = view()
+        .size(size::ICON_SMALL)
+        .flex_shrink_0()
+        .rounded(radius::FULL)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(move || AdaptiveColor::from(picked.get()))
+        .bind_transform(TransformKind::Scale, &swell);
+    let written = nsh_base::color_field()
+        .format(move || FORMATS[format.get()])
+        .accessibility_label(move || Some(word(format.get())))
+        .flex_1()
+        .min_w(space::S0)
+        .h_full()
+        .font_family(text::CODE.font)
+        .text_size(text::CODE.size)
+        .text_color(color::foreground);
+    let forms = face(nsh_base::button(), || ButtonVariant::Ghost)
+        .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.label.get(), word(format.get())))))
+        .on_press(move || format.update(|f| *f = (*f + 1) % FORMATS.len()))
+        .min_w(touch_min())
+        .h(touch_height(space::S6))
+        .mr(-space::S2)
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(space::S1)
+        .px(space::S1_5)
+        .text_color(color::muted_foreground)
+        .child(text(move || word(format.get())).number_of_lines(1))
+        .child(icon().glyph(IconGlyph::ChevronsUpDown).variant(IconVariant::Muted).size(Size::Small));
+    let dropper = face(nsh_base::color_eye_dropper(), || ButtonVariant::Outline)
+        .accessibility_label(move || Some(word(4)))
+        .size(touch_height(field_height(Size::Default)))
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .disabled_style(|s| s.hidden())
+        .child(icon().glyph(IconGlyph::Eyedropper).size(Size::Small));
+    let swatches = view().flex_row().flex_wrap().justify_between().gap(space::S1).accessible(true).role(AccessibilityRole::Radiogroup).label(move || word(5)).children(SWATCHES.iter().map(|role| {
+        nsh_base::color_swatch()
+            .color(move || Some(nsh_core::prelude::color(role())))
+            .size(touch_height(space::S6))
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .selected_style(ringed)
+            .focus_visible(ringed)
+    }));
+    let enough = move || ratio.get() >= AA;
+    let tone = move || if enough() { color::success() } else { color::destructive() };
+    let small = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+    let verdict = view()
+        .flex_row()
+        .items_center()
+        .gap(space::S1)
+        .px(space::S2)
+        .py(space::S0_5)
+        .rounded(radius::FULL)
+        .bg(move || tone().opacity(opacity::TINT))
+        .text_color(tone)
+        .child(icon().glyph(move || if enough() { IconGlyph::Check } else { IconGlyph::Alert }).size(Size::Small))
+        .child(typeset(text(move || word(if enough() { 7 } else { 8 })).number_of_lines(1), small));
+    let heading = view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap(space::S2)
+        .child(caption(text(props.label).number_of_lines(1)).flex_1())
+        .child(typeset(text(move || word(6).replace("{n}", &format!("{:.1}", ratio.get()))), text::CAPTION).tabular_nums().text_color(color::muted_foreground))
+        .child(verdict);
+    let picker = nsh_base::color_picker()
+        .value(move || Some(picked.get()))
+        .format(move || FORMATS[format.get()])
+        .on_change(move |e: &nsh_base::ColorPickerEvent| {
+            if let nsh_base::ColorPickerEvent::Change(value, _) = e {
+                picked.set(*value);
+            }
+        })
+        .on_change_end(move |e: &nsh_base::ColorPickerEvent| {
+            if let nsh_base::ColorPickerEvent::ChangeEnd(_, written) = e {
+                swell.set(if reduce_motion() { 1.0 } else { LANDED });
+                spring(&swell, 1.0, motion::SNAP);
+                cx.emit(ColorPickerEvent::Change(written.to_string()));
+            }
+        })
         .gap(space::S3)
-        .child(caption(text(props.label).number_of_lines(1)))
+        .p(space::S3)
+        .rounded(radius::LG)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(color::card)
+        .child(when(panel, area))
+        .child(slider(nsh_base::ColorChannel::Hue, props.label))
+        .child(when(panel, move || slider(nsh_base::ColorChannel::Alpha, Prop::bind(move || word(3)))))
         .child(
-            nsh_base::color_picker()
-                .value(move || Some(picked.get()))
-                .format(move || formats[format.get() as usize])
-                .on_change(move |e: &nsh_base::ColorPickerEvent| {
-                    if let nsh_base::ColorPickerEvent::Change(value, _) = e {
-                        picked.set(*value);
-                    }
-                })
-                .on_change_end(move |e: &nsh_base::ColorPickerEvent| {
-                    if let nsh_base::ColorPickerEvent::ChangeEnd(_, formatted) = e {
-                        if !reduce_motion() {
-                            swell.keyframes([Keyframe::new(1.0), Keyframe::new(1.12), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-                        }
-                        cx.emit(ColorPickerEvent::Change(formatted.to_string()));
-                    }
-                })
-                .gap(space::S3)
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S3)
-                        .child(view().size(size::CONTROL_LARGE).rounded(radius::MD).border(stroke::BORDER).border_color(color::foreground).bg(move || AdaptiveColor::from(picked.get())).bind_transform(TransformKind::Scale, &swell))
-                        .child(badge()),
-                )
-                .child(when(panel, move || {
-                    nsh_base::color_area()
-                        .accessibility_label(move || Some(props.label.get()))
-                        .w_full()
-                        .h(space::S16 * 2.5)
-                        .panel_style(|s| s.rounded(radius::NONE).border(stroke::BORDER).border_color(color::foreground))
-                        .thumb_style(move |s| thumb(s).bg(color::card))
-                }))
-                .child(rail(nsh_base::ColorChannel::Hue, None))
-                .child(when(panel, move || view().gap(space::S1).child(typeset(text(move || word(3)), text::LABEL).text_color(color::muted_foreground)).child(rail(nsh_base::ColorChannel::Alpha, Some(3)))))
-                .child(
-                    view()
-                        .flex_row()
-                        .items_end()
-                        .gap(space::S2)
-                        .child(
-                            segmented_control()
-                                .label(SharedString::default())
-                                .items(Prop::bind(move || vec![word(0), word(1), word(2)]))
-                                .value(format)
-                                .variant(SegmentedControlVariant::Default)
-                                .size(Size::Small)
-                                .on_change(move |i: &u32| format.set(*i)),
-                        )
-                        .child(field())
-                        .child(
-                            nsh_base::color_eye_dropper()
-                                .accessibility_label(move || Some(word(4)))
-                                .size(touch_height(size::CONTROL))
-                                .items_center()
-                                .justify_center()
-                                .rounded(radius::MD)
-                                .border(stroke::BORDER)
-                                .border_color(color::foreground)
-                                .child(icon().glyph(IconGlyph::Eyedropper).size(Size::Small)),
-                        ),
-                )
-                .child(swatches()),
+            view()
+                .flex_row()
+                .items_center()
+                .gap(space::S2)
+                .child(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)).flex_1().min_w(space::S0).h(touch_height(field_height(Size::Default))).child(sample).child(written).child(forms))
+                .child(dropper),
         )
+        .child(swatches);
+    view().w_full().gap(space::S2).child(heading).child(picker)
 }

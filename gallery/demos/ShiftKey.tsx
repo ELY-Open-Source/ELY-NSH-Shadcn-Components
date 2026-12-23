@@ -5,22 +5,23 @@ import { Section } from "../section";
 
 const s = copy.shiftkey;
 const LABELS = [s.key, s.latched, s.hint];
-const SECONDARY = s.secondary.split(" | ");
+const FUNCTIONS = s.secondary.split(" | ");
 
-/** 0316 ShiftKey: hold, or double tap to latch, and the secondary legends light one after another. */
+/** 0316 ShiftKey: hold it for the second functions, or double-press it to keep them on. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <ShiftKey labels={LABELS} secondary={SECONDARY} />
-          <ShiftKey labels={LABELS} secondary={SECONDARY} variant="ink" />
+        <View class="gap-8">
+          <ShiftKey labels={LABELS} secondary={FUNCTIONS} />
+          <ShiftKey labels={LABELS} secondary={FUNCTIONS} variant="secondary" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <ShiftKey labels={LABELS} secondary={SECONDARY} size="small" />
-          <ShiftKey labels={LABELS} secondary={SECONDARY} size="large" />
+        <View class="flex-row flex-wrap items-center gap-4">
+          <ShiftKey labels={[s.key, s.latched]} size="small" />
+          <ShiftKey labels={[s.key, s.latched]} />
+          <ShiftKey labels={[s.key, s.latched]} size="large" />
         </View>
       </Section>
     </View>

@@ -1,4 +1,4 @@
-//! 0334 PatternGrid: pattern slots in rows of four, each with a thumbnail of its steps; the playing slot sweeps a bar-long progress line, a queued slot blinks on the beat and takes over at the bar line (reference image 3 key strips, image 2 lamps).
+//! 0334 PatternGrid: patterns in rows of four, each with its steps in small; a chosen one waits for the end of the bar.
 
 use std::time::Duration;
 
@@ -7,33 +7,36 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::state_transition,
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        button::{ButtonVariant, face},
+        icon::{IconGlyph, icon},
+        text_field::caption,
+    },
+    tokens::{color, motion, opacity, radius, space, stroke},
 };
 
-/// The look of a [`PatternGrid`]; `paper` is the zero value.
+/// The look of a [`PatternGrid`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PatternGridVariant {
-    /// Bone slots with ink thumbnails.
+    /// Tiles with a border.
     #[default]
-    Paper,
-    /// Ink slots with accent thumbnails.
-    Ink,
+    Outline,
+    /// Tiles with a quiet fill.
+    Secondary,
 }
 
 /// The props of [`PatternGrid`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PatternGridProps {
-    /// What screen readers call it.
+    /// The heading above it.
     pub label: Prop<SharedString>,
-    /// The slot names, four to a row.
+    /// The patterns' names, four to a row.
     #[prop(default)]
     pub patterns: Prop<Vec<SharedString>>,
-    /// The playing slot.
+    /// The pattern that plays: its index.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The queued and playing legends.
+    /// What screen readers add to the pattern that waits, then to the one that plays.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The tempo in beats per minute; a bar is four beats.
@@ -42,7 +45,7 @@ pub struct PatternGridProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<PatternGridVariant>,
-    /// The slot height: 48, 64 or 80 pt.
+    /// The height of a tile: 56, 64 or 80 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -50,33 +53,36 @@ pub struct PatternGridProps {
 /// What a [`PatternGrid`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PatternGridEvent {
-    /// A slot was queued for the next bar.
+    /// A pattern was chosen for the next bar.
     #[args(index)]
     Queue(u32),
-    /// The queued slot started at the bar line.
+    /// The chosen pattern started with the bar.
     #[args(index)]
     Change(u32),
 }
 
-/// Slots to a row.
+/// Tiles in a row.
 const ROW: usize = 4;
 
-/// The 16 thumbnail steps of slot `i`, a fixed pattern per slot.
+/// Steps in a line of a tile.
+const LINE: usize = 8;
+
+/// The sixteen steps drawn for pattern `i`, the same each time.
 fn steps(i: usize) -> u16 {
     let seed = (i as u32 + 1).wrapping_mul(0x9E37_79B9);
     (seed ^ (seed >> 13) ^ 0x1111) as u16
 }
 
-/// A pattern grid: a press queues a slot, which starts on the next bar.
+/// A line runs along the pattern that plays, once a bar; the mark of one that waits blinks on the beat until its turn comes.
 #[component]
 pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S12.0 + space::S4.0,
-        Size::Default => space::S16.0,
-        Size::Large => space::S16.0 + space::S4.0,
+        Size::Small => space::S12 + space::S2,
+        Size::Default => space::S16,
+        Size::Large => space::S16 + space::S4,
     };
-    let ink = move || props.variant.get() == PatternGridVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let name = move |i: usize| props.patterns.with(|p| p.get(i).cloned().unwrap_or_default());
     let (playing, queued) = (signal(props.value.get_untracked()), signal(None::<u32>));
     effect(move || playing.set(props.value.get()));
     let bar_ms = move || 4.0 * 60000.0 / props.tempo.get().clamp(20.0, 300.0);
@@ -101,31 +107,21 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
     });
     effect(move || {
         if queued.get().is_some() && !reduce_motion() {
-            blink.keyframes([Keyframe::new(1.0), Keyframe::at(0.5, 0.2), Keyframe::new(1.0)], KeyframeTiming::new(bar_ms() / 4.0).easing(motion::steps(2)).infinite());
+            blink.keyframes([Keyframe::new(1.0), Keyframe::at(0.5, opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(bar_ms() / 4.0).easing(motion::steps(2)).infinite());
         } else {
             blink.stop();
             blink.set(1.0);
         }
     });
-    let slot = move |i: usize| {
+    let tile = move |i: usize| {
         let on = move || playing.get() == i as u32;
         let waiting = move || queued.get() == Some(i as u32);
-        let thumb = canvas(move || {
-            let (bits, w) = (steps(i), space::S2.0);
-            let (hit, rest) = if ink() { (color::primary(), color::border()) } else { (color::foreground(), color::border()) };
-            let mut p = Painter::new();
-            for s in 0..16 {
-                let lit = bits & (1 << s) != 0;
-                p = p.fill_color(nsh_core::prelude::color(if lit { hit } else { rest })).fill_rect((s % 8) as f32 * w, (s / 8) as f32 * w, w - stroke::BORDER.0, w - stroke::BORDER.0);
-            }
-            p
-        })
-        .w(px(8.0 * space::S2.0))
-        .h(px(2.0 * space::S2.0));
-        state_transition(nsh_base::button())
+        let bits = steps(i);
+        let step = move |s: usize| view().flex_1().h(space::S1).rounded(radius::FULL).bg(if bits & (1 << s) != 0 { color::primary } else { color::input });
+        let button = nsh_base::button()
             .accessibility_label(move || {
                 let state = if on() { word(1) } else if waiting() { word(0) } else { SharedString::default() };
-                Some(SharedString::from(format!("{} {}", props.patterns.with(|p| p.get(i).cloned().unwrap_or_default()), state).trim().to_string()))
+                Some(SharedString::from(format!("{} {}", name(i), state).trim().to_string()))
             })
             .selected(on)
             .on_press(move || {
@@ -136,41 +132,34 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
             })
             .relative()
             .flex_1()
-            .h(move || touch_height(px(tall())))
-            .p(space::S2)
-            .gap(space::S1)
+            .h(move || touch_height(tall()))
+            .px(space::S3)
+            .py(space::S2)
             .justify_between()
-            .overflow_hidden()
-            .rounded(radius::MD)
-            .border(move || if on() { stroke::BORDER } else { stroke::BORDER })
-            .border_color(move || if on() { color::primary() } else if ink() { color::border() } else { color::foreground() })
-            .bg(move || if ink() { color::card() } else { color::card() })
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(
-                view()
-                    .flex_row()
-                    .justify_between()
-                    .items_center()
-                    .child(typeset(text(move || props.patterns.with(|p| p.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(move || if ink() { color::card_foreground() } else { color::foreground() }))
-                    .child(dynamic(move || (on() || waiting()).then(|| view().size(space::S2).rounded(radius::FULL).bg(move || if on() { color::success() } else { color::primary() }).bind_opacity(&blink.interpolate(&[0.2, 1.0], &[if waiting() { 0.2 } else { 1.0 }, 1.0]))))),
-            )
-            .child(thumb)
-            .child(dynamic(move || {
-                if on() {
-                    Some(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &sweep).into_element())
-                } else if waiting() {
-                    Some(typeset(text(move || word(0)), text::CAPTION).absolute().right(space::S2).bottom(space::S1).text_color(color::primary).bind_opacity(&blink).into_element())
-                } else {
-                    None
-                }
-            }))
+            .overflow_hidden();
+        let mark = dynamic(move || {
+            if on() {
+                Some(icon().glyph(IconGlyph::Play).size(Size::Small).into_element())
+            } else if waiting() {
+                Some(view().bind_opacity(&blink).child(icon().glyph(IconGlyph::Clock).size(Size::Small)).into_element())
+            } else {
+                None
+            }
+        });
+        let progress = view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::LINE).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &sweep).style_when(move || !on(), |s| s.hidden());
+        face(button, move || if props.variant.get() == PatternGridVariant::Outline { ButtonVariant::Outline } else { ButtonVariant::Secondary })
+            .rounded(|| radius::LG)
+            .style_when(move || on() || waiting(), |s| s.bg(color::accent).border_color(color::primary))
+            .child(view().flex_row().items_center().justify_between().child(text(move || name(i)).number_of_lines(1)).child(mark))
+            .child(view().gap(space::S1).children([0, LINE].map(|from| view().flex_row().gap(space::S0_5).children((from..from + LINE).map(step)))))
+            .child(progress)
     };
     let grid = move || {
         let n = props.patterns.with(Vec::len);
         view()
             .gap(space::S2)
-            .children((0..n.div_ceil(ROW)).map(move |r| view().flex_row().gap(space::S2).children((r * ROW..((r + 1) * ROW).min(n)).map(slot))))
+            .children((0..n.div_ceil(ROW)).map(move |r| view().flex_row().gap(space::S2).children((r * ROW..((r + 1) * ROW).min(n)).map(tile))))
             .into_element()
     };
-    view().accessible(false).w_full().gap(space::S2).child(typeset(text(props.label), text::CAPTION).text_color(color::muted_foreground)).child(dynamic(grid))
+    view().accessible(false).w_full().gap(space::S3).child(caption(text(props.label).number_of_lines(1))).child(dynamic(grid))
 }

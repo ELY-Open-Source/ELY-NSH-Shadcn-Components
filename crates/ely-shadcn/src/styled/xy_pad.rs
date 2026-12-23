@@ -1,23 +1,24 @@
-//! 0310 XYPad: a square field where the puck jumps under the finger and follows it with crosshairs on both axes; on release it springs back to center unless held (reference image 5 graticules, image 4 LCD readouts).
+//! 0310 XYPad: a square field for two values at once, a puck that jumps under the finger and springs back to the middle unless held.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{TransformKind, element::linked_signal, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    adaptive::touch_min,
+    behavior::dial::follow,
+    motion::{spring, state_transition},
+    styled::{knob::paint, look::ringed, text::typeset, touch_strip::hold},
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of an [`XYPad`]; `grid` is the zero value.
+/// The look of an [`XYPad`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum XYPadVariant {
-    /// A bone field ruled in hairlines.
+    /// A field in the card color.
     #[default]
-    Grid,
-    /// An ink field with signal crosshairs.
-    Scope,
+    Default,
+    /// A field in the primary color.
+    Filled,
 }
 
 /// The props of [`XYPad`].
@@ -25,10 +26,10 @@ pub enum XYPadVariant {
 pub struct XYPadProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The X axis name, the Y axis name, the readout with `{x}` and `{y}`, then the hold key's name.
+    /// The names of the X and the Y axis, the line under the field with `{x}` and `{y}`, then the hold button's name (empty: no button).
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The position: X then Y, each in `0..=1`, Y rising upward.
+    /// The position, X then Y, each 0 to 1, Y rising upwards; a missing one is 0.5. The pad keeps what was touched until the app sets another.
     #[prop(default)]
     pub value: Prop<Vec<f32>>,
     /// The look.
@@ -47,40 +48,56 @@ pub enum XYPadEvent {
     Change(f32, f32),
 }
 
-fn field(size: Size) -> f32 {
+/// The even parts the grid divides each axis into.
+const PARTS: usize = 4;
+
+/// How far an arrow key moves the puck.
+const NUDGE: f32 = 0.05;
+
+/// The middle of an axis, where the puck rests.
+const MIDDLE: f32 = 0.5;
+
+/// The side of the puck.
+const PUCK: Points = space::S5;
+
+/// The side of the field at `size`.
+fn field(size: Size) -> Points {
     match size {
-        Size::Small => 2.0 * space::S16.0,
-        Size::Default => 3.0 * space::S16.0,
-        Size::Large => 4.0 * space::S16.0,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 3.0,
+        Size::Large => space::S16 * 4.0,
     }
 }
 
-/// Grid lines across each axis.
-const LINES: u32 = 8;
-
-/// An XY pad: the puck and crosshairs move natively; arrows nudge by 5%.
+/// A touch or a drag moves the puck, the readout following; the arrow keys nudge it by 5%.
 #[component]
 pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let side = move || field(props.size.get());
-    let (x, y) = (animated_value(0.0), animated_value(0.0));
-    let at = signal((0.5_f32, 0.5_f32));
-    effect(move || at.set(props.value.with(|v| (v.first().copied().unwrap_or(0.5), v.get(1).copied().unwrap_or(0.5)))));
-    effect(move || {
-        let ((vx, vy), s) = (at.get(), side());
-        x.set(vx * s);
-        y.set((1.0 - vy) * s);
+    // The field inside its border.
+    let side = move || (field(props.size.get()) - stroke::BORDER * 2.0).0;
+    let at = linked_signal(move || {
+        let axis = |i: usize| props.value.with(|v| v.get(i).copied()).unwrap_or(MIDDLE).max(0.0).min(1.0);
+        (axis(0), axis(1))
     });
-    let (held, panned) = (signal(false), signal(false));
-    let settle = move |px_: f32, py_: f32| {
-        let s = side();
-        let mut v = ((px_ / s).clamp(0.0, 1.0), (1.0 - py_ / s).clamp(0.0, 1.0));
-        if !held.get_untracked() {
-            v = (0.5, 0.5);
+    let (x, y) = (animated_value(0.0), animated_value(0.0));
+    let last = stored(0.0_f32);
+    effect(move || {
+        let ((to_x, to_y), side) = (at.get(), side());
+        let same = last.replace(side) == side;
+        for (axis, to) in [(&x, to_x * side), (&y, (1.0 - to_y) * side)] {
+            if same { spring(axis, to, motion::SNAP) } else { axis.set(to) }
         }
-        animate(&x, v.0 * s, motion::SLOW, motion::OUT);
-        animate(&y, (1.0 - v.1) * s, motion::SLOW, motion::OUT);
+    });
+    let (held, panned) = (signal(false), stored(false));
+    let (live_x, live_y) = (signal(None::<f32>), signal(None::<f32>));
+    let share = move |to: f32| (to / side()).max(0.0).min(1.0);
+    let settle = move |to_x: f32, to_y: f32| {
+        let v = if held.get() { (share(to_x), 1.0 - share(to_y)) } else { (MIDDLE, MIDDLE) };
+        live_x.set(None);
+        live_y.set(None);
         at.set(v);
+        spring(&x, v.0 * side(), motion::GENTLE);
+        spring(&y, (1.0 - v.1) * side(), motion::GENTLE);
         cx.emit(XYPadEvent::Change(v.0, v.1));
     };
     let focused = signal(false);
@@ -88,118 +105,90 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
         if !focused.get() {
             return;
         }
-        for (key, dx, dy) in [("right", 0.05, 0.0), ("left", -0.05, 0.0), ("up", 0.0, 0.05), ("down", 0.0, -0.05)] {
+        for (key, by_x, by_y) in [("right", NUDGE, 0.0), ("left", -NUDGE, 0.0), ("up", 0.0, NUDGE), ("down", 0.0, -NUDGE)] {
             on_key_with(key, KeyOptions { when: When::NotEditing, repeat: true, ..KeyOptions::default() }, move |_| {
-                let (vx, vy) = at.get_untracked();
-                let v = ((vx + dx).clamp(0.0, 1.0), (vy + dy).clamp(0.0, 1.0));
+                let v = ((at.get().0 + by_x).clamp(0.0, 1.0), (at.get().1 + by_y).clamp(0.0, 1.0));
                 at.set(v);
                 cx.emit(XYPadEvent::Change(v.0, v.1));
             });
         }
     });
-    let scope = move || props.variant.get() == XYPadVariant::Scope;
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
+    let filled = move || props.variant.get() == XYPadVariant::Filled;
+    let (tone, ground) = (move || if filled() { color::primary_foreground() } else { color::primary() }, move || if filled() { color::primary() } else { color::card() });
     let grid = canvas(move || {
-        let s = side();
-        let line = if scope() { color::border() } else { color::border() };
-        let mut p = Painter::new().stroke_color(paint(line)).line_width(stroke::BORDER.0);
-        for i in 1..LINES {
-            let at = s * i as f32 / LINES as f32;
-            p = p.begin_path().move_to(at, 0.0).line_to(at, s).move_to(0.0, at).line_to(s, at).stroke();
-        }
-        p.stroke_color(paint(if scope() { color::card_foreground() } else { color::foreground() })).line_width(stroke::LINE.0).begin_path().move_to(s / 2.0, s / 2.0 - space::S2.0).line_to(s / 2.0, s / 2.0 + space::S2.0).move_to(s / 2.0 - space::S2.0, s / 2.0).line_to(s / 2.0 + space::S2.0, s / 2.0).stroke()
-    })
-    .absolute()
-    .inset(space::S0);
-    let hair = move || if scope() { color::success() } else { color::primary() };
-    let marks = move || {
-        let s = side();
-        let puck = space::S6.0;
-        let clamp = |v: AnimatedValue, shift: f32| v.interpolate(&[0.0, s], &[-shift, s - shift]);
+        let (side, line) = (side(), if filled() { tone().opacity(opacity::ERROR_RING) } else { color::border() });
+        (1..PARTS).fold(Painter::new().stroke_color(paint(line)).line_width(stroke::BORDER.0), |p, i| {
+            let at = side * i as f32 / PARTS as f32;
+            p.begin_path().move_to(at, 0.0).line_to(at, side).move_to(0.0, at).line_to(side, at).stroke()
+        })
+    });
+    let marks = dynamic(move || {
+        let side = side();
+        let within = |v: AnimatedValue, shift: f32| v.interpolate(&[0.0, side], &[-shift, side - shift]);
+        let hair = || view().absolute().top(space::S0).left(space::S0).bg(move || tone().opacity(opacity::RING));
+        let puck = view()
+            .absolute()
+            .top(space::S0)
+            .left(space::S0)
+            .size(PUCK)
+            .rounded(radius::FULL)
+            .border(stroke::RING)
+            .border_color(ground)
+            .bg(tone)
+            .shadow(shadow::MD)
+            .bind_translate_x(&within(x, PUCK.0 / 2.0))
+            .bind_translate_y(&within(y, PUCK.0 / 2.0));
         view()
             .absolute()
             .inset(space::S0)
-            .child(view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(stroke::BORDER).bg(hair).bind_transform(TransformKind::TranslateX, &clamp(x, 0.0)))
-            .child(view().absolute().left(space::S0).right(space::S0).top(space::S0).h(stroke::BORDER).bg(hair).bind_transform(TransformKind::TranslateY, &clamp(y, 0.0)))
-            .child(
-                view()
-                    .absolute()
-                    .left(space::S0)
-                    .top(space::S0)
-                    .size(px(puck))
-                    .rounded(radius::FULL)
-                    .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .bg(hair)
-                    .bind_transform(TransformKind::TranslateX, &clamp(x, puck / 2.0))
-                    .bind_transform(TransformKind::TranslateY, &clamp(y, puck / 2.0)),
-            )
-            .into_element()
-    };
-    let pad = view()
-        .relative()
-        .size(move || px(side()))
-        .rounded(radius::MD)
+            .child(hair().bottom(space::S0).w(stroke::BORDER).bind_transform(TransformKind::TranslateX, &within(x, stroke::BORDER.0 / 2.0)))
+            .child(hair().right(space::S0).h(stroke::BORDER).bind_transform(TransformKind::TranslateY, &within(y, stroke::BORDER.0 / 2.0)))
+            .child(puck)
+    });
+    let axis = move |i: usize| typeset(text(move || word(i)).number_of_lines(1), text::CAPTION).absolute().text_color(move || if filled() { tone() } else { color::muted_foreground() });
+    let line = move |v: (f32, f32)| SharedString::from(word(2).replace("{x}", &format!("{:.2}", v.0)).replace("{y}", &format!("{:.2}", v.1)));
+    let shown = move || (live_x.get().map_or_else(|| at.get().0, share), live_y.get().map_or_else(|| at.get().1, |to| 1.0 - share(to)));
+    let pad = state_transition(view())
+        .size(move || field(props.size.get()))
+        .min_w(touch_min())
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if scope() { color::card() } else { color::card() })
+        .border_color(move || if filled() { color::primary() } else { color::input() })
+        .bg(ground)
+        .shadow(shadow::XS)
         .overflow_hidden()
-        .hit_slop(move || touch_slop(nsh_core::Size::new(px(side()), px(side()))))
+        .cursor(Cursor::Crosshair)
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
         .label(props.label)
-        .accessibility_value(move || {
-            let (vx, vy) = at.get();
-            Some(nsh_core::AccessibilityValue { min: None, max: None, now: None, text: Some(word(2).replace("{x}", &format!("{vx:.2}")).replace("{y}", &format!("{vy:.2}")).into()), ..Default::default() })
-        })
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(line(at.get()).to_string().into()), ..Default::default() }))
         .focusable(true)
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
-        .focus(|s| s.border_color(color::ring))
+        .focus_visible(ringed)
         .on_press_down(move |e: &PressEvent| {
-            panned.set(false);
-            x.set(e.position.x.0);
-            y.set(e.position.y.0);
+            panned.replace(false);
+            for (axis, live, to) in [(x, live_x, e.position.x.0), (y, live_y, e.position.y.0)] {
+                axis.set(to);
+                follow(axis, live, to);
+            }
         })
         .on_press_up(move |e: &PressEvent| {
-            if !panned.get_untracked() {
+            if !panned.get() {
                 settle(e.position.x.0, e.position.y.0);
             }
         })
         .pan_values(Some(&x), Some(&y))
-        .on_pan_start(move |_: &PanEvent| panned.set(true))
+        .on_pan_start(move |_: &PanEvent| {
+            panned.replace(true);
+        })
         .on_pan_end(move |e: &PanEvent| settle(e.value_x.expect("an XY pad's pan binds X"), e.value_y.expect("an XY pad's pan binds Y")))
-        .child(grid)
-        .child(dynamic(marks))
-        .child(typeset(text(move || word(1)), text::CAPTION).absolute().left(space::S1).top(space::S1).text_color(move || if scope() { color::border() } else { color::muted_foreground() }))
-        .child(typeset(text(move || word(0)), text::CAPTION).absolute().right(space::S1).bottom(space::S1).text_color(move || if scope() { color::border() } else { color::muted_foreground() }));
-    let hold = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(word(3)))
-        .selected(held)
-        .on_press(move || held.set(!held.get_untracked()))
-        .flex_row()
-        .items_center()
-        .gap(space::S1)
-        .h(touch_height(size::CONTROL_SMALL))
-        .px(space::S2)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().size(space::S1).bg(move || if held.get() { color::success() } else { color::muted() }))
-        .child(typeset(text(move || word(3)), text::CAPTION).text_color(color::foreground));
-    view()
-        .gap(space::S2)
-        .child(pad)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(typeset(text(move || {
-                    let (vx, vy) = at.get();
-                    word(2).replace("{x}", &format!("{vx:.2}")).replace("{y}", &format!("{vy:.2}"))
-                }), text::LABEL).flex_1().text_color(color::foreground))
-                .child(hold),
-        )
+        .child(grid.absolute().inset(space::S0))
+        .child(axis(1).left(space::S2).top(space::S1_5))
+        .child(axis(0).right(space::S2).bottom(space::S1_5))
+        .child(marks);
+    let readout = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || line(shown())).number_of_lines(1), text::BODY).tabular_nums().text_color(color::foreground)));
+    let foot = view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).child(readout).child(hold(move || word(3), held));
+    // Hugs the field in a column without leaving the middle of a row.
+    view().items_start().child(view().w(move || field(props.size.get())).gap(space::S3).child(pad).child(foot))
 }

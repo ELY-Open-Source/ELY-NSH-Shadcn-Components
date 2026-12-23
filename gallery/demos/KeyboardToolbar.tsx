@@ -1,22 +1,25 @@
-import { signal, View } from "nsh";
+import { View } from "nsh";
 import { KeyboardToolbar } from "ely/shadcn";
 import { copy } from "../copy/mobile";
 import { Section } from "../section";
 
-const k = copy.kbtool;
-const LABELS = [k.prev_a11y, k.next_a11y, k.done];
-const FIELDS = k.fields.split(" | ");
+const FIELDS = copy.kbtool.fields.split(" | ");
+const PLACEHOLDERS = copy.kbtool.placeholders.split(" | ");
+const LABELS = [copy.kbtool.prev_a11y, copy.kbtool.next_a11y, copy.kbtool.done];
 
-/** 0298 KeyboardToolbar: previous and next step the focus as the rail mark slides along; done closes the keyboard. */
+/** 0298 KeyboardToolbar: on iOS the bar rides the keyboard; elsewhere it stands under the fields. */
 export function Demo() {
-  const values = signal(FIELDS.map(() => ""));
-  const change = ({ field, text }: { field: number; text: string }) => values.set(values().map((v, n) => (n === field ? text : v)));
+  const phone = (variant?: "floating") => (
+    <View class="h-96 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background">
+      <KeyboardToolbar label={copy.kbtool.label} fields={FIELDS} placeholders={PLACEHOLDERS} labels={LABELS} variant={variant} />
+    </View>
+  );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
         <View class="gap-6">
-          <KeyboardToolbar label={k.label} fields={FIELDS} placeholders={k.placeholders.split(" | ")} values={values()} labels={LABELS} onChange={change} />
-          <KeyboardToolbar label={k.label} fields={FIELDS} placeholders={k.placeholders.split(" | ")} values={values()} labels={LABELS} onChange={change} variant="ink" />
+          {phone()}
+          {phone("floating")}
         </View>
       </Section>
     </View>

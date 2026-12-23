@@ -11,7 +11,8 @@ use crate::{
         file_list::{boxed, file_name, glyph},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        text::typeset,
+        look::named,
+        text::{fill, typeset},
         text_field::{caption, hint_line},
     },
     tokens::{color, motion, size, space, stroke, text},
@@ -35,13 +36,13 @@ pub struct FileUploadProps {
     /// The chosen files' names.
     #[prop(default)]
     pub files: Prop<Vec<SharedString>>,
-    /// Each file's size in bytes, in the same order; a missing one shows none.
+    /// Each file's size in bytes, in the same order; one that is missing or no size shows none.
     #[prop(default)]
     pub sizes: Prop<Vec<f64>>,
     /// The largest file taken, in bytes; 0 takes any.
     #[prop(default)]
     pub limit: Prop<f64>,
-    /// The texts, in order: the button, nothing chosen, the hint, remove (`{name}`), too large (`{name}`, `{limit}`), the count (`{n}`), the size units split on `" | "`.
+    /// The texts, in order: the button, nothing chosen, the hint, remove (`{name}`), too large (`{name}`, `{limit}`), the count (`{n}`), the size units split on `" | "`; a button without its text is not shown.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -65,22 +66,37 @@ pub enum FileUploadEvent {
 /// How many of a unit make one of the next.
 const KILO: f64 = 1024.0;
 
+/// The largest size that shows: past it an f64 skips whole numbers.
+const MOST: f64 = 9_007_199_254_740_992.0;
+
 /// Text `at` of a component's `labels`; empty when it is not given.
 pub(crate) fn word(labels: Prop<Vec<SharedString>>, at: usize) -> SharedString {
     labels.with(|l| l.get(at).cloned().unwrap_or_default())
 }
 
-/// `n` bytes in the largest of `units` that keeps it at or over 1, one decimal past bytes; the units go up from bytes, split on `" | "`.
+/// `n` as a size in bytes; none for what is no number, under 0 or past [`MOST`].
+pub(crate) fn sized(n: f64) -> Option<f64> {
+    (0.0..=MOST).contains(&n).then_some(n.abs())
+}
+
+/// The sizes of the first `count` files as one, as [`sized`] takes each; none when none of them is a size.
+pub(crate) fn total(sizes: &[f64], count: usize) -> Option<f64> {
+    sizes.iter().take(count).filter_map(|n| sized(*n)).reduce(|a, b| (a + b).min(MOST))
+}
+
+/// `n` bytes in the largest of `units` that keeps it at or over 1, one decimal past bytes; the units go up from bytes, split on `" | "`; empty for what is no size and without units.
 pub(crate) fn bytes(n: f64, units: &str) -> String {
-    let (mut value, mut places) = (n.max(0.0), 0);
+    let Some(mut left) = sized(n).filter(|_| !units.is_empty()) else { return String::new() };
     let mut names = units.split(" | ").peekable();
     let mut unit = names.next().unwrap_or_default();
-    // What rounds to 1024.0 of a unit reads as 1.0 of the next.
-    while (value * 10.0).round() / 10.0 >= KILO && names.peek().is_some() {
-        (value, places) = (value / KILO, 1);
+    let (mut shown, mut places) = (left.round(), 0);
+    // The unit changes after rounding: what reads as 1024 of one is 1.0 of the next.
+    while shown >= KILO && names.peek().is_some() {
+        left /= KILO;
+        (shown, places) = ((left * 10.0).round() / 10.0, 1);
         unit = names.next().unwrap_or_default();
     }
-    format!("{value:.places$} {unit}")
+    format!("{shown:.places$} {unit}")
 }
 
 /// `element` fading in over `BASE` as it is made.
@@ -96,10 +112,10 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
     let word = move |at: usize| word(props.labels, at);
     let compact = move || props.variant.get() == FileUploadVariant::Compact;
     let count = move || props.files.with(Vec::len);
-    let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied());
+    let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).and_then(sized);
     let shown = move |n: f64| bytes(n, &word(6));
     let over = move |i: usize| props.limit.get() > 0.0 && size_of(i).is_some_and(|n| n > props.limit.get());
-    let fault = move |file: &str| SharedString::from(word(4).replace("{name}", file).replace("{limit}", &shown(props.limit.get())));
+    let fault = move |file: &str| fill(&word(4), &[("name", file), ("limit", &shown(props.limit.get()))]);
     let chosen = move || SharedString::from(word(5).replace("{n}", &count().to_string()));
     let choose = move || cx.emit(FileUploadEvent::Choose);
     let quiet = |e: Text| typeset(e, text::BODY).tabular_nums().text_color(color::muted_foreground);
@@ -120,14 +136,17 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
             )
             .child(file_name(file, text::BODY).flex_1())
             .child(quiet(text(move || SharedString::from(size_of(index.get()).map(shown).unwrap_or_default())).number_of_lines(1)))
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::Close)
-                    .label(Prop::bind(move || SharedString::from(word(3).replace("{name}", &file.get()))))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Small)
-                    .on_press(move || cx.emit(FileUploadEvent::Remove(index.get_untracked() as u32))),
-            );
+            .child(named(
+                move || word(3),
+                move || {
+                    icon_button()
+                        .glyph(IconGlyph::Close)
+                        .label(Prop::bind(move || SharedString::from(word(3).replace("{name}", &file.get()))))
+                        .variant(IconButtonVariant::Ghost)
+                        .size(Size::Small)
+                        .on_press(move || cx.emit(FileUploadEvent::Remove(index.get_untracked() as u32)))
+                },
+            ));
         let message = move || {
             typeset(text(move || fault(&file.get())), text::BODY)
                 .role(AccessibilityRole::Alert)
@@ -143,7 +162,10 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
             .child(when(wrong, message))
     };
     let full = move || {
-        let target = button().label(Prop::bind(move || word(0))).icon(IconGlyph::Upload).variant(ButtonVariant::Outline).size(props.size).on_press(choose);
+        let target = named(
+            move || word(0),
+            move || button().label(Prop::bind(move || word(0))).icon(IconGlyph::Upload).variant(ButtonVariant::Outline).size(props.size).on_press(choose),
+        );
         let hint = quiet(text(move || word(2))).max_w(relative(1.0));
         view()
             .gap(space::S3)
@@ -156,21 +178,22 @@ pub fn FileUpload(props: FileUploadProps, cx: Scope<FileUploadEvent>) -> impl In
             1 => props.files.with(|f| f[0].clone()),
             _ => chosen(),
         };
-        let target = nsh_base::button()
-            .on_press(choose)
-            .flex_row()
-            .items_center()
-            .gap(space::S2)
-            .h(move || touch_height(height(props.size.get())))
-            .px(space::S3);
+        let target = move || {
+            let field = nsh_base::button()
+                .on_press(choose)
+                .flex_row()
+                .items_center()
+                .gap(space::S2)
+                .h(move || touch_height(height(props.size.get())))
+                .px(space::S3);
+            face(field, || ButtonVariant::Outline)
+                .child(icon().glyph(IconGlyph::Upload).size(Size::Small))
+                .child(text(move || word(0)).number_of_lines(1))
+                .child(file_name(summary, text::BODY).flex_1().text_color(color::muted_foreground))
+        };
         view()
             .gap(space::S2)
-            .child(
-                face(target, || ButtonVariant::Outline)
-                    .child(icon().glyph(IconGlyph::Upload).size(Size::Small))
-                    .child(text(move || word(0)).number_of_lines(1))
-                    .child(file_name(summary, text::BODY).flex_1().text_color(color::muted_foreground)),
-            )
+            .child(when(move || !word(0).is_empty(), target).otherwise(move || file_name(summary, text::BODY)))
             .child(dynamic(move || {
                 let line = |(_, file): (usize, &SharedString)| hint_line(text(fault(file)), Prop::from(true)).role(AccessibilityRole::Alert);
                 props.files.with(|f| f.iter().enumerate().filter(|(i, _)| over(*i)).map(line).collect::<Vec<_>>())

@@ -1,22 +1,62 @@
-//! 0015 PasswordField: hidden until the eye is pressed; a new password has a strength bar (its scores: the unit test in the crate).
+//! 0015 PasswordField: hidden until the eye is pressed; a new password has a meter that names its strength (the scores: the unit test in the crate).
 
 use ely_nsh_shadcn::{PasswordFieldVariant, password_field};
 use nsh_core::prelude::*;
 
 use crate::start;
 
+fn words() -> Vec<SharedString> {
+    ["show secret", "weak", "fair", "good", "strong"].map(SharedString::from).to_vec()
+}
+
 #[component]
 fn Probe() -> impl IntoElement {
-    view().child(password_field().label("secret").reveal("show secret").variant(PasswordFieldVariant::New))
+    let sent = signal(String::new());
+    view()
+        .child(password_field().label("secret").words(words()).variant(PasswordFieldVariant::New).on_submit(move |p: &String| sent.set(p.clone())))
+        .child(text(move || format!("sent:{}", sent.get())))
 }
 
 #[test]
-fn the_eye_reveals_and_a_new_password_has_its_bar() {
+fn the_eye_reveals_and_a_new_password_has_its_meter() {
     let (mut app, _) = start::<Probe>();
-    app.type_text("label:secret >> nth=0", "Bench-04x").unwrap();
+    assert!(!app.shows("weak"), "an empty field has a strength: {:?}", app.screen().texts());
+    app.type_text("label:secret >> nth=0", "ab").unwrap();
     assert!(app.settle(), "the app never settled");
+    assert!(app.shows("weak"), "{:?}", app.screen().texts());
+    app.type_text("label:secret >> nth=0", "Deploy-04\n").unwrap();
+    assert!(app.settle());
     assert_eq!(app.screen().count("role:progressbar").unwrap(), 1);
+    assert!(app.shows("strong") && app.shows("sent:abDeploy-04"), "{:?}", app.screen().texts());
     app.press("label:show secret").unwrap();
     assert!(app.settle());
     assert_eq!(app.screen().accessibility_state("label:show secret").unwrap().pressed, Some(nsh_core::Checked::True));
+}
+
+#[component]
+fn Login() -> impl IntoElement {
+    view().child(password_field().label("secret").words(words()).hint("wrong password").invalid(true))
+}
+
+#[test]
+fn a_saved_password_has_no_meter_and_shows_its_error() {
+    let (app, _) = start::<Login>();
+    assert_eq!(app.screen().count("role:progressbar").unwrap(), 0);
+    assert!(app.shows("wrong password") && !app.shows("strong"), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().count("label:show secret").unwrap(), 1);
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(password_field().label("secret").words(vec!["show secret".into()]).value("Deploy-04x").variant(PasswordFieldVariant::New))
+}
+
+#[test]
+fn a_meter_without_words_is_its_segments_across_the_whole_width() {
+    let (app, _) = start::<Wordless>();
+    let nodes = app.screen().layout_nodes();
+    let meter = nodes.iter().find(|n| n.id == app.screen().id("role:progressbar").unwrap()).unwrap();
+    let row = nodes.iter().find(|n| n.parent == meter.id).unwrap();
+    assert_eq!(row.bounds.size.width, meter.bounds.size.width, "the segments leave room for words there are none of");
+    assert!(app.screen().accessibility(Some("role:progressbar")).unwrap().unwrap().value.is_none_or(|v| !v.is_empty()));
 }

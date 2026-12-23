@@ -1,44 +1,49 @@
-//! 0197 InlineConfirm: a key for an action that cannot be undone, turning in place into its question with confirm and cancel (reference image 7 KILLSWITCH guard, image 2 key bank).
+//! 0197 InlineConfirm: a button that turns into its own question, for what needs a second thought but no dialog.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
-    ButtonVariant, Size, button,
-    styled::{icon::{IconGlyph, icon}, text::typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    Size,
+    motion::{animate, spring},
+    styled::{
+        button::{ButtonVariant, button, height},
+        icon::{IconGlyph, icon},
+        text::typeset,
+    },
+    tokens::{color, motion, space, text},
 };
 
-/// The look of an [`InlineConfirm`]; `danger` is the zero value.
+/// The look of the confirm button of an [`InlineConfirm`]; `destructive` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum InlineConfirmVariant {
-    /// A vermilion confirm key.
+    /// In the destructive color: deletes or cannot be undone.
     #[default]
-    Danger,
-    /// An ink confirm key.
-    Plain,
+    Destructive,
+    /// In the primary color.
+    Primary,
 }
 
 /// The props of [`InlineConfirm`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct InlineConfirmProps {
-    /// The action key.
+    /// The button's label.
     pub action: Prop<SharedString>,
-    /// The question.
+    /// The question that takes its place.
     #[prop(default)]
     pub prompt: Prop<SharedString>,
-    /// The confirm key.
+    /// The confirm button's label.
     #[prop(default)]
     pub confirm: Prop<SharedString>,
-    /// The cancel key.
+    /// The cancel button's label.
     #[prop(default)]
     pub cancel: Prop<SharedString>,
-    /// The line shown once confirmed.
+    /// The words that stay once it is confirmed.
     #[prop(default)]
     pub done: Prop<SharedString>,
-    /// The look.
+    /// The look of the confirm button.
     #[prop(default)]
     pub variant: Prop<InlineConfirmVariant>,
-    /// The keys' height: 32, 40 or 48 pt.
+    /// The height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -46,13 +51,13 @@ pub struct InlineConfirmProps {
 /// What an [`InlineConfirm`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum InlineConfirmEvent {
-    /// The confirm key was pressed.
+    /// The confirm button was pressed.
     Confirm,
-    /// The cancel key was pressed.
+    /// The cancel button or Escape answered no; the button is back.
     Cancel,
 }
 
-/// Where the control stands.
+/// Where it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
     Idle,
@@ -60,61 +65,71 @@ enum Stage {
     Done,
 }
 
-/// An inline confirm: the question slides in where the key stood; once confirmed a check stamps in beside the done line.
+/// What takes a place comes in from its right; the keyboard focus goes to the cancel button and back.
 #[component]
 pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -> impl IntoElement {
-    let danger = move || props.variant.get() == InlineConfirmVariant::Danger;
     let stage = signal(Stage::Idle);
-    view().self_start().child(dynamic(move || {
-        let enter = animated_value(0.0);
-        if !reduce_motion() {
-            enter.keyframes([Keyframe::new(space::S4.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
-        match stage.get() {
-            Stage::Idle => view()
-                .bind_transform(TransformKind::TranslateX, &enter)
-                .child(button().label(props.action).variant(ButtonVariant::Outline).size(props.size).on_press(move || stage.set(Stage::Asking)))
-                .into_element(),
-            Stage::Asking => view()
-                .accessible(true)
-                .role(AccessibilityRole::Group)
-                .label(props.prompt)
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(space::S2)
-                .pl(space::S3)
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if danger() { color::primary() } else { color::foreground() })
-                .bg(color::card)
-                .bind_transform(TransformKind::TranslateX, &enter)
-                .child(typeset(text(props.prompt), text::BODY).text_color(color::foreground))
-                .child(button().label(props.cancel).variant(ButtonVariant::Ghost).size(props.size).on_press(move || {
-                    stage.set(Stage::Idle);
-                    cx.emit(InlineConfirmEvent::Cancel);
-                }))
-                .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Destructive } else { ButtonVariant::Default }).size(props.size).on_press(move || {
-                    stage.set(Stage::Done);
-                    cx.emit(InlineConfirmEvent::Confirm);
-                }))
-                .into_element(),
-            Stage::Done => {
-                let stamp = animated_value(1.0);
-                if !reduce_motion() {
-                    stamp.keyframes([Keyframe::new(1.6), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-                }
-                view()
-                    .accessible(true)
-                    .role(AccessibilityRole::Alert)
-                    .label(props.done)
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S2)
-                    .child(view().text_color(color::primary).bind_transform(TransformKind::Scale, &stamp).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
-                    .child(typeset(text(props.done), text::LABEL).text_color(color::foreground))
-                    .into_element()
+    let (action, cancel) = (element_ref(), element_ref());
+    let turn = move |next: Stage, focus: Option<ElementRef>| {
+        stage.set(next);
+        // Once the button is there.
+        after_answer(move || {
+            if let Some(button) = focus {
+                button.focus();
             }
+        });
+    };
+    let keep = move || {
+        turn(Stage::Idle, Some(action));
+        cx.emit(InlineConfirmEvent::Cancel);
+    };
+    let first = stored(true);
+    let place = move || {
+        let come = animated_value(1.0);
+        if !first.replace(false) {
+            come.set(0.0);
+            animate(&come, 1.0, motion::BASE, motion::OUT);
         }
+        view()
+            .min_h(move || height(props.size.get()))
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(space::S2)
+            .bind_opacity(&come)
+            .bind_transform(TransformKind::TranslateX, &come.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
+    };
+    let idle = move || place().child(button().element_ref(&action).label(props.action).variant(ButtonVariant::Outline).size(props.size).on_press(move || turn(Stage::Asking, Some(cancel))));
+    let asking = move || {
+        on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| keep());
+        let look = move || if props.variant.get() == InlineConfirmVariant::Destructive { ButtonVariant::Destructive } else { ButtonVariant::Default };
+        place()
+            .role(AccessibilityRole::Group)
+            .label(props.prompt)
+            .child(typeset(text(props.prompt), text::LABEL).flex_shrink(1.0).pr(space::S1).text_color(color::foreground))
+            .child(
+                view()
+                    .flex_row()
+                    .gap(space::S2)
+                    .child(button().element_ref(&cancel).label(props.cancel).variant(ButtonVariant::Outline).size(props.size).on_press(keep))
+                    .child(button().label(props.confirm).variant(look).size(props.size).on_press(move || {
+                        turn(Stage::Done, None);
+                        cx.emit(InlineConfirmEvent::Confirm);
+                    })),
+            )
+    };
+    let done = move || {
+        let pop = animated_value(0.0);
+        spring(&pop, 1.0, motion::SNAP);
+        place()
+            .role(AccessibilityRole::Status)
+            .label(props.done)
+            .child(view().text_color(color::success).bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Success).size(Size::Small)))
+            .child(typeset(text(props.done), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
+    };
+    view().self_start().max_w(relative(1.0)).child(dynamic(move || match stage.get() {
+        Stage::Idle => idle(),
+        Stage::Asking => asking(),
+        Stage::Done => done(),
     }))
 }

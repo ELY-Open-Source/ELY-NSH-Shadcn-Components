@@ -1,4 +1,4 @@
-//! 0333 Keyboard: a two-octave playable keyboard; a key sinks and lights while held, sustain keeps released notes lit, and an octave shift slides the keys in from its side (reference image 3 key strips, image 2 lamps).
+//! 0333 Keyboard: piano keys to play, two octaves wide or one where there is little room, with buttons to move an octave and to sustain.
 
 use std::time::Duration;
 
@@ -6,24 +6,28 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_min, touch_slop},
     motion::{animate, state_transition},
     styled::{
-        icon::{IconGlyph, icon},
-        piano_roll::note_name,
-        text::typeset,
+        icon::IconGlyph,
+        icon_button::icon_button,
+        look::ringed,
+        piano_roll::{SHARP, note_name, sharp},
+        qr_code::{dark, light},
+        text::{fill, typeset},
+        toggle_button::{ToggleButtonVariant, toggle_button},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`Keyboard`]; `paper` is the zero value.
+/// The look of a [`Keyboard`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum KeyboardVariant {
-    /// Bone keys with ink sharps.
+    /// Plain keys.
     #[default]
-    Paper,
-    /// Ink keys with accent light.
-    Ink,
+    Default,
+    /// Each natural key with its note's name.
+    Named,
 }
 
 /// The props of [`Keyboard`].
@@ -34,13 +38,13 @@ pub struct KeyboardProps {
     /// The octave of the lowest C, 0 to 8.
     #[prop(default = 4)]
     pub value: Prop<u32>,
-    /// The octave readout with `{n}`, the octave down and up names, and the sustain legend.
+    /// The octave readout with `{n}`, the names of the buttons an octave down and up, and the sustain button's.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<KeyboardVariant>,
-    /// The key height: 64, 96 or 128 pt.
+    /// The length of the keys: 64, 96 or 128 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -54,7 +58,7 @@ pub enum KeyboardEvent {
     /// A key came up, or sustain let it go.
     #[args(pitch)]
     NoteOff(u32),
-    /// The octave keys moved the keyboard.
+    /// The octave buttons moved the keyboard.
     #[args(octave)]
     Octave(u32),
     /// Sustain turned on or off.
@@ -62,35 +66,40 @@ pub enum KeyboardEvent {
     Sustain(bool),
 }
 
-/// Semitones across the keys.
-const SPAN: u32 = 24;
+/// Semitones in an octave.
+const OCTAVE: u32 = 12;
+
+/// The highest octave of the lowest C.
+const TOP: u32 = 8;
+
 /// Computer keys mapped to semitones from the lowest C.
 const TYPED: [&str; 13] = ["a", "w", "s", "e", "d", "f", "t", "g", "y", "h", "u", "j", "k"];
 
-fn sharp(semitone: u32) -> bool {
-    matches!(semitone % 12, 1 | 3 | 6 | 8 | 10)
+/// The natural key left of a sharp, or a natural key itself, counted from the lowest C.
+fn natural(semitone: u32) -> u32 {
+    const AT: [u32; OCTAVE as usize] = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+    semitone / OCTAVE * 7 + AT[(semitone % OCTAVE) as usize]
 }
 
-/// The white key index left of a sharp, or of a white key itself.
-fn white_index(semitone: u32) -> u32 {
-    const WHITE: [u32; 12] = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
-    semitone / 12 * 7 + WHITE[(semitone % 12) as usize]
+/// The color of a key that sounds, the same in both modes, as the keys are.
+pub(crate) fn sounding() -> AdaptiveColor {
+    let tone = color::chart_1().light;
+    AdaptiveColor { light: tone, dark: tone }
 }
 
-/// A keyboard: a press plays a key until release; with focus, the keys A to K play the lowest octave.
+/// A key sounds from press to release, or as long as sustain holds it; with the focus, the keys A to K play the lowest octave, Z and X move it.
 #[component]
 pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
-        Size::Small => space::S16.0,
-        Size::Default => space::S16.0 * 1.5,
-        Size::Large => space::S16.0 * 2.0,
+        Size::Small => space::S16,
+        Size::Default => space::S16 * 1.5,
+        Size::Large => space::S16 * 2.0,
     };
-    let ink = move || props.variant.get() == KeyboardVariant::Ink;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let octave = signal(props.value.get_untracked().min(8));
-    effect(move || octave.set(props.value.get().min(8)));
+    let octave = signal(props.value.get_untracked().min(TOP));
+    effect(move || octave.set(props.value.get().min(TOP)));
     let (held, sustained, sustain, wide) = (signal(Vec::<u32>::new()), signal(Vec::<u32>::new()), signal(false), signal(0.0f32));
-    let base = move || (octave.get() + 1) * 12;
+    let base = move || (octave.get() + 1) * OCTAVE;
     let down = move |pitch: u32| {
         held.update(|h| h.push(pitch));
         sustained.update(|s| s.retain(|&p| p != pitch));
@@ -104,8 +113,7 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
             cx.emit(KeyboardEvent::NoteOff(pitch));
         }
     };
-    let pedal = move || {
-        let on = !sustain.get_untracked();
+    let pedal = move |on: bool| {
         sustain.set(on);
         if !on {
             for pitch in sustained.get_untracked() {
@@ -117,7 +125,7 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
     };
     let slide = animated_value(0.0);
     let shift = move |by: i32| {
-        let to = (octave.get_untracked() as i32 + by).clamp(0, 8) as u32;
+        let to = (octave.get_untracked() as i32 + by).clamp(0, TOP as i32) as u32;
         if to == octave.get_untracked() {
             return;
         }
@@ -135,23 +143,31 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
         for (semitone, key) in TYPED.iter().enumerate() {
-            on_key_with(key, keys.clone(), move |_| {
+            on_key_with(key, keys, move |_| {
                 let pitch = untracked(base) + semitone as u32;
                 down(pitch);
                 set_timeout(Duration::from_millis(motion::SLOW as u64), move || up(pitch));
             });
         }
-        on_key_with("z", keys.clone(), move |_| shift(-1));
-        on_key_with("x", keys.clone(), move |_| shift(1));
+        on_key_with("z", keys, move |_| shift(-1));
+        on_key_with("x", keys, move |_| shift(1));
     });
-    let whites = (0..SPAN).filter(|&s| !sharp(s)).count() as f32 + 1.0;
+    // The naturals of two octaves up to the C above them, if each is as wide as a finger; else those of one.
+    let naturals = |span: u32| (natural(span) + 1) as f32;
+    let span = computed(move || if wide.get() < touch_min().0 * naturals(OCTAVE * 2) { OCTAVE } else { OCTAVE * 2 });
     let key = move |semitone: u32| {
         let pitch = move || base() + semitone;
         let lit = move || held.with(|h| h.contains(&pitch())) || sustained.with(|s| s.contains(&pitch()));
         let sink = animated_value(0.0);
         effect(move || animate(&sink, if lit() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
         let black = sharp(semitone);
-        let unit = move || wide.get() / whites;
+        let unit = move || wide.get() / naturals(span.get());
+        let across = move || if black { unit() * SHARP } else { unit() - stroke::BORDER.0 };
+        let along = move || if black { (tall().0 * SHARP).max(touch_min().0) } else { tall().0 };
+        let label = move || {
+            let on = !black && props.variant.get() == KeyboardVariant::Named;
+            on.then(|| typeset(text(move || SharedString::from(note_name(pitch()))).number_of_lines(1), text::CAPTION).absolute().left(space::S0).right(space::S0).bottom(space::S2).text_center().text_color(move || if lit() { light() } else { dark() }))
+        };
         view()
             .role(AccessibilityRole::Button)
             .accessible(true)
@@ -166,20 +182,20 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
                     set_timeout(Duration::from_millis(motion::SLOW as u64), move || up(at));
                 }
             })
+            .hit_slop(move || touch_slop(nsh_core::Size::new(px(across().floor()), px(along().floor()))))
             .absolute()
             .top(space::S0)
-            .left(move || px(if black { (white_index(semitone) as f32 + 1.0) * unit() - unit() * 0.3 } else { white_index(semitone) as f32 * unit() }))
-            .w(move || px(if black { unit() * 0.6 } else { unit() - stroke::BORDER.0 }))
-            .h(move || px(if black { tall() * 0.6 } else { tall() }))
+            .left(move || px((natural(semitone) as f32 + if black { 1.0 - SHARP / 2.0 } else { 0.0 }) * unit()))
+            .w(move || px(across()))
+            .h(move || px(along()))
             .z_index(if black { 1 } else { 0 })
             .overflow_hidden()
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(move || if black { color::foreground() } else if ink() { color::card() } else { color::card() })
-            .bind_transform(TransformKind::TranslateY, &sink.interpolate(&[0.0, 1.0], &[0.0, stroke::BORDER.0]))
-            .child(view().absolute().inset(space::S0).bg(move || if ink() { color::primary() } else { color::primary() }).bind_opacity(&sink))
-            .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(space::S1).bg(move || if black { color::muted_foreground() } else { color::border() }).bind_opacity(&sink.interpolate(&[0.0, 1.0], &[1.0, 0.0])))
+            .rounded_b(if black { radius::CHECK } else { radius::SM })
+            .bg(if black { dark } else { light })
+            .when(black, |v| v.shadow(shadow::MD))
+            .bind_transform(TransformKind::TranslateY, &sink.interpolate(&[0.0, 1.0], &[0.0, stroke::LINE.0]))
+            .child(view().absolute().inset(space::S0).bg(sounding).bind_opacity(&sink))
+            .child(dynamic(label))
     };
     let bed = move || {
         view()
@@ -187,69 +203,33 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
             .inset(space::S0)
             .bind_transform(TransformKind::TranslateX, &slide.interpolate(&[-1.0, 1.0], &[-space::S8.0, space::S8.0]))
             .bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0]))
-            .children((0..=SPAN).map(key))
+            .children((0..=span.get()).map(key))
             .into_element()
     };
-    let shift_key = move |by: i32, glyph: IconGlyph| {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(word(if by < 0 { 1 } else { 2 })))
-            .on_press(move || shift(by))
-            .items_center()
-            .justify_center()
-            .size(touch_height(size::CONTROL_SMALL))
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .text_color(color::foreground)
-            .child(icon().glyph(glyph).size(Size::Small))
+    let mover = move |by: i32, glyph: IconGlyph| {
+        let end = if by < 0 { 0 } else { TOP };
+        icon_button().glyph(glyph).label(move || word(if by < 0 { 1 } else { 2 })).size(Size::Small).disabled(move || octave.get() == end).on_press(move || shift(by))
     };
-    let hold = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(word(3)))
-        .selected(sustain)
-        .on_press(pedal)
-        .flex_row()
-        .items_center()
-        .gap(space::S1)
-        .px(space::S2)
-        .h(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if sustain.get() { color::success() } else { color::muted() }))
-        .child(typeset(text(move || word(3)), text::CAPTION).text_color(color::foreground));
-    view()
+    let readout = typeset(text(move || fill(&word(0), &[("n", &octave.get().to_string())])).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground);
+    let hold = toggle_button().label(move || word(3)).pressed(move || sustain.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| pedal(*on));
+    let head = view().flex_row().items_center().gap(space::S3).child(mover(-1, IconGlyph::Minus)).child(readout).child(mover(1, IconGlyph::Plus)).child(view().flex_1()).child(hold);
+    let keys = state_transition(view())
+        .role(AccessibilityRole::Group)
+        .focusable(true)
+        .label(props.label)
+        .on_focus(move || focused.set(true))
+        .on_blur(move || focused.set(false))
+        .relative()
         .w_full()
-        .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(shift_key(-1, IconGlyph::Minus))
-                .child(typeset(text(move || word(0).replace("{n}", &octave.get().to_string())), text::LABEL).text_color(color::foreground))
-                .child(shift_key(1, IconGlyph::Plus))
-                .child(view().flex_1())
-                .child(hold),
-        )
-        .child(
-            state_transition(view())
-                .role(AccessibilityRole::Group)
-                .focusable(true)
-                .label(props.label)
-                .on_focus(move || focused.set(true))
-                .on_blur(move || focused.set(false))
-                .relative()
-                .w_full()
-                .h(move || px(tall()))
-                .overflow_hidden()
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(color::foreground)
-                .focus_visible(|s| s.border_color(color::ring))
-                .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-                .child(dynamic(bed)),
-        )
+        .h(move || tall() + stroke::BORDER * 2.0)
+        .overflow_hidden()
+        .rounded(radius::LG)
+        .border(stroke::BORDER)
+        .border_color(color::border)
+        .bg(color::border)
+        .shadow(shadow::XS)
+        .focus_visible(ringed)
+        .on_layout(move |b: &Bounds<Points>| wide.set((b.size.width - stroke::BORDER).0))
+        .child(dynamic(bed));
+    view().w_full().gap(space::S3).child(head).child(keys)
 }

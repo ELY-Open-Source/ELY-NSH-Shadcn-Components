@@ -6,14 +6,18 @@ import { Section } from "../section";
 const c = copy.colorpicker;
 const LABELS = [c.hex, c.rgb, c.hsl, c.alpha, c.eyedropper_a11y, c.swatches_a11y, c.contrast, c.contrast_pass, c.contrast_fail];
 
-/** 0260 ColorPicker: the sample swells as a drag ends; the contrast badge reads the color against the card. */
+/** 0260 ColorPicker: drag, type or take a swatch; the badge says whether text in the color reads on a card. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <ColorPicker label={c.label} value="#E8501F" labels={LABELS} />
-          <ColorPicker label={c.label} value="#1F6FE8" labels={LABELS} variant="compact" />
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <View class="w-full max-w-xs">
+          <ColorPicker label={c.label} value="#2563eb" labels={LABELS} />
+        </View>
+      </Section>
+      <Section title={copy.looks.compact}>
+        <View class="w-full max-w-xs">
+          <ColorPicker label={c.label} value="#f59e0b" labels={LABELS} variant="compact" />
         </View>
       </Section>
     </View>

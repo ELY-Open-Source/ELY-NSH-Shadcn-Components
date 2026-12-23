@@ -1,4 +1,4 @@
-//! 0126 ValidationSummary: an alert counts the errors; a press on one reports its index.
+//! 0126 ValidationSummary: an alert counts the errors; a press on one reports its index, also when two read the same; without errors nothing shows.
 
 use ely_nsh_shadcn::validation_summary;
 use nsh_core::prelude::*;
@@ -29,4 +29,24 @@ fn counts_and_jumps() {
     app.press("label:go to rate").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("went:1"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Same() -> impl IntoElement {
+    let (went, errors) = (signal(-1_i64), signal(vec![SharedString::from("is required"), "is required".into()]));
+    view()
+        .child(validation_summary().heading("{n} errors").items(errors).fields(vec!["serial".into()]).label("summary").jump("go to {field}").on_jump(move |i: &u32| went.set(*i as i64)))
+        .child(text("fix").on_press(move || errors.set(vec![])).p(px(16.0)))
+        .child(text(move || format!("went:{}", went.get())))
+}
+
+#[test]
+fn equal_errors_stay_apart_and_none_shows_nothing() {
+    let (mut app, _) = start::<Same>();
+    app.press("label:go to is required").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("went:1"), "{:?}", app.screen().texts());
+    app.press("text:fix").unwrap();
+    assert!(app.settle());
+    assert!(!app.screen().matches("role:alert").unwrap(), "{:?}", app.screen().texts());
 }

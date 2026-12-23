@@ -1,26 +1,27 @@
-//! 0336 TempoTap: a large tap pad; each tap sends a ring out from the pad, four lamps count the run, and once a tempo is set the pad's edge pulses on the beat (reference image 3 pads, image 2 lamps).
+//! 0336 TempoTap: a pad to tap in time, a ring running out of it with each tap, the tempo of the taps under it.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
     motion::{animate, state_transition},
     styled::{
-        icon::{IconGlyph, icon},
-        text::typeset,
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        look::{raised, ringed},
+        text::{fill, typeset},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`TempoTap`]; `rubber` is the zero value.
+/// The look of a [`TempoTap`]; `outline` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TempoTapVariant {
-    /// A bone pad with ink rings.
+    /// A pad with a border.
     #[default]
-    Rubber,
-    /// An ink pad with accent rings.
-    Ink,
+    Outline,
+    /// A pad filled in the primary color.
+    Primary,
 }
 
 /// The props of [`TempoTap`].
@@ -31,13 +32,13 @@ pub struct TempoTapProps {
     /// The tempo in beats per minute; 0 shows the hint.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The pad legend, the readout with `{value}`, the hint and the reset key's name.
+    /// The word on the pad, the readout with `{value}`, the hint and the reset button's name.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<TempoTapVariant>,
-    /// The pad side: 128, 160 or 224 pt.
+    /// The side of the pad: 128, 160 or 224 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -48,26 +49,35 @@ pub enum TempoTapEvent {
     /// Taps set a new tempo.
     #[args(bpm)]
     Change(f32),
-    /// The reset key cleared the tempo.
+    /// The reset button cleared the tempo.
     Reset,
 }
 
 /// Taps averaged into a tempo.
 const TAPS: usize = 4;
+
 /// A gap longer than this in seconds starts a new run.
 const GAP: f32 = 2.0;
-/// Rings in flight at once.
+
+/// Rings on their way at once.
 const RINGS: usize = 3;
 
-/// A tap tempo pad: touch-down, Enter or Space taps; the reset key clears.
+/// The side of a ring as a share of the pad's, and how much of that it starts and ends at.
+const RING: f32 = 0.5;
+const REACH: [f32; 2] = [0.4, 2.8];
+
+/// How far a tap presses the pad in.
+const PRESSED: f32 = 0.98;
+
+/// A touch, Enter or Space taps; once there is a tempo, the edge of the pad pulses with it.
 #[component]
 pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElement {
     let side = move || match props.size.get() {
-        Size::Small => space::S16.0 * 2.0,
-        Size::Default => space::S16.0 * 2.5,
-        Size::Large => space::S16.0 * 3.5,
+        Size::Small => space::S16 * 2.0,
+        Size::Default => space::S16 * 2.5,
+        Size::Large => space::S16 * 3.5,
     };
-    let ink = move || props.variant.get() == TempoTapVariant::Ink;
+    let filled = move || props.variant.get() == TempoTapVariant::Primary;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let bpm = signal(props.value.get_untracked());
     effect(move || bpm.set(props.value.get()));
@@ -110,21 +120,10 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         }
         pulse.keyframes([Keyframe::new(1.0), Keyframe::at(0.3, 0.0), Keyframe::new(0.0)], KeyframeTiming::new(60000.0 / tempo).easing(motion::LINEAR).infinite());
     });
-    let shown = move || if bpm.get() > 0.0 { SharedString::from(word(1).replace("{value}", &format!("{:.1}", bpm.get()))) } else { word(2) };
-    let line = move || if ink() { color::primary() } else { color::foreground() };
-    let grain = canvas(move || {
-        let (s, dot) = (side(), if ink() { color::border() } else { color::border() });
-        let mut p = Painter::new().fill_color(nsh_core::prelude::color(dot));
-        let n = (s / space::S3.0) as u32;
-        for row in 1..n {
-            for col in 1..n {
-                p = p.fill_rect(col as f32 * space::S3.0, row as f32 * space::S3.0, stroke::BORDER.0, stroke::BORDER.0);
-            }
-        }
-        p
-    })
-    .absolute()
-    .inset(space::S0);
+    let set = move || bpm.get() > 0.0;
+    let shown = move || if set() { fill(&word(1), &[("value", &format!("{:.1}", bpm.get()))]) } else { word(2) };
+    let tone = move || if filled() { color::primary_foreground() } else { color::primary() };
+    let count = move |i: usize| view().size(space::S1_5).rounded(radius::FULL).bg(move || tone().opacity(if taps.with(Vec::len) > i { 1.0 } else { opacity::REST }));
     let pad = state_transition(view())
         .role(AccessibilityRole::Button)
         .focusable(true)
@@ -138,53 +137,46 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         .relative()
         .items_center()
         .justify_center()
-        .size(move || touch_height(px(side())))
-        .rounded(radius::MD)
+        .gap(space::S2)
+        .size(side)
+        .overflow_hidden()
+        .rounded(radius::XL)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if ink() { color::card() } else { color::card() })
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .bind_transform(TransformKind::Scale, &squash.interpolate(&[0.0, 1.0], &[1.0, 0.97]))
-        .child(grain)
+        .border_color(move || if filled() { color::primary() } else { color::input() })
+        .bg(move || if filled() { color::primary() } else { raised() })
+        .shadow(shadow::XS)
+        .cursor(Cursor::Pointer)
+        .hover(move |s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+        .focus_visible(ringed)
+        .bind_transform(TransformKind::Scale, &squash.interpolate(&[0.0, 1.0], &[1.0, PRESSED]))
         .children(rings.map(|ring| {
             view()
                 .absolute()
-                .size(move || px(side() * 0.5))
+                .size(move || side() * RING)
                 .rounded(radius::FULL)
                 .border(stroke::BORDER)
-                .border_color(line)
-                .bind_opacity(&ring.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
-                .bind_transform(TransformKind::Scale, &ring.interpolate(&[0.0, 1.0], &[0.4, 1.9]))
+                .border_color(tone)
+                .bind_opacity(&ring.interpolate(&[0.0, 1.0], &[opacity::DISABLED, 0.0]))
+                .bind_transform(TransformKind::Scale, &ring.interpolate(&[0.0, 1.0], &REACH))
         }))
-        .child(view().absolute().inset(space::S0).rounded(radius::MD).border(stroke::BORDER).border_color(color::primary).bind_opacity(&pulse))
-        .child(typeset(text(move || word(0)), text::H3).text_color(line));
-    let reset = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(word(3)))
+        .child(view().absolute().inset(space::S0).rounded(radius::XL).border(stroke::LINE).border_color(tone).bind_opacity(&pulse))
+        .child(typeset(text(move || word(0)), text::H3).text_color(tone))
+        .child(view().flex_row().gap(space::S1_5).children((0..TAPS).map(count)));
+    let reset = icon_button()
+        .glyph(IconGlyph::TurnBack)
+        .label(move || word(3))
+        .variant(IconButtonVariant::Ghost)
+        .size(Size::Small)
+        .disabled(move || !set() && taps.with(Vec::is_empty))
         .on_press(move || {
             taps.set(Vec::new());
             bpm.set(0.0);
             cx.emit(TempoTapEvent::Reset);
-        })
-        .items_center()
-        .justify_center()
-        .size(touch_height(size::CONTROL_SMALL))
-        .rounded(radius::SM)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .text_color(color::foreground)
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(icon().glyph(IconGlyph::Undo).size(Size::Small));
-    view()
-        .self_start()
-        .gap(space::S2)
-        .child(pad)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(view().flex_row().gap(space::S1).children((0..TAPS).map(move |i| view().size(space::S2).rounded(radius::FULL).bg(move || if taps.with(Vec::len) > i { color::success() } else { color::muted() }))))
-                .child(typeset(text(shown), text::LABEL).flex_1().text_color(move || if bpm.get() > 0.0 { color::foreground() } else { color::muted_foreground() }))
-                .child(reset),
-        )
+        });
+    let readout = typeset(text(shown), text::BODY)
+        .flex_1()
+        .tabular_nums()
+        .text_color(move || if set() { color::foreground() } else { color::muted_foreground() })
+        .style_when(set, |s| s.font_weight(FontWeight(text::LABEL.weight)));
+    view().self_start().gap(space::S2).child(pad).child(view().w(side).flex_row().items_center().gap(space::S2).child(readout).child(reset))
 }

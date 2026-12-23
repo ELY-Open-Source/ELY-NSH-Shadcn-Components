@@ -66,7 +66,7 @@ pub(crate) fn popup(style: StyleRefinement) -> StyleRefinement {
     entering(style)
         .origin_top()
         .p(space::S1)
-        .rounded(radius::LG)
+        .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(color::border)
         .bg(color::popover)
@@ -139,3 +139,8 @@ pub(crate) fn turn(element: View, open: Signal<bool>) -> View {
 
 /// Half a turn, in degrees.
 const HALF_TURN: f32 = 180.0;
+
+/// `control` while `name` says something: a control without a name is not there.
+pub(crate) fn named<E: IntoElement>(name: impl Fn() -> SharedString + 'static, control: impl Fn() -> E + 'static) -> AnyElement {
+    when(move || !name().is_empty(), control).into_element()
+}

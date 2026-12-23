@@ -1,22 +1,28 @@
-//! 0234 Playlist: the queue under its count and total length; the current track is ruled vermilion with level bars that bounce while it plays (reference image 5 log rows, image 2 LED rows).
+//! 0234 Playlist: a queue of tracks with their lengths, the current one marked by bars that move while it plays.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{AccessibilityCurrent, TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
+    Size,
     adaptive::touch_height,
     motion::state_transition,
-    styled::{scrubber::clock, text::typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    styled::{
+        icon::{IconGlyph, icon},
+        look::ringed,
+        scrubber::clock,
+        text::typeset,
+    },
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
-/// The look of a [`Playlist`]; `ruled` is the zero value.
+/// The look of a [`Playlist`]; `list` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PlaylistVariant {
-    /// Rows under hairlines.
+    /// Rows, the current one shaded.
     #[default]
-    Ruled,
-    /// Each track a bordered block.
-    Blocks,
+    List,
+    /// Each track a bordered card.
+    Card,
 }
 
 /// The props of [`Playlist`].
@@ -24,22 +30,22 @@ pub enum PlaylistVariant {
 pub struct PlaylistProps {
     /// What screen readers call the list.
     pub label: Prop<SharedString>,
-    /// The tracks.
+    /// The tracks' titles, in order.
     #[prop(default)]
     pub tracks: Prop<Vec<SharedString>>,
-    /// Each track's length as minutes:seconds.
+    /// Each track's length as `m:ss` or `h:mm:ss`, in the same order.
     #[prop(default)]
     pub durations: Prop<Vec<SharedString>>,
-    /// The current track.
+    /// The index of the current track; the list keeps the one chosen until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
     /// The current track plays.
     #[prop(default)]
     pub playing: Prop<bool>,
-    /// The count over the list: `{n}` is the number of tracks.
+    /// The heading, across from the length of all tracks: `{n}` is their number.
     #[prop(default)]
     pub count: Prop<SharedString>,
-    /// What screen readers add after the current track.
+    /// What screen readers say after the title of the current track.
     #[prop(default)]
     pub current_label: Prop<SharedString>,
     /// The look.
@@ -50,79 +56,86 @@ pub struct PlaylistProps {
 /// What a [`Playlist`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PlaylistEvent {
-    /// A track was chosen.
+    /// A track was chosen: its index.
     #[args(index)]
     Select(u32),
 }
 
-/// Level bars beside the current track.
-const BARS: usize = 3;
+/// How high the bars of the current track stand while it is paused, and what they go through while it plays.
+const REST: [f32; 3] = [0.5, 0.9, 0.7];
+const BEAT: [f32; 4] = [0.3, 1.0, 0.5, 0.3];
 
-/// `m:ss` or `mm:ss` as seconds; anything else counts 0.
+/// `h:mm:ss`, `m:ss` or `ss` as seconds; what is not a number counts as 0.
 fn seconds(length: &str) -> f64 {
-    let mut parts = length.split(':').rev();
-    let s = parts.next().and_then(|p| p.trim().parse::<f64>().ok()).unwrap_or(0.0);
-    let m = parts.next().and_then(|p| p.trim().parse::<f64>().ok()).unwrap_or(0.0);
-    let h = parts.next().and_then(|p| p.trim().parse::<f64>().ok()).unwrap_or(0.0);
-    h * 3600.0 + m * 60.0 + s
+    length.split(':').fold(0.0, |sum, part| sum * 60.0 + part.trim().parse::<f64>().unwrap_or(0.0))
 }
 
-/// Rows a press or Enter chooses; the bars bounce only while the current track plays and motion is on.
+/// The bars beside the current track.
+fn bars(playing: Prop<bool>) -> View {
+    let bar = move |(i, rest): (usize, f32)| {
+        let high = animated_value(rest);
+        effect(move || {
+            if playing.get() && !reduce_motion() {
+                high.keyframes(BEAT.map(Keyframe::new), KeyframeTiming::new(motion::EMPHASIS + motion::FAST * i as f32).infinite());
+            } else {
+                high.set(rest);
+            }
+        });
+        view().w(stroke::LINE).h_full().rounded(radius::FULL).bg(color::primary).origin_bottom().bind_transform(TransformKind::ScaleY, &high)
+    };
+    view().flex_row().gap(stroke::LINE).h(space::S3).children(REST.into_iter().enumerate().map(bar))
+}
+
+/// A press, Return or Space chooses a track.
 #[component]
 pub fn Playlist(props: PlaylistProps, cx: Scope<PlaylistEvent>) -> impl IntoElement {
-    let chosen = signal(props.value.get_untracked());
-    effect(move || chosen.set(props.value.get()));
-    let blocks = move || props.variant.get() == PlaylistVariant::Blocks;
-    let total = move || props.durations.with(|d| d.iter().map(|t| seconds(t)).sum::<f64>());
+    let chosen = linked_signal(move || props.value.get() as usize);
+    let card = move || props.variant.get() == PlaylistVariant::Card;
+    let count = computed(move || props.tracks.with(Vec::len));
+    let total = move || props.durations.with(|d| d.iter().take(count.get()).map(|t| seconds(t)).sum::<f64>());
     let head = view()
         .flex_row()
         .justify_between()
-        .items_end()
-        .pb(space::S2)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(typeset(text(move || SharedString::from(props.count.with(|c| c.replace("{n}", &props.tracks.with(Vec::len).to_string())))), text::LABEL).text_color(color::foreground))
-        .child(typeset(text(move || SharedString::from(clock(total()))), text::LABEL).text_color(color::muted_foreground));
-    let levels = move || {
-        view().flex_row().items_end().gap(stroke::BORDER).h(space::S3).children((0..BARS).map(|b| {
-            let bounce = animated_value(0.5);
-            effect(move || {
-                if props.playing.get() && !reduce_motion() {
-                    bounce.keyframes([Keyframe::new(0.3), Keyframe::new(1.0), Keyframe::new(0.5), Keyframe::new(0.3)], KeyframeTiming::new(motion::EMPHASIS + motion::FAST * b as f32).infinite());
-                } else {
-                    bounce.set(0.5);
-                }
-            });
-            view().w(stroke::BORDER).h_full().bg(color::primary).origin_bottom().bind_transform(TransformKind::ScaleY, &bounce)
-        }).collect::<Vec<_>>())
+        .gap(space::S4)
+        .px(move || if card() { space::S0 } else { space::S3 })
+        .child(typeset(text(move || SharedString::from(props.count.with(|c| c.replace("{n}", &count.get().to_string())))).number_of_lines(1), text::LABEL).text_color(color::foreground))
+        .child(typeset(text(move || SharedString::from(clock(total()))).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
+    let row = move |i: usize| {
+        let here = move || chosen.get() == i;
+        let title = move || props.tracks.with(|t| t.get(i).cloned().unwrap_or_default());
+        let length = move || props.durations.with(|d| d.get(i).cloned().unwrap_or_default());
+        let lead = dynamic(move || {
+            if here() {
+                return bars(props.playing).into_element();
+            }
+            // Under a pointer the number gives way to what a press does.
+            let number = typeset(text((i + 1).to_string()), text::BODY).tabular_nums().text_color(color::muted_foreground).group_hover(|s| s.opacity(0.0));
+            let glyph = view().absolute().inset(space::S0).items_center().justify_center().opacity(0.0).group_hover(|s| s.opacity(1.0)).child(icon().glyph(IconGlyph::Play).size(Size::Small));
+            view().relative().w_full().items_center().child(number).child(glyph).into_element()
+        });
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(if here() { SharedString::from(format!("{}, {}", title(), props.current_label.get())) } else { title() }))
+            .accessibility_state(move || AccessibilityState { current: here().then_some(AccessibilityCurrent::True), ..AccessibilityState::default() })
+            .on_press(move || {
+                chosen.set(i);
+                cx.emit(PlaylistEvent::Select(i as u32));
+            })
+            .group()
+            .min_h(touch_height(size::CONTROL_LARGE))
+            .flex_row()
+            .items_center()
+            .gap(space::S3)
+            .px(space::S3)
+            .rounded(move || if card() { radius::LG } else { radius::MD })
+            .bg(move || if here() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .style_when(card, move |s| s.min_h(size::HEADER).px(space::S4).border(stroke::BORDER).border_color(move || if here() { color::primary() } else { color::border() }))
+            .hover(|s| s.bg(color::accent))
+            .focus_visible(ringed)
+            .child(view().w(space::S4).items_center().child(lead))
+            .child(typeset(text(title).number_of_lines(1), text::BODY).flex_1().text_color(color::foreground).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))))
+            .child(typeset(text(length).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
+        state_transition(button)
     };
-    let rows = dynamic(move || {
-        view().gap(move || if blocks() { space::S1 } else { space::S0 }).children((0..props.tracks.with(Vec::len)).map(move |i| {
-            let here = move || chosen.get() as usize == i;
-            let track = move || props.tracks.with(|t| t.get(i).cloned().unwrap_or_default());
-            state_transition(nsh_base::button())
-                .accessibility_label(move || Some(if here() { SharedString::from(format!("{}, {}", track(), props.current_label.get())) } else { track() }))
-                .on_press(move || {
-                    chosen.set(i as u32);
-                    cx.emit(PlaylistEvent::Select(i as u32));
-                })
-                .min_h(touch_height(space::S10))
-                .flex_row()
-                .items_center()
-                .gap(space::S3)
-                .px(space::S2)
-                .rounded(move || if blocks() { radius::MD } else { radius::NONE })
-                .border(move || if blocks() { stroke::BORDER } else { space::S0 })
-                .border_b(stroke::BORDER)
-                .border_l(move || if here() { stroke::BORDER * 2.0 } else if blocks() { stroke::BORDER } else { space::S0 })
-                .border_color(move || if here() { color::primary() } else { color::border() })
-                .bg(move || if here() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.border_color(color::ring))
-                .child(view().w(space::S3).items_center().child(dynamic(move || if here() { levels().into_element() } else { view().size(space::S2).border(stroke::BORDER).border_color(color::muted_foreground).into_element() })))
-                .child(typeset(text(track()), text::LABEL).flex_1().number_of_lines(1).text_color(move || if here() { color::foreground() } else { color::card_foreground() }))
-                .child(typeset(text(props.durations.with(|d| d.get(i).cloned().unwrap_or_default())), text::LABEL).text_color(color::muted_foreground))
-        }).collect::<Vec<_>>())
-    });
-    view().accessible(true).role(AccessibilityRole::List).label(props.label).gap(space::S1).child(head).child(rows)
+    let rows = dynamic(move || view().role(AccessibilityRole::List).label(props.label).gap(move || if card() { space::S2 } else { space::S0_5 }).children((0..count.get()).map(row)));
+    view().w_full().gap(space::S3).child(head).child(rows)
 }

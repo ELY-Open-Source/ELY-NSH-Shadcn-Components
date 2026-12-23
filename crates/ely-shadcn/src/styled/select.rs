@@ -74,7 +74,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
         let value = chosen.get();
         props.items.with(|items| items.iter().find(|i| Some(&i.value) == value.as_ref()).map(|i| i.title.clone()))
     });
-    let cleanable = move || variant.get() != SelectVariant::Native && !props.clear.with(|c| c.is_empty());
+    let cleanable = move || variant.get() != SelectVariant::Native && !props.disabled.get() && !props.clear.with(|c| c.is_empty());
     let list = dynamic(move || {
         let at = size.get();
         let ghost = variant.get() == SelectVariant::Ghost;

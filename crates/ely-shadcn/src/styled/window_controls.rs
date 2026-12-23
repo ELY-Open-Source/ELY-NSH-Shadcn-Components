@@ -1,4 +1,4 @@
-//! 0284 WindowControls: minimize, maximize or restore, and close for a window that draws its own title bar (reference image 4 transport keys, image 7 hazard red).
+//! 0284 WindowControls: minimize, maximize or restore, and close for a window that draws its own title bar, in the order and shape of its platform.
 
 use nsh_core::{
     TransformKind,
@@ -8,32 +8,34 @@ use nsh_core::{
 };
 
 use crate::{
-    IconGlyph, Size, icon,
-    adaptive::{touch_height, touch_slop},
+    IconGlyph, Size,
+    adaptive::touch_height,
+    icon,
     motion::{animate, state_transition},
-    tokens::{color, motion, radius, size, space, stroke},
+    styled::{data_table::ringed_inside, look::ringed},
+    tokens::{color, motion, radius, size, space},
 };
 
-/// The look of a [`WindowControls`]; `caption` is the zero value.
+/// The look of a [`WindowControls`]; `windows` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum WindowControlsVariant {
-    /// Flat keys as tall as the bar at its right edge; close fills red under the pointer.
+    /// Windows' buttons: minimize, maximize, close, as tall as the bar they end; close fills red under a pointer.
     #[default]
-    Caption,
-    /// Three square lamps whose glyphs come up when the pointer reaches the group.
-    Lamps,
+    Windows,
+    /// The Mac's round lights: close, minimize, maximize, their glyphs coming up with the pointer.
+    Mac,
 }
 
 /// The props of [`WindowControls`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct WindowControlsProps {
-    /// What screen readers call the keys: minimize, maximize, restore, close.
+    /// What screen readers call the buttons: minimize, maximize, restore, close.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<WindowControlsVariant>,
-    /// The key height: 32, 24 or 40 pt.
+    /// The least height of a button, 40, 32 or 48 pt; the lights are 12, 10 or 14 pt wide.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -50,72 +52,108 @@ pub enum WindowControlsEvent {
     Close,
 }
 
-/// Window keys: on the desktops the system hit-tests them as its own buttons (snap layouts over maximize on Windows); the maximize glyph turns into restore with the window's mode.
+/// How much smaller a glyph is in a light.
+const GLYPH: f32 = 0.5;
+
+/// The height of a button and the side of a light at `size`.
+fn metrics(size: Size) -> (Points, Points) {
+    match size {
+        Size::Small => (size::CONTROL_SMALL, space::S2_5),
+        Size::Default => (size::CONTROL_LARGE, space::S3),
+        Size::Large => (size::HEADER, space::S3 + space::S0_5),
+    }
+}
+
+/// The color of the light of `control`, one in light and dark, as the Mac's are.
+fn light(control: WindowControl) -> AdaptiveColor {
+    let tone = match control {
+        WindowControl::Close => color::destructive(),
+        WindowControl::Minimize => color::warning(),
+        _ => color::success(),
+    };
+    AdaptiveColor { light: tone.dark, dark: tone.dark }
+}
+
+/// The color of a glyph on a light.
+fn glyph_tone() -> AdaptiveColor {
+    AdaptiveColor { light: color::foreground().light, dark: color::background().dark }
+}
+
+/// On the desktops the system takes the buttons for its own, with the snap layouts over maximize on Windows; the maximize glyph turns into restore with the window.
 #[component]
 pub fn WindowControls(props: WindowControlsProps, cx: Scope<WindowControlsEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let lamps = move || props.variant.get() == WindowControlsVariant::Lamps;
     let window = current_window();
-    let maxed = signal(false);
+    let (maxed, focused) = (signal(false), signal(true));
     effect(move || {
         if let Some(state) = window.state() {
             maxed.set(state.mode != WindowMode::Normal);
+            focused.set(state.focused);
         }
     });
-    let reach = animated_value(0.0);
-    let height = move || match props.size.get() {
-        Size::Small => size::CONTROL_SMALL,
-        Size::Default => size::CONTROL,
-        Size::Large => size::CONTROL_LARGE,
+    // Without a pointer to bring them up, the glyphs of the lights always show.
+    let reach = animated_value(if is_desktop() { 0.0 } else { 1.0 });
+    let glyph = move |control: WindowControl| match control {
+        WindowControl::Minimize => IconGlyph::Minus,
+        WindowControl::Close => IconGlyph::Close,
+        _ if maxed.get() => IconGlyph::Restore,
+        _ => IconGlyph::Maximize,
     };
-    let key = move |control: WindowControl, glyph: Box<dyn Fn() -> IconGlyph>, name: Box<dyn Fn() -> SharedString>, press: Box<dyn Fn()>| {
+    let name = move |control: WindowControl| match control {
+        WindowControl::Minimize => word(0),
+        WindowControl::Close => word(3),
+        _ => word(if maxed.get() { 2 } else { 1 }),
+    };
+    let press = move |control: WindowControl| match control {
+        WindowControl::Minimize => cx.emit(WindowControlsEvent::Minimize),
+        WindowControl::Close => cx.emit(WindowControlsEvent::Close),
+        _ => {
+            maxed.update(|m| *m = !*m);
+            cx.emit(WindowControlsEvent::Maximize(maxed.get_untracked()));
+        }
+    };
+    let button = move |control: WindowControl| {
+        let button = nsh_base::button().accessibility_label(move || Some(name(control))).on_press(move || press(control)).items_center().justify_center();
+        state_transition(button)
+    };
+    let native = move |control: WindowControl| view().window_control(control).size_full().items_center().justify_center();
+    let caption = move |control: WindowControl| {
         let close = control == WindowControl::Close;
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(name()))
-            .on_press(move || press())
-            .items_center()
-            .justify_center()
-            .text_color(color::foreground)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .hit_slop(move || touch_slop(nsh_core::Size::new(space::S4, space::S4)))
-            .h(move || if lamps() { space::S4 } else { touch_height(height()) })
-            .w(move || if lamps() { space::S4 } else { height() * 1.5 })
-            .hover(move |h| if close { h.bg(color::primary()).text_color(color::primary_foreground()) } else { h.bg(color::muted()) })
-            .style_when(lamps, move |s| {
-                s.rounded(radius::SM)
-                    .border(stroke::BORDER)
-                    .border_color(if close { color::primary() } else { color::foreground() })
-                    .bg(if close { color::primary() } else { color::card() })
-                    .text_color(if close { color::primary_foreground() } else { color::foreground() })
-            })
-            .child(view().window_control(control).size_full().items_center().justify_center().child(dynamic(move || {
-                if lamps() {
-                    view().bind_opacity(&reach).bind_transform(TransformKind::Scale, &reach).child(icon().glyph(glyph()).size(Size::Small)).into_element()
-                } else {
-                    icon().glyph(glyph()).size(Size::Small).into_element()
-                }
-            })))
+        button(control)
+            .min_h(move || touch_height(metrics(props.size.get()).0))
+            .w(size::HEADER)
+            .text_color(move || if focused.get() { color::foreground() } else { color::muted_foreground() })
+            .hover(move |s| if close { s.bg(color::destructive_fill).text_color(color::destructive_foreground) } else { s.bg(color::accent) })
+            .focus_visible(ringed_inside)
+            .child(native(control).flex_1().child(dynamic(move || icon().glyph(glyph(control)).size(Size::Small))))
+    };
+    let lamp = move |control: WindowControl| {
+        let side = move || metrics(props.size.get()).1;
+        let mark = view().bind_opacity(&reach).bind_transform(TransformKind::Scale, &reach.interpolate(&[0.0, 1.0], &[0.0, GLYPH])).child(dynamic(move || icon().glyph(glyph(control)).size(Size::Small)));
+        let light = view().size(side).items_center().justify_center().rounded(radius::FULL).bg(move || if focused.get() { light(control) } else { color::input() }).text_color(glyph_tone).child(mark);
+        // The lights stand 8 pt apart, each inside a target of its own.
+        button(control).size(move || touch_height(side() + space::S2)).rounded(radius::FULL).focus_visible(ringed).child(native(control).child(light))
+    };
+    let mac = move || props.variant.get() == WindowControlsVariant::Mac;
+    let order = move || if mac() { [WindowControl::Close, WindowControl::Minimize, WindowControl::Maximize] } else { [WindowControl::Minimize, WindowControl::Maximize, WindowControl::Close] };
+    let show = move |to: f32| {
+        if is_desktop() {
+            animate(&reach, to, motion::FAST, motion::OUT);
+        }
     };
     view()
-        .accessible(true)
         .role(AccessibilityRole::Toolbar)
+        .self_stretch()
         .flex_row()
-        .items_center()
-        .gap(move || if lamps() { space::S2 } else { space::S0 })
-        .px(move || if lamps() { space::S3 } else { space::S0 })
-        .min_h(move || touch_height(height()))
-        .on_mouse_enter(move |_: &MouseEvent| animate(&reach, 1.0, motion::FAST, motion::OUT))
-        .on_mouse_leave(move |_: &MouseEvent| animate(&reach, 0.0, motion::FAST, motion::OUT))
-        .child(key(WindowControl::Minimize, Box::new(|| IconGlyph::Minus), Box::new(move || word(0)), Box::new(move || cx.emit(WindowControlsEvent::Minimize))))
-        .child(key(
-            WindowControl::Maximize,
-            Box::new(move || if maxed.get() { IconGlyph::Restore } else { IconGlyph::Maximize }),
-            Box::new(move || word(if maxed.get() { 2 } else { 1 })),
-            Box::new(move || {
-                let next = !maxed.get_untracked();
-                maxed.set(next);
-                cx.emit(WindowControlsEvent::Maximize(next));
-            }),
-        ))
-        .child(key(WindowControl::Close, Box::new(|| IconGlyph::Close), Box::new(move || word(3)), Box::new(move || cx.emit(WindowControlsEvent::Close))))
+        .px(move || if mac() { space::S2 } else { space::S0 })
+        .on_mouse_enter(move |_: &MouseEvent| show(1.0))
+        .on_mouse_leave(move |_: &MouseEvent| show(0.0))
+        .child(dynamic(move || {
+            let (mac, order) = (mac(), order());
+            view()
+                .flex_row()
+                .items_stretch()
+                .style_when(mac, |s| s.items_center())
+                .children(order.map(|control| if mac { lamp(control).into_element() } else { caption(control).into_element() }))
+        }))
 }

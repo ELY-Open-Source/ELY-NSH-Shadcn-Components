@@ -6,6 +6,7 @@ use crate::{
     Size,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
+        icon_button::{IconButtonVariant, icon_button},
         look::{appear, scrim},
         text::typeset,
     },
@@ -39,12 +40,15 @@ pub struct DialogProps {
     /// The body.
     #[prop(lazy)]
     pub children: Prop<Children>,
+    /// What screen readers call the button in the corner that closes it; empty shows none.
+    #[prop(default)]
+    pub close: Prop<SharedString>,
 }
 
 /// What a [`Dialog`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum DialogEvent {
-    /// Escape, the back button or a press on the scrim asked it to close.
+    /// Escape, the back button, the button in its corner or a press on the scrim asked it to close.
     Close,
 }
 
@@ -73,13 +77,14 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
                         .child(icon().glyph(IconGlyph::Warning).variant(IconVariant::Destructive))
                 })
             });
-            let heading = typeset(text(props.title), text::H3).flex_1().text_color(color::popover_foreground).role(AccessibilityRole::Header);
+            let heading = typeset(text(props.title), text::H3).line_height(text::H3.size).flex_1().text_color(color::popover_foreground).role(AccessibilityRole::Header);
             let panel = view()
                 .w_full()
                 .max_w(move || px(width(props.size.get())))
                 .gap(space::S4)
                 .p(space::S6)
-                .rounded(radius::XL)
+                .relative()
+                .rounded(radius::LG)
                 .border(stroke::BORDER)
                 .border_color(color::border)
                 .bg(color::popover)
@@ -89,7 +94,11 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
                 .accessible(false)
                 .on_press(|| {})
                 .child(view().flex_row().items_center().gap(space::S4).child(mark).child(heading))
-                .child(view().gap(space::S4).child(props.children));
+                .child(view().gap(space::S4).child(props.children))
+                .child(when(
+                    move || props.close.with(|c| !c.is_empty()),
+                    move || view().absolute().top(space::S2).right(space::S2).child(icon_button().label(props.close).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(DialogEvent::Close))),
+                ));
             let layer = view()
                 .flex_1()
                 .items_center()

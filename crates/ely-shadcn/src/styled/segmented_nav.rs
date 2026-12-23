@@ -1,23 +1,29 @@
-//! 0176 SegmentedNav: a few filtered views of one list as numbered segments, each with its count (reference image 2 segment rows, image 8 counter windows).
+//! 0176 SegmentedNav: the views of one list side by side, each with its count, the current one raised or shaded.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{button::height, text::typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    adaptive::{touch_height, touch_min},
+    motion::state_transition,
+    styled::{
+        button::height,
+        look::{raised, ringed},
+        menu::hugged,
+        nav_bar::Glide,
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`SegmentedNav`]; `strip` is the zero value.
+/// The look of a [`SegmentedNav`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SegmentedNavVariant {
-    /// Segments on a card strip, a vermilion bar over the current one.
+    /// A muted track, the current view raised off it.
     #[default]
-    Strip,
-    /// Open segments, the current one's count on an ink plate.
-    Open,
+    Default,
+    /// No track, the current view shaded.
+    Ghost,
 }
 
 /// The props of [`SegmentedNav`].
@@ -25,19 +31,19 @@ pub enum SegmentedNavVariant {
 pub struct SegmentedNavProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The views.
+    /// The names of the views.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// The count of each view, in the counter window.
+    /// The count of each view, after its name; missing ones show nothing.
     #[prop(default)]
     pub counts: Prop<Vec<SharedString>>,
-    /// The view on show.
+    /// The index of the view on show.
     #[prop(default)]
     pub current: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SegmentedNavVariant>,
-    /// The height: 32, 40 or 48 pt.
+    /// The height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -50,82 +56,69 @@ pub enum SegmentedNavEvent {
     Change(u32),
 }
 
-/// Segment links, scrolling sideways when they outrun the width: the vermilion bar slides to the chosen view, its counter flips up.
+/// Links that scroll sideways where they do not fit; the mark of the current one springs to the next and stretches to its length.
 #[component]
 pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> impl IntoElement {
-    let open = move || props.variant.get() == SegmentedNavVariant::Open;
-    let current = signal(props.current.get_untracked() as usize);
-    effect(move || current.set(props.current.get() as usize));
-    let spans = signal(Vec::<(f32, f32)>::new());
-    let (shift, stretch) = (animated_value(0.0), animated_value(0.0));
-    effect(move || {
-        let (x, w) = spans.with(|s| s.get(current.get()).copied().unwrap_or_default());
-        animate(&shift, x, motion::BASE, motion::OUT);
-        animate(&stretch, w / stroke::BORDER.0, motion::BASE, motion::OUT);
-    });
-    let segment = move |i: usize| {
-        let here = move || current.get() == i;
-        let flip = animated_value(0.0);
-        effect(move || {
-            if here() && !reduce_motion() {
-                flip.keyframes([Keyframe::new(space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-            }
-        });
+    let ghost = move || props.variant.get() == SegmentedNavVariant::Ghost;
+    let current = linked_signal(move || props.current.get() as usize);
+    let mark = Glide::new(move || Some(current.get()).filter(|at| *at < props.items.with(Vec::len)));
+    let inset = move || if ghost() { space::S0 } else { space::S1 };
+    let inner = move || touch_height(height(props.size.get()) - inset() * 2.0);
+    let item = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = index.get_untracked();
+        let on = move || current.get() == i;
         let name = move || props.items.with(|t| t.get(i).cloned().unwrap_or_default());
         let count = move || props.counts.with(|t| t.get(i).cloned().unwrap_or_default());
-        state_transition(nsh_base::link())
+        let link = nsh_base::link()
             .accessibility_label(move || Some(SharedString::from(format!("{} {}", name(), count()).trim_end().to_string())))
-            .current(move || here())
+            .current(on)
             .on_press(move || {
                 current.set(i);
                 cx.emit(SegmentedNavEvent::Change(i as u32));
             })
-            .on_layout(move |b: &Bounds<Points>| {
-                spans.update(|s| {
-                    if s.len() <= i {
-                        s.resize(i + 1, (0.0, 0.0));
-                    }
-                    s[i] = (b.origin.x.0, b.size.width.0);
-                })
-            })
+            .on_layout(move |b: &Bounds<Points>| mark.note(i, b.origin.x, b.size.width))
             .flex_row()
             .items_center()
-            .gap(space::S2)
-            .h(move || touch_height(height(props.size.get())))
-            .px(space::S3)
-            .border_r(move || if open() { space::S0 } else { stroke::BORDER })
-            .border_color(color::border)
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted))
-            .child(typeset(text(name), text::LABEL).text_color(move || if here() { color::foreground() } else { color::muted_foreground() }))
-            .child(
-                view()
-                    .px(space::S1)
-                    .rounded(radius::SM)
-                    .overflow_hidden()
-                    .style_when(move || count().is_empty(), |s| s.hidden())
-                    .bg(move || if here() && open() { color::foreground() } else { color::muted() })
-                    .child(typeset(text(count), text::CAPTION).bind_transform(TransformKind::TranslateY, &flip).text_color(move || if here() && open() { color::background() } else { color::foreground() })),
-            )
+            .justify_center()
+            .flex_shrink(0.0)
+            .gap(space::S1_5)
+            .h(inner)
+            .min_w(touch_min())
+            .px(move || if props.size.get() == Size::Small { space::S2_5 } else { space::S3 })
+            .rounded(radius::MD)
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(typeset(text(name).number_of_lines(1), text::LABEL))
+            .child(dynamic(move || {
+                (!count().is_empty()).then(|| typeset(text(count).number_of_lines(1), TypeStyle { weight: text::BODY.weight, ..text::BODY }).tabular_nums().text_color(color::muted_foreground))
+            }));
+        state_transition(link)
     };
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Navigation)
-        .label(props.label)
-        .self_start()
+    let block = mark.along(
+        view()
+            .top(space::S0)
+            .bottom(space::S0)
+            .rounded(radius::MD)
+            .bg(move || if ghost() { color::accent() } else { raised() })
+            .style_when(move || !ghost(), |s| s.shadow(shadow::SM)),
+    );
+    let track = view()
         .max_w(relative(1.0))
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .rounded(radius::MD)
-        .border(move || if open() { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(move || if open() { AdaptiveColor::TRANSPARENT } else { color::card() })
-        .overflow_hidden()
+        .p(inset)
+        .rounded(radius::LG)
+        .bg(move || if ghost() { AdaptiveColor::TRANSPARENT } else { color::muted() })
         .child(
             scroll().horizontal().child(
                 view()
-                    .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::TranslateX, &shift).bind_transform(TransformKind::ScaleX, &stretch))
-                    .child(dynamic(move || view().flex_row().children((0..props.items.with(Vec::len)).map(segment)))),
+                    .relative()
+                    .flex_row()
+                    .gap(move || if ghost() { space::S1 } else { space::S0 })
+                    .child(block)
+                    .child(each(move || (0..props.items.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, item)),
             ),
-        )
+        );
+    hugged(track).role(AccessibilityRole::Navigation).label(props.label)
 }

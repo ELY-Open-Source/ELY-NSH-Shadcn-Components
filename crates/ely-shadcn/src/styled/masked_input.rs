@@ -1,38 +1,37 @@
-//! 0022 MaskedInput: digits typed into a fixed pattern, its unfilled slots ghosted in place (reference image 3 PHONE NUMBER +41 79 382 91 04).
+//! 0022 MaskedInput: digits typed into a fixed pattern, its own characters and the places still empty muted.
 
 use nsh_core::{AutoCapitalize, KeyboardType, TransformKind, prelude::*};
 
 use crate::{
     Size,
     adaptive::touch_height,
-    motion::animate,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        text_field::{caption, field_height, entry, entry_type, field_box, hint_line, shake},
+        text_field::{caption, entry, entry_type, field_box, field_height, hint_line, shake},
     },
-    tokens::{color, motion, radius, space},
+    tokens::{color, space},
 };
 
 /// The props of [`MaskedInput`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct MaskedInputProps {
-    /// The label above the box, shown upper case; screen readers name the field by it.
+    /// The label above the box; screen readers name the field by it.
     pub label: Prop<SharedString>,
-    /// The digits typed, without the pattern's fixed characters.
+    /// The digits typed, without the pattern's fixed characters; the field keeps them until the app sets others.
     #[prop(default)]
     pub value: Prop<SharedString>,
     /// The pattern: `#` takes a digit, any other character is fixed (`+1 (###) ###-####`).
     pub mask: Prop<SharedString>,
-    /// The line under the box: the format, or the error while `invalid`.
+    /// The line under the box: help, or the error while `invalid`.
     #[prop(default)]
     pub hint: Prop<SharedString>,
-    /// The box height: 32, 24 or 40 pt.
+    /// The box height: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No editing; drawn gray with a dashed border.
+    /// No editing.
     #[prop(default)]
     pub disabled: Prop<bool>,
-    /// The value is wrong: a vermilion border, an alert glyph, the hint in the error color, a shake.
+    /// The value is wrong: the box and hint take the error color and the box shakes once as it turns on.
     #[prop(default)]
     pub invalid: Prop<bool>,
 }
@@ -42,13 +41,13 @@ pub struct MaskedInputProps {
 pub enum MaskedInputEvent {
     /// The digits changed: the new digits.
     Change(String),
-    /// The last slot filled: the text as shown.
+    /// The last place was filled: the whole text, fixed characters included.
     Complete(String),
 }
 
-/// What a slot of the pattern is written as.
+/// What a place for a digit is written as in the pattern.
 const SLOT: char = '#';
-/// What an unfilled slot shows.
+/// What a place shows while it is empty.
 const BLANK: char = '_';
 
 /// `digits` laid into `mask` up to the last digit, fixed characters included.
@@ -69,15 +68,35 @@ fn format(mask: &str, digits: &str) -> String {
     shown
 }
 
-/// The digits of `text`, at most as many as `mask` has slots.
-fn digits_of(mask: &str, text: &str) -> String {
-    let slots = mask.chars().filter(|c| *c == SLOT).count();
-    text.chars().filter(char::is_ascii_digit).take(slots).collect()
+/// How many digits `mask` takes.
+fn places(mask: &str) -> usize {
+    mask.chars().filter(|c| *c == SLOT).count()
 }
 
-/// The pattern after the first `shown` characters, blanks for slots, the shown part as spaces so the mono ghost lines up under the text.
-fn ghost(mask: &str, shown: usize) -> String {
-    mask.chars().enumerate().map(|(i, c)| if i < shown { ' ' } else if c == SLOT { BLANK } else { c }).collect()
+/// The digits typed in `text`, which holds `mask`'s fixed characters between them: a digit among those is not a typed one.
+fn typed_in(mask: &str, text: &str) -> String {
+    let (mut rest, mut digits, mut passing) = (text, String::new(), true);
+    for c in mask.chars() {
+        if c != SLOT {
+            passing = passing && rest.starts_with(c);
+            rest = if passing { &rest[c.len_utf8()..] } else { rest };
+            continue;
+        }
+        passing = true;
+        let Some(at) = rest.find(|c: char| c.is_ascii_digit()) else { break };
+        digits.push_str(&rest[at..=at]);
+        rest = &rest[at + 1..];
+    }
+    digits
+}
+
+/// What the character of `mask` at `at` shows over the text `shown`, and whether it is a typed digit.
+fn cell(mask: &str, shown: &str, at: usize) -> (char, bool) {
+    let fixed = mask.chars().nth(at).unwrap_or_default();
+    match shown.chars().nth(at) {
+        Some(typed) => (typed, fixed == SLOT),
+        None => (if fixed == SLOT { BLANK } else { fixed }, false),
+    }
 }
 
 /// A number pad field that writes the pattern's fixed characters itself; backspace over one removes the digit before it.
@@ -85,11 +104,8 @@ fn ghost(mask: &str, shown: usize) -> String {
 pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl IntoElement {
     let (mask, invalid, size) = (props.mask, props.invalid, props.size);
     let digits = signal(String::new());
-    effect(move || digits.set(mask.with(|m| digits_of(m, &props.value.get()))));
+    effect(move || digits.set(props.value.with(|v| v.chars().filter(char::is_ascii_digit).take(mask.with(|m| places(m))).collect())));
     let shown = computed(move || mask.with(|m| digits.with(|d| format(m, d))));
-    let focused = signal(false);
-    let mark = animated_value(0.0);
-    effect(move || animate(&mark, if focused.get() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
     let offset = animated_value(0.0);
     effect(move || {
         if invalid.get() {
@@ -103,56 +119,48 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
         .keyboard_type(KeyboardType::Number)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
-        .on_focus(move || focused.set(true))
-        .on_blur(move || focused.set(false))
         .on_change(move |text: &str| {
             let m = mask.get();
-            let mut next = digits_of(&m, text);
+            let mut next = typed_in(&m, text);
             if next == digits.get_untracked() && text.chars().count() < shown.get_untracked().chars().count() {
                 next.pop();
             }
             digits.set(next.clone());
             cx.emit(MaskedInputEvent::Change(next.clone()));
-            if next.chars().count() == m.chars().filter(|c| *c == SLOT).count() {
-                cx.emit(MaskedInputEvent::Complete(format(&m, &next)));
+            if next.len() == places(&m) {
+                let filled = format(&m, &next);
+                let rest = m.chars().skip(filled.chars().count());
+                cx.emit(MaskedInputEvent::Complete(filled.chars().chain(rest).collect()));
             }
         });
-    let face = entry_type(Size::Default);
+    // The pattern is drawn over the field's own text, which only holds the caret and the selection.
+    let pattern = dynamic(move || {
+        let character = move |at: usize| {
+            let here = move || mask.with(|m| shown.with(|s| cell(m, s, at)));
+            text(move || here().0.to_string()).text_color(move || if here().1 { color::foreground() } else { color::muted_foreground() })
+        };
+        text("")
+            .children((0..mask.with(|m| m.chars().count())).map(character))
+            .absolute()
+            .left(space::S0)
+            .number_of_lines(1)
+            .font_family(entry_type(Size::Default).font)
+            .text_size(move || entry_type(size.get()).size)
+            .tabular_nums()
+            .pointer_events(PointerEvents::None)
+            .accessibility_elements_hidden(true)
+    });
     view()
-        .gap(space::S1)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(caption(text(props.label).number_of_lines(1)))
-                .child(view().size(space::S2).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &mark)),
-        )
+        .gap(space::S2)
+        .child(caption(text(props.label).number_of_lines(1)))
         .child(
             field_box(view(), size, invalid, props.disabled)
                 .h(move || touch_height(field_height(size.get())))
                 .bind_transform(TransformKind::TranslateX, &offset)
-                .child(
-                    view()
-                        .flex_grow(1.0)
-                        .h_full()
-                        .justify_center()
-                        .child(
-                            text(move || mask.with(|m| ghost(m, shown.with(|s| s.chars().count()))))
-                                .absolute()
-                                .number_of_lines(1)
-                                .font_family(face.font)
-                                .text_size(move || entry_type(size.get()).size)
-                                .text_color(color::muted_foreground)
-                                .role(AccessibilityRole::None),
-                        )
-                        .child(entry(field, size, invalid).w_full()),
-                )
-                .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Primary).size(Size::Small)))),
+                .child(view().flex_1().h_full().justify_center().child(entry(field, size, invalid).w_full().tabular_nums().text_color(|| AdaptiveColor::TRANSPARENT)).child(pattern))
+                .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))),
         )
-        .child(dynamic(move || {
-            (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))
-        }))
+        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))))
 }
 
 #[cfg(test)]
@@ -160,11 +168,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn digits_fill_the_slots_and_the_fixed_characters_between_them() {
+    fn digits_fill_the_places_and_the_fixed_characters_between_them() {
         assert_eq!(format("+1 (###) ###-####", "5550"), "+1 (555) 0");
         assert_eq!(format("####-##-##", "2026"), "2026");
         assert_eq!(format("####-##-##", "20261"), "2026-1");
-        assert_eq!(digits_of("##-##", "1a2-3456"), "1234");
-        assert_eq!(ghost("##-##", 3), "   __");
+    }
+
+    #[test]
+    fn a_fixed_digit_is_not_a_typed_one() {
+        assert_eq!(typed_in("##-##", "1a2-3456"), "1234");
+        assert_eq!(typed_in("+1 (###) ###-####", "+1 (555) 0148"), "5550148");
+        assert_eq!(typed_in("+1 (###) ###-####", "+1 555 014 8920"), "5550148920");
+        assert_eq!(typed_in("+1 (###) ###-####", "1"), "1");
+        assert_eq!(typed_in("+1 (###) ###-####", "+1 ("), "");
+    }
+
+    #[test]
+    fn only_typed_digits_stand_out_of_the_pattern() {
+        let row: Vec<(char, bool)> = (0..5).map(|at| cell("##/##", "12/3", at)).collect();
+        assert_eq!(row, [('1', true), ('2', true), ('/', false), ('3', true), ('_', false)]);
+        assert_eq!(cell("##/##", "", 2), ('/', false));
     }
 }

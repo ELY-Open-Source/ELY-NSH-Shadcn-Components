@@ -51,7 +51,12 @@ pub enum TabEvent {
 }
 
 /// How far the selected tab of a track stands from the track's edges.
-pub(crate) const INSET: Points = space::S1;
+pub(crate) const INSET: Points = Points(space::S0_5.0 + stroke::BORDER.0);
+
+/// The border of what is chosen on a track: there in dark only, where its shadow is not seen.
+pub(crate) fn edge() -> AdaptiveColor {
+    AdaptiveColor { light: AdaptiveColor::TRANSPARENT.light, dark: color::input().dark }
+}
 
 /// A press, Return or Space reports; the selected mark springs in.
 #[component]
@@ -68,14 +73,14 @@ pub fn Tab(props: TabProps, cx: Scope<TabEvent>) -> impl IntoElement {
         .relative()
         .h(move || touch_height(if line() { height(props.size.get()) } else { height(props.size.get()) - INSET * 2.0 }))
         .min_w(touch_min())
-        .px(move || if props.size.get() == Size::Small { space::S2_5 } else { space::S3 })
+        .px(move || if line() { space::S3 } else { space::S2 })
         .items_center()
         .justify_center()
         .rounded(radius::MD)
         .border(stroke::BORDER)
         .border_color(AdaptiveColor::TRANSPARENT)
         .text_color(move || if selected.get() { color::foreground() } else { color::muted_foreground() })
-        .style_when(move || selected.get() && !line(), |s| s.bg(raised).shadow(shadow::SM))
+        .style_when(move || selected.get() && !line(), |s| s.bg(raised).border_color(edge).shadow(shadow::SM))
         .hover(|s| s.text_color(color::foreground))
         .focus_visible(ringed)
         .disabled_style(dimmed)

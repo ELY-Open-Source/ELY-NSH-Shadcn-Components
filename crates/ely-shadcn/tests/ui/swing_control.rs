@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
                 .label("swing")
                 .value(0.5)
                 .grids(vec!["1/8".into(), "1/16".into()])
-                .labels(vec!["SWING {value}%".into(), "STRAIGHT".into()])
+                .labels(vec!["{value}%".into(), "Straight".into(), "Grid".into()])
                 .on_grid(move |i: &u32| said.set(format!("grid {i}"))),
         )
 }
@@ -24,7 +24,7 @@ fn Probe() -> impl IntoElement {
 fn readout_and_grid() {
     let (mut app, _) = start::<Probe>();
     assert!(app.settle());
-    assert!(app.shows("SWING 63%"), "{:?}", app.screen().texts());
+    assert!(app.shows("63%"), "{:?}", app.screen().texts());
     app.press("text:1/16").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:grid 1"), "{:?}", app.screen().texts());

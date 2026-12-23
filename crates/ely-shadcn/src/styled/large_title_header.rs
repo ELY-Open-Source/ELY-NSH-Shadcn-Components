@@ -1,47 +1,41 @@
-//! 0295 LargeTitleHeader: a screen head whose large title slides up and fades under its content as it scrolls, handing over to the small title in the bar, with a filter field and action keys (reference image 3 mono headings, image 4 rule bands).
+//! 0295 LargeTitleHeader: a screen under a large title that hands over to a small one in the bar as it scrolls.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    Size,
-    adaptive::{touch_height, touch_slop},
-    motion::state_transition,
-    styled::{
-        icon::{IconGlyph, icon},
-        text::typeset,
-        text_field::{entry, field_box},
-    },
-    tokens::{color, radius, size, space, stroke, text},
+    IconButtonVariant, icon_button, search_field,
+    styled::{icon::IconGlyph, text::typeset},
+    tokens::{color, size, space, stroke, text},
 };
 
-/// The look of a [`LargeTitleHeader`]; `plain` is the zero value.
+/// The look of a [`LargeTitleHeader`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LargeTitleHeaderVariant {
-    /// The bar on the background, its rule showing once the title folds.
+    /// The small title in the middle of the bar.
     #[default]
-    Plain,
-    /// The bar in ink, the small title in light type.
-    Ink,
+    Default,
+    /// The small title at the start of the bar, with room for a longer one.
+    Leading,
 }
 
 /// The props of [`LargeTitleHeader`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LargeTitleHeaderProps {
-    /// The screen title.
+    /// The screen's title, large at rest and small in the bar once scrolled.
     pub title: Prop<SharedString>,
-    /// The line under the large title.
+    /// The line under the large title; empty shows none.
     #[prop(default)]
     pub subtitle: Prop<SharedString>,
-    /// The filter field's placeholder; empty hides the field.
+    /// Shown in the empty search field, which screen readers name by it; empty shows no field.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// What screen readers call the add and settings keys.
+    /// What screen readers say for the add button, the settings button and the one that empties the search field; a button without one is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<LargeTitleHeaderVariant>,
-    /// The screen content under the head.
+    /// The content of the screen, which scrolls with the large title.
     #[prop(lazy)]
     pub children: Prop<Children>,
 }
@@ -49,104 +43,88 @@ pub struct LargeTitleHeaderProps {
 /// What a [`LargeTitleHeader`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum LargeTitleHeaderEvent {
-    /// An action key was pressed: 0 add, 1 settings.
+    /// A button of the bar was pressed: `0` add, `1` settings.
     #[args(index)]
     Action(u32),
-    /// The filter text changed.
+    /// The text in the search field changed.
     #[args(query)]
     Search(SharedString),
 }
 
-/// A large title head: the scroll offset drives the fold natively, with no engine work per frame; pulled down, the title drops with the pull.
+/// The place of the clear button's label, after those of the buttons in the bar.
+const CLEAR: usize = 2;
+
+/// How large the title grows while the screen is pulled down.
+const PULLED: f32 = 1.1;
+
+/// Fills its frame and scrolls in it; the scroll offset moves the titles natively.
 #[component]
 pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeaderEvent>) -> impl IntoElement {
     let y = animated_value(0.0);
-    let ink = move || props.variant.get() == LargeTitleHeaderVariant::Ink;
-    let fore = move || if ink() { color::card_foreground() } else { color::foreground() };
-    let fold = (space::S12.0, space::S16.0);
-    let small = y.interpolate(&[fold.0, fold.1], &[0.0, 1.0]);
-    let query = signal(String::new());
-    let key = move |at: usize, glyph: IconGlyph| {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(props.labels.with(|l| l.get(at).cloned().unwrap_or_default())))
-            .on_press(move || cx.emit(LargeTitleHeaderEvent::Action(at as u32)))
-            .hit_slop(move || touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
-            .size(size::CONTROL)
-            .items_center()
-            .justify_center()
-            .rounded(radius::MD)
-            .text_color(fore)
-            .hover(|s| s.bg(color::muted).text_color(color::foreground))
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(icon().glyph(glyph).size(Size::Small))
+    let leading = move || props.variant.get() == LargeTitleHeaderVariant::Leading;
+    let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned()).unwrap_or_default());
+    // The small title comes while the last line of the large one goes under the bar.
+    let gone = space::S2.0 + text::H1.line_height.0;
+    let over = [gone / 2.0, gone];
+    let small = y.interpolate(&over, &[0.0, 1.0]);
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
+    let action = move |i: u32, glyph: IconGlyph| {
+        when(move || named(i as usize), move || {
+            icon_button().glyph(glyph).label(label(i as usize)).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(LargeTitleHeaderEvent::Action(i)))
+        })
     };
+    // A centered title keeps clear of the buttons on both sides.
+    let buttons = move || ((size::CONTROL + space::S2) * (0..CLEAR).filter(|i| named(*i)).count() as f32).max(space::S4);
+    let handed = view()
+        .absolute()
+        .top(space::S0)
+        .bottom(space::S0)
+        .left(move || if leading() { space::S4 } else { buttons() })
+        .right(buttons)
+        .items_center()
+        .justify_center()
+        .style_when(leading, |s| s.items_start())
+        .accessibility_elements_hidden(true)
+        .bind_opacity(&small)
+        .bind_transform(TransformKind::TranslateY, &y.interpolate(&over, &[space::S2.0, 0.0]))
+        .child(typeset(text(props.title).number_of_lines(1), text::TITLE).text_color(color::foreground));
     let bar = view()
-        .accessible(true)
-        .role(AccessibilityRole::Header)
-        .label(props.title)
-        .relative()
+        .h(size::HEADER)
         .flex_row()
         .items_center()
         .justify_end()
-        .gap(space::S1)
-        .h(touch_height(size::HEADER))
+        .gap(space::S2)
         .px(space::S2)
-        .bg(move || if ink() { color::card() } else { color::background() })
-        .child(
-            view()
-                .absolute()
-                .left(space::S0)
-                .right(space::S0)
-                .items_center()
-                .bind_opacity(&small)
-                .bind_transform(TransformKind::TranslateY, &y.interpolate(&[fold.0, fold.1], &[space::S2.0, 0.0]))
-                .child(typeset(text(props.title), text::LABEL).text_color(fore)),
-        )
-        .child(key(0, IconGlyph::Plus))
-        .child(key(1, IconGlyph::Settings))
-        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(fore).bind_opacity(&small));
-    let search = field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false))
-        .h(touch_height(size::CONTROL))
-        .mt(space::S3)
-        .style_when(move || props.placeholder.with(|p| p.is_empty()), |s| s.hidden())
-        .child(view().text_color(color::muted_foreground).child(icon().glyph(IconGlyph::Search).size(Size::Small)))
-        .child(
-            entry(nsh_base::input(), Prop::from(Size::Default), Prop::from(false))
-                .value(query)
-                .placeholder(move || props.placeholder.get().to_string())
-                .label(move || props.placeholder.get().to_string())
-                .on_change(move |t: &str| {
-                    query.set(t.to_string());
-                    cx.emit(LargeTitleHeaderEvent::Search(SharedString::from(t.to_string())));
-                }),
-        );
+        .child(handed)
+        .child(action(0, IconGlyph::Plus))
+        .child(action(1, IconGlyph::Settings))
+        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::border).bind_opacity(&small));
+    let large = typeset(text(props.title), text::H1)
+        .role(AccessibilityRole::Header)
+        .origin_left()
+        .bind_transform(TransformKind::Scale, &y.interpolate(&[-size::CONTROL.0 * 2.0, 0.0], &[PULLED, 1.0]))
+        .text_color(color::foreground);
     let head = view()
+        .gap(space::S1)
         .px(space::S4)
         .pt(space::S2)
         .pb(space::S4)
-        .gap(space::S1)
-        .child(
-            view()
-                .bind_opacity(&y.interpolate(&[space::S0.0, fold.0], &[1.0, 0.0]))
-                .bind_transform(TransformKind::TranslateY, &y.interpolate(&[-space::S16.0, space::S0.0, fold.1], &[space::S6.0, space::S0.0, space::S6.0]))
-                .gap(space::S1)
-                .child(typeset(text(props.title), text::STAT_LARGE).number_of_lines(1).text_color(color::foreground))
-                .child(view().w(space::S16).h(space::S1).bg(color::primary).bind_transform(TransformKind::ScaleX, &y.interpolate(&[space::S0.0, fold.0], &[1.0, 0.0]))),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(view().size(space::S2).rounded(radius::FULL).bg(color::success))
-                .child(typeset(text(props.subtitle), text::BODY).text_color(color::muted_foreground)),
-        )
-        .child(search);
+        .child(large)
+        .child(when(move || !props.subtitle.with(|s| s.is_empty()), move || typeset(text(props.subtitle), text::BODY).text_color(color::muted_foreground)))
+        .child(when(move || !props.placeholder.with(|p| p.is_empty()), move || {
+            view().pt(space::S3).child(
+                search_field()
+                    .label(props.placeholder)
+                    .placeholder(props.placeholder)
+                    .clear(label(CLEAR))
+                    .on_change(move |t: &String| cx.emit(LargeTitleHeaderEvent::Search(SharedString::from(t.clone())))),
+            )
+        }));
     view()
         .size_full()
         .min_h(size::CONTROL * 12.0)
-        .bg(color::background)
         .overflow_hidden()
+        .bg(color::background)
         .child(bar)
         .child(scroll().flex_1().scroll_value(&y).child(head).child(view().child(props.children)))
 }

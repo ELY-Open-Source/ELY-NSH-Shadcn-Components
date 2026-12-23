@@ -6,18 +6,18 @@ import { Section } from "../section";
 const b = copy.loopbrace;
 const LABELS = [b.start, b.end, b.readout, b.length];
 
-/** 0341 LoopBrace: the handles and the brace follow the finger; a release snaps to the bar. */
+/** 0341 LoopBrace: drag a handle to change the loop or the span between them to move it; it snaps to the bar. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <LoopBrace label={b.label} values={[4, 8]} labels={LABELS} />
-          <LoopBrace label={b.label} values={[0, 16]} total={32} labels={LABELS} variant="ink" />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.outline}>
+        <LoopBrace label={b.label} values={[4, 8]} labels={LABELS} />
+      </Section>
+      <Section title={copy.looks.secondary}>
+        <LoopBrace label={b.label} values={[0, 16]} labels={LABELS} total={32} variant="secondary" />
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
+        <View class="gap-6">
           <LoopBrace label={b.label} values={[2, 6]} labels={LABELS} size="small" />
           <LoopBrace label={b.label} values={[8, 12]} labels={LABELS} size="large" />
         </View>

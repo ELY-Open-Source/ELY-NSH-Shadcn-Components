@@ -76,7 +76,7 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
     let share = move || (held(props.value.get()) / 100.0) as f32;
     let fill = animated_value(untracked(share));
     effect(move || spring(&fill, share(), motion::GENTLE));
-    let rail = move || view().w_full().h(move || weight(size.get())).rounded(radius::FULL).overflow_hidden().bg(color::muted);
+    let rail = move || view().w_full().h(move || weight(size.get())).rounded(radius::FULL).overflow_hidden().bg(|| color::primary().opacity(opacity::REST));
     let track = dynamic(move || match variant.get() {
         ProgressBarVariant::Default => rail().child(view().size_full().bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &fill)),
         ProgressBarVariant::Segments => {

@@ -4,19 +4,17 @@ import { copy } from "../copy/data";
 import { Section } from "../section";
 
 const COLUMNS = copy.edittable.columns.split(" | ");
-const ROWS = copy.edittable.rows.split(" | ").map((row) => row.split(" / "));
+const LIMITS = copy.edittable.rows.split(" | ").map((row) => row.split(" / "));
 
-/** 0143 EditableTable: a kept edit flashes vermilion; a word in a number cell shakes and reverts. */
+/** 0143 EditableTable: press a value to change it; a word in the place of a number is refused. */
 export function Demo() {
-  const table = (variant?: "sheet") => (
-    <EditableTable label={copy.edittable.label} columns={COLUMNS} rows={ROWS} edit={copy.edittable.edit_a11y} invalid={copy.edittable.invalid} variant={variant} />
-  );
+  const limits = { label: copy.edittable.label, columns: COLUMNS, rows: LIMITS, edit: copy.edittable.edit_a11y, invalid: copy.edittable.invalid };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          {table()}
-          {table("sheet")}
+        <View class="w-full max-w-lg gap-8">
+          <EditableTable {...limits} />
+          <EditableTable {...limits} variant="plain" />
         </View>
       </Section>
     </View>

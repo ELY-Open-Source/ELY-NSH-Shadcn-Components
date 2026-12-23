@@ -1,33 +1,42 @@
-//! 0156 StatCard: one reading with its change and a trace of its recent values (reference image 4 readouts, image 8 oscilloscope trace).
+//! 0156 StatCard: a figure under its name, its change in a badge, a line of its recent values and a note.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{
+    TransformKind,
+    canvas::{LineCap, LineJoin},
+    prelude::*,
+};
 
 use crate::{
     Size,
     motion::animate,
-    styled::{icon::{IconGlyph, icon}, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        data_table::TITLE,
+        icon::{IconGlyph, icon},
+        look::card,
+        text::typeset,
+    },
+    tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
 
-/// The look of a [`StatCard`]; `plate` is the zero value.
+/// The look of a [`StatCard`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum StatCardVariant {
-    /// Ink on a framed card plate.
+    /// The card surface.
     #[default]
-    Plate,
-    /// Bone on an ink plate.
-    Ink,
+    Default,
+    /// Filled in the primary color, for the one figure that matters.
+    Primary,
 }
 
 /// The props of [`StatCard`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct StatCardProps {
-    /// What the reading is, upper case.
+    /// What the figure is.
     pub label: Prop<SharedString>,
-    /// The reading with its unit.
+    /// The figure with its unit.
     #[prop(default)]
     pub value: Prop<SharedString>,
-    /// The change, signed (`+4.2%`, `-0.8 PS`); empty shows none.
+    /// The change with its sign (`+4.2%`, `-0.8 s`), the arrow beside it follows the sign; empty shows none.
     #[prop(default)]
     pub delta: Prop<SharedString>,
     /// What screen readers hear for a rise; `{delta}` is the change.
@@ -36,10 +45,10 @@ pub struct StatCardProps {
     /// What screen readers hear for a fall; `{delta}` is the change.
     #[prop(default)]
     pub down: Prop<SharedString>,
-    /// What the change is measured against.
+    /// The note at the foot: what the change is measured against; empty shows none.
     #[prop(default)]
     pub period: Prop<SharedString>,
-    /// Recent values, oldest first, drawn as a trace; fewer than two draw none.
+    /// Recent values, oldest first, drawn as a line; fewer than two draw none.
     #[prop(default)]
     pub trend: Prop<Vec<f32>>,
     /// The look.
@@ -47,74 +56,93 @@ pub struct StatCardProps {
     pub variant: Prop<StatCardVariant>,
 }
 
-/// A reading plate: a new value sweeps a vermilion rule under it, the trace ends on a vermilion dot.
+/// The turn of the arrow for a fall, drawn pointing up and to the right.
+const FALL: f32 = std::f32::consts::FRAC_PI_2;
+
+/// Whether a change with its sign is a fall.
+fn falls(delta: &str) -> bool {
+    delta.trim_start().starts_with(['-', '−', '–'])
+}
+
+/// `words` in one line for screen readers, the empty ones left out.
+pub(crate) fn spoken<const N: usize>(words: [SharedString; N]) -> String {
+    words.iter().map(|w| w.as_ref()).filter(|w: &&str| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// Text that slides up into place each time `value` changes, but not as it is first shown.
+pub(crate) fn changing(element: View, value: impl Fn() -> SharedString + 'static) -> View {
+    let arrive = animated_value(1.0);
+    let first = signal(true);
+    effect(move || {
+        value();
+        if first.get_untracked() {
+            first.set(false);
+            return;
+        }
+        arrive.set(0.0);
+        animate(&arrive, 1.0, motion::BASE, motion::OUT);
+    });
+    element.bind_opacity(&arrive).bind_transform(TransformKind::TranslateY, &arrive.interpolate(&[0.0, 1.0], &[space::S1.0, 0.0]))
+}
+
+/// A card screen readers hear as one sentence: the name, the figure, the change and the note.
 #[component]
 pub fn StatCard(props: StatCardProps) -> impl IntoElement {
-    let ink = move || props.variant.get() == StatCardVariant::Ink;
-    let face = move || if ink() { color::background() } else { color::foreground() };
-    let quiet = move || if ink() { color::background() } else { color::muted_foreground() };
-    let falling = move || props.delta.with(|d| d.trim_start().starts_with('-'));
-    let sweep = animated_value(1.0);
-    effect(move || {
-        props.value.with(|_| ());
-        if !reduce_motion() {
-            sweep.set(0.0);
-            animate(&sweep, 1.0, motion::SLOW, motion::OUT);
-        }
-    });
-    let wide = signal(0.0_f32);
+    let filled = move || props.variant.get() == StatCardVariant::Primary;
+    let strong = move || if filled() { color::primary_foreground() } else { color::card_foreground() };
+    let quiet = move || if filled() { color::primary_foreground() } else { color::muted_foreground() };
+    let falling = move || props.delta.with(|d| falls(d));
     let said = move || {
         let change = props.delta.get();
         let moved = if change.is_empty() { String::new() } else { (if falling() { props.down.get() } else { props.up.get() }).replace("{delta}", &change) };
-        format!("{} {} {} {}", props.label.get(), props.value.get(), moved, props.period.get()).trim_end().to_string()
+        spoken([props.label.get(), props.value.get(), moved.into(), props.period.get()])
     };
-    let trace = canvas(move || {
-        let (w, h) = (wide.get(), size::CONTROL.0);
-        let points = props.trend.get();
-        let mut p = Painter::new().line_width(stroke::LINE.0).stroke_color(nsh_core::prelude::color(face())).begin_path();
-        if points.len() < 2 || w <= 0.0 {
-            return p;
-        }
-        let (lo, hi) = points.iter().fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-        let span = (hi - lo).max(f32::EPSILON);
-        let at = |i: usize, v: f32| (w * i as f32 / (points.len() - 1) as f32, h - (v - lo) / span * (h - stroke::BORDER.0) - stroke::BORDER.0);
-        for (i, v) in points.iter().enumerate() {
-            let (x, y) = at(i, *v);
-            p = if i == 0 { p.move_to(x, y) } else { p.line_to(x, y) };
-        }
-        let (x, y) = at(points.len() - 1, points[points.len() - 1]);
-        p.stroke().fill_color(nsh_core::prelude::color(color::primary())).begin_path().rect(bounds(point(px(x) - stroke::BORDER, px(y) - stroke::BORDER), nsh_core::prelude::size(stroke::BORDER * 2.0, stroke::BORDER * 2.0))).fill()
-    })
-    .w_full()
-    .h(size::CONTROL)
-    .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-    .style_when(move || props.trend.with(|t| t.len() < 2), |s| s.hidden());
-    view()
-        .accessible(true)
-        .label(said)
-        .w_full()
-        .gap(space::S2)
-        .p(space::S4)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(move || if ink() { color::foreground() } else { color::card() })
-        .child(typeset(text(props.label), text::LABEL).number_of_lines(1).text_color(quiet))
-        .child(
-            view()
-                .self_start()
-                .child(typeset(text(props.value), text::STAT).text_color(face))
-                .child(view().h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &sweep)),
-        )
-        .child(
+    let badge = dynamic(move || {
+        (!props.delta.with(|d| d.is_empty())).then(|| {
             view()
                 .flex_row()
                 .items_center()
+                .flex_shrink(0.0)
                 .gap(space::S1)
-                .style_when(move || props.delta.with(|d| d.is_empty()), |s| s.hidden())
-                .child(view().rotate(move || Radians(if falling() { std::f32::consts::FRAC_PI_2 } else { -std::f32::consts::FRAC_PI_2 })).text_color(color::primary).child(icon().glyph(IconGlyph::Play).size(Size::Small)))
-                .child(typeset(text(props.delta), text::LABEL).text_color(face))
-                .child(typeset(text(props.period), text::CAPTION).text_color(quiet)),
-        )
-        .child(trace)
+                .pl(space::S1_5)
+                .pr(space::S2)
+                .py(space::S0_5)
+                .rounded(radius::FULL)
+                .border(stroke::BORDER)
+                .border_color(move || if filled() { color::primary_foreground().opacity(opacity::ERROR_RING) } else { color::border() })
+                .text_color(strong)
+                .child(view().rotate(move || Radians(if falling() { FALL } else { 0.0 })).child(icon().glyph(IconGlyph::ArrowUpRight).size(Size::Small)))
+                .child(typeset(text(props.delta).number_of_lines(1), TITLE).tabular_nums())
+        })
+    });
+    let wide = signal(0.0_f32);
+    let line = canvas(move || {
+        let points = props.trend.get();
+        // Half the line's weight and its end stay inside the drawing.
+        let (rim, w, h) = (stroke::LINE.0, wide.get(), size::CONTROL_LARGE.0);
+        let p = Painter::new();
+        if points.len() < 2 || w <= 0.0 {
+            return p;
+        }
+        let (low, high) = points.iter().fold((f32::MAX, f32::MIN), |(low, high), v| (low.min(*v), high.max(*v)));
+        let span = if high > low { high - low } else { 1.0 };
+        let at = |i: usize| (rim + (w - rim * 2.0) * i as f32 / (points.len() - 1) as f32, h - rim - (points[i] - low) / span * (h - rim * 2.0));
+        let trace = |p: Painter| (1..points.len()).fold(p.begin_path().move_to(at(0).0, at(0).1), |p, i| p.line_to(at(i).0, at(i).1));
+        let tone = if filled() { color::primary_foreground() } else { color::primary() };
+        let under = trace(p).line_to(at(points.len() - 1).0, h).line_to(at(0).0, h).close_path();
+        let p = under.fill_color(nsh_core::prelude::color(tone.opacity(opacity::TINT))).fill();
+        trace(p).line_width(stroke::LINE.0).line_cap(LineCap::Round).line_join(LineJoin::Round).stroke_color(nsh_core::prelude::color(tone)).stroke()
+    });
+    card(view())
+        .accessible(true)
+        .label(said)
+        .w_full()
+        .gap(space::S1)
+        .p(space::S6)
+        .bg(move || if filled() { color::primary() } else { color::card() })
+        .style_when(filled, |s| s.border_color(|| AdaptiveColor::TRANSPARENT))
+        .child(view().flex_row().items_center().justify_between().gap(space::S2).min_h(space::S6).child(typeset(text(props.label).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(quiet)).child(badge))
+        .child(changing(view(), move || props.value.get()).child(typeset(text(props.value).number_of_lines(1), text::STAT).tabular_nums().text_color(strong)))
+        .child(line.w_full().h(size::CONTROL_LARGE).mt(space::S3).on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).style_when(move || props.trend.with(|t| t.len() < 2), |s| s.hidden()))
+        .child(dynamic(move || (!props.period.with(|p| p.is_empty())).then(|| typeset(text(props.period), text::CAPTION).mt(space::S2).text_color(quiet))))
 }

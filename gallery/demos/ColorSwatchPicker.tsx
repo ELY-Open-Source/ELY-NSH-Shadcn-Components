@@ -1,30 +1,29 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { ColorSwatchPicker } from "ely/shadcn";
-import { copy, fill } from "../copy/selection";
+import { copy } from "../copy/selection";
 import { Section } from "../section";
 
 const NAMES = copy.swatch.names.split(" | ");
 
-/** 0039 ColorSwatchPicker: the theme's colors as chips; they follow theme switches. */
+/** 0039 ColorSwatchPicker: the theme's colors, which follow a switch of the theme. */
 export function Demo() {
-  const chosen = signal(2);
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <ColorSwatchPicker label={copy.swatch.label} names={NAMES} value={chosen()} onChange={({ index }) => chosen.set(index)} />
-          <Text class="text-sm text-foreground">{fill(copy.swatch.value, { name: NAMES[chosen()] })}</Text>
-          <ColorSwatchPicker label={copy.swatch.label} names={NAMES} value={4} variant="strip" />
+        <View class="gap-6">
+          <ColorSwatchPicker label={copy.swatch.label} names={NAMES} value={7} />
+          <ColorSwatchPicker label={copy.swatch.label} names={NAMES} value={7} variant="strip" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <ColorSwatchPicker label={copy.swatch.label} names={NAMES} size="small" />
-          <ColorSwatchPicker label={copy.swatch.label} names={NAMES} size="large" />
+        <View class="gap-6">
+          <ColorSwatchPicker label={copy.size.small} names={NAMES} value={5} size="small" />
+          <ColorSwatchPicker label={copy.size.default} names={NAMES} value={5} />
+          <ColorSwatchPicker label={copy.size.large} names={NAMES} value={5} size="large" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <ColorSwatchPicker label={copy.swatch.label} names={NAMES} value={1} disabled />
+        <ColorSwatchPicker label={copy.swatch.label} names={NAMES} value={2} disabled />
       </Section>
     </View>
   );

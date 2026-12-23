@@ -1,42 +1,48 @@
-//! 0129 SignupForm: name, email, a new password with its strength meter, the confirmation and the terms (reference image 3 form blocks, image 7 segment meters).
+//! 0129 SignupForm: a name, an email, a new password typed twice and the terms.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{AutoCapitalize, AutoFill, LiveRegion, prelude::*};
 
 use crate::{
-    ButtonVariant, PasswordFieldVariant, Size, TextFieldVariant, button, checkbox, password_field,
-    motion::animate,
-    styled::text::typeset,
+    PasswordFieldVariant, Size, TextFieldVariant, button, checkbox, password_field,
+    adaptive::touch_height,
+    styled::{
+        form::{frame, head},
+        icon::{IconGlyph, IconVariant, icon},
+        text_field::{caption, entry, field_box, field_height, hint_line},
+    },
     text_field,
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::space,
 };
 
 /// The look of a [`SignupForm`]; `card` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SignupFormVariant {
-    /// A framed card.
+    /// A card.
     #[default]
     Card,
-    /// The fields on the page under a ruled title.
-    Bare,
+    /// No frame, for a page or a dialog of its own.
+    Plain,
 }
 
 /// The props of [`SignupForm`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SignupFormProps {
-    /// The title, upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// The labels: name, email, password, confirmation, terms.
+    /// The line under the title; empty shows none.
     #[prop(default)]
+    pub description: Prop<SharedString>,
+    /// The labels: name, email, password, password again, terms, and what screen readers say for the button that shows the password; what has none is left out and not asked for.
     pub labels: Prop<Vec<SharedString>>,
-    /// The strength names, weakest first.
+    /// The words for a weak, a fair and a strong password.
     #[prop(default)]
     pub strength: Prop<Vec<SharedString>>,
-    /// What screen readers hear on the meter; `{name}` is the strength.
+    /// The line under the password once something is typed; `{name}` is its strength.
     pub strength_label: Prop<SharedString>,
-    /// The errors: passwords differ, email not valid.
+    /// The errors: the passwords differ, the email is not one.
     #[prop(default)]
     pub errors: Prop<Vec<SharedString>>,
-    /// The create key's label.
+    /// The button's label; it takes no presses until every field is right and the password is at least fair.
     pub submit: Prop<SharedString>,
     /// The look.
     #[prop(default)]
@@ -46,7 +52,7 @@ pub struct SignupFormProps {
 /// What a [`SignupForm`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum SignupFormEvent {
-    /// Every field is valid and the key was pressed: the name, the email and the password.
+    /// The button, or Return in a field, with every field right: the name, the email and the password.
     #[args(name, email, password)]
     Submit(String, String, String),
 }
@@ -56,124 +62,128 @@ const EMAIL: usize = 1;
 const PASSWORD: usize = 2;
 const CONFIRM: usize = 3;
 const TERMS: usize = 4;
+const REVEAL: usize = 5;
 const MISMATCH: usize = 0;
 const BAD_EMAIL: usize = 1;
-/// Segments of the meter.
-const LEVELS: usize = 3;
-/// Characters for the length mark.
-const LONG: usize = 12;
-const MIN: usize = 8;
+const FAIR: usize = 2;
+const STRONG: usize = 3;
 
-/// Strength 0 (empty) to `LEVELS`: length, mixed case, digits and symbols count.
-fn strength(p: &str) -> usize {
-    if p.is_empty() {
+/// 0 for no password, then weak, fair, strong: all four tests of [`PasswordField`](crate::PasswordField)'s bar make it strong, two make it fair.
+fn strength(password: &str) -> usize {
+    if password.is_empty() {
         return 0;
     }
-    let marks = [
-        p.chars().count() >= MIN,
-        p.chars().count() >= LONG,
-        p.chars().any(char::is_lowercase) && p.chars().any(char::is_uppercase),
-        p.chars().any(|c| c.is_ascii_digit()),
-        p.chars().any(|c| !c.is_alphanumeric()),
+    let long = |count: usize| password.chars().count() >= count;
+    let has = |test: fn(char) -> bool| password.chars().any(test);
+    let passed = [
+        long(8),
+        has(char::is_alphabetic) && has(|c| c.is_ascii_digit()),
+        has(char::is_lowercase) && has(char::is_uppercase),
+        has(|c| !c.is_alphanumeric()) || long(12),
     ];
-    match marks.iter().filter(|m| **m).count() {
-        0..=1 => 1,
-        2..=3 => 2,
-        _ => LEVELS,
+    match passed.iter().filter(|p| **p).count() {
+        0 | 1 => 1,
+        2 | 3 => FAIR,
+        _ => STRONG,
     }
 }
 
 /// Whether `email` reads as an address: one `@` with a dotted domain after it, no spaces.
 fn email_ok(email: &str) -> bool {
-    match email.split_once('@') {
-        Some((user, domain)) => !user.is_empty() && !email.contains(char::is_whitespace) && !domain.contains('@') && domain.split('.').filter(|p| !p.is_empty()).count() >= 2 && !domain.ends_with('.'),
-        None => false,
-    }
+    email.split_once('@').is_some_and(|(user, domain)| {
+        !user.is_empty() && !email.contains(char::is_whitespace) && !domain.contains('@') && domain.contains('.') && domain.split('.').all(|part| !part.is_empty())
+    })
 }
 
-/// A sign-up card; the meter's segments fill in turn as the password grows strong, the key wakes once all is valid.
+/// Each field says what is wrong as it is typed; the button wakes once nothing is.
 #[component]
 pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl IntoElement {
-    let card = move || props.variant.get() == SignupFormVariant::Card;
-    let label = move |i: usize| move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let error = move |i: usize| props.errors.with(|e| e.get(i).cloned().unwrap_or_default());
-    let (name, email, password, confirm, terms) = (signal(String::new()), signal(String::new()), signal(String::new()), signal(String::new()), signal(false));
-    let level = move || password.with(|p| strength(p));
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
+    let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
+    let error = move |i: usize, wrong: bool| if wrong { props.errors.with(|e| e.get(i).cloned().unwrap_or_default()) } else { SharedString::default() };
+    let (name, email, password, again, agreed) = (signal(String::new()), signal(String::new()), signal(String::new()), signal(String::new()), signal(false));
+    let level = computed(move || password.with(|p| strength(p)));
     let bad_email = move || email.with(|e| !e.is_empty() && !email_ok(e));
-    let mismatch = move || confirm.with(|c| !c.is_empty()) && confirm.get() != password.get();
-    let ready = move || !name.with(String::is_empty) && email.with(|e| email_ok(e)) && level() >= 2 && !mismatch() && !confirm.with(String::is_empty) && terms.get();
-    let tone = move || match level() {
-        1 => color::destructive(),
-        2 => color::success(),
-        _ => color::primary(),
+    let differs = move || !again.with(String::is_empty) && again.get() != password.get();
+    let ready = move || {
+        (!named(NAME) || !name.with(|n| n.trim().is_empty()))
+            && (!named(EMAIL) || email.with(|e| email_ok(e)))
+            && (!named(PASSWORD) || level.get() >= FAIR)
+            && (!named(CONFIRM) || again.get() == password.get())
+            && (!named(TERMS) || agreed.get())
     };
-    let segment = move |i: usize| {
-        let fill = animated_value(0.0);
-        effect(move || animate(&fill, if level() > i { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
+    let submit = move || {
+        if untracked(ready) {
+            cx.emit(SignupFormEvent::Submit(name.get_untracked(), email.get_untracked(), password.get_untracked()));
+        }
+    };
+    let verdict = move || {
+        let word = props.strength.with(|s| level.get().checked_sub(1).and_then(|l| s.get(l).cloned())).unwrap_or_default();
+        props.strength_label.with(|l| l.replace("{name}", &word))
+    };
+    let secret = move || {
         view()
-            .flex_grow(1.0)
-            .basis(space::S0)
-            .h(space::S1)
-            .bg(color::muted)
-            .overflow_hidden()
-            .child(view().size_full().bg(tone).origin_left().bind_transform(TransformKind::ScaleX, &fill))
+            .gap(space::S2)
+            .child(
+                password_field()
+                    .label(label(PASSWORD))
+                    .words(Prop::bind(move || vec![label(REVEAL).get()]))
+                    .variant(PasswordFieldVariant::New)
+                    .on_change(move |t: &String| password.set(t.clone()))
+                    .on_submit(move |_: &String| submit()),
+            )
+            .child(when(move || level.get() > 0, move || hint_line(text(verdict), Prop::from(false)).accessibility_live_region(|| LiveRegion::Polite)))
     };
-    let shown = move || props.strength.with(|s| level().checked_sub(1).and_then(|l| s.get(l).cloned()).unwrap_or_default());
-    view()
-        .accessible(true)
+    // Typed blind a second time: no bar and no button to show it, as the first field has both.
+    let (size, mismatch) = (Prop::from(Size::Default), Prop::bind(differs));
+    let repeat = move || {
+        let input = nsh_base::input()
+            .value(again)
+            .masked(true)
+            .label(label(CONFIRM))
+            .auto_fill(AutoFill::NewPassword)
+            .auto_capitalize(AutoCapitalize::None)
+            .auto_correct(false)
+            .on_change(move |t: &str| again.set(t.to_string()))
+            .on_submit(move |_: &str| submit());
+        view()
+            .gap(space::S2)
+            .child(caption(text(label(CONFIRM)).number_of_lines(1)))
+            .child(field_box(view(), size, mismatch, Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(input, size, mismatch)).child(when(differs, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small))))
+            .child(when(differs, move || hint_line(text(move || error(MISMATCH, true)), Prop::from(true))))
+    };
+    frame(view(), move || props.variant.get() == SignupFormVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.title)
-        .w_full()
         .max_w(space::S16 * 6.0)
-        .gap(space::S4)
-        .p(move || if card() { space::S4 } else { space::S0 })
-        .rounded(radius::MD)
-        .border(move || if card() { stroke::BORDER } else { space::S0 })
-        .border_color(color::foreground)
-        .bg(move || if card() { color::card() } else { AdaptiveColor::TRANSPARENT })
-        .child(typeset(text(props.title).number_of_lines(1), text::TITLE).pb(space::S2).border_b(stroke::BORDER).border_color(color::foreground))
-        .child(text_field().label(Prop::bind(label(NAME))).on_change(move |t: &String| name.set(t.clone())))
-        .child(
+        .child(head(props.title, props.description))
+        .child(when(move || named(NAME), move || text_field().label(label(NAME)).on_change(move |t: &String| name.set(t.clone())).on_submit(move |_: &String| submit())))
+        .child(when(move || named(EMAIL), move || {
             text_field()
-                .label(Prop::bind(label(EMAIL)))
+                .label(label(EMAIL))
                 .variant(TextFieldVariant::Email)
                 .invalid(Prop::bind(bad_email))
-                .hint(Prop::bind(move || if bad_email() { error(BAD_EMAIL) } else { SharedString::default() }))
-                .on_change(move |t: &String| email.set(t.clone())),
-        )
-        .child(
-            view()
-                .gap(space::S2)
-                .child(password_field().label(Prop::bind(label(PASSWORD))).variant(PasswordFieldVariant::New).on_change(move |t: &String| password.set(t.clone())))
-                .child(
-                    view()
-                        .accessible(true)
-                        .role(AccessibilityRole::Progressbar)
-                        .label(move || props.strength_label.with(|l| l.replace("{name}", &shown())))
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S1)
-                        .child(segment(0))
-                        .child(segment(1))
-                        .child(segment(2))
-                        .child(typeset(text(shown), text::CAPTION).w(space::S16).text_color(tone)),
-                ),
-        )
-        .child(
-            password_field()
-                .label(Prop::bind(label(CONFIRM)))
-                .variant(PasswordFieldVariant::New)
-                .invalid(Prop::bind(mismatch))
-                .hint(Prop::bind(move || if mismatch() { error(MISMATCH) } else { SharedString::default() }))
-                .on_change(move |t: &String| confirm.set(t.clone())),
-        )
-        .child(checkbox().label(Prop::bind(label(TERMS))).checked(Prop::bind(move || terms.get())).on_change(move |on: &bool| terms.set(*on)))
-        .child(
-            button()
-                .label(props.submit)
-                .variant(ButtonVariant::Default)
-                .size(Size::Large)
-                .disabled(Prop::bind(move || !ready()))
-                .on_press(move || cx.emit(SignupFormEvent::Submit(name.get_untracked(), email.get_untracked(), password.get_untracked()))),
-        )
+                .hint(Prop::bind(move || error(BAD_EMAIL, bad_email())))
+                .on_change(move |t: &String| email.set(t.clone()))
+                .on_submit(move |_: &String| submit())
+        }))
+        .child(when(move || named(PASSWORD), secret))
+        .child(when(move || named(CONFIRM), repeat))
+        .child(when(move || named(TERMS), move || checkbox().label(label(TERMS)).checked(agreed).on_change(move |on: &bool| agreed.set(*on))))
+        .child(button().label(props.submit).disabled(Prop::bind(move || !ready())).on_press(submit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{email_ok, strength};
+
+    #[test]
+    fn a_password_is_weak_fair_or_strong() {
+        assert_eq!(["", "abc", "12345678", "abcdef12", "Abcdef12", "Abcdef-12"].map(strength), [0, 1, 1, 2, 2, 3]);
+    }
+
+    #[test]
+    fn an_email_has_a_dotted_domain() {
+        assert_eq!(["ada@acme.dev", "ada@acme", "@acme.dev", "ada@acme.", "a da@acme.dev", "a@b@c.d"].map(email_ok), [true, false, false, false, false, false]);
+    }
 }

@@ -3,25 +3,40 @@ import { InputAffix } from "ely/shadcn";
 import { copy } from "../copy/inputs";
 import { Section } from "../section";
 
-/** 0023 InputAffix: fixed units and prefixes beside the text. */
+/** 0023 InputAffix: a protocol, a domain, a sign or a currency around what is typed. */
 export function Demo() {
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <InputAffix label={copy.affix.freq.label} placeholder={copy.affix.freq.placeholder} suffix={copy.affix.freq.suffix} />
-          <InputAffix label={copy.affix.price.label} prefix={copy.affix.price.prefix} suffix={copy.affix.price.suffix} />
-          <InputAffix label={copy.affix.site.label} prefix={copy.affix.site.prefix} placeholder={copy.affix.site.placeholder} />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <InputAffix label={copy.affix.domain.label} placeholder={copy.affix.domain.placeholder} prefix="https://" />
+          </View>
+          <View class="w-full max-w-xs">
+            <InputAffix label={copy.affix.url.label} value="acme-web" suffix=".example.app" />
+          </View>
+          <View class="w-full max-w-xs">
+            <InputAffix label={copy.affix.budget.label} value="250.00" prefix="$" suffix="USD" hint={copy.affix.budget.hint} />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <InputAffix label={copy.affix.freq.label} placeholder={copy.affix.freq.placeholder} suffix={copy.affix.freq.suffix} size="small" />
-          <InputAffix label={copy.affix.freq.label} placeholder={copy.affix.freq.placeholder} suffix={copy.affix.freq.suffix} size="large" />
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-48">
+            <InputAffix label={copy.size.small} value="250.00" prefix="$" suffix="USD" size="small" />
+          </View>
+          <View class="w-48">
+            <InputAffix label={copy.size.default} value="250.00" prefix="$" suffix="USD" />
+          </View>
+          <View class="w-48">
+            <InputAffix label={copy.size.large} value="250.00" prefix="$" suffix="USD" size="large" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <InputAffix label={copy.affix.price.label} prefix={copy.affix.price.prefix} suffix={copy.affix.price.suffix} disabled />
+        <View class="w-full max-w-xs">
+          <InputAffix label={copy.affix.url.label} value="acme-web" suffix=".example.app" disabled />
+        </View>
       </Section>
     </View>
   );

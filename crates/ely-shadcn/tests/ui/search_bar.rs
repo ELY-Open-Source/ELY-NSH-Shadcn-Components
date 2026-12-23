@@ -1,18 +1,18 @@
-//! 0131 SearchBar: Return and the key search the chosen scope; a recent search searches itself.
+//! 0131 SearchBar: Return and the button search the chosen scope; a recent search searches itself; the arrow keys move between the scopes.
 
 use ely_nsh_shadcn::{SearchBarEvent, search_bar};
-use nsh_core::prelude::*;
+use nsh_core::{platform::Os, prelude::*};
 
 use crate::start;
 
 #[component]
 fn Probe() -> impl IntoElement {
-    let sent = signal(String::new());
+    let (sent, scopes) = (signal(String::new()), signal(vec![SharedString::from("all"), "logs".into()]));
     view()
         .child(
             search_bar()
                 .placeholder("find")
-                .scopes(vec!["all".into(), "logs".into()])
+                .scopes(scopes)
                 .scope_label("scope")
                 .submit("go")
                 .recent_heading("recent")
@@ -23,6 +23,7 @@ fn Probe() -> impl IntoElement {
                     sent.set(format!("{s}:{q}"));
                 }),
         )
+        .child(text("fewer").on_press(move || scopes.set(vec!["all".into()])).p(px(16.0)))
         .child(text(move || format!("sent:{}", sent.get())))
 }
 
@@ -37,4 +38,37 @@ fn searches_by_scope() {
     app.press("go").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:1:slot 04"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn recent_searches_show_while_the_field_is_empty() {
+    let (mut app, _) = start::<Probe>();
+    let shown = |app: &nsh_testing::Headless| app.screen().layout("text:recent").unwrap().is_some_and(|l| !l.hidden);
+    assert!(shown(&app));
+    app.type_text("label:find", "rail").unwrap();
+    assert!(app.settle());
+    assert!(!shown(&app));
+    app.submit("label:find").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("sent:0:rail"), "{:?}", app.screen().texts());
+    app.press("label:clear").unwrap();
+    assert!(app.settle());
+    assert!(shown(&app));
+}
+
+#[test]
+fn the_arrow_keys_choose_a_scope_and_a_lost_scope_is_the_last() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    for _ in 0..3 {
+        app.press_key("tab").unwrap();
+        app.press_key("right").unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.screen().selected("label:logs").unwrap());
+    app.press("text:fewer").unwrap();
+    assert!(app.settle());
+    app.press("go").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("sent:0:"), "{:?}", app.screen().texts());
 }

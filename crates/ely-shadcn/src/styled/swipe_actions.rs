@@ -1,27 +1,29 @@
-//! 0294 SwipeActions: rows that slide under a drag to bare a pin key at the left and export and delete keys at the right; a long drag left deletes, and the note for the deleted row offers undo (reference image 3 key strips, image 1 vermilion warning).
+//! 0294 SwipeActions: rows that slide aside to show pin, export and delete, and a note that takes a deletion back.
 
-use nsh_core::{AccessibilityActionDef, TransformKind, keymap::When, prelude::*};
+use std::rc::Rc;
+
+use nsh_core::{AccessibilityActionDef, LiveRegion, TransformKind, keymap::When, prelude::*};
 
 use crate::{
-    Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    ButtonVariant, Size, button,
+    motion::spring,
     styled::{
-        button::{ButtonVariant, button},
-        icon::{IconGlyph, icon},
+        dynamic_field_list::Arrivals,
+        icon::{IconGlyph, IconVariant, icon},
+        pull_to_refresh::focus_frame,
         text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`SwipeActions`]; `solid` is the zero value.
+/// The look of a [`SwipeActions`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SwipeActionsVariant {
-    /// Flush color blocks under the row.
+    /// The actions fill the room the row leaves.
     #[default]
-    Solid,
-    /// Separate rounded plates under the row.
-    Plates,
+    Default,
+    /// The actions are rounded buttons with room around them.
+    Rounded,
 }
 
 /// The props of [`SwipeActions`].
@@ -29,14 +31,13 @@ pub enum SwipeActionsVariant {
 pub struct SwipeActionsProps {
     /// What screen readers call the list.
     pub label: Prop<SharedString>,
-    /// Each row's title.
+    /// The rows' titles; a new list brings every deleted row back and unpins them all.
     #[prop(default)]
     pub titles: Prop<Vec<SharedString>>,
-    /// Each row's detail line.
+    /// The line under each title, in the same order.
     #[prop(default)]
     pub details: Prop<Vec<SharedString>>,
-    /// The words: pin, export, delete, the deleted note with `{title}`, undo.
-    #[prop(default)]
+    /// The words: pin, export, delete, the note after a deletion with `{title}`, and undo; an action or a button without one is left out.
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
@@ -46,204 +47,307 @@ pub struct SwipeActionsProps {
 /// What a [`SwipeActions`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum SwipeActionsEvent {
-    /// A row was pinned or unpinned.
+    /// A row was pinned or unpinned: its index in `titles`.
     #[args(index)]
     Pin(u32),
-    /// A row's export key was pressed.
+    /// A row's export button was pressed: its index.
     #[args(index)]
     Export(u32),
-    /// A row was deleted.
+    /// A row was deleted: its index. The list hides it itself, so that it can come back.
     #[args(index)]
     Delete(u32),
-    /// The last deleted row came back.
+    /// The row deleted last came back: its index.
     #[args(index)]
     Undo(u32),
 }
 
-/// A swipe list: rows rest open at the keys they bare and close when another opens; arrow keys open a focused row, Delete deletes it.
+const PIN: usize = 0;
+const EXPORT: usize = 1;
+const DELETE: usize = 2;
+const REMOVED: usize = 3;
+const UNDO: usize = 4;
+
+/// The names screen readers know the actions by.
+const ACTIONS: [&str; 3] = ["pin", "export", "delete"];
+
+/// The height of a row.
+const ROW: Points = space::S16;
+/// The width of an action.
+const ACTION: Points = space::S16;
+/// How far left a row must be let go to be deleted.
+const FAR: f32 = ACTION.0 * 3.0;
+
+/// The side of a row its actions show on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Side {
+    Before,
+    After,
+}
+
+/// A drag rests a row open or, far enough left, deletes it; on a focused row Left and Right open it, Escape closes it and Delete deletes it.
 #[component]
 pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let title = move |i: usize| props.titles.with(|t| t.get(i).cloned().unwrap_or_default());
-    let plates = move || props.variant.get() == SwipeActionsVariant::Plates;
+    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
+    let named = move |i: usize| !word(i).is_empty();
+    let title = move |i: usize| props.titles.with(|t| t.get(i).cloned()).unwrap_or_default();
+    let detail = move |i: usize| props.details.with(|d| d.get(i).cloned()).unwrap_or_default();
+    let rounded = move || props.variant.get() == SwipeActionsVariant::Rounded;
+    // How far a row slides to show the actions on a side.
+    let room = move |side: Side| {
+        let actions: &[usize] = if side == Side::Before { &[PIN] } else { &[EXPORT, DELETE] };
+        ACTION.0 * actions.iter().filter(|which| named(**which)).count() as f32
+    };
     let (gone, pinned) = (signal(Vec::<usize>::new()), signal(Vec::<usize>::new()));
-    let (open, last) = (signal(None::<usize>), signal(None::<usize>));
-    let rise = animated_value(0.0);
-    let (lead, tail) = (space::S16.0, space::S16.0 * 2.0);
+    let (open, last) = (signal(None::<(usize, Side)>), signal(None::<usize>));
+    let shown = move || (0..props.titles.with(Vec::len)).filter(|i| !gone.with(|g| g.contains(i))).collect::<Vec<_>>();
+    let arrivals = Arrivals::new();
+    // Each row's stop of the keyboard, the row the focus is in, and the one that takes it as undo brings it back.
+    let (stops, within, back) = (stored(Vec::<(usize, ElementRef)>::new()), stored(None::<usize>), stored(None::<usize>));
+    // The indexes kept here mean the rows of the list they were taken from.
+    effect(move || {
+        props.titles.with(|_| ());
+        gone.set(Vec::new());
+        pinned.set(Vec::new());
+        open.set(None);
+        last.set(None);
+    });
     let remove = move |i: usize| {
+        if within.get() == Some(i) {
+            // The focus goes on to the row that comes up in its place, or to the one over the last.
+            let rows = untracked(shown);
+            let next = rows.iter().find(|n| **n > i).or_else(|| rows.iter().rfind(|n| **n < i));
+            if let Some(stop) = next.and_then(|n| stops.with(|s| s.iter().find(|(at, _)| at == n).map(|(_, stop)| *stop))) {
+                stop.focus();
+            }
+        }
         gone.update(|g| g.push(i));
         last.set(Some(i));
         open.set(None);
-        if !reduce_motion() {
-            rise.keyframes([Keyframe::new(space::S6.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
         cx.emit(SwipeActionsEvent::Delete(i as u32));
     };
-    let row = move |i: usize| {
+    let pin = move |i: usize| {
+        pinned.update(|p| match p.iter().position(|n| *n == i) {
+            Some(at) => drop(p.remove(at)),
+            None => p.push(i),
+        });
+        open.set(None);
+        cx.emit(SwipeActionsEvent::Pin(i as u32));
+    };
+    let export = move |i: usize| {
+        open.set(None);
+        cx.emit(SwipeActionsEvent::Export(i as u32));
+    };
+    let row = move |at: ReadSignal<usize>, index: ReadSignal<usize>| {
+        let i = at.get_untracked();
+        let (whole, stop) = (element_ref(), element_ref());
+        stops.with(|s| s.push((i, stop)));
+        cleanup(move || {
+            stops.try_with(|s| s.retain(|(at, _)| *at != i));
+        });
+        if back.get() == Some(i) {
+            back.replace(None);
+            request_animation_frame(move |_| stop.focus());
+        }
         let x = animated_value(0.0);
-        let settle = move |to: f32| animate(&x, to, motion::BASE, motion::OUT);
+        let settle = move |to: f32| spring(&x, to, motion::GENTLE);
+        let side = move || open.get().filter(|(row, _)| *row == i).map(|(_, side)| side);
         effect(move || {
-            if open.get() != Some(i) {
+            if side().is_none() {
                 settle(0.0);
             }
         });
-        let reveal = move |to: f32| {
-            settle(to);
-            open.set(Some(i));
+        let reveal = move |to: Side| {
+            let room = untracked(|| room(to));
+            settle(if to == Side::Before { room } else { -room });
+            open.set((room > 0.0).then_some((i, to)));
         };
-        let focused = signal(false);
+        let (focused, inside) = (signal(false), signal(false));
+        whole.on_focus_in(move || {
+            within.replace(Some(i));
+            inside.set(true);
+        });
+        whole.on_focus_out(move || {
+            within.try_with(|w| *w = w.filter(|row| *row != i));
+            inside.set(false);
+        });
+        // Escape closes the row from its actions too, which are covered then: the focus goes back to the row.
+        effect(move || {
+            if inside.get() {
+                on_key_with("escape", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| {
+                    open.set(None);
+                    stop.focus();
+                });
+            }
+        });
         effect(move || {
             if !focused.get() {
                 return;
             }
             let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-            on_key_with("left", keys.clone(), move |_| reveal(-tail));
-            on_key_with("right", keys.clone(), move |_| reveal(lead));
-            on_key_with("escape", keys.clone(), move |_| open.set(None));
+            on_key_with("left", keys.clone(), move |_| reveal(Side::After));
+            on_key_with("right", keys.clone(), move |_| reveal(Side::Before));
             for key in ["delete", "backspace"] {
-                on_key_with(key, keys.clone(), move |_| remove(i));
+                on_key_with(key, keys.clone(), move |_| {
+                    if untracked(|| named(DELETE)) {
+                        remove(i);
+                    }
+                });
             }
         });
-        let pin = move || {
-            pinned.update(|p| if let Some(at) = p.iter().position(|&n| n == i) { p.remove(at); } else { p.push(i); });
-            open.set(None);
-            cx.emit(SwipeActionsEvent::Pin(i as u32));
+        let sign = move |which: usize, glyph: IconGlyph| {
+            [
+                icon().glyph(glyph).size(Size::Small).into_element(),
+                typeset(text(move || word(which)).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).into_element(),
+            ]
         };
-        let export = move || {
-            open.set(None);
-            cx.emit(SwipeActionsEvent::Export(i as u32));
-        };
-        let key = move |at: usize, fill: fn() -> AdaptiveColor, glyph: IconGlyph, press: Box<dyn Fn()>| {
-            state_transition(nsh_base::button())
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(space::S1)
-                .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(at), title(i)))))
-                .on_press(move || press())
-                .w(space::S16)
+        // What the row covers is out of reach of the keyboard and of screen readers as well.
+        let action = move |which: usize, on: Side, glyph: IconGlyph, (fill, front): (fn() -> AdaptiveColor, fn() -> AdaptiveColor), press: Rc<dyn Fn()>| {
+            nsh_base::button()
+                .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(which), title(i)))))
+                .focusable(move || side() == Some(on))
+                .on_press(move || {
+                    press();
+                    stop.focus();
+                })
+                .w(ACTION)
                 .h_full()
-                .m(move || if plates() { space::S1 } else { space::S0 })
-                .rounded(move || if plates() { radius::MD } else { radius::NONE })
-                .bg(fill)
-                .text_color(color::card_foreground)
-                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                .child(icon().glyph(glyph).size(Size::Small))
-                .child(typeset(text(move || word(at)), text::CAPTION))
+                .style_when(rounded, |s| s.p(space::S1))
+                .group()
+                .child(
+                    view()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .gap(space::S1)
+                        .style_when(rounded, |s| s.rounded(radius::LG))
+                        .bg(fill)
+                        .text_color(front)
+                        .group_hover(move |s| s.bg(move || fill().opacity(opacity::HOVER)))
+                        .group_focus_visible(|s| s.border(stroke::LINE).border_color(color::ring))
+                        .children(sign(which, glyph)),
+                )
         };
-        let bin = icon().glyph(IconGlyph::Trash).size(Size::Small);
-        let delete = state_transition(nsh_base::button())
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(space::S1)
-            .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(2), title(i)))))
-            .on_press(move || remove(i))
-            .w(space::S16)
-            .h_full()
-            .m(move || if plates() { space::S1 } else { space::S0 })
-            .rounded(move || if plates() { radius::MD } else { radius::NONE })
-            .bg(color::destructive)
-            .text_color(color::card_foreground)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(view().bind_transform(TransformKind::Scale, &x.interpolate(&[-(tail + space::S16.0), -tail], &[1.4, 1.0])).child(bin))
-            .child(typeset(text(move || word(2)), text::CAPTION));
+        // Once letting go deletes the row, the action it does fills all the room.
+        let doomed = move || {
+            view()
+                .absolute()
+                .inset(space::S0)
+                .pointer_events(PointerEvents::None)
+                .accessibility_elements_hidden(true)
+                .style_when(rounded, |s| s.p(space::S1))
+                .bind_opacity(&x.interpolate(&[-FAR - 1.0, -FAR], &[1.0, 0.0]))
+                .child(
+                    view()
+                        .flex_1()
+                        .items_end()
+                        .style_when(rounded, |s| s.rounded(radius::LG))
+                        .bg(color::destructive_fill)
+                        .text_color(color::destructive_foreground)
+                        .child(view().flex_1().w(move || if rounded() { ACTION - space::S1 * 2.0 } else { ACTION }).items_center().justify_center().gap(space::S1).children(sign(DELETE, IconGlyph::Trash))),
+                )
+        };
+        let actions = move |on: Side| view().flex_row().accessibility_elements_hidden(move || side() != Some(on));
         let under = view()
             .absolute()
-            .top(space::S0)
-            .bottom(space::S0)
-            .left(space::S0)
-            .right(space::S0)
+            .inset(space::S0)
             .flex_row()
             .justify_between()
-            .bg(color::muted)
-            .child(key(0, color::primary, IconGlyph::Pin, Box::new(pin)))
-            .child(view().flex_row().h_full().child(key(1, color::card, IconGlyph::Upload, Box::new(export))).child(delete));
-        let far = tail + space::S16.0 * 1.5;
+            .child(actions(Side::Before).child(when(move || named(PIN), move || action(PIN, Side::Before, IconGlyph::Pin, (color::info, color::background), Rc::new(move || pin(i))))))
+            .child(
+                actions(Side::After)
+                    .child(when(move || named(EXPORT), move || action(EXPORT, Side::After, IconGlyph::Upload, (color::secondary, color::secondary_foreground), Rc::new(move || export(i)))))
+                    .child(when(move || named(DELETE), move || action(DELETE, Side::After, IconGlyph::Trash, (color::destructive_fill, color::destructive_foreground), Rc::new(move || remove(i))))),
+            )
+            .child(when(move || named(DELETE), doomed));
+        // A row that nothing deletes stops at the actions it has.
+        let (least, most) = untracked(|| (if named(DELETE) { -FAR - ACTION.0 / 2.0 } else { -room(Side::After) }, room(Side::Before) * 1.5));
+        let limits = [least, most.max(least + 1.0)];
         let face = view()
+            .element_ref(&stop)
             .accessible(true)
-            .label(move || SharedString::from(format!("{} {}", title(i), props.details.with(|d| d.get(i).cloned().unwrap_or_default()))))
-            .accessibility_actions(move || (0..3).map(|at| AccessibilityActionDef { name: ["pin", "export", "delete"][at].into(), label: Some(word(at).to_string().into()) }).collect::<Vec<_>>())
+            .label(move || SharedString::from(format!("{} {}", title(i), detail(i))))
+            .accessibility_actions(move || {
+                let offered = (0..ACTIONS.len()).filter(|at| named(*at));
+                offered.map(|at| AccessibilityActionDef { name: ACTIONS[at].into(), label: Some(word(at).to_string().into()) }).collect::<Vec<_>>()
+            })
             .on_accessibility_action(move |name: &str| match name {
-                "pin" => pin(),
-                "export" => export(),
+                "pin" => pin(i),
+                "export" => export(i),
                 "delete" => remove(i),
                 _ => {}
             })
             .focusable(true)
             .on_focus(move || focused.set(true))
             .on_blur(move || focused.set(false))
+            .group()
             .pan_values(Some(&x), None)
             .on_pan_end(move |e: &PanEvent| {
-                let at = e.value_x.unwrap_or_default();
-                if at < -(tail + space::S16.0) {
-                    remove(i);
-                } else if at < -tail * 0.5 {
-                    reveal(-tail);
-                } else if at > lead * 0.5 {
-                    reveal(lead);
-                } else {
-                    settle(0.0);
+                let (at, deletes) = (e.value_x.unwrap_or_default(), untracked(|| named(DELETE)));
+                let (before, after) = untracked(|| (room(Side::Before), room(Side::After)));
+                match at {
+                    at if deletes && at < -FAR => remove(i),
+                    at if at < -after / 2.0 => reveal(Side::After),
+                    at if at > before / 2.0 => reveal(Side::Before),
+                    _ => {
+                        settle(0.0);
+                        open.set(None);
+                    }
                 }
             })
-            .bind_transform(TransformKind::TranslateX, &x.interpolate(&[-far, lead * 1.5], &[-far, lead * 1.5]))
+            .bind_transform(TransformKind::TranslateX, &x.interpolate(&limits, &limits))
             .size_full()
             .flex_row()
             .items_center()
             .gap(space::S3)
             .px(space::S4)
-            .bg(color::card)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(view().w(stroke::BORDER).h(space::S8).bg(move || if pinned.with(|p| p.contains(&i)) { color::primary() } else { color::border() }))
+            .bg(color::background)
             .child(
                 view()
                     .flex_1()
                     .min_w(space::S0)
-                    .gap(space::S1)
-                    .child(typeset(text(move || title(i)), text::LABEL).number_of_lines(1).text_color(color::card_foreground))
-                    .child(typeset(text(move || props.details.with(|d| d.get(i).cloned().unwrap_or_default())), text::BODY).number_of_lines(1).text_color(color::muted_foreground)),
+                    .gap(space::S0_5)
+                    .child(typeset(text(move || title(i)).number_of_lines(1), text::LABEL).text_color(color::foreground))
+                    .child(typeset(text(move || detail(i)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)),
             )
-            .child(when(move || pinned.with(|p| p.contains(&i)), || view().text_color(color::primary).child(icon().glyph(IconGlyph::Pin).size(Size::Small))));
-        view()
-            .relative()
-            .w_full()
-            .h(touch_height(size::CONTROL_LARGE + space::S6))
-            .overflow_hidden()
-            .border_b(stroke::BORDER)
-            .border_color(color::border)
-            .style_when(move || gone.with(|g| g.contains(&i)), |s| s.hidden())
-            .child(under)
-            .child(face)
+            .child(when(move || pinned.with(|p| p.contains(&i)), || icon().glyph(IconGlyph::Pin).variant(IconVariant::Muted).size(Size::Small)))
+            .child(focus_frame());
+        let row = view().element_ref(&whole).h(ROW).overflow_hidden().border_b(stroke::BORDER).border_color(color::border).child(under).child(face);
+        arrivals.place(row, index)
     };
-    let note = view()
-        .flex_row()
-        .items_center()
-        .gap(space::S3)
-        .px(space::S4)
-        .min_h(touch_height(size::CONTROL_LARGE))
-        .bg(color::card)
-        .accessible(true)
-        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
-        .bind_transform(TransformKind::TranslateY, &rise)
-        .style_when(move || last.get().is_none(), |s| s.hidden())
-        .child(view().w(space::S1).h(space::S6).bg(color::destructive))
-        .child(typeset(text(move || last.get().map(|i| word(3).replace("{title}", &title(i))).unwrap_or_default()), text::BODY).flex_1().text_color(color::card_foreground))
-        .child(button().label(move || word(4)).variant(ButtonVariant::Default).size(Size::Small).on_press(move || {
-            if let Some(i) = last.get_untracked() {
-                gone.update(|g| g.retain(|&n| n != i));
-                last.set(None);
-                cx.emit(SwipeActionsEvent::Undo(i as u32));
-            }
-        }));
+    let note = when(move || last.get().is_some() && (named(REMOVED) || named(UNDO)), move || {
+        let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
+        spring(&rise, 1.0, motion::GENTLE);
+        view()
+            .m(space::S3)
+            .flex_row()
+            .items_center()
+            .gap(space::S3)
+            .py(space::S2)
+            .pl(space::S4)
+            .pr(space::S2)
+            .rounded(radius::LG)
+            .border(stroke::BORDER)
+            .border_color(color::border)
+            .bg(color::popover)
+            .shadow(shadow::LG)
+            .accessibility_live_region(|| LiveRegion::Polite)
+            .bind_opacity(&rise)
+            .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S4.0, 0.0]))
+            .child(typeset(text(move || last.get().map(|i| word(REMOVED).replace("{title}", &title(i))).unwrap_or_default()), text::BODY).flex_1().text_color(color::popover_foreground))
+            .child(when(move || named(UNDO), move || {
+                button().label(Prop::bind(move || word(UNDO))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+                    if let Some(i) = last.get_untracked() {
+                        back.replace(Some(i));
+                        gone.update(|g| g.retain(|n| *n != i));
+                        last.set(None);
+                        cx.emit(SwipeActionsEvent::Undo(i as u32));
+                    }
+                })
+            }))
+    });
     view()
-        .accessible(true)
-        .role(AccessibilityRole::List)
-        .label(props.label)
         .w_full()
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .overflow_hidden()
-        .child(dynamic(move || view().children((0..props.titles.with(Vec::len)).map(row)).into_element()))
+        .max_h(relative(1.0))
+        .child(scroll().flex_shrink(1.0).min_h(space::S0).child(view().role(AccessibilityRole::List).label(props.label).child(each(shown, |i: &usize| *i, row))))
         .child(note)
 }
-

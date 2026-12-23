@@ -1,26 +1,27 @@
-//! 0204 MonthPicker: the twelve months of a year on a ruled grid, an ink carriage on the pick (reference image 9 db grid, image 4 CROSSFADER carriage).
-
-use std::f32::consts::PI;
+//! 0204 MonthPicker: the twelve months of a year, or twelve years, to pick one from.
 
 use chrono::Datelike;
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    IconButtonVariant, Size,
-    adaptive::touch_height,
-    icon_button,
+    IconButtonVariant, icon_button,
     motion::{animate, state_transition},
-    styled::{calendar::local_now, icon::IconGlyph, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        calendar::{local_now, month_width, panel, side},
+        icon::IconGlyph,
+        look::ringed,
+        text::typeset,
+    },
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
 /// The look of a [`MonthPicker`]; `month` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MonthPickerVariant {
-    /// The months of one year; the keys step a year.
+    /// The months of one year; the buttons turn to another year.
     #[default]
     Month,
-    /// Alias 0205 YearPicker: a page of twelve years; the keys turn the page.
+    /// Alias 0205 YearPicker: twelve years; the buttons turn to twelve others.
     Year,
 }
 
@@ -29,16 +30,16 @@ pub enum MonthPickerVariant {
 pub struct MonthPickerProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The pick: `2026-12`, or `2026` for years; empty, this year.
+    /// The pick: `2026-12`, or `2026` for years; empty, none.
     #[prop(default)]
     pub value: Prop<SharedString>,
     /// The twelve month names, January first.
     #[prop(default)]
     pub months: Prop<Vec<SharedString>>,
-    /// What screen readers call the previous and the next keys.
+    /// What screen readers call the previous and the next buttons.
     #[prop(default)]
     pub controls: Prop<Vec<SharedString>>,
-    /// The look.
+    /// What there is to pick.
     #[prop(default)]
     pub variant: Prop<MonthPickerVariant>,
 }
@@ -55,112 +56,107 @@ const COLUMNS: usize = 3;
 /// Cells on a page.
 const CELLS: i32 = 12;
 
-/// `value` as a year and a month (`0` for none); empty is the current year; a malformed value is logged.
-fn parse(value: &str) -> (i32, u32) {
-    let now = local_now();
+/// `value` as a year and a month (`0` for a year alone), none when empty; a malformed one is logged.
+fn parse(value: &str) -> Option<(i32, u32)> {
     let value = value.trim();
     if value.is_empty() {
-        return (now.year(), 0);
+        return None;
     }
-    let (y, m) = value.split_once('-').unwrap_or((value, ""));
-    match (y.parse::<i32>(), if m.is_empty() { Ok(0) } else { m.parse::<u32>() }) {
-        (Ok(y), Ok(m)) if m <= 12 => (y, m),
-        _ => {
-            log::error!("month picker: `{value}` is not YYYY-MM or YYYY");
-            (now.year(), 0)
-        }
+    let (y, m) = value.split_once('-').unwrap_or((value, "0"));
+    let read = y.parse::<i32>().ok().zip(m.parse::<u32>().ok().filter(|m| *m <= 12));
+    if read.is_none() {
+        log::error!("month picker: `{value}` is not YYYY-MM or YYYY");
     }
+    read
 }
 
-/// A month picker: the ink carriage slides to each pick; a page turn slides the grid in from its side.
+/// Three cells in a row, in a calendar's look; a page comes in from the side it was turned to.
 #[component]
 pub fn MonthPicker(props: MonthPickerProps, cx: Scope<MonthPickerEvent>) -> impl IntoElement {
     let years = move || props.variant.get() == MonthPickerVariant::Year;
+    let now = local_now();
     let chosen = signal(parse(&props.value.get_untracked()));
     effect(move || chosen.set(parse(&props.value.get())));
-    let page = signal(chosen.get_untracked().0);
-    effect(move || page.set(chosen.get().0));
-    let first = move || if years() { page.get().div_euclid(CELLS) * CELLS } else { page.get() };
-    let picked = move || {
-        let (y, m) = chosen.get();
-        if years() { usize::try_from(y - first()).ok().filter(|&i| i < CELLS as usize).unwrap_or(usize::MAX) } else if y == page.get() && m > 0 { m as usize - 1 } else { usize::MAX }
-    };
-    let width = signal(0.0_f32);
-    let height = touch_height(size::CONTROL).0;
-    let (x, y) = (animated_value(0.0), animated_value(0.0));
-    effect(move || {
-        let at = picked();
-        if at != usize::MAX {
-            animate(&x, (at % COLUMNS) as f32 * width.get() / COLUMNS as f32, motion::BASE, motion::OUT);
-            animate(&y, (at / COLUMNS) as f32 * height, motion::BASE, motion::OUT);
-        }
-    });
-    let slide = animated_value(0.0);
+    let year = signal(now.year());
+    effect(move || year.set(chosen.get().map_or(now.year(), |(y, _)| y)));
+    let first = move || if years() { year.get().div_euclid(CELLS) * CELLS } else { year.get() };
+    let (enter, shift) = (animated_value(1.0), animated_value(0.0));
     let turn = move |step: i32| {
-        page.update(|p| *p += if years() { step * CELLS } else { step });
-        if !reduce_motion() {
-            slide.keyframes([Keyframe::new(space::S6.0 * step as f32), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
+        year.update(|y| *y += if years() { step * CELLS } else { step });
+        enter.set(0.0);
+        shift.set(step as f32 * space::S2.0);
+        animate(&enter, 1.0, motion::BASE, motion::OUT);
+        animate(&shift, 0.0, motion::BASE, motion::OUT);
     };
-    let control = move |at: usize| props.controls.with(|c| c.get(at).cloned().unwrap_or_default());
-    let now = local_now();
+    let turner = move |at: usize, step: i32| {
+        icon_button()
+            .glyph(if step < 0 { IconGlyph::ChevronLeft } else { IconGlyph::ChevronRight })
+            .label(Prop::bind(move || props.controls.with(|c| c.get(at).cloned().unwrap_or_default())))
+            .variant(IconButtonVariant::Ghost)
+            .on_press(move || turn(step))
+    };
     let cell = move |at: usize| {
-        let value = move || first() + at as i32;
-        let name = move || if years() { value().to_string().into() } else { props.months.with(|m| m.get(at).cloned().unwrap_or_default()) };
-        let current = move || if years() { value() == now.year() } else { page.get() == now.year() && at as u32 + 1 == now.month() };
-        state_transition(nsh_base::button())
+        let place = move || if years() { (first() + at as i32, 0) } else { (year.get(), at as u32 + 1) };
+        let name = move || if years() { place().0.to_string().into() } else { props.months.with(|m| m.get(at).cloned().unwrap_or_default()) };
+        let on = move || chosen.get() == Some(place());
+        let current = move || place().0 == now.year() && (years() || place().1 == now.month());
+        let button = nsh_base::button()
             .accessibility_label(move || Some(name()))
+            .selected(move || on())
             .on_press(move || {
-                let pick = if years() { (value(), 0) } else { (page.get(), at as u32 + 1) };
-                chosen.set(pick);
-                cx.emit(MonthPickerEvent::Change(if years() { pick.0.to_string() } else { format!("{:04}-{:02}", pick.0, pick.1) }));
+                let (y, m) = untracked(place);
+                chosen.set(Some((y, m)));
+                cx.emit(MonthPickerEvent::Change(if untracked(years) { y.to_string() } else { format!("{y:04}-{m:02}") }));
             })
-            .relative()
             .flex_1()
+            .h(side())
             .items_center()
             .justify_center()
-            .h(px(height))
+            .rounded(radius::MD)
             .border(stroke::BORDER)
-            .border_color(color::border)
-            .hover(|s| s.border_color(color::foreground))
-            .focus_visible(|s| s.border_color(color::ring))
-            .child(typeset(text(name), text::LABEL).text_color(move || if picked() == at { color::primary_foreground() } else { color::foreground() }))
-            .child(view().absolute().bottom(space::S1).w(space::S3).h(stroke::BORDER).bg(color::primary).style_when(move || !current(), |s| s.hidden()))
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .bg(move || if on() { color::primary() } else if current() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .hover(|s| s.bg(move || if on() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+            .focus_visible(ringed)
+            .child(
+                typeset(text(name).number_of_lines(1), text::BODY)
+                    .tabular_nums()
+                    .style_when(move || on() || current(), |s| s.font_weight(FontWeight(text::LABEL.weight)))
+                    .text_color(move || if on() { color::primary_foreground() } else { color::foreground() }),
+            );
+        state_transition(button)
     };
-    let grid = view()
-        .relative()
-        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
-        .bind_transform(TransformKind::TranslateX, &slide)
-        .child(
-            view()
-                .absolute()
-                .top(space::S0)
-                .left(space::S0)
-                .w(move || px(width.get() / COLUMNS as f32))
-                .h(px(height))
-                .bg(color::primary)
-                .bind_transform(TransformKind::TranslateX, &x)
-                .bind_transform(TransformKind::TranslateY, &y)
-                .style_when(move || picked() == usize::MAX, |s| s.hidden()),
-        )
-        .children((0..CELLS as usize / COLUMNS).map(move |row| view().flex_row().children((0..COLUMNS).map(move |c| cell(row * COLUMNS + c)))));
-    view()
+    let title = move || if years() { format!("{} – {}", first(), first() + CELLS - 1) } else { year.get().to_string() };
+    let page = view()
+        .gap(space::S1)
+        .bind_opacity(&enter)
+        .bind_transform(TransformKind::TranslateX, &shift)
+        .children((0..CELLS as usize / COLUMNS).map(move |row| view().flex_row().gap(space::S1).children((0..COLUMNS).map(move |c| cell(row * COLUMNS + c)))));
+    panel(month_width(), || false)
         .role(AccessibilityRole::Group)
         .label(props.label)
         .gap(space::S2)
-        .p(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .gap(space::S2)
-                .child(view().rotate(Radians(PI)).child(icon_button().glyph(IconGlyph::ArrowRight).label(Prop::bind(move || control(0))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || turn(-1))))
-                .child(typeset(text(move || if years() { format!("{} – {}", first(), first() + CELLS - 1) } else { page.get().to_string() }), text::TITLE).flex_1().text_center().text_color(color::foreground))
-                .child(icon_button().glyph(IconGlyph::ArrowRight).label(Prop::bind(move || control(1))).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || turn(1))),
+                .child(turner(0, -1))
+                .child(typeset(text(title), text::LABEL).flex_1().tabular_nums().text_center().text_color(color::foreground))
+                .child(turner(1, 1)),
         )
-        .child(view().overflow_hidden().child(grid))
+        .child(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn a_value_is_a_year_with_or_without_a_month() {
+        assert_eq!(parse("2026-12"), Some((2026, 12)));
+        assert_eq!(parse(" 2026 "), Some((2026, 0)));
+        assert_eq!(parse(""), None);
+        assert_eq!(parse("2026-13"), None);
+        assert_eq!(parse("soon"), None);
+    }
 }

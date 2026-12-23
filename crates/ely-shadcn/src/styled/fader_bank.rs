@@ -1,26 +1,27 @@
-//! 0307 FaderBank: a row of channel faders and a ruled-off main fader; each strip reads its level in dB above the cap, flashes its rule when the level lands and lights a clip lamp above unity (reference image 4 fader slots, image 4 LCD readouts).
+//! 0307 FaderBank: a mixer, a fader for each channel and one for the whole mix, its level in dB over each.
 
-use nsh_core::prelude::*;
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::animate,
+    behavior::dial::Dial,
     styled::{
-        fader::{FaderVariant, fader},
+        fader::{channel, throw},
+        icon::{IconGlyph, IconVariant, icon},
+        look::card,
         text::typeset,
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, radius, size, space, stroke, text},
 };
 
-/// The look of a [`FaderBank`]; `strips` is the zero value.
+/// The look of a [`FaderBank`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FaderBankVariant {
-    /// Each channel on its own card strip.
+    /// The channels side by side on one card, a rule before the main fader.
     #[default]
+    Default,
+    /// Each channel on a card of its own.
     Strips,
-    /// Channels flush on one plate, split by hairlines.
-    Flush,
 }
 
 /// The props of [`FaderBank`].
@@ -28,19 +29,19 @@ pub enum FaderBankVariant {
 pub struct FaderBankProps {
     /// What screen readers call the bank.
     pub label: Prop<SharedString>,
-    /// Each channel's name.
+    /// The channels' names, in order.
     #[prop(default)]
     pub channels: Prop<Vec<SharedString>>,
-    /// The main fader's name, then the level readout with `{value}`.
+    /// The main fader's name, then the line over each fader: `{value}` is its level in dB.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Each channel's level in dB, then the main level.
+    /// Each channel's level in dB, -60 to 6, then the main level; a missing one is -60. The bank keeps where they were moved until the app sets another list.
     #[prop(default)]
     pub values: Prop<Vec<f32>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<FaderBankVariant>,
-    /// The faders' height.
+    /// The faders' height: 128, 160 or 224 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -48,78 +49,80 @@ pub struct FaderBankProps {
 /// What a [`FaderBank`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FaderBankEvent {
-    /// A fader moved: its index (the main fader comes after the channels) and its level in dB.
+    /// A drag ended or a key moved a fader: its index, the main fader's after the channels', and its level in dB.
     #[args(channel, value)]
     Change(u32, f32),
 }
 
-/// The bottom of the fader throw, in dB.
+/// The level at the bottom of the throw, in dB.
 const FLOOR: f32 = -60.0;
-/// The top of the fader throw, in dB.
+
+/// The level at the top of the throw, in dB.
 const CEILING: f32 = 6.0;
 
-/// A fader bank: levels run from -60 to +6 dB in half-dB steps; on phones the bank scrolls sideways.
+/// The step of a level, in dB.
+const STEP: f32 = 0.5;
+
+/// `value` with a sign and `places` decimals, a true minus before it and nothing before zero: the one text of a level.
+pub(crate) fn signed(value: f32, places: usize) -> String {
+    let shown = format!("{value:+.places$}");
+    if shown.contains(|c: char| ('1'..='9').contains(&c)) { shown.replace('-', "−") } else { shown[1..].to_string() }
+}
+
+/// The mark of a level: a `quiet` dot, and a warning sign once it goes `over`.
+pub(crate) fn over(over: impl Fn() -> bool + Copy + 'static, quiet: impl Fn() -> AdaptiveColor + Copy + 'static) -> View {
+    view().size(size::ICON_SMALL).items_center().justify_center().child(dynamic(move || {
+        if over() {
+            icon().glyph(IconGlyph::Warning).variant(IconVariant::Destructive).size(Size::Small).into_element()
+        } else {
+            view().size(space::S1_5).rounded(radius::FULL).bg(quiet).into_element()
+        }
+    }))
+}
+
+/// Faders in steps of half a dB, a mark over each that goes over 0 dB; where they do not fit side by side, the bank scrolls sideways.
 #[component]
 pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoElement {
-    let levels = signal(props.values.get_untracked());
-    effect(move || levels.set(props.values.get()));
+    let levels = linked_signal(move || props.values.get());
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let count = move || props.channels.with(Vec::len);
-    let flush = move || props.variant.get() == FaderBankVariant::Flush;
+    let strips = move || props.variant.get() == FaderBankVariant::Strips;
     let strip = move |i: usize| {
-        let main = i == count();
-        let level = move || levels.with(|l| l.get(i).copied().unwrap_or(FLOOR));
-        let name = move || if main { word(0) } else { props.channels.with(|c| c.get(i).cloned().unwrap_or_default()) };
-        let flash = animated_value(0.0);
-        view()
+        let main = move || i == count();
+        let level = Prop::bind(move || levels.with(|l| l.get(i).copied().unwrap_or(FLOOR)));
+        let name = Prop::bind(move || props.channels.with(|c| c.get(i).cloned()).unwrap_or_else(|| word(0)));
+        let dial = Dial::new(level, Prop::from(FLOOR), Prop::from(CEILING), Prop::from(STEP), Prop::bind(move || throw(props.size.get())), true);
+        let line = move |v: f32| word(1).replace("{value}", &signed(v, 1));
+        let moved = move |v: f32| {
+            levels.update(|l| {
+                l.resize(l.len().max(i + 1), FLOOR);
+                l[i] = v;
+            });
+            cx.emit(FaderBankEvent::Change(i as u32, v));
+        };
+        let fader = dial.control(channel(dial, props.size, main).on_pan_start(move |_: &PanEvent| dial.follow()), name, Prop::from(false), line, moved);
+        let caption = |words: Text| typeset(words.number_of_lines(1), text::CAPTION).tabular_nums();
+        let strip = view()
             .items_center()
             .gap(space::S2)
-            .w(touch_height(size::CONTROL_LARGE + space::S4))
-            .py(space::S3)
-            .rounded(move || if flush() { radius::NONE } else { radius::MD })
-            .border(move || if flush() { space::S0 } else { stroke::BORDER })
-            .border_l(if main { stroke::BORDER } else { stroke::BORDER })
-            .border_color(color::foreground)
-            .bg(move || if flush() { AdaptiveColor::TRANSPARENT } else { color::card() })
-            .child(view().size(space::S2).rounded(radius::FULL).bg(move || if level() > 0.0 { color::destructive() } else { color::muted() }))
-            .child(
-                view()
-                    .items_center()
-                    .child(typeset(text(move || word(1).replace("{value}", &format!("{:+.1}", level()))), text::CAPTION).text_color(color::foreground))
-                    .child(view().w_full().h(stroke::BORDER).bg(color::primary).bind_opacity(&flash)),
-            )
-            .child(
-                fader()
-                    .value(move || level())
-                    .min(FLOOR)
-                    .max(CEILING)
-                    .step(0.5)
-                    .label(move || name())
-                    .size(props.size)
-                    .variant(if main { FaderVariant::Filled } else { FaderVariant::Default })
-                    .on_change(move |v: &f32| {
-                        levels.update(|l| {
-                            if l.len() <= i {
-                                l.resize(i + 1, FLOOR);
-                            }
-                            l[i] = *v;
-                        });
-                        flash.set(1.0);
-                        animate(&flash, 0.0, motion::SLOW, motion::OUT);
-                        cx.emit(FaderBankEvent::Change(i as u32, *v));
-                    }),
-            )
-            .child(typeset(text(name), text::CAPTION).number_of_lines(1).text_color(move || if main { color::primary() } else { color::foreground() }))
+            .w(space::S16)
+            .py(space::S4)
+            .child(over(move || dial.shown() > 0.0, color::input))
+            .child(caption(text(move || line(dial.shown()))).text_color(color::muted_foreground))
+            .child(fader)
+            .child(caption(text(name)).font_weight(FontWeight(text::LABEL.weight)).text_color(color::foreground));
+        if strips() { card(strip) } else { strip.border_l(if untracked(main) { stroke::BORDER } else { space::S0 }).border_color(color::border) }
     };
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Group)
-        .label(props.label)
-        .w_full()
-        .child(
-            scroll()
-                .horizontal()
-                .w_full()
-                .child(dynamic(move || view().flex_row().gap(move || if flush() { space::S0 } else { space::S1 }).children((0..=count()).map(strip)).into_element())),
-        )
+    let bank = dynamic(move || {
+        let frame = view().max_w(relative(1.0)).flex_shrink(1.0);
+        let row = view().flex_row().children((0..=count()).map(strip));
+        if strips() {
+            // The room for the cards' shadows stands outside the bank.
+            frame.child(scroll().horizontal().m(-space::S1).child(row.gap(space::S2).p(space::S1)))
+        } else {
+            card(frame).overflow_hidden().child(scroll().horizontal().child(row.px(space::S2)))
+        }
+    });
+    // Hugs the faders in a column without leaving the middle of a row, and narrows to the width given.
+    view().items_start().flex_shrink(1.0).min_h(auto()).role(AccessibilityRole::Group).label(props.label).child(bank)
 }

@@ -1,38 +1,43 @@
-//! 0182 AlertDialog: a question that must be answered before work goes on, a confirm and a cancel key, no backdrop dismissal (reference image 2 DELETE RECORD, image 7 hazard ladder).
+//! 0182 AlertDialog: a question that has to be answered before work goes on, and what the answer does.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    ButtonVariant, button,
-    styled::{look::scrim, text::typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    motion::animate,
+    styled::{
+        button::{ButtonVariant, button},
+        icon::{IconGlyph, IconVariant, icon},
+        look::scrim,
+        text::typeset,
+    },
+    tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of an [`AlertDialog`]; `confirm` is the zero value.
+/// The look of an [`AlertDialog`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AlertDialogVariant {
-    /// An ink confirm key.
+    /// The confirm button in the primary color.
     #[default]
-    Confirm,
-    /// A hazard ladder over the title and a vermilion confirm key.
-    Danger,
+    Default,
+    /// A warning mark beside the question and the confirm button in the destructive color, for what cannot be undone.
+    Destructive,
 }
 
 /// The props of [`AlertDialog`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct AlertDialogProps {
-    /// Shown while true.
+    /// Shown while true; the app sets it to false on `confirm` and on `cancel`.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The question's heading.
+    /// The question.
     pub title: Prop<SharedString>,
-    /// What answering does.
+    /// What the answer does; empty shows none.
     #[prop(default)]
     pub body: Prop<SharedString>,
-    /// The confirm key.
+    /// The confirm button's label.
     #[prop(default)]
     pub confirm: Prop<SharedString>,
-    /// The cancel key.
+    /// The cancel button's label; this button has the keyboard focus as the dialog opens.
     #[prop(default)]
     pub cancel: Prop<SharedString>,
     /// The look.
@@ -43,71 +48,133 @@ pub struct AlertDialogProps {
 /// What an [`AlertDialog`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum AlertDialogEvent {
-    /// The confirm key was pressed.
+    /// The confirm button was pressed.
     Confirm,
-    /// The cancel key, Escape or the back button answered no.
+    /// The cancel button, Escape or the back button answered no.
     Cancel,
 }
 
-/// An alert dialog: the panel drops one step in; on danger the hazard ladder slides across once.
+/// How much smaller a panel in the middle of the screen starts and ends.
+const AWAY: f32 = 0.95;
+
+/// The widest the panel gets.
+const WIDTH: f32 = 8.0 * space::S16.0;
+
+/// Whether the window is as narrow as a phone's.
+pub(crate) fn compact() -> bool {
+    horizontal_size_class() == SizeClass::Compact
+}
+
+/// A modal's way in and out: it stays mounted until it has left, `shown` going from 0 to 1 and back.
+#[derive(Clone, Copy)]
+pub(crate) struct Passage {
+    pub(crate) mounted: Signal<bool>,
+    pub(crate) shown: AnimatedValue,
+}
+
+impl Passage {
+    /// The passage of a modal that is open while `open` holds; it takes no time while motion is reduced.
+    pub(crate) fn new(open: Prop<bool>) -> Self {
+        let (mounted, shown) = (signal(false), animated_value(0.0));
+        effect(move || {
+            let open = open.get();
+            untracked(|| {
+                if open {
+                    mounted.set(true);
+                    animate(&shown, 1.0, motion::BASE, motion::OUT);
+                } else if reduce_motion() {
+                    shown.set(0.0);
+                    mounted.set(false);
+                } else if mounted.get() {
+                    let end = shown.timing(0.0, motion::FAST, motion::IN);
+                    spawn(async move {
+                        // Not when it was opened again on its way out.
+                        if end.await {
+                            mounted.set(false);
+                        }
+                    });
+                }
+            });
+        });
+        Self { mounted, shown }
+    }
+
+    /// `element` fading and growing in, and out again.
+    pub(crate) fn grown(self, element: View) -> View {
+        element.bind_opacity(&self.shown).bind_transform(TransformKind::Scale, &self.shown.interpolate(&[0.0, 1.0], &[AWAY, 1.0]))
+    }
+}
+
+/// A modal a press beside it leaves open; on phones its words are centered and its buttons stand one over the other.
 #[component]
 pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl IntoElement {
-    let danger = move || props.variant.get() == AlertDialogVariant::Danger;
+    let destructive = move || props.variant.get() == AlertDialogVariant::Destructive;
+    let passage = Passage::new(props.open);
+    // A second press while it leaves answers nothing.
+    let answer = move |event: AlertDialogEvent| {
+        if props.open.get_untracked() {
+            cx.emit(event);
+        }
+    };
     when(
-        move || props.open.get(),
+        move || passage.mounted.get(),
         move || {
-            let (drop, slide) = (animated_value(0.0), animated_value(0.0));
-            if !reduce_motion() {
-                drop.keyframes([Keyframe::new(-space::S4.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-                slide.keyframes([Keyframe::new(-space::S8.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
-            }
-            let ladder = view()
-                .h(space::S2)
-                .overflow_hidden()
-                .bg(color::primary)
-                .style_when(move || !danger(), |s| s.hidden())
-                .child(view().flex_row().gap(space::S3).w(space::S16 * 12.0).bind_transform(TransformKind::TranslateX, &slide).children((0..24).map(|_| view().w(space::S3).h(space::S2).bg(color::foreground))));
+            let mark = dynamic(move || {
+                destructive().then(|| {
+                    view()
+                        .size(size::CONTROL_LARGE)
+                        .items_center()
+                        .justify_center()
+                        .rounded(radius::FULL)
+                        .bg(|| color::destructive().opacity(opacity::TINT))
+                        .child(icon().glyph(IconGlyph::Warning).variant(IconVariant::Destructive))
+                })
+            });
+            let words = view()
+                .gap(space::S2)
+                .style_when(|| !compact(), |s| s.flex_1())
+                .child(typeset(text(props.title), text::H3).role(AccessibilityRole::Header).text_color(color::popover_foreground).style_when(compact, |s| s.text_center()))
+                .child(dynamic(move || {
+                    (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground).style_when(compact, |s| s.text_center()))
+                }));
+            let answers = view()
+                .style_with(move |s| if compact() { s.flex_col_reverse() } else { s.flex_row().justify_end() })
+                .gap(space::S2)
+                .child(button().label(props.cancel).variant(ButtonVariant::Outline).on_press(move || answer(AlertDialogEvent::Cancel)))
+                .child(
+                    button()
+                        .label(props.confirm)
+                        .variant(move || if destructive() { ButtonVariant::Destructive } else { ButtonVariant::Default })
+                        .on_press(move || answer(AlertDialogEvent::Confirm)),
+                );
             let panel = view()
                 .w_full()
-                .max_w(space::S16 * 6.0)
-                .rounded(radius::XL)
+                .max_w(px(WIDTH))
+                .gap(space::S6)
+                .p(space::S6)
+                .rounded(radius::LG)
                 .border(stroke::BORDER)
-                .border_color(move || if danger() { color::primary() } else { color::foreground() })
-                .bg(color::card)
-                .overflow_hidden()
-                // Swallows presses so they do not reach the backdrop; neither a Tab stop nor an element screen readers meet.
-                .focusable(false)
-                .accessible(false)
-                .on_press(|| {})
-                .bind_transform(TransformKind::TranslateY, &drop)
-                .child(ladder)
-                .child(
-                    view()
-                        .p(space::S6)
-                        .gap(space::S3)
-                        .child(typeset(text(props.title), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground))
-                        .child(typeset(text(props.body), text::BODY).text_color(color::muted_foreground)),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap(space::S2)
-                        .px(space::S6)
-                        .py(space::S4)
-                        .border_t(stroke::BORDER)
-                        .border_color(color::border)
-                        .child(button().label(props.cancel).variant(ButtonVariant::Outline).on_press(move || cx.emit(AlertDialogEvent::Cancel)))
-                        .child(button().label(props.confirm).variant(move || if danger() { ButtonVariant::Destructive } else { ButtonVariant::Default }).on_press(move || cx.emit(AlertDialogEvent::Confirm))),
-                );
+                .border_color(color::border)
+                .bg(color::popover)
+                .shadow(shadow::LG)
+                .child(view().gap(space::S4).style_with(move |s| if compact() { s.items_center() } else { s.flex_row() }).child(mark).child(words))
+                .child(answers);
             nsh_base::dialog()
-                .label(props.title)
                 .role(AccessibilityRole::AlertDialog)
+                .label(props.title)
+                .accessibility_description(props.body)
                 .close_on_backdrop_press(false)
-                .animation(move || if reduce_motion() { ModalAnimation::None } else { ModalAnimation::Fade })
-                .on_cancel(move || cx.emit(AlertDialogEvent::Cancel))
-                .child(view().flex_1().items_center().justify_center().p(space::S4).child(scrim()).child(panel))
+                .animation(ModalAnimation::None)
+                .on_cancel(move || answer(AlertDialogEvent::Cancel))
+                .child(
+                    view()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .p(space::S4)
+                        .child(scrim().bind_opacity(&passage.shown))
+                        .child(passage.grown(view().w_full().items_center()).child(panel)),
+                )
         },
     )
 }

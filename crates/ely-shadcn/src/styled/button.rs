@@ -57,9 +57,6 @@ pub enum ButtonEvent {
     Press,
 }
 
-/// How far a button sinks while pressed.
-const PRESSED: f32 = 0.98;
-
 /// The fill, border and text colors of `variant` at rest.
 pub(crate) fn colors(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor, AdaptiveColor) {
     let clear = AdaptiveColor::TRANSPARENT;
@@ -75,8 +72,10 @@ pub(crate) fn colors(variant: ButtonVariant) -> (AdaptiveColor, AdaptiveColor, A
 /// The fill of `variant` under a pointer.
 fn hovered(variant: ButtonVariant) -> AdaptiveColor {
     match variant {
-        ButtonVariant::Default | ButtonVariant::Destructive | ButtonVariant::Secondary => colors(variant).0.opacity(opacity::HOVER),
-        ButtonVariant::Outline | ButtonVariant::Ghost => color::accent(),
+        ButtonVariant::Default | ButtonVariant::Destructive => colors(variant).0.opacity(opacity::HOVER),
+        ButtonVariant::Secondary => color::secondary().opacity(opacity::QUIET),
+        ButtonVariant::Outline => AdaptiveColor { light: color::accent().light, dark: color::input().opacity(opacity::VEIL).dark },
+        ButtonVariant::Ghost => AdaptiveColor { light: color::accent().light, dark: color::accent().opacity(opacity::VEIL).dark },
         ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
     }
 }
@@ -98,9 +97,9 @@ pub(crate) fn face<E: ComponentBuilder + Styled>(element: E, variant: impl Fn() 
         .bg(move || colors(variant()).0)
         .border_color(move || colors(variant()).1)
         .text_color(move || colors(variant()).2)
-        .style_when(move || !matches!(variant(), ButtonVariant::Ghost | ButtonVariant::Link), |s| s.shadow(shadow::XS))
+        .style_when(move || variant() == ButtonVariant::Outline, |s| s.shadow(shadow::XS))
         .hover(|s| s.bg(move || hovered(variant())))
-        .active(|s| s.bg(move || hovered(variant())).scale(PRESSED))
+        .active(|s| s.bg(move || hovered(variant())))
         .focus_visible(ringed)
         .disabled_style(dimmed);
     control_transition(element)
@@ -121,12 +120,13 @@ pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
         .flex_row()
         .items_center()
         .justify_center()
-        .gap(space::S2)
+        .gap(move || if size.get() == Size::Small { space::S1_5 } else { space::S2 })
         .h(move || height(size.get()))
-        .px(move || match size.get() {
-            Size::Small => space::S3,
-            Size::Default => space::S4,
-            Size::Large => space::S6,
+        .px(move || match (size.get(), props.icon.get().is_some()) {
+            (Size::Small, true) => space::S2_5,
+            (Size::Small, false) | (Size::Default, true) => space::S3,
+            (Size::Default, false) | (Size::Large, true) => space::S4,
+            (Size::Large, false) => space::S6,
         });
     let underline = move || if variant.get() == ButtonVariant::Link { color::foreground() } else { AdaptiveColor::TRANSPARENT };
     face(button, move || variant.get())

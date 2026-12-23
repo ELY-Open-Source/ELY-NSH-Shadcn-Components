@@ -1,44 +1,47 @@
-//! 0128 LoginForm: an id, a password, keep-signed-in and the sign-in key, with a forgotten-password link (reference image 3 form blocks, image 2 keys).
+//! 0128 LoginForm: an email, a password and a button, with a link for a forgotten password.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    LoadingButtonVariant, PasswordFieldVariant, Size, checkbox, loading_button, password_field,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
+    Size, TextFieldVariant, checkbox, loading_button, password_field,
+    adaptive::{touch_height, touch_min},
+    motion::state_transition,
     styled::{
-        icon::{IconGlyph, IconVariant, icon},
+        form::{frame, head},
+        icon::{IconGlyph, icon},
+        look::ringed,
         text::typeset,
-        text_field::shake,
     },
     text_field,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, opacity, radius, space, stroke, text},
 };
 
 /// The look of a [`LoginForm`]; `card` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LoginFormVariant {
-    /// A framed card with an ink title strip.
+    /// A card.
     #[default]
     Card,
-    /// The fields on the page under a ruled title.
-    Bare,
+    /// No frame, for a page or a dialog of its own.
+    Plain,
 }
 
 /// The props of [`LoginForm`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LoginFormProps {
-    /// The title, upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// The labels: id, password, keep signed in, forgotten password, show password.
+    /// The line under the title; empty shows none.
     #[prop(default)]
+    pub description: Prop<SharedString>,
+    /// The labels: email, password, stay signed in, forgotten password, and what screen readers say for the button that shows the password; what has none is left out.
     pub labels: Prop<Vec<SharedString>>,
-    /// The sign-in key's label.
+    /// The button's label.
     pub submit: Prop<SharedString>,
-    /// The failure from the last attempt; empty shows none.
+    /// Why the last attempt failed; empty means it did not. Both fields are marked while it is set.
     #[prop(default)]
     pub error: Prop<SharedString>,
-    /// Signing in: the key spins and the fields wait.
+    /// Signing in: the button turns a spinner and the fields take no input.
     #[prop(default)]
     pub loading: Prop<bool>,
     /// The look.
@@ -49,10 +52,10 @@ pub struct LoginFormProps {
 /// What a [`LoginForm`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum LoginFormEvent {
-    /// The sign-in key or Return in the password: the id, the password and whether to stay signed in.
+    /// The button, or Return in a field: what was typed, and whether to stay signed in.
     #[args(user, password, remember)]
     Submit(String, String, bool),
-    /// The forgotten-password link was pressed.
+    /// The link for a forgotten password was pressed.
     Forgot,
 }
 
@@ -62,104 +65,82 @@ const REMEMBER: usize = 2;
 const FORGOT: usize = 3;
 const REVEAL: usize = 4;
 
-/// A sign-in card; a failure drops a vermilion strip in under the title and shakes the card once.
+/// The fields keep what was typed after a failure, so that one of them can be corrected.
 #[component]
 pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoElement {
-    let card = move || props.variant.get() == LoginFormVariant::Card;
-    let label = move |i: usize| move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let loading = props.loading;
+    let words = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let label = move |i: usize| Prop::bind(move || words(i));
+    let named = move |i: usize| !words(i).is_empty();
     let (user, password, remember) = (signal(String::new()), signal(String::new()), signal(false));
     let failed = move || !props.error.with(|e| e.is_empty());
-    let (offset, drop) = (animated_value(0.0), animated_value(0.0));
-    effect(move || {
-        if failed() {
-            shake(&offset);
-            drop.set(0.0);
-            animate(&drop, 1.0, motion::BASE, motion::OUT);
-        }
-    });
     let submit = move || {
-        if !props.loading.get_untracked() {
+        if !loading.get_untracked() {
             cx.emit(LoginFormEvent::Submit(user.get_untracked(), password.get_untracked(), remember.get_untracked()));
         }
     };
-    view()
-        .accessible(true)
+    let failure = dynamic(move || {
+        failed().then(|| {
+            view()
+                .role(AccessibilityRole::Alert)
+                .flex_row()
+                .gap(space::S2)
+                .px(space::S3)
+                .py(space::S2)
+                .rounded(radius::MD)
+                .bg(|| color::destructive().opacity(opacity::TINT))
+                .text_color(color::destructive)
+                .child(view().h(text::BODY.line_height).justify_center().child(icon().glyph(IconGlyph::Alert).size(Size::Small)))
+                .child(typeset(text(props.error), text::BODY).flex_1())
+        })
+    });
+    // The link stands at the end of the password's label, grown upwards on touch screens to stay clear of the box.
+    let line = text::LABEL.line_height;
+    let forgot = move || {
+        let link = nsh_base::link()
+            .accessibility_label(move || Some(words(FORGOT)))
+            .on_press(move || cx.emit(LoginFormEvent::Forgot))
+            .group()
+            .absolute()
+            .top(line - touch_height(line))
+            .right(space::S0)
+            .h(touch_height(line))
+            .min_w(touch_min())
+            .justify_end()
+            .rounded(radius::SM)
+            .border(stroke::BORDER)
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(color::muted_foreground)
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(typeset(text(label(FORGOT)).number_of_lines(1), text::BODY).underline().underline_offset(space::S1).text_decoration_color(AdaptiveColor::TRANSPARENT).group_hover(|s| s.text_decoration_color(color::foreground)));
+        state_transition(link)
+    };
+    let secret = move || {
+        password_field()
+            .label(label(PASSWORD))
+            .words(Prop::bind(move || vec![label(REVEAL).get()]))
+            .disabled(loading)
+            .invalid(Prop::bind(failed))
+            .on_change(move |t: &String| password.set(t.clone()))
+            .on_submit(move |_: &String| submit())
+    };
+    frame(view(), move || props.variant.get() == LoginFormVariant::Plain)
         .role(AccessibilityRole::Group)
         .label(props.title)
-        .w_full()
         .max_w(space::S16 * 6.0)
-        .rounded(radius::MD)
-        .border(move || if card() { stroke::BORDER } else { space::S0 })
-        .border_color(color::foreground)
-        .bg(move || if card() { color::card() } else { AdaptiveColor::TRANSPARENT })
-        .overflow_hidden()
-        .bind_transform(TransformKind::TranslateX, &offset)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .h(size::HEADER)
-                .px(move || if card() { space::S4 } else { space::S0 })
-                .bg(move || if card() { color::card() } else { AdaptiveColor::TRANSPARENT })
-                .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .text_color(move || if card() { color::card_foreground() } else { color::foreground() })
-                .child(view().size(space::S2).rounded(radius::FULL).bg(move || if props.loading.get() { color::primary() } else { color::muted() }))
-                .child(typeset(text(props.title).number_of_lines(1), text::LABEL)),
-        )
-        .child(dynamic(move || {
-            failed().then(|| {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S2)
-                    .px(space::S4)
-                    .py(space::S2)
-                    .bg(color::primary)
-                    .text_color(color::primary_foreground)
-                    .bind_opacity(&drop)
-                    .bind_transform(TransformKind::TranslateY, &drop.interpolate(&[0.0, 1.0], &[-space::S2.0, 0.0]))
-                    .child(icon().glyph(IconGlyph::Alert).variant(IconVariant::Current).size(Size::Small))
-                    .child(typeset(text(props.error), text::BODY).flex_shrink(1.0))
-            })
+        .child(head(props.title, props.description))
+        .child(failure)
+        .child(when(move || named(USER), move || {
+            text_field()
+                .label(label(USER))
+                .variant(TextFieldVariant::Email)
+                .disabled(loading)
+                .invalid(Prop::bind(failed))
+                .on_change(move |t: &String| user.set(t.clone()))
+                .on_submit(move |_: &String| submit())
         }))
-        .child(
-            view()
-                .gap(space::S4)
-                .p(move || if card() { space::S4 } else { space::S0 })
-                .pt(space::S4)
-                .pointer_events(move || if props.loading.get() { PointerEvents::None } else { PointerEvents::Auto })
-                .child(text_field().label(Prop::bind(label(USER))).invalid(Prop::bind(failed)).on_change(move |t: &String| user.set(t.clone())))
-                .child(
-                    password_field()
-                        .label(Prop::bind(label(PASSWORD)))
-                        .reveal(Prop::bind(label(REVEAL)))
-                        .variant(PasswordFieldVariant::Current)
-                        .invalid(Prop::bind(failed))
-                        .on_change(move |t: &String| password.set(t.clone()))
-                        .on_submit(move |_: &String| submit()),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .justify_between()
-                        .gap(space::S3)
-                        .child(checkbox().label(Prop::bind(label(REMEMBER))).checked(Prop::bind(move || remember.get())).on_change(move |on: &bool| remember.set(*on)))
-                        .child(
-                            state_transition(nsh_base::link())
-                                .accessibility_label(move || Some(label(FORGOT)()))
-                                .on_press(move || cx.emit(LoginFormEvent::Forgot))
-                                .min_h(touch_height(size::CONTROL_SMALL))
-                                .justify_center()
-                                .text_color(color::muted_foreground)
-                                .hover(|s| s.text_color(color::foreground))
-                                .focus_visible(|s| s.text_color(color::ring))
-                                .child(typeset(text(Prop::bind(label(FORGOT))), text::LABEL).underline()),
-                        ),
-                )
-                .child(loading_button().label(props.submit).loading(props.loading).variant(LoadingButtonVariant::Default).size(Size::Large).on_press(move || submit())),
-        )
+        .child(when(move || named(PASSWORD), move || view().child(secret()).child(when(move || named(FORGOT), forgot))))
+        .child(when(move || named(REMEMBER), move || checkbox().label(label(REMEMBER)).disabled(loading).checked(remember).on_change(move |on: &bool| remember.set(*on))))
+        .child(loading_button().label(props.submit).loading(loading).on_press(submit))
 }

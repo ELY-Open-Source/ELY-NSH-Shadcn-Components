@@ -1,11 +1,19 @@
-//! 0166 Tabs: views of one place side by side, a strip of tabs over the chosen view's panel; tabs may close and reopen.
+//! 0166 Tabs: views of one place side by side, a strip of tabs over the chosen view's text; tabs may close and reopen.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
-    IconButtonVariant, Size, TabVariant, icon_button, tab,
-    styled::{icon::IconGlyph, tab::INSET, text::typeset},
-    tokens::{color, motion, radius, space, stroke, text},
+    Size,
+    adaptive::touch_height,
+    motion::state_transition,
+    styled::{
+        icon::{IconGlyph, icon},
+        icon_button::{IconButtonVariant, icon_button},
+        look::ringed,
+        tab::{INSET, TabVariant, tab},
+        text::typeset,
+    },
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
 /// The look of [`Tabs`]; `default` is the zero value.
@@ -14,7 +22,7 @@ pub enum TabsVariant {
     /// Tabs on a muted track, the chosen one raised.
     #[default]
     Default,
-    /// Tabs over a rule, the chosen one underlined.
+    /// Tabs over a line, the chosen one underlined.
     Line,
 }
 
@@ -23,19 +31,19 @@ pub enum TabsVariant {
 pub struct TabsProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The tab names.
+    /// The names of the tabs.
     #[prop(default)]
     pub tabs: Prop<Vec<SharedString>>,
-    /// The panel text of each tab.
+    /// The text of each tab's panel.
     #[prop(default)]
     pub panels: Prop<Vec<SharedString>>,
-    /// What screen readers hear on a tab's close button; `{tab}` is its name. Empty shows no close buttons.
+    /// What screen readers call the close button of a tab, `{tab}` its name; empty shows no close buttons.
     #[prop(default)]
     pub close: Prop<SharedString>,
-    /// What screen readers hear on the button that reopens a closed tab; empty shows none.
+    /// What screen readers call the button that opens a closed tab again; empty shows none.
     #[prop(default)]
     pub add: Prop<SharedString>,
-    /// The tab shown at first.
+    /// The index of the tab shown; the component keeps the one chosen until the app sets another.
     #[prop(default)]
     pub current: Prop<u32>,
     /// The look.
@@ -57,34 +65,34 @@ pub enum TabsEvent {
     Add(u32),
 }
 
-/// A tab strip: the new panel slides in from the side of the tab chosen, the old one gives way.
+/// The side of a tab's close button.
+const CLOSE: Points = space::S5;
+
+/// Left and Right move between the tabs; the panel of the chosen one comes in from its side. Closing the chosen tab shows the one before it.
 #[component]
 pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
     let line = move || props.variant.get() == TabsVariant::Line;
-    let open = signal((0..props.tabs.with_untracked(Vec::len)).collect::<Vec<usize>>());
-    effect(move || open.set((0..props.tabs.with(Vec::len)).collect()));
-    let current = signal(props.current.get_untracked() as usize);
-    effect(move || current.set(props.current.get() as usize));
-    let from = signal(1.0_f32);
+    let closable = move || !props.close.with(|c| c.is_empty());
+    let open = linked_signal(move || (0..props.tabs.with(Vec::len)).collect::<Vec<usize>>());
+    let current = linked_signal(move || props.current.get() as usize);
+    let from = stored(0.0_f32);
     let name = move |i: usize| props.tabs.with(|t| t.get(i).cloned().unwrap_or_default());
     let choose = move |i: usize| {
-        from.set(if i >= current.get_untracked() { 1.0 } else { -1.0 });
+        from.replace(if i >= current.get_untracked() { 1.0 } else { -1.0 });
         current.set(i);
         cx.emit(TabsEvent::Change(i as u32));
     };
     let shut = move |i: usize| {
-        let left = open.with_untracked(|o| o.iter().filter(|at| **at != i).copied().collect::<Vec<_>>());
+        let left = open.get_untracked().into_iter().filter(|at| *at != i).collect::<Vec<_>>();
         open.set(left.clone());
         cx.emit(TabsEvent::Close(i as u32));
-        if current.get_untracked() == i {
-            if let Some(next) = left.iter().rev().find(|at| **at < i).or(left.first()) {
-                choose(*next);
-            }
+        if current.get_untracked() == i && let Some(next) = left.iter().rev().find(|at| **at < i).or(left.first()) {
+            choose(*next);
         }
     };
     let reopen = move || {
-        let closed = (0..props.tabs.with_untracked(Vec::len)).find(|i| !open.with_untracked(|o| o.contains(i)));
-        if let Some(i) = closed {
+        let shown = open.get_untracked();
+        if let Some(i) = (0..props.tabs.with_untracked(Vec::len)).find(|i| !shown.contains(i)) {
             open.update(|o| {
                 o.push(i);
                 o.sort_unstable();
@@ -93,53 +101,72 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
             choose(i);
         }
     };
-    let strip = nsh_base::tabs().accessibility_label(move || Some(props.label.get())).child(dynamic(move || {
+    let item = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = index.get_untracked();
+        let close = move || {
+            let button = nsh_base::button()
+                .accessibility_label(move || Some(SharedString::from(props.close.with(|c| c.replace("{tab}", &name(i))))))
+                .on_press(move || shut(i))
+                .size(touch_height(CLOSE))
+                .items_center()
+                .justify_center()
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .text_color(color::muted_foreground)
+                .hover(|s| s.bg(|| color::foreground().opacity(opacity::TINT)).text_color(color::foreground))
+                .focus_visible(ringed)
+                .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+            view().absolute().top(space::S0).bottom(space::S0).right(if is_desktop() { space::S1_5 } else { space::S0 }).justify_center().child(state_transition(button))
+        };
         view()
+            .relative()
+            .child(
+                tab()
+                    .label(move || name(i))
+                    .selected(move || current.get() == i)
+                    .variant(move || if line() { TabVariant::Line } else { TabVariant::Default })
+                    .on_press(move || choose(i))
+                    .style_when(closable, |s| s.pr(move || touch_height(CLOSE + space::S2_5))),
+            )
+            .child(when(closable, close))
+    };
+    let strip = move || {
+        nsh_base::tabs()
+            .accessibility_label(move || Some(props.label.get()))
             .flex_row()
             .items_center()
-            .gap(move || if line() { space::S2 } else { space::S0 })
-            .p(move || if line() { space::S0 } else { INSET })
             .rounded(radius::LG)
-            .bg(move || if line() { AdaptiveColor::TRANSPARENT } else { color::muted() })
-            .children(open.get().into_iter().map(move |i| {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .child(
-                        tab()
-                            .label(move || name(i))
-                            .selected(move || current.get() == i)
-                            .variant(move || if line() { TabVariant::Line } else { TabVariant::Default })
-                            .on_press(move || choose(i)),
-                    )
-                    .child(
-                        icon_button()
-                            .glyph(IconGlyph::Close)
-                            .label(Prop::bind(move || SharedString::from(props.close.with(|c| c.replace("{tab}", &name(i))))))
-                            .variant(IconButtonVariant::Ghost)
-                            .size(Size::Small)
-                            .on_press(move || shut(i))
-                            .style_when(move || props.close.with(|c| c.is_empty()), |s| s.hidden()),
-                    )
-            }))
-    }));
+            .style_with(move |s| if line() { s.gap(space::S2) } else { s.p(INSET).bg(color::muted) })
+            .child(each(move || open.get(), |i: &usize| *i, item))
+    };
     let panel = dynamic(move || {
         let at = current.get();
         let (slide, fade) = (animated_value(0.0), animated_value(1.0));
-        if !reduce_motion() {
+        let side = from.get();
+        if side != 0.0 && !reduce_motion() {
             let arrive = KeyframeTiming::new(motion::BASE).easing(motion::OUT);
-            slide.keyframes([Keyframe::new(from.get_untracked() * space::S2.0), Keyframe::new(0.0)], arrive);
+            slide.keyframes([Keyframe::new(side * space::S2.0), Keyframe::new(0.0)], arrive);
             fade.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], arrive);
         }
-        view()
-            .accessible(true)
-            .role(AccessibilityRole::TabPanel)
-            .label(move || name(at))
-            .bind_transform(TransformKind::TranslateX, &slide)
-            .bind_opacity(&fade)
-            .style_when(move || !open.with(|o| o.contains(&at)), |s| s.hidden())
-            .child(typeset(text(move || props.panels.with(|p| p.get(at).cloned().unwrap_or_default())), text::BODY).text_color(color::muted_foreground))
+        open.with(|o| o.contains(&at)).then(|| {
+            view()
+                .role(AccessibilityRole::TabPanel)
+                .label(move || name(at))
+                .bind_transform(TransformKind::TranslateX, &slide)
+                .bind_opacity(&fade)
+                .child(typeset(text(move || props.panels.with(|p| p.get(at).cloned().unwrap_or_default())), text::BODY).text_color(color::muted_foreground))
+        })
     });
+    let add = move || {
+        icon_button()
+            .glyph(IconGlyph::Plus)
+            .label(props.add)
+            .variant(IconButtonVariant::Ghost)
+            .size(Size::Small)
+            .disabled(move || open.with(Vec::len) == props.tabs.with(Vec::len))
+            .on_press(reopen)
+    };
     view()
         .w_full()
         .gap(space::S4)
@@ -147,20 +174,10 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
             view()
                 .flex_row()
                 .items_center()
-                .gap(space::S1)
-                .border_b(move || if line() { stroke::BORDER } else { space::S0 })
-                .border_color(color::border)
-                .child(scroll().horizontal().flex_shrink(1.0).child(strip))
-                .child(
-                    icon_button()
-                        .glyph(IconGlyph::Plus)
-                        .label(props.add)
-                        .variant(IconButtonVariant::Ghost)
-                        .size(Size::Small)
-                        .disabled(move || open.with(Vec::len) == props.tabs.with(Vec::len))
-                        .on_press(reopen)
-                        .style_when(move || props.add.with(|a| a.is_empty()), |s| s.hidden()),
-                ),
+                .gap(space::S2)
+                .style_when(line, |s| s.border_b(stroke::BORDER).border_color(color::border))
+                .child(when(move || !open.with(Vec::is_empty), move || scroll().horizontal().flex_shrink(1.0).child(strip())))
+                .child(when(move || !props.add.with(|a| a.is_empty()), add)),
         )
         .child(panel)
 }

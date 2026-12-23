@@ -9,6 +9,7 @@ use crate::{
     styled::{
         button::height,
         look::{dimmed, raised, ringed},
+        tab::edge,
         text::{measure, typeset},
         text_field::caption,
     },
@@ -56,7 +57,7 @@ pub enum SegmentedControlEvent {
 }
 
 /// How far the thumb of a track stands from the track's edges.
-const INSET: Points = space::S1;
+const INSET: Points = space::S0_5;
 
 /// Segments the arrow keys move through and choose, narrowing to the width given; the thumb springs and stretches to the chosen one.
 #[component]
@@ -144,7 +145,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
         .origin_left()
         .rounded(radius::MD)
         .bg(move || if outline() { color::accent() } else { raised() })
-        .style_when(move || !outline(), |s| s.shadow(shadow::SM))
+        .style_when(move || !outline(), |s| s.border(stroke::BORDER).border_color(edge).shadow(shadow::SM))
         .bind_transform(TransformKind::TranslateX, &shift)
         .bind_transform(TransformKind::ScaleX, &stretch);
     view().gap(space::S2).flex_shrink(1.0).min_h(auto()).child(caption(text(props.label).number_of_lines(1))).child(

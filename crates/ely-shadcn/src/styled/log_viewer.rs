@@ -1,21 +1,26 @@
-//! 0161 LogViewer: a long log filtered by level and text that follows new lines (reference image 6 console, image 4 status column).
+//! 0161 LogViewer: a log filtered by level and text that follows its newest line until you scroll back.
 
-use nsh_core::prelude::*;
+use nsh_core::{element::ScrollEvent, prelude::*};
 
 use crate::{
     Size, search_field, segmented_control,
-    styled::text::typeset,
+    styled::{
+        data_table::frame,
+        diff_viewer::uncaptioned,
+        icon::{IconGlyph, IconVariant, icon, side},
+        text::{measure, typeset},
+    },
     toggle_button,
-    tokens::{color, radius, size, space, stroke, text},
+    tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`LogViewer`]; `console` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LogViewerVariant {
-    /// A framed console under an ink toolbar, line numbers in a gutter.
+    /// A bordered panel, each line's number before it.
     #[default]
     Console,
-    /// Open lines under a plain toolbar, no gutter.
+    /// The toolbar and the lines alone, no numbers.
     Bare,
 }
 
@@ -24,19 +29,22 @@ pub enum LogViewerVariant {
 pub struct LogViewerProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The lines, oldest first, each `LEVEL: message`.
+    /// The lines, oldest first, each `LEVEL: message` or `[LEVEL] message`, with a time before it if there is one (`14:02:05 INFO: message`).
     #[prop(default)]
     pub lines: Prop<Vec<SharedString>>,
-    /// The filter field's hint.
+    /// Shown in the search field while it is empty; screen readers name the field by it.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// The level filters; the first shows every line, the rest match a line's level.
+    /// What screen readers call the button that empties the search field.
+    #[prop(default)]
+    pub clear: Prop<SharedString>,
+    /// The level filters: the first shows every line, the others those of the level they name, whatever its case.
     #[prop(default)]
     pub levels: Prop<Vec<SharedString>>,
-    /// The follow key's label while it keeps the newest line in view.
+    /// The toggle's label while the newest line is kept in view.
     #[prop(default)]
     pub follow: Prop<SharedString>,
-    /// The follow key's label while the view holds still.
+    /// The toggle's label while the view holds still.
     #[prop(default)]
     pub paused: Prop<SharedString>,
     /// The look.
@@ -44,22 +52,53 @@ pub struct LogViewerProps {
     pub variant: Prop<LogViewerVariant>,
 }
 
-/// A line's level and message: single-word `LEVEL: message` or `[LEVEL] message`.
-fn split(line: &str) -> (&str, &str) {
-    if let Some((head, rest)) = line.split_once(": ") {
-        if !head.is_empty() && !head.chars().any(char::is_whitespace) {
-            return (head, rest);
-        }
-    }
-    if let Some((head, rest)) = line.strip_prefix('[').and_then(|s| s.split_once("] ")) {
-        if !head.is_empty() && !head.chars().any(char::is_whitespace) {
-            return (head, rest);
-        }
-    }
-    ("", line)
+/// The height of the lines in view.
+const HEIGHT: Points = px(size::CONTROL_SMALL.0 * 9.0);
+
+/// The least width of the search field, and of a message beside its time and level; it goes under them where there is less.
+const ROOM: Points = px(space::S16.0 * 3.5);
+
+/// Whether `word` reads as a time or a date: digits held together by colons, dashes, dots and the letters of ISO 8601.
+fn is_time(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_digit()) && word.contains([':', '-']) && word.chars().all(|c| c.is_ascii_digit() || matches!(c, ':' | '-' | '.' | ',' | '+' | 'T' | 'Z'))
 }
 
-/// A console: error lines carry a red edge, warnings a vermilion one; following scrolls each new line in.
+/// A line's time, level and message; what it lacks is empty.
+fn split(line: &str) -> (&str, &str, &str) {
+    let mut end = 0;
+    while let Some((word, _)) = line[end..].split_once(' ').filter(|(word, _)| is_time(word)) {
+        end += word.len() + 1;
+    }
+    let (time, rest) = (line[..end].trim_end(), &line[end..]);
+    let named = |level: &str| !level.is_empty() && !level.contains(char::is_whitespace);
+    let parts = [rest.split_once(": "), rest.strip_prefix('[').and_then(|r| r.split_once("] "))];
+    match parts.into_iter().flatten().find(|(level, _)| named(level)) {
+        Some((level, message)) => (time, level, message),
+        None => (time, "", rest),
+    }
+}
+
+/// The glyph and the color of a level; other words have neither.
+fn mark(level: &str) -> Option<(IconGlyph, Option<fn() -> AdaptiveColor>)> {
+    match level.to_ascii_lowercase().as_str() {
+        "error" | "fatal" => Some((IconGlyph::Alert, Some(color::destructive))),
+        "warn" | "warning" => Some((IconGlyph::Warning, Some(color::warning))),
+        "info" => Some((IconGlyph::Info, None)),
+        "debug" | "trace" => Some((IconGlyph::Terminal, None)),
+        _ => None,
+    }
+}
+
+/// `word` in lower case with its first letter large.
+fn sentence(word: &str) -> String {
+    let mut word = word.to_lowercase();
+    if let Some(first) = word.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    word
+}
+
+/// Lines of errors and warnings stand on a tint of their color; scrolling back pauses, the toggle goes on.
 #[component]
 pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
     let filter = signal(String::new());
@@ -68,15 +107,9 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
     let bare = move || props.variant.get() == LogViewerVariant::Bare;
     let shown = computed(move || {
         let want = props.levels.with(|l| if level.get() == 0 { None } else { l.get(level.get() as usize).map(|s| s.to_lowercase()) });
-        let needle = filter.get().to_lowercase();
-        props.lines.with(|lines| {
-            lines
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| want.as_ref().is_none_or(|w| split(l).0.to_lowercase() == *w) && (needle.is_empty() || l.to_lowercase().contains(&needle)))
-                .map(|(i, _)| i)
-                .collect::<Vec<_>>()
-        })
+        let needle = filter.with(|f| f.trim().to_lowercase());
+        let passes = |line: &SharedString| want.as_ref().is_none_or(|w| split(line).1.to_lowercase() == *w) && (needle.is_empty() || line.to_lowercase().contains(&needle));
+        props.lines.with(|lines| lines.iter().enumerate().filter(|(_, l)| passes(l)).map(|(i, _)| i).collect::<Vec<_>>())
     });
     let rows = element_ref();
     effect(move || {
@@ -85,62 +118,91 @@ pub fn LogViewer(props: LogViewerProps) -> impl IntoElement {
             rows.scroll_to_end(!reduce_motion());
         }
     });
-    let lines = list(move || shown.with(Vec::len), move |at| {
+    // The level as the filters write it.
+    let word = move |level: &str| props.levels.with(|l| l.iter().find(|w| w.eq_ignore_ascii_case(level)).map_or_else(|| sentence(level), ToString::to_string));
+    let gutter = computed(move || (measure(&props.lines.with(Vec::len).to_string(), text::CODE) + stroke::BORDER.0).ceil());
+    let level_w = computed(move || {
+        let widest = props.lines.with(|l| l.iter().map(|line| split(line).1).collect::<std::collections::BTreeSet<_>>().into_iter().map(|l| measure(&word(l), text::CODE)).fold(0.0, f32::max));
+        (widest + (space::S1_5 + side(Size::Small) + stroke::BORDER).0).ceil()
+    });
+    let row = move |at: Position| {
         let source = move || shown.with(|s| s.get(at.index()).copied()).unwrap_or_default();
         let line = move || props.lines.with(|l| l.get(source()).cloned().unwrap_or_default());
-        let tag = move || split(&line()).0.to_uppercase();
-        let edge = move || match tag().as_str() {
-            "ERROR" => color::destructive(),
-            "WARN" => color::primary(),
-            _ => AdaptiveColor::TRANSPARENT,
-        };
+        let level = move || split(&line()).1.to_string();
+        let tone = move || mark(&level()).and_then(|(_, tone)| tone).map(|tone| tone());
+        let code = |words: Text| typeset(words, text::CODE);
+        let head = view()
+            .flex_row()
+            .gap(space::S3)
+            .text_color(color::muted_foreground)
+            .child(code(text(move || (source() + 1).to_string())).w(move || px(gutter.get())).text_right().style_when(bare, |s| s.hidden()))
+            .child(dynamic(move || {
+                let time = split(&line()).0.to_string();
+                (!time.is_empty()).then(|| code(text(time)).whitespace_nowrap())
+            }))
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(space::S1_5)
+                    .w(move || px(level_w.get()))
+                    .text_color(move || tone().unwrap_or_else(color::muted_foreground))
+                    .child(dynamic(move || mark(&level()).map(|(glyph, _)| icon().glyph(glyph).size(Size::Small))))
+                    .child(code(text(move || word(&level()))).whitespace_nowrap())
+                    .style_when(move || level().is_empty(), |s| s.hidden()),
+            );
         view()
             .accessible(true)
             .label(line)
             .flex_row()
-            .items_start()
-            .gap(space::S2)
-            .min_h(size::CONTROL_SMALL)
-            .px(space::S2)
-            .border_l(stroke::BORDER)
-            .border_color(edge)
-            .child(typeset(text(move || format!("{:06}", source() + 1)), text::CAPTION).text_color(color::muted_foreground).style_when(bare, |s| s.hidden()))
-            .child(typeset(text(tag), text::CAPTION).min_w(space::S12).flex_shrink(0.0).number_of_lines(1).text_color(move || if tag() == "DEBUG" { color::muted_foreground() } else { color::foreground() }))
-            .child(typeset(text(move || split(&line()).1.to_string()), text::BODY).flex_1().min_w(space::S0).text_color(color::foreground))
-    })
-    .estimated_item_size(size::CONTROL_SMALL)
-    .element_ref(&rows)
-    .h(size::CONTROL * 8.0)
-    .w_full();
-    view()
-        .accessible(true)
+            .flex_wrap()
+            .gap_x(space::S3)
+            .px(space::S4)
+            .py(space::S1)
+            .bg(move || tone().map_or(AdaptiveColor::TRANSPARENT, |c| c.opacity(opacity::TINT)))
+            .child(head)
+            .child(code(text(move || split(&line()).2.to_string())).flex_1().basis(ROOM).text_color(color::foreground))
+    };
+    let at = signal((0.0_f32, 0.0_f32));
+    let lines = list(move || shown.with(Vec::len), row)
+        .estimated_item_size(text::CODE.line_height + space::S1 * 2.0)
+        .element_ref(&rows)
+        .initial_scroll_at_end()
+        .empty(view().h(HEIGHT).items_center().justify_center().child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted)))
+        .on_scroll(move |e: &ScrollEvent| {
+            let (before, tall) = at.get_untracked();
+            let now = (e.offset.y.0, e.content_size.height.0);
+            at.set(now);
+            // The lines are the same and moved down: only a hand does that.
+            if now.1 == tall && now.0 < before - stroke::LINE.0 {
+                following.set(false);
+            }
+        })
+        .h(HEIGHT)
+        .w_full();
+    let toggle = toggle_button()
+        .label(move || if following.get() { props.follow.get() } else { props.paused.get() })
+        .icon(move || Some(if following.get() { IconGlyph::Pause } else { IconGlyph::Play }))
+        .pressed(following)
+        .size(Size::Small)
+        .on_change(move |on: &bool| following.set(*on));
+    let search = search_field().label(props.placeholder).placeholder(props.placeholder).clear(props.clear).value(move || SharedString::from(filter.get())).size(Size::Small).on_change(move |t: &String| filter.set(t.clone()));
+    let levels = segmented_control().label(props.label).items(props.levels).value(level).size(Size::Small).on_change(move |i: &u32| level.set(*i));
+    let toolbar = view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap(space::S2)
+        .p(space::S2)
+        .border_b(stroke::BORDER)
+        .border_color(color::border)
+        .child(view().flex_1().basis(ROOM).child(search))
+        .child(view().flex_row().flex_grow(1.0).max_w(relative(1.0)).items_center().justify_between().gap(space::S2).child(uncaptioned(levels)).child(view().flex_shrink(0.0).child(toggle)));
+    frame(view())
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .rounded(move || if bare() { radius::NONE } else { radius::MD })
-        .border(move || if bare() { space::S0 } else { stroke::BORDER })
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(space::S2)
-                .p(space::S2)
-                .bg(move || if bare() { color::card() } else { color::foreground() })
-                .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .child(view().flex_1().min_w(size::CONTROL * 5.0).child(search_field().label(props.placeholder).placeholder(props.placeholder).value(move || SharedString::from(filter.get())).size(Size::Small).on_change(move |t: &String| filter.set(t.clone()))))
-                .child(segmented_control().label(props.label).items(props.levels).value(level).size(Size::Small).on_change(move |i: &u32| level.set(*i)))
-                .child(
-                    toggle_button()
-                        .label(move || if following.get() { props.follow.get() } else { props.paused.get() })
-                        .pressed(following)
-                        .size(Size::Small)
-                        .on_change(move |on: &bool| following.set(*on)),
-                ),
-        )
+        .style_when(bare, |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
+        .child(toolbar)
         .child(lines)
 }

@@ -4,17 +4,19 @@ import { copy } from "../copy/editors";
 import { Section } from "../section";
 
 const n = copy.nodeeditor;
+const NODES = n.nodes.split(" | ");
+const PORTS = n.ports.split(" | ");
 const LABELS = [n.add_a11y, n.delete_a11y, n.connect_hint, n.zoom_a11y];
 
-/** 0266 NodeEditor: pulses run the cables from output to input; a module pops in when added and a cable follows the finger to its socket. */
+/** 0266 NodeEditor: drag a step by its title and a cable from an output to an input. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <NodeEditor label={n.label} nodes={n.nodes.split(" | ")} ports={n.ports.split(" | ")} labels={LABELS} />
-          <NodeEditor label={n.label} nodes={n.nodes.split(" | ")} ports={n.ports.split(" | ")} labels={LABELS} variant="blueprint" />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <NodeEditor label={n.label} nodes={NODES} ports={PORTS} labels={LABELS} />
+      </Section>
+      <Section title={copy.looks.ruled}>
+        <NodeEditor label={n.label} nodes={NODES.slice(0, 3)} ports={PORTS} labels={LABELS} variant="ruled" />
       </Section>
     </View>
   );

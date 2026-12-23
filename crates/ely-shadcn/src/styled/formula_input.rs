@@ -1,34 +1,36 @@
-//! 0262 FormulaInput: an expression line over the readings, its tokens laid out as a parse tape and the result rolling in (reference image 9 db.query console, image 3 TEXTFIELD).
+//! 0262 FormulaInput: a formula typed on one line, its tokens colored under it as it was read, with the result.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    IconGlyph, icon,
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
     styled::{
+        icon::{IconGlyph, IconVariant, icon},
+        mention_input::{Suggesting, covered},
+        rich_text_editor::outline,
         text::typeset,
-        text_field::{caption, shake},
+        text_field::{caption, entry, field_box, field_height, hint_line, shake},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, space, stroke, text},
 };
 
 /// The look of a [`FormulaInput`]; `field` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FormulaInputVariant {
-    /// The line, the parse tape under it and the result below.
+    /// The formula as it was read and its result under the field.
     #[default]
     Field,
-    /// The result at the end of the line; no tape.
+    /// The result at the end of the field, nothing under it.
     Inline,
 }
 
 /// The props of [`FormulaInput`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct FormulaInputProps {
-    /// The label above the line, shown upper case; screen readers name the field by it.
+    /// The label above the field; screen readers name the field by it.
     pub label: Prop<SharedString>,
-    /// The expression; the field keeps what is typed until the app sets another.
+    /// The formula; the field keeps what is typed until the app sets another.
     #[prop(default)]
     pub value: Prop<SharedString>,
     /// Shown while it is empty.
@@ -37,10 +39,10 @@ pub struct FormulaInputProps {
     /// The six function names, in the order sum, mean, minimum, maximum, root mean square, decibels.
     #[prop(default)]
     pub functions: Prop<Vec<SharedString>>,
-    /// What each function does, shown beside it in the suggestions.
+    /// What each function does, shown across from its name in the suggestions.
     #[prop(default)]
     pub descriptions: Prop<Vec<SharedString>>,
-    /// The words: the syntax error, the result heading.
+    /// The words, in order: the error line, and what stands before the result.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,14 +53,14 @@ pub struct FormulaInputProps {
 /// What a [`FormulaInput`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FormulaInputEvent {
-    /// The expression changed: the new text.
+    /// The formula changed: the new text.
     Change(String),
-    /// Return was pressed on an expression that evaluates: its result.
+    /// Return was pressed on a formula that can be worked out: its result.
     #[args(result)]
     Submit(f64),
 }
 
-/// What a token of an expression is.
+/// What a token of a formula is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Token {
     Number,
@@ -112,7 +114,8 @@ pub(crate) fn tokens(source: &str) -> Vec<(Token, String)> {
 pub(crate) fn cell(name: &str) -> Option<(usize, usize)> {
     let split = name.find(|c: char| c.is_ascii_digit())?;
     let (letters, digits) = name.split_at(split);
-    let column = letters.chars().try_fold(0usize, |n, c| c.is_ascii_alphabetic().then(|| n * 26 + (c.to_ascii_uppercase() as usize - 'A' as usize + 1)))?;
+    let place = |c: char| c.is_ascii_alphabetic().then(|| c.to_ascii_uppercase() as usize - 'A' as usize + 1);
+    let column = letters.chars().try_fold(0_usize, |n, c| n.checked_mul(26)?.checked_add(place(c)?))?;
     let row = digits.parse::<usize>().ok()?;
     (column > 0 && row > 0).then(|| (column - 1, row - 1))
 }
@@ -127,10 +130,15 @@ pub(crate) fn cell_name(column: usize, row: usize) -> String {
     letters.iter().rev().collect::<String>() + &(row + 1).to_string()
 }
 
-/// A recursive-descent reader of one expression.
+/// The most cells a range takes in, and how deep brackets and functions go; a formula past either cannot be read.
+const CELLS: usize = 10_000;
+const DEPTH: usize = 64;
+
+/// A recursive-descent reader of one formula.
 struct Parser<'a> {
     tokens: Vec<(Token, String)>,
     at: usize,
+    depth: usize,
     functions: &'a [SharedString],
     lookup: &'a dyn Fn(usize, usize) -> Option<f64>,
 }
@@ -173,10 +181,21 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> Option<f64> {
-        if self.peek() == Some("-") {
-            self.at += 1;
-            return Some(-self.unary()?);
+        self.depth += 1;
+        if self.depth > DEPTH {
+            return None;
         }
+        let value = if self.peek() == Some("-") {
+            self.at += 1;
+            self.unary().map(|v| -v)
+        } else {
+            self.value()
+        };
+        self.depth -= 1;
+        value
+    }
+
+    fn value(&mut self) -> Option<f64> {
         let (kind, word) = self.next()?;
         match kind {
             Token::Number => word.parse().ok(),
@@ -215,6 +234,9 @@ impl Parser<'_> {
         };
         self.at += 3;
         let ((c0, r0), (c1, r1)) = (cell(&from)?, cell(&to)?);
+        if (c0.abs_diff(c1) + 1).saturating_mul(r0.abs_diff(r1) + 1) > CELLS {
+            return None;
+        }
         for row in r0.min(r1)..=r0.max(r1) {
             for column in c0.min(c1)..=c0.max(c1) {
                 values.extend((self.lookup)(column, row));
@@ -243,193 +265,136 @@ fn apply(index: usize, values: &[f64]) -> Option<f64> {
 
 /// The value of `source`, its function names `functions`, its cells read through `lookup`; `None` when it does not parse.
 pub(crate) fn evaluate(source: &str, functions: &[SharedString], lookup: &dyn Fn(usize, usize) -> Option<f64>) -> Option<f64> {
-    let mut parser = Parser { tokens: tokens(source), at: 0, functions, lookup };
+    let mut parser = Parser { tokens: tokens(source), at: 0, depth: 0, functions, lookup };
     let value = parser.sum()?;
     (parser.at == parser.tokens.len() && value.is_finite()).then_some(value)
 }
 
-/// A number as a readout: up to four decimals, no trailing zeros.
+/// A number to read: up to four decimals without trailing zeros, a smaller one in powers of ten.
 pub(crate) fn readout(value: f64) -> String {
     let fixed = format!("{value:.4}");
-    fixed.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
-/// The color of a token on the tape.
-fn ink(kind: Token) -> AdaptiveColor {
-    match kind {
-        Token::Name => color::primary(),
-        Token::Cell => color::primary(),
-        Token::Number => color::foreground(),
-        Token::Unknown => color::destructive(),
-        _ => color::muted_foreground(),
+    match fixed.trim_end_matches('0').trim_end_matches('.') {
+        "0" | "-0" if value != 0.0 => format!("{value:.2e}"),
+        "-0" => String::from("0"),
+        short => short.to_string(),
     }
 }
 
-/// An expression line: the tokens drop onto a tape as they parse, function names suggest themselves after two letters, the result rolls up when it changes and an error shakes the line.
+/// The theme's color for a kind of code token, as code blocks show it.
+pub(crate) fn syntax(name: &str) -> AdaptiveColor {
+    nsh_base::theme().color(name).unwrap_or_else(|| panic!("theme lacks syntax color `{name}`"))
+}
+
+/// The color of a token.
+pub(crate) fn tint(kind: Token) -> AdaptiveColor {
+    match kind {
+        Token::Name => syntax("syntax-title"),
+        Token::Cell => syntax("syntax-attribute"),
+        Token::Number => syntax("syntax-number"),
+        Token::Unknown => color::destructive(),
+        Token::Operator | Token::Bracket | Token::Separator => color::muted_foreground(),
+    }
+}
+
+/// Lucide's function sign.
+pub(crate) const FUNCTION: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3M9 11.2h5.7";
+
+/// The letters typed before function names are suggested.
+const STEM: usize = 2;
+
+/// The type of a formula's result.
+const RESULT: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CODE };
+
+/// Function names suggest themselves after two letters; a wrong formula says so once Return is pressed or the field is left.
 #[component]
 pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> impl IntoElement {
     let inline = move || props.variant.get() == FormulaInputVariant::Inline;
-    let typed = signal(props.value.get_untracked().to_string());
-    effect(move || typed.set(props.value.get().to_string()));
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let value = computed(move || {
-        let source = typed.get();
+    let function = move |i: usize| props.functions.with(|f| f.get(i).cloned().unwrap_or_default());
+    let line = Suggesting::new(props.value);
+    let result = computed(move || {
+        let source = line.typed.get();
         props.functions.with(|f| evaluate(&source, f, &|_, _| None))
     });
-    let failed = move || !typed.with(|t| t.trim().is_empty()) && value.get().is_none();
-    let caret = signal(0usize);
-    let pick = signal(0usize);
-    let prefix = move || {
-        typed.with(|t| {
-            let head: String = t.chars().take(caret.get()).collect();
-            let start = head.rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |i| i + 1);
-            head[start..].to_string()
-        })
-    };
+    let stem = move || line.before().iter().rev().take_while(|c| c.is_ascii_alphabetic()).count();
     let matches = computed(move || {
-        let stem = prefix();
-        if stem.len() < 2 {
-            return Vec::new();
+        let (head, stem) = (line.before(), stem());
+        if stem < STEM || line.is_closed() {
+            return vec![];
         }
-        props.functions.with(|f| f.iter().enumerate().filter(|(_, name)| name.to_uppercase().starts_with(&stem.to_uppercase()) && name.len() > stem.len()).map(|(i, _)| i).collect::<Vec<_>>())
+        let typed: String = head[head.len() - stem..].iter().collect();
+        props.functions.with(|f| f.iter().enumerate().filter(|(_, name)| name.len() > stem && covered(name, &typed).is_some_and(|at| at.start == 0)).map(|(i, _)| i).collect::<Vec<_>>())
     });
-    let field = element_ref();
-    let insert = move |index: usize| {
-        let Some(name) = props.functions.with_untracked(|f| f.get(index).cloned()) else { return };
-        let stem = prefix().chars().count();
-        let at = caret.get_untracked();
-        let next = typed.with_untracked(|t| {
-            let chars: Vec<char> = t.chars().collect();
-            chars[..at - stem].iter().collect::<String>() + &name + "(" + &chars[at..].iter().collect::<String>()
-        });
-        let to = (at - stem + name.chars().count() + 1) as u32;
-        typed.set(next.clone());
-        cx.emit(FormulaInputEvent::Change(next));
-        field.set_selection(to, to);
-        caret.set(to as usize);
-        pick.set(0);
-    };
-    let offset = animated_value(0.0);
-    let roll = animated_value(0.0);
-    effect(move || {
-        if value.get().is_some() && !reduce_motion() {
-            roll.keyframes([Keyframe::new(space::S3.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-        }
-    });
-    let focused = signal(false);
-    let rule = animated_value(0.0);
-    effect(move || animate(&rule, if focused.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let input = nsh_base::input()
-        .value(typed)
+    let insert = move |i: usize| cx.emit(FormulaInputEvent::Change(line.replace(untracked(stem), &format!("{}(", untracked(|| function(i))))));
+    let (tried, offset) = (signal(false), animated_value(0.0));
+    let wrong = computed(move || result.get().is_none() && !line.typed.with(|t| t.trim().is_empty()) && (tried.get() || !line.editing.get()));
+    let input = line
+        .input(
+            move || matches.with(Vec::len),
+            move |at| insert(matches.with_untracked(|m| m[at])),
+            move |t| {
+                tried.set(false);
+                cx.emit(FormulaInputEvent::Change(t));
+            },
+            move |_| match result.get_untracked() {
+                Some(value) => cx.emit(FormulaInputEvent::Submit(value)),
+                None => {
+                    tried.set(true);
+                    if wrong.get_untracked() {
+                        shake(&offset);
+                    }
+                }
+            },
+        )
         .label(props.label)
         .placeholder(move || props.placeholder.get().to_string())
-        .element_ref(&field)
-        .submit_behavior(SubmitBehavior::Submit)
         .auto_capitalize(AutoCapitalize::Characters)
-        .on_focus(move || focused.set(true))
-        .on_blur(move || focused.set(false))
-        .on_selection_change(move |s: &Selection| caret.set(s.end as usize))
-        .on_change(move |t: &str| {
-            typed.set(t.to_string());
-            pick.set(0);
-            cx.emit(FormulaInputEvent::Change(t.to_string()));
-        })
-        .on_key_press(move |key: &str| {
-            let count = matches.with_untracked(Vec::len);
-            if count == 0 {
-                return;
-            }
-            match key {
-                "ArrowDown" => pick.update(|p| *p = (*p + 1) % count),
-                "ArrowUp" => pick.update(|p| *p = (*p + count - 1) % count),
-                "Tab" => insert(matches.with_untracked(|m| m[pick.get_untracked().min(count - 1)])),
-                _ => {}
-            }
-        })
-        .on_submit(move |_: &str| {
-            if let Some(i) = matches.with_untracked(|m| m.get(pick.get_untracked()).copied()) {
-                insert(i);
-                return;
-            }
-            match value.get_untracked() {
-                Some(v) => cx.emit(FormulaInputEvent::Submit(v)),
-                None => shake(&offset),
-            }
-        })
-        .flex_1()
-        .min_w(space::S0)
-        .h_full()
-        .font_family(text::INPUT.font)
-        .text_size(text::INPUT.size)
-        .text_color(color::card_foreground)
-        .placeholder_color(move || nsh_core::prelude::color(color::muted_foreground()))
-        .caret_color(move || nsh_core::prelude::color(color::ring()));
-    let result = move || typeset(text(move || value.get().map(readout).unwrap_or_default()), text::TITLE).text_color(color::foreground).bind_transform(TransformKind::TranslateY, &roll);
-    let line = view()
-        .relative()
-        .flex_row()
-        .items_center()
-        .gap(space::S2)
-        .h(touch_height(size::CONTROL_LARGE))
-        .px(space::S3)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .bg(color::card)
-        .border_color(move || if failed() { color::destructive() } else { color::input() })
-        .focus_within(|s| s.border_color(color::ring))
+        .auto_correct(false);
+    let shown = move || typeset(text(move || result.get().map(readout).unwrap_or_default()).number_of_lines(1), RESULT).tabular_nums();
+    let has_result = computed(move || result.with(Option::is_some));
+    let field = line
+        .frame(field_box(view(), Prop::from(Size::Default), Prop::bind(move || wrong.get()), Prop::from(false)))
+        .h(touch_height(field_height(Size::Default)))
         .bind_transform(TransformKind::TranslateX, &offset)
-        .child(view().size(size::ICON).items_center().justify_center().rounded(radius::SM).bg(color::card).text_color(color::card_foreground).child(icon().glyph(IconGlyph::Edit).size(crate::Size::Small)))
-        .child(input)
-        .child(when(move || inline() && value.get().is_some(), move || view().flex_row().items_center().gap(space::S2).child(view().w(stroke::BORDER).h(space::S6).bg(color::border)).child(result())))
-        .child(view().absolute().left(space::S0).right(space::S0).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().pointer_events(PointerEvents::None).bind_transform(TransformKind::ScaleX, &rule));
-    let tape = move || each(
-        move || typed.with(|t| tokens(t).into_iter().enumerate().collect::<Vec<_>>()),
-        |t: &(usize, (Token, String))| (t.0, t.1.1.clone()),
-        move |t: ReadSignal<(usize, (Token, String))>, _: ReadSignal<usize>| {
-            let (kind, word) = t.with_untracked(|t| t.1.clone());
-            let drop = animated_value(if reduce_motion() { 0.0 } else { -space::S2.0 });
-            animate(&drop, 0.0, motion::FAST, motion::OUT);
-            typeset(text(word), text::BODY)
-                .px(space::S1)
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if kind == Token::Name { color::primary() } else { color::border() })
-                .text_color(move || ink(kind))
-                .bind_transform(TransformKind::TranslateY, &drop)
-        },
-    );
-    let suggestions = move || each(
-        move || matches.get(),
-        |i: &usize| *i,
-        move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
-            let index = i.get_untracked();
-            let hot = move || pick.get() == at.get();
-            state_transition(
-                nsh_base::button()
-                    .accessibility_label(move || props.functions.with(|f| f.get(index).cloned()))
-                    .on_press(move || insert(index))
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S3)
-                    .min_h(touch_height(size::CONTROL))
-                    .px(space::S3)
-                    .bg(move || if hot() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                    .child(view().w(stroke::BORDER).h(space::S4).bg(move || if hot() { color::primary() } else { AdaptiveColor::TRANSPARENT }))
-                    .child(typeset(text(move || props.functions.with(|f| f.get(index).cloned().unwrap_or_default())), text::LABEL).w(space::S12).text_color(color::foreground))
-                    .child(typeset(text(move || props.descriptions.with(|d| d.get(index).cloned().unwrap_or_default())), text::BODY).flex_1().text_color(color::muted_foreground)),
-            )
-        },
-    );
+        .child(outline(FUNCTION).text_color(color::muted_foreground))
+        .child(entry(input, Prop::from(Size::Default), Prop::bind(move || wrong.get())).font_family(|| text::CODE.font).text_size(|| text::CODE.size))
+        .child(when(move || wrong.get(), || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))
+        .child(when(
+            move || inline() && has_result.get(),
+            move || view().flex_row().items_center().gap(space::S3).child(view().w(stroke::BORDER).h(space::S4).bg(color::border)).child(shown()),
+        ));
+    let read = move |token: ReadSignal<(usize, (Token, String))>, _: ReadSignal<usize>| {
+        let kind = move || token.with(|t| t.1.0);
+        typeset(text(move || token.with(|t| t.1.1.clone())), text::CODE).text_color(move || tint(kind())).style_when(move || kind() == Token::Unknown, |s| s.underline().text_decoration_wavy())
+    };
+    let reading = move || {
+        let tokens = each(move || line.typed.with(|t| tokens(t).into_iter().enumerate().collect::<Vec<_>>()), |t: &(usize, (Token, String))| t.0, read);
+        let heading = move || typeset(text(move || word(1)), text::BODY).text_color(color::muted_foreground);
+        view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(space::S2)
+            .min_h(space::S5)
+            .child(view().flex_row().flex_wrap().flex_shrink(1.0).gap_x(space::S1_5).child(tokens))
+            .child(when(move || has_result.get(), move || view().flex_row().items_center().gap(space::S2).child(heading()).child(shown())))
+    };
+    let option = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
+        let does = move || props.descriptions.with(|d| d.get(i.get()).cloned().unwrap_or_default());
+        line.row(at, AccessibilityRole::Option, move || function(i.get()), move || insert(i.get_untracked()))
+            .child(typeset(text(move || function(i.get())), text::CODE).flex_shrink_0().text_color(|| tint(Token::Name)))
+            .child(typeset(text(does).number_of_lines(1), text::CAPTION).flex_1().text_right().text_color(color::muted_foreground))
+            .child(line.key(at))
+    };
+    let suggested = computed(move || matches.with(|m| !m.is_empty()));
+    let list = move || line.list(props.label, AccessibilityRole::Listbox, false, move || line.close(), each(move || matches.get(), |i: &usize| *i, option));
     view()
         .w_full()
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
-        .child(line)
-        .child(when(move || !matches.with(Vec::is_empty), move || view().py(space::S1).rounded(radius::MD).border(stroke::BORDER).border_color(color::foreground).bg(color::popover).child(suggestions())))
-        .child(when(move || !inline(), move || view().flex_row().flex_wrap().gap(space::S1).min_h(space::S4).child(tape())))
-        .child(when(failed, move || typeset(text(move || word(0)), text::BODY).text_color(color::destructive)))
-        .child(when(
-            move || !inline() && value.get().is_some(),
-            move || view().flex_row().items_end().gap(space::S3).overflow_hidden().child(typeset(text(move || word(1)), text::LABEL).text_color(color::muted_foreground)).child(result()),
-        ))
+        .child(field)
+        .child(when(move || wrong.get(), move || hint_line(text(move || word(0)), Prop::from(true))))
+        .child(when(move || !inline() && !wrong.get(), reading))
+        .child(when(move || suggested.get(), list))
 }

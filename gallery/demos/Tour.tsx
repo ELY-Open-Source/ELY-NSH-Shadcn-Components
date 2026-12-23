@@ -5,17 +5,25 @@ import { Section } from "../section";
 
 const KEYS = [copy.tour.back, copy.tour.next, copy.tour.skip, copy.tour.done];
 
-/** 0195 Tour: each bubble drops in at its control; the vermilion rule grows stop by stop. */
+/** 0195 Tour: four stops along the navigation of an app. */
 export function Demo() {
-  const tour = (variant?: "ink") => (
-    <Tour start={copy.tour.start} targets={copy.tour.targets.split(" | ")} titles={copy.tour.titles.split(" | ")} bodies={copy.tour.bodies.split(" | ")} counter={copy.tour.counter} keys={KEYS} variant={variant} />
+  const tour = (variant?: "primary") => (
+    <Tour
+      start={copy.tour.start}
+      targets={copy.tour.targets.split(" | ")}
+      titles={copy.tour.titles.split(" | ")}
+      bodies={copy.tour.bodies.split(" | ")}
+      counter={copy.tour.counter}
+      keys={KEYS}
+      variant={variant}
+    />
   );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-8">
+        <View class="gap-10">
           {tour()}
-          {tour("ink")}
+          {tour("primary")}
         </View>
       </Section>
     </View>

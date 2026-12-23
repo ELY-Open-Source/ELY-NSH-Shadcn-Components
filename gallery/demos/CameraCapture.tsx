@@ -1,23 +1,32 @@
 import { signal, View } from "nsh";
 import { CameraCapture } from "ely/shadcn";
-import scope from "../assets/scope.mp4";
+import feed from "../assets/camera.mp4";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const c = copy.camera;
-const LABELS = [c.capture_a11y, c.switch_a11y, c.flash_on_a11y, c.flash_off_a11y, c.flash_auto_a11y, c.unavailable_title, c.unavailable_body];
+const LABELS = [
+  copy.camera.capture_a11y,
+  copy.camera.switch_a11y,
+  copy.camera.flash_on_a11y,
+  copy.camera.flash_off_a11y,
+  copy.camera.flash_auto_a11y,
+  copy.camera.unavailable_title,
+  copy.camera.unavailable_body,
+];
 
-/** 0244 CameraCapture: tap to set focus; the shutter blinks and counts; with no feed the plate says so. */
+/** 0244 CameraCapture: to take a picture, to scan a code, and without a camera. */
 export function Demo() {
   const flash = signal(0);
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <CameraCapture label={c.label} src={scope} labels={LABELS} value={flash()} onFlash={({ mode }) => flash.set(mode)} />
-          <CameraCapture label={c.label} src={scope} labels={LABELS} variant="scan" />
-          <CameraCapture label={c.label} labels={LABELS} />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.camera.photo}>
+        <CameraCapture label={copy.camera.label} src={feed} labels={LABELS} value={flash()} onFlash={({ mode }) => flash.set(mode)} />
+      </Section>
+      <Section title={copy.camera.scan}>
+        <CameraCapture label={copy.camera.label} src={feed} labels={LABELS} variant="scan" />
+      </Section>
+      <Section title={copy.sections.states}>
+        <CameraCapture label={copy.camera.label} labels={LABELS} />
       </Section>
     </View>
   );

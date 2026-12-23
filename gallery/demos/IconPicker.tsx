@@ -1,29 +1,26 @@
-import { signal, Text, View } from "nsh";
-import { IconPicker } from "ely/shadcn";
-import { copy, fill } from "../copy/selection";
+import { View } from "nsh";
+import { IconPicker, type IconPickerProps } from "ely/shadcn";
+import { copy } from "../copy/selection";
 import { Section } from "../section";
 
 const NAMES = copy.picker.names.split(" | ");
 
-/** 0040 IconPicker: filter the glyph tiles, then pick one. */
+/** 0040 IconPicker: type to narrow the icons, then pick one. */
 export function Demo() {
-  const chosen = signal(0);
+  const picker = (props?: Partial<IconPickerProps>) => <IconPicker label={copy.picker.label} names={NAMES} search={copy.picker.search} empty={copy.picker.empty} value={9} {...props} />;
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <IconPicker label={copy.picker.label} names={NAMES} search={copy.picker.search} empty={copy.picker.empty} value={chosen()} onChange={({ index }) => chosen.set(index)} />
-          <Text class="text-sm text-foreground">{fill(copy.picker.value, { name: NAMES[chosen()] })}</Text>
-        </View>
+        <View class="w-full max-w-xs">{picker()}</View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <IconPicker label={copy.picker.label} names={NAMES} search={copy.picker.search} empty={copy.picker.empty} size="small" />
-          <IconPicker label={copy.picker.label} names={NAMES} search={copy.picker.search} empty={copy.picker.empty} size="large" />
+        <View class="flex-row flex-wrap items-start gap-6">
+          <View class="w-full max-w-xs">{picker({ label: copy.size.small, size: "small" })}</View>
+          <View class="w-full max-w-xs">{picker({ label: copy.size.large, size: "large" })}</View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <IconPicker label={copy.picker.label} names={NAMES} search={copy.picker.search} empty={copy.picker.empty} value={8} disabled />
+        <View class="w-full max-w-xs">{picker({ disabled: true })}</View>
       </Section>
     </View>
   );

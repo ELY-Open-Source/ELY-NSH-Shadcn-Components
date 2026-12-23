@@ -1,4 +1,4 @@
-//! 0322 LedBar: a row of discrete LEDs that light in signal, accent and vermilion zones; the level glides and each LED fades on as it is crossed (reference image 2 status lamps, image 1 zone colors).
+//! 0322 LedBar: a level in a row of lights that fade on as it passes them, its louder zones marked under the row.
 
 use nsh_core::prelude::*;
 
@@ -12,10 +12,10 @@ use crate::{
 /// The look of an [`LedBar`]; `block` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum LedBarVariant {
-    /// Square LEDs edge to edge.
+    /// Square lights close together.
     #[default]
     Block,
-    /// Round LEDs with gaps.
+    /// Round lights apart.
     Dot,
 }
 
@@ -27,83 +27,75 @@ pub struct LedBarProps {
     /// The level, 0 to 1.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The readout with `{value}` as a percent.
+    /// The words after the lights: `{value}` is the level in percent; empty shows none.
     #[prop(default)]
     pub readout: Prop<SharedString>,
-    /// How many LEDs, 4 to 32.
+    /// How many lights it has, 4 to 32.
     #[prop(default = 12)]
     pub segments: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<LedBarVariant>,
-    /// The LED size: 8, 12 or 16 pt.
+    /// The lights' side where there is room: 8, 12 or 16 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// An LED bar, its LEDs shrinking to the width given; screen readers hear the label and the readout.
-#[component]
-pub fn LedBar(props: LedBarProps) -> impl IntoElement {
-    let full = move || match props.size.get() {
+/// The shares of the row above which a light is in the high and in the top zone.
+const ZONES: [f32; 2] = [0.7, 0.9];
+
+/// The side of a light at `size`.
+fn side(size: Size) -> Points {
+    match size {
         Size::Small => space::S2,
         Size::Default => space::S3,
         Size::Large => space::S4,
-    };
-    let fit = signal(None::<f32>);
-    let led = move || fit.get().map_or(full().0, |w| w.min(full().0));
+    }
+}
+
+/// The lights shrink to the width given; screen readers hear the label and the level.
+#[component]
+pub fn LedBar(props: LedBarProps) -> impl IntoElement {
+    let count = move || props.segments.get().clamp(4, 32) as usize;
+    let held = move || props.value.get().max(0.0).min(1.0);
     let dot = move || props.variant.get() == LedBarVariant::Dot;
-    let level = animated_value(props.value.get_untracked().clamp(0.0, 1.0));
-    effect(move || animate(&level, props.value.get().clamp(0.0, 1.0), motion::SLOW, motion::OUT));
-    let readout = move || props.readout.get().replace("{value}", &format!("{:.0}", props.value.get().clamp(0.0, 1.0) * 100.0));
-    let row = move || {
-        let n = props.segments.get().clamp(4, 32) as usize;
-        view()
-            .flex_row()
-            .gap(move || if dot() { space::S1 } else { stroke::BORDER })
-            .children((0..n).map(move |i| {
-                let at = (i + 1) as f32 / n as f32;
-                let ink = move || if at > 0.9 { color::destructive() } else if at > 0.7 { color::primary() } else { color::success() };
-                let glow = level.interpolate(&[at - 1.0 / n as f32, at], &[0.0, 1.0]);
-                view()
-                    .relative()
-                    .w(full())
-                    .h(move || px(led()))
-                    .flex_shrink(1.0)
-                    .min_w(space::S0)
-                    .on_layout(move |b: &Bounds<Points>| if i == 0 { fit.set(Some(b.size.width.0)) })
-                    .rounded(move || if dot() { radius::FULL } else { radius::NONE })
-                    .bg(color::muted)
-                    .child(view().absolute().inset(space::S0).rounded(move || if dot() { radius::FULL } else { radius::NONE }).bg(ink).bind_opacity(&glow))
-            }))
-            .into_element()
-    };
-    let bezel = canvas(move || {
-        let n = props.segments.get().clamp(4, 32);
-        let step = led() + if dot() { space::S1.0 } else { stroke::BORDER.0 };
-        let mut p = Painter::new().stroke_color(nsh_core::prelude::color(color::muted_foreground())).line_width(stroke::BORDER.0);
-        for i in (0..=n).step_by(4) {
-            let x = i as f32 * step - stroke::BORDER.0;
-            p = p.begin_path().move_to(x.max(0.0), 0.0).line_to(x.max(0.0), space::S1.0).stroke();
-        }
-        p
-    })
-    .h(space::S1)
-    .w_full();
+    let level = animated_value(untracked(held));
+    effect(move || animate(&level, held(), motion::BASE, motion::OUT));
+    let percent = move || SharedString::from(props.readout.with(|r| r.replace("{value}", &format!("{:.0}", held() * 100.0))));
+    let row = dynamic(move || {
+        let count = count();
+        let light = move |i: usize| {
+            let (from, to) = (i as f32 / count as f32, (i + 1) as f32 / count as f32);
+            let zone = |at: f32| ZONES.iter().filter(|&&z| at > z).count();
+            let tone = [color::primary, color::warning, color::destructive][zone(to)];
+            let corner = move || if dot() { radius::FULL } else { space::S0_5 };
+            // The first light of a louder zone carries its mark.
+            let mark = (i > 0 && zone(to) > zone(from)).then(|| view().absolute().bottom(-space::S2).left(space::S0).right(space::S0).h(stroke::LINE).rounded(radius::FULL).bg(tone));
+            view()
+                .w(move || side(props.size.get()))
+                .aspect_square()
+                .flex_shrink(1.0)
+                .min_w(space::S0)
+                .child(view().absolute().inset(space::S0).rounded(corner).bg(color::input))
+                .child(view().absolute().inset(space::S0).rounded(corner).bg(tone).bind_opacity(&level.interpolate(&[from, to], &[0.0, 1.0])))
+                .child(mark)
+        };
+        view().flex_row().flex_shrink(1.0).min_w(space::S0).gap(move || if dot() { space::S1_5 } else { space::S0_5 }).children((0..count).map(light))
+    });
+    let readout = dynamic(move || {
+        let style = text::LABEL;
+        (!props.readout.with(|r| r.is_empty())).then(|| typeset(text(percent).number_of_lines(1), style).tabular_nums().text_color(color::foreground))
+    });
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {}", props.label.get(), readout())))
-        .self_start()
+        .label(move || SharedString::from(format!("{} {}", props.label.get(), percent()).trim().to_string()))
+        .flex_row()
+        .items_center()
         .max_w(relative(1.0))
         .flex_shrink(1.0)
         .min_h(auto())
-        .gap(space::S1)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S3)
-                .child(view().flex_shrink(1.0).min_w(space::S0).p(space::S1).border(stroke::BORDER).border_color(color::foreground).rounded(radius::SM).child(dynamic(row)).child(bezel))
-                .child(typeset(text(readout), text::LABEL).text_color(color::foreground)),
-        )
+        .gap(space::S3)
+        .child(row)
+        .child(readout)
 }

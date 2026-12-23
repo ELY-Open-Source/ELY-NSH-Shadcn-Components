@@ -1,39 +1,40 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { TagInput } from "ely/shadcn";
-import { copy, fill } from "../copy/inputs";
+import { copy } from "../copy/inputs";
 import { Section } from "../section";
 
-const INITIAL = copy.tag.initial.split(" | ");
+const TAGS = copy.tag.initial.split(" | ");
 
-/** 0025 TagInput: add tags with the dashed key, remove them with their ×. */
+/** 0025 TagInput: Return adds the tag typed, a chip's button or Backspace takes one out. */
 export function Demo() {
-  const count = signal(INITIAL.length);
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <TagInput
-            label={copy.tag.label}
-            tags={INITIAL}
-            add={copy.tag.add}
-            placeholder={copy.tag.placeholder}
-            remove={copy.tag.remove}
-            onAdd={() => count.set(count() + 1)}
-            onRemove={() => count.set(count() - 1)}
-          />
-          <Text class="text-sm text-foreground">{fill(copy.tag.count, { n: count() })}</Text>
-          <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} variant="ink" />
-          <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} variant="accent" />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <TagInput label={copy.tag.label} tags={TAGS} placeholder={copy.tag.placeholder} remove={copy.tag.remove} />
+          </View>
+          <View class="w-full max-w-xs">
+            <TagInput label={copy.tag.label} tags={TAGS} placeholder={copy.tag.placeholder} remove={copy.tag.remove} variant="outline" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} size="small" />
-          <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} size="large" />
+        <View class="w-full max-w-xs gap-6">
+          <TagInput label={copy.size.small} tags={TAGS.slice(0, 2)} placeholder={copy.tag.placeholder} remove={copy.tag.remove} size="small" />
+          <TagInput label={copy.size.default} tags={TAGS.slice(0, 2)} placeholder={copy.tag.placeholder} remove={copy.tag.remove} />
+          <TagInput label={copy.size.large} tags={TAGS.slice(0, 2)} placeholder={copy.tag.placeholder} remove={copy.tag.remove} size="large" />
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <TagInput label={copy.tag.label} tags={INITIAL} add={copy.tag.add} remove={copy.tag.remove} disabled />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">
+            <TagInput label={copy.tag.label} placeholder={copy.tag.placeholder} remove={copy.tag.remove} />
+          </View>
+          <View class="w-full max-w-xs">
+            <TagInput label={copy.tag.label} tags={TAGS.slice(0, 2)} remove={copy.tag.remove} disabled />
+          </View>
+        </View>
       </Section>
     </View>
   );

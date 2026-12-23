@@ -8,9 +8,10 @@ use crate::{
     motion::state_transition,
     styled::{
         empty_state::empty_state,
-        file_upload::{bytes, word},
+        file_upload::{bytes, total, word},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
+        look::named,
         text::typeset,
     },
     tokens::{TypeStyle, color, opacity, radius, size, space, stroke, text},
@@ -34,13 +35,13 @@ pub struct FileListProps {
     /// The files' names.
     #[prop(default)]
     pub files: Prop<Vec<SharedString>>,
-    /// Each file's size in bytes, in the same order; a missing one shows none.
+    /// Each file's size in bytes, in the same order; one that is missing or no size shows none and is not in the total.
     #[prop(default)]
     pub sizes: Prop<Vec<f64>>,
     /// When each file last changed, as written, in the same order.
     #[prop(default)]
     pub modified: Prop<Vec<SharedString>>,
-    /// The texts, in order: open (`{name}`), delete (`{name}`), the title and the line of an empty list, the count (`{n}`), the size units split on `" | "`.
+    /// The texts, in order: open (`{name}`), delete (`{name}`), the title and the line of an empty list, the count (`{n}`), the size units split on `" | "`; rows without the first do not open, those without the second have no delete button.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -90,7 +91,7 @@ const COLUMNS: f32 = space::S16.0 * 7.0;
 /// The extension of `file` in capitals; none for a name without one.
 pub(crate) fn extension(file: &str) -> String {
     match file.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() && ext.len() <= EXTENSION => ext.to_uppercase(),
+        Some((stem, ext)) if !stem.is_empty() && ext.len() <= EXTENSION => ext.to_ascii_uppercase(),
         _ => String::new(),
     }
 }
@@ -140,11 +141,16 @@ pub(crate) fn ringed_inside(style: StyleRefinement) -> StyleRefinement {
     style.inset_ring(stroke::LINE).inset_ring_color(color::ring)
 }
 
+/// A row's icon and words side by side, as high as a finger needs.
+fn lined<E: Styled>(element: E) -> E {
+    element.flex_1().flex_row().items_center().gap(space::S3).min_h(touch_height(space::S10)).pl(space::S3).pr(space::S1_5)
+}
+
 /// Rows a press, Return or Space opens, each with its delete button beside it.
 #[component]
 pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElement {
     let word = move |at: usize| word(props.labels, at);
-    let named = move |at: usize, file: ReadSignal<SharedString>| SharedString::from(word(at).replace("{name}", &file.get()));
+    let of = move |at: usize, file: ReadSignal<SharedString>| SharedString::from(word(at).replace("{name}", &file.get()));
     let count = move || props.files.with(Vec::len);
     let shown = move |n: f64| bytes(n, &word(5));
     let size_of = move |i: usize| props.sizes.with(|s| s.get(i).copied()).map(shown).unwrap_or_default();
@@ -172,20 +178,25 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
                 .child(file_name(file, text::BODY))
                 .child(when(move || !details().is_empty(), move || quiet(text(details), text::CAPTION)))
         };
-        let open = nsh_base::button()
-            .accessibility_label(move || Some(named(0, file)))
-            .accessibility_description(details)
-            .on_press(move || cx.emit(FileListEvent::Open(index.get_untracked() as u32)))
-            .flex_1()
-            .flex_row()
-            .items_center()
-            .gap(space::S3)
-            .min_h(touch_height(space::S10))
-            .pl(space::S3)
-            .pr(space::S1_5)
-            .focus_visible(ringed_inside)
-            .child(icon().glyph(Prop::bind(move || file.with(|f| glyph(f)))).variant(IconVariant::Muted).size(Size::Small))
-            .child(when(stacked, lines).otherwise(columns));
+        let mark = move || icon().glyph(Prop::bind(move || file.with(|f| glyph(f)))).variant(IconVariant::Muted).size(Size::Small);
+        let words = move || when(stacked, lines).otherwise(columns);
+        let open = move || {
+            let target = nsh_base::button()
+                .accessibility_label(move || Some(of(0, file)))
+                .accessibility_description(details)
+                .on_press(move || cx.emit(FileListEvent::Open(index.get_untracked() as u32)))
+                .focus_visible(ringed_inside);
+            lined(target).child(mark()).child(words())
+        };
+        let closed = move || lined(view()).child(mark()).child(words());
+        let delete = move || {
+            icon_button()
+                .glyph(IconGlyph::Trash)
+                .label(Prop::bind(move || of(1, file)))
+                .variant(IconButtonVariant::Ghost)
+                .size(Size::Small)
+                .on_press(move || cx.emit(FileListEvent::Remove(index.get_untracked() as u32)))
+        };
         state_transition(view())
             .flex_row()
             .items_center()
@@ -194,25 +205,19 @@ pub fn FileList(props: FileListProps, cx: Scope<FileListEvent>) -> impl IntoElem
             .border_b(move || if index.get() + 1 < count() { stroke::BORDER } else { space::S0 })
             .border_color(color::border)
             .hover(shaded)
-            .child(open)
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::Trash)
-                    .label(Prop::bind(move || named(1, file)))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Small)
-                    .on_press(move || cx.emit(FileListEvent::Remove(index.get_untracked() as u32))),
-            )
+            .child(when(move || !word(0).is_empty(), open).otherwise(closed))
+            .child(named(move || word(1), delete))
     };
     let full = move || {
         let counted = text(move || SharedString::from(word(4).replace("{n}", &count().to_string())));
-        let total = move || quiet(text(move || SharedString::from(shown(props.sizes.with(|s| s.iter().take(count()).sum())))), text::BODY);
+        let sum = move || props.sizes.with(|s| total(s, count()));
+        let whole = move || quiet(text(move || SharedString::from(sum().map(shown).unwrap_or_default())), text::BODY);
         let head = view()
             .flex_row()
             .justify_between()
             .gap(space::S4)
             .child(typeset(counted.number_of_lines(1), text::LABEL).tabular_nums())
-            .child(when(move || props.sizes.with(|s| !s.is_empty()), total));
+            .child(when(move || sum().is_some(), whole));
         view().gap(space::S3).child(head).child(boxed(each(props.files, SharedString::clone, row)))
     };
     let empty = move || empty_state().title(Prop::bind(move || word(2))).body(Prop::bind(move || word(3)));

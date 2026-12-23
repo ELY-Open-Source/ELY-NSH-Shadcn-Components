@@ -1,24 +1,28 @@
-//! 0280 CallControls: the keys of a call (microphone, camera, screen, more) and the red end key, with the live time beside them (reference image 4 transport keys, image 7 hazard red).
+//! 0280 CallControls: the buttons of a call: microphone, camera, screen, more, and the one that leaves, with how long it lasts.
 
 use std::time::Duration;
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     IconGlyph, Size, icon,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::state_transition,
+    styled::{
+        button::{ButtonVariant, face, height},
+        look::{card, named, ringed},
+        text::typeset,
+    },
+    tokens::{color, motion, opacity, radius, shadow, space, text},
 };
 
-/// The look of a [`CallControls`]; `dock` is the zero value.
+/// The look of a [`CallControls`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum CallControlsVariant {
-    /// A full-width bar: the live time on the left, the keys centered, end on the right.
+    /// A bar as wide as its container: the time, the buttons in the middle, and the one that leaves.
     #[default]
-    Dock,
-    /// A compact ink capsule that floats over the video.
+    Default,
+    /// A pill that floats over the video.
     Floating,
 }
 
@@ -27,13 +31,13 @@ pub enum CallControlsVariant {
 pub struct CallControlsProps {
     /// What screen readers call the controls.
     pub label: Prop<SharedString>,
-    /// The words: mute, unmute, camera off, camera on, share, stop sharing, end, more, live.
+    /// The words: mute, unmute, camera off, camera on, share the screen, stop sharing, leave, more, live. A button without its word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<CallControlsVariant>,
-    /// The key side: 40, 32 or 48 pt.
+    /// The side of a button: 36, 32 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -47,152 +51,146 @@ pub enum CallControlsEvent {
     /// The camera was turned off (`true`) or on (`false`).
     #[args(on)]
     Camera(bool),
-    /// Screen sharing started (`true`) or stopped (`false`).
+    /// Sharing the screen started (`true`) or stopped (`false`).
     #[args(on)]
     Share(bool),
-    /// The end key was pressed.
+    /// The button that leaves was pressed.
     End,
-    /// The more key was pressed.
+    /// The button for more was pressed.
     More,
 }
 
-/// `m:ss` or `h:mm:ss` for `seconds`.
+/// `seconds` as `m:ss`, or as `h:mm:ss` from an hour on.
 fn clock(seconds: u64) -> String {
     let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
-/// Call controls: a toggled key flips to ink with its glyph swapping under a quick turn, the live lamp beats with the seconds, and the end key widens to show its word on hover; a docked bar too narrow for one line sets the live time above the keys.
+/// The glyphs of a switch, off and on, and the places of its words.
+struct Toggle {
+    glyphs: [IconGlyph; 2],
+    words: [usize; 2],
+    /// Whether being on is a thing to notice: what is off then is off for the others too.
+    alarms: bool,
+    event: fn(bool) -> CallControlsEvent,
+}
+
+/// The time runs while they show; a bar too narrow for one line sets it over the buttons.
 #[component]
 pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> impl IntoElement {
     let floating = move || props.variant.get() == CallControlsVariant::Floating;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let (muted, dark, sharing) = (signal(false), signal(false), signal(false));
     let elapsed = signal(0u64);
     set_interval(Duration::from_millis(motion::TICK as u64), move || elapsed.update(|s| *s += 1));
     let beat = animated_value(1.0);
     if !reduce_motion() {
-        beat.keyframes([Keyframe::new(1.0), Keyframe::new(0.3), Keyframe::new(1.0)], KeyframeTiming::new(motion::TICK).infinite());
+        beat.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
     }
-    let side = move || match props.size.get() {
-        Size::Small => size::CONTROL_SMALL,
-        Size::Default => size::CONTROL,
-        Size::Large => size::CONTROL_LARGE,
+    let side = move || touch_height(height(props.size.get()));
+    let round = move |element: nsh_base::ButtonElement| state_transition(element).size(side).items_center().justify_center().rounded(radius::FULL).focus_visible(ringed);
+    let (muted, dark, sharing) = (signal(false), signal(false), signal(false));
+    let toggle = move |state: Signal<bool>, Toggle { glyphs, words, alarms, event }: Toggle| {
+        named(
+            move || word(words[0]),
+            move || {
+                round(nsh_base::button())
+                    .accessibility_label(move || Some(word(words[usize::from(state.get())])))
+                    .selected(move || state.get())
+                    .on_press(move || {
+                        let next = !state.get_untracked();
+                        state.set(next);
+                        cx.emit(event(next));
+                    })
+                    .bg(move || match (state.get(), alarms) {
+                        (false, _) => color::secondary(),
+                        (true, true) => color::destructive().opacity(opacity::TINT),
+                        (true, false) => color::primary(),
+                    })
+                    .text_color(move || match (state.get(), alarms) {
+                        (false, _) => color::secondary_foreground(),
+                        (true, true) => color::destructive(),
+                        (true, false) => color::primary_foreground(),
+                    })
+                    .hover(|s| s.opacity(opacity::HOVER))
+                    .child(icon().glyph(move || glyphs[usize::from(state.get())]).size(Size::Small))
+            },
+        )
     };
-    let toggle = move |state: Signal<bool>, glyphs: (IconGlyph, IconGlyph), words: (usize, usize), event: fn(bool) -> CallControlsEvent| {
-        let turn = animated_value(0.0);
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(word(if state.get() { words.1 } else { words.0 })))
-            .selected(move || state.get())
-            .on_press(move || {
-                let next = !state.get_untracked();
-                state.set(next);
-                if !reduce_motion() {
-                    turn.keyframes([Keyframe::new(0.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::FAST * 2.0).easing(motion::OUT));
-                }
-                cx.emit(event(next));
-            })
-            .size(move || touch_height(side()))
-            .items_center()
-            .justify_center()
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(move || if floating() { color::border() } else { color::foreground() })
-            .bg(move || if state.get() { if floating() { color::card_foreground() } else { color::foreground() } } else { AdaptiveColor::TRANSPARENT })
-            .text_color(move || match (state.get(), floating()) {
-                (true, true) => color::card(),
-                (true, false) => color::background(),
-                (false, true) => color::card_foreground(),
-                (false, false) => color::foreground(),
-            })
-            .hover(|s| s.border_color(color::primary))
-            .focus_visible(|s| s.border_color(color::ring))
-            .child(view().bind_transform(TransformKind::ScaleX, &turn.interpolate(&[0.0, 1.0], &[1.0, 0.0])).child(icon().glyph(move || if state.get() { glyphs.1 } else { glyphs.0 }).size(Size::Default)))
+    let more = move || {
+        named(
+            move || word(7),
+            move || {
+                round(nsh_base::button())
+                    .accessibility_label(move || Some(word(7)))
+                    .on_press(move || cx.emit(CallControlsEvent::More))
+                    .text_color(color::foreground)
+                    .hover(|s| s.bg(color::accent))
+                    .child(icon().glyph(IconGlyph::More).size(Size::Small))
+            },
+        )
     };
-    let (open, hovered) = (animated_value(0.0), signal(false));
-    effect(move || animate(&open, if hovered.get() && !floating() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
     let end = move || {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(word(6)))
-            .on_press(move || cx.emit(CallControlsEvent::End))
-            .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
-            .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .gap(space::S2)
-            .h(move || touch_height(side()))
-            .min_w(move || touch_height(side()) * 1.5)
-            .px(space::S3)
-            .rounded(radius::SM)
-            .bg(color::primary)
-            .text_color(color::primary_foreground)
-            .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-            .child(icon().glyph(IconGlyph::Hangup).size(Size::Default))
-            .child(when(move || !floating(), move || typeset(text(move || word(6)), text::LABEL).text_color(color::primary_foreground).bind_opacity(&open)))
+        named(
+            move || word(6),
+            move || {
+                let leave = nsh_base::button().accessibility_label(move || Some(word(6))).on_press(move || cx.emit(CallControlsEvent::End)).flex_row().items_center().justify_center().gap(space::S2).h(side).min_w(side);
+                face(leave, || ButtonVariant::Destructive)
+                    .rounded(|| radius::FULL)
+                    .px(move || if floating() { space::S0 } else { space::S4 })
+                    .child(icon().glyph(IconGlyph::Hangup).size(Size::Small))
+                    .child(when(move || !floating(), move || text(move || word(6)).number_of_lines(1)))
+            },
+        )
     };
     let live = move || {
         view()
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(view().size(space::S2).bg(color::primary).bind_opacity(&beat))
-            .child(typeset(text(move || word(8)), text::CAPTION).text_color(move || if floating() { color::primary() } else { color::primary() }))
-            .child(typeset(text(move || SharedString::from(clock(elapsed.get()))), text::STAT).text_color(move || if floating() { color::card_foreground() } else { color::foreground() }))
+            .child(view().size(space::S2).rounded(radius::FULL).bg(color::destructive).bind_opacity(&beat))
+            .child(when(move || !word(8).is_empty(), move || typeset(text(move || word(8)).number_of_lines(1), text::LABEL).text_color(color::foreground)))
+            .child(typeset(text(move || SharedString::from(clock(elapsed.get()))).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground))
     };
     let (room, parts) = (signal(0.0_f32), signal([0.0_f32; 3]));
     let fold = move || {
         let need = parts.with(|p| p.iter().sum::<f32>()) + space::S3.0 * 2.0 + space::S4.0 * 2.0;
         room.get() > 0.0 && room.get() < need
     };
-    let measure = move |i: usize| move |b: &Bounds<Points>| if !fold() { parts.update(|p| p[i] = b.size.width.0) };
-    let keys = move || {
+    let measure = move |i: usize| {
+        move |b: &Bounds<Points>| {
+            if !fold() {
+                parts.update(|p| p[i] = b.size.width.0);
+            }
+        }
+    };
+    let buttons = move || {
         view()
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(toggle(muted, (IconGlyph::Mic, IconGlyph::MicOff), (0, 1), CallControlsEvent::Mute))
-            .child(toggle(dark, (IconGlyph::Camera, IconGlyph::CameraOff), (2, 3), CallControlsEvent::Camera))
-            .child(toggle(sharing, (IconGlyph::Screen, IconGlyph::Screen), (4, 5), CallControlsEvent::Share))
-            .child(
-                state_transition(nsh_base::button())
-                    .accessibility_label(move || Some(word(7)))
-                    .on_press(move || cx.emit(CallControlsEvent::More))
-                    .size(move || touch_height(side()))
-                    .items_center()
-                    .justify_center()
-                    .rounded(radius::SM)
-                    .text_color(move || if floating() { color::card_foreground() } else { color::foreground() })
-                    .hover(|s| s.bg(color::muted))
-                    .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                    .child(icon().glyph(IconGlyph::More).size(Size::Default)),
-            )
+            .child(toggle(muted, Toggle { glyphs: [IconGlyph::Mic, IconGlyph::MicOff], words: [0, 1], alarms: true, event: CallControlsEvent::Mute }))
+            .child(toggle(dark, Toggle { glyphs: [IconGlyph::Camera, IconGlyph::CameraOff], words: [2, 3], alarms: true, event: CallControlsEvent::Camera }))
+            .child(toggle(sharing, Toggle { glyphs: [IconGlyph::Screen, IconGlyph::Screen], words: [4, 5], alarms: false, event: CallControlsEvent::Share }))
+            .child(more())
     };
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Toolbar)
-        .label(props.label)
-        .child(dynamic(move || {
-            if floating() {
-                view().flex_row().items_center().gap(space::S3).self_center().px(space::S3).py(space::S2).rounded(radius::FULL).bg(color::card).child(live()).child(keys()).child(end()).into_element()
-            } else {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(space::S3)
-                    .w_full()
-                    .px(space::S4)
-                    .py(space::S3)
-                    .border_t(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .bg(color::card)
-                    .on_layout(move |b: &Bounds<Points>| room.set(b.size.width.0))
-                    .style_when(fold, |s| s.flex_wrap())
-                    .child(live().on_layout(measure(0)).style_when(fold, |s| s.w_full()))
-                    .child(keys().on_layout(measure(1)))
-                    .child(end().on_layout(measure(2)))
-                    .into_element()
-            }
-        }))
+    view().accessible(true).role(AccessibilityRole::Toolbar).label(props.label).child(dynamic(move || {
+        if floating() {
+            card(view()).flex_row().items_center().gap(space::S3).self_center().pl(space::S4).pr(space::S2).py(space::S2).rounded(|| radius::FULL).shadow(shadow::LG).child(live()).child(buttons()).child(end()).into_element()
+        } else {
+            card(view())
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(space::S3)
+                .w_full()
+                .px(space::S4)
+                .py(space::S3)
+                .on_layout(move |b: &Bounds<Points>| room.set(b.size.width.0))
+                .style_when(fold, |s| s.flex_wrap())
+                .child(live().on_layout(measure(0)).style_when(fold, |s| s.w_full()))
+                .child(buttons().on_layout(measure(1)))
+                .child(view().on_layout(measure(2)).child(end()))
+                .into_element()
+        }
+    }))
 }

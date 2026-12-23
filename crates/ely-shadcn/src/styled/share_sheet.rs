@@ -1,40 +1,45 @@
-//! 0277 ShareSheet: where to send a link, the link with its copy key, and who may do what with it (reference image 4 output routing grid, image 2 DATA RECORD frame).
+//! 0277 ShareSheet: where to send a link, the link with a button to copy it, and what those who have it may do.
 
-use nsh_core::{TransformKind, prelude::*};
+use std::time::Duration;
+
+use nsh_core::{LiveRegion, TransformKind, prelude::*};
 
 use crate::{
-    CopyButtonVariant, DrawerVariant, IconGlyph, SegmentedControlVariant, Size, copy_button, drawer, icon, segmented_control,
+    DrawerVariant, IconGlyph, IconVariant, Size, copy_button, drawer, icon, segmented_control,
     adaptive::touch_height,
     motion::state_transition,
-    styled::text::typeset,
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        look::{card, raised, ringed},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
 
 /// The look of a [`ShareSheet`]; `sheet` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ShareSheetVariant {
-    /// A bottom drawer over the page while `open`.
+    /// A drawer from the bottom, over the page while `open`.
     #[default]
     Sheet,
-    /// The same panel in place, framed, always shown.
+    /// The same in place, on a card of its own.
     Inline,
 }
 
 /// The props of [`ShareSheet`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ShareSheetProps {
-    /// The heading, shown upper case.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// Shown while true; the sheet look only.
+    /// Whether the sheet shows.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The targets: copy link, email, message, QR code, export, print.
+    /// Where it can go: copy link, email, message, QR code, export, print; the first is the button beside the link, and one without its word is left out.
     #[prop(default)]
     pub targets: Prop<Vec<SharedString>>,
-    /// The link shared.
+    /// The link.
     #[prop(default)]
     pub link: Prop<SharedString>,
-    /// The words: the copied stamp, the access heading, the three access levels, the close key.
+    /// The words: shown once the link is copied, the heading of the access levels, the three levels, and what screen readers call the button that closes the sheet.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -45,13 +50,13 @@ pub struct ShareSheetProps {
 /// What a [`ShareSheet`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ShareSheetEvent {
-    /// A target was chosen: its index in `targets`; 0 is the copied link.
+    /// A target was chosen: its index in `targets`; 0 is the link, copied.
     #[args(index)]
     Share(u32),
     /// The access level changed: 0 view, 1 comment, 2 edit.
     #[args(index)]
     Access(u32),
-    /// The close key, Escape, the backdrop or a swipe asked it to close.
+    /// Its button, Escape, a press on the page or a swipe asked it to close.
     Close,
 }
 
@@ -67,114 +72,117 @@ fn glyph(at: usize) -> IconGlyph {
     }
 }
 
-/// A share sheet: the target keys rise in one after another as it opens, a pressed key's glyph jumps, and a LINK COPIED stamp wipes across the link after a copy.
+/// The targets rise in one after another; the link says so while it has just been copied.
 #[component]
 pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let access = signal(0u32);
-    let wipe = animated_value(0.0);
+    let name = move |at: usize| props.targets.with(|t| t.get(at).cloned().unwrap_or_default());
+    let (access, copies, copied) = (signal(0u32), signal(0u32), signal(false));
     let target = move |at: usize| {
-        let (rise, jump) = (animated_value(if reduce_motion() { 1.0 } else { 0.0 }), animated_value(0.0));
+        let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         if !reduce_motion() {
-            rise.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST / 2.0 * at as f32).easing(motion::OUT));
+            rise.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST / 3.0 * at as f32).easing(motion::OUT));
         }
-        let name = move || props.targets.with(|t| t.get(at).cloned().unwrap_or_default());
+        let tile = view()
+            .size(size::CONTROL_LARGE)
+            .items_center()
+            .justify_center()
+            .rounded(radius::LG)
+            .border(stroke::BORDER)
+            .border_color(color::input)
+            .bg(raised)
+            .shadow(shadow::XS)
+            .group_hover(|s| s.bg(color::accent))
+            .child(icon().glyph(glyph(at)).size(Size::Small));
         state_transition(nsh_base::button())
-            .accessibility_label(move || Some(name()))
-            .on_press(move || {
-                if !reduce_motion() {
-                    jump.keyframes([Keyframe::new(0.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-                }
-                cx.emit(ShareSheetEvent::Share(at as u32));
-            })
+            .accessibility_label(move || Some(name(at)))
+            .on_press(move || cx.emit(ShareSheetEvent::Share(at as u32)))
+            .group()
             .items_center()
             .gap(space::S2)
-            .py(space::S3)
+            .w(space::S16)
+            .py(space::S1)
             .min_h(touch_height(space::S16))
-            .basis(relative(if is_desktop() { 0.2 } else { 1.0 / 3.0 }))
-            .border(stroke::BORDER)
-            .border_color(color::border)
-            .m(-stroke::BORDER / 2.0)
-            .hover(|s| s.bg(color::muted).border_color(color::foreground))
-            .focus_visible(|s| s.border_color(color::ring))
+            .rounded(radius::MD)
+            .focus_visible(ringed)
             .bind_opacity(&rise)
-            .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S3.0, 0.0]))
+            .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
+            .child(tile)
+            .child(typeset(text(move || name(at)).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).text_color(color::foreground))
+    };
+    let copy = move || {
+        copied.set(true);
+        copies.update(|n| *n += 1);
+        let this = copies.get_untracked();
+        set_timeout(Duration::from_millis(motion::PULSE as u64), move || {
+            if copies.get_untracked() == this {
+                copied.set(false);
+            }
+        });
+        cx.emit(ShareSheetEvent::Share(0));
+    };
+    let link = move || {
+        let says = move || copied.get() && !word(0).is_empty();
+        view()
+            .flex_row()
+            .items_center()
+            .gap(space::S2)
             .child(
                 view()
-                    .size(size::CONTROL)
+                    .flex_1()
+                    .min_w(space::S0)
+                    .flex_row()
                     .items_center()
-                    .justify_center()
-                    .rounded(radius::SM)
+                    .gap(space::S2)
+                    .h(touch_height(size::CONTROL))
+                    .px(space::S3)
+                    .rounded(radius::MD)
                     .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .bind_transform(TransformKind::TranslateY, &jump.interpolate(&[0.0, 1.0], &[0.0, -space::S1.0]))
-                    .child(icon().glyph(glyph(at)).size(Size::Default)),
+                    .border_color(color::input)
+                    .bg(raised)
+                    .shadow(shadow::XS)
+                    .accessible(true)
+                    .label(move || if says() { word(0) } else { props.link.get() })
+                    .accessibility_live_region(|| LiveRegion::Polite)
+                    .child(icon().glyph(move || if says() { IconGlyph::Check } else { IconGlyph::Link }).variant(IconVariant::Muted).size(Size::Small))
+                    .child(typeset(text(move || if says() { word(0) } else { props.link.get() }).number_of_lines(1), text::INPUT).flex_shrink(1.0).text_color(color::foreground)),
             )
-            .child(typeset(text(name), text::CAPTION).text_center().number_of_lines(1).text_color(color::foreground))
+            .child(when(move || !name(0).is_empty(), move || copy_button().value(props.link).label(move || name(0)).on_copy(copy)))
     };
-    let link = move || view()
-        .flex_row()
-        .items_center()
-        .gap(space::S2)
-        .child(
-            view()
-                .relative()
-                .flex_1()
-                .min_w(space::S0)
-                .h(touch_height(size::CONTROL))
-                .justify_center()
-                .px(space::S3)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::input)
-                .bg(color::background)
-                .overflow_hidden()
-                .child(typeset(text(props.link), text::INPUT).number_of_lines(1).text_color(color::foreground))
-                .child(
-                    view()
-                        .absolute()
-                        .inset(space::S0)
-                        .justify_center()
-                        .px(space::S3)
-                        .bg(color::primary)
-                        .origin_left()
-                        .bind_transform(TransformKind::ScaleX, &wipe)
-                        .child(typeset(text(move || word(0)), text::LABEL).text_color(color::card_foreground).bind_opacity(&wipe)),
-                ),
-        )
-        .child(copy_button().value(props.link).label(move || props.targets.with(|t| t.first().cloned().unwrap_or_default())).variant(CopyButtonVariant::Outline).size(Size::Default).on_copy(move || {
-            if reduce_motion() {
-                wipe.set(1.0);
-            } else {
-                wipe.keyframes([Keyframe::new(0.0), Keyframe::new(1.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::HOLD).easing(motion::OUT));
-            }
-            cx.emit(ShareSheetEvent::Share(0));
-        }));
-    let panel = move || {
+    let body = move || {
         view()
-            .gap(space::S4)
-            .p(space::S4)
-            .child(when(move || props.variant.get() == ShareSheetVariant::Inline, move || typeset(text(props.title), text::LABEL).text_color(color::foreground)))
-            .child(view().flex_row().flex_wrap().children((1..props.targets.with(Vec::len)).map(target).collect::<Vec<_>>()))
+            .gap(space::S5)
+            .child(view().flex_row().flex_wrap().gap(space::S1).children((1..props.targets.with(Vec::len)).filter(|at| !name(*at).is_empty()).map(target).collect::<Vec<_>>()))
             .child(link())
-            .child(
-                segmented_control()
-                    .label(Prop::bind(move || word(1)))
-                    .items(Prop::bind(move || vec![word(2), word(3), word(4)]))
-                    .value(Prop::bind(move || access.get()))
-                    .variant(SegmentedControlVariant::Outline)
-                    .size(Size::Small)
-                    .on_change(move |at: &u32| {
-                        access.set(*at);
-                        cx.emit(ShareSheetEvent::Access(*at));
-                    }),
-            )
+            .child(when(
+                move || !word(1).is_empty(),
+                move || {
+                    segmented_control()
+                        .label(Prop::bind(move || word(1)))
+                        .items(Prop::bind(move || vec![word(2), word(3), word(4)]))
+                        .value(Prop::bind(move || access.get()))
+                        .size(Size::Small)
+                        .on_change(move |at: &u32| {
+                            access.set(*at);
+                            cx.emit(ShareSheetEvent::Access(*at));
+                        })
+                },
+            ))
     };
     dynamic(move || {
         if props.variant.get() == ShareSheetVariant::Inline {
-            view().accessible(true).role(AccessibilityRole::Group).label(props.title).w_full().border(stroke::BORDER).border_color(color::foreground).bg(color::card).child(panel()).into_element()
+            card(view())
+                .accessible(true)
+                .role(AccessibilityRole::Group)
+                .label(props.title)
+                .w_full()
+                .gap(space::S5)
+                .p(space::S6)
+                .child(typeset(text(props.title), text::TITLE).line_height(text::TITLE.size).role(AccessibilityRole::Header).text_color(color::card_foreground))
+                .child(body())
+                .into_element()
         } else {
-            drawer().open(props.open).title(props.title).close(Prop::bind(move || word(5))).grabber(Prop::bind(move || word(5))).variant(DrawerVariant::Bottom).on_close(move || cx.emit(ShareSheetEvent::Close)).child(panel()).into_element()
+            drawer().open(props.open).title(props.title).close(Prop::bind(move || word(5))).grabber(Prop::bind(move || word(5))).variant(DrawerVariant::Bottom).on_close(move || cx.emit(ShareSheetEvent::Close)).child(body()).into_element()
         }
     })
 }

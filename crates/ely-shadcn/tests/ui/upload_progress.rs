@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{UploadProgressVariant, upload_progress};
 use nsh_core::{MountItem, prelude::*};
 
-use crate::start;
+use crate::{file_list::nameless, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -59,4 +59,28 @@ fn a_share_reads_100_only_once_sent() {
         _ => None,
     });
     assert_eq!(heard.and_then(|v| v.now), Some(99.0));
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    let endless = || vec![f64::INFINITY; 2];
+    view().child(upload_progress().label("queue").files(names("a,b")).states(vec![1, 3]).rates(endless()).etas(endless()))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:button"), Ok(0));
+}
+
+#[component]
+fn Endless() -> impl IntoElement {
+    view().child(upload_progress().label("queue").files(names("a")).states(vec![1]).rates(vec![f64::INFINITY]).etas(vec![f64::INFINITY]).labels(labels()))
+}
+
+#[test]
+fn a_rate_or_time_that_is_no_number_is_not_shown() {
+    let (app, _) = start::<Endless>();
+    assert!(app.shows("send"), "{:?}", app.screen().texts());
 }

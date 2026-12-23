@@ -1,27 +1,29 @@
-//! 0276 PresenceAvatars: who is here now, each avatar with a status square; a press on one picks that person (reference image 6 agent roster, image 4 status lamps).
+//! 0276 PresenceAvatars: who is here now, each avatar with its status; a press on one picks that person.
 
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size, StatusDotVariant,
-    adaptive::touch_slop,
-    motion::{animate, state_transition},
+    adaptive::{touch_min, touch_slop},
+    motion::state_transition,
     styled::{
-        avatar::{AvatarVariant, avatar, metrics},
-        status_dot::status_dot,
-        text::typeset,
+        avatar::{avatar, metrics},
+        look::{named, ringed},
+        status_dot::{mark, status_dot},
+        text::{fill, typeset},
+        tooltip::bubble,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`PresenceAvatars`]; `stack` is the zero value.
+/// The look of a [`PresenceAvatars`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum PresenceAvatarsVariant {
-    /// Overlapping avatars; the one under the pointer lifts and shows its name tag.
+    /// Avatars that overlap; a name shows under a pointer.
     #[default]
-    Stack,
-    /// A column: avatar, name and status word on each line.
-    Roster,
+    Default,
+    /// One under the other, each with its name and status.
+    List,
 }
 
 /// The props of [`PresenceAvatars`].
@@ -35,16 +37,16 @@ pub struct PresenceAvatarsProps {
     /// Each person's status: 0 online, 1 away, 2 busy, 3 offline.
     #[prop(default)]
     pub statuses: Prop<Vec<u32>>,
-    /// The words: the four statuses, the count (`{n}`), its spoken form (`{n}`).
+    /// The words: the four statuses, how many more there are (`{n}`), and what screen readers say for the button that shows them (`{n}`), which is left out without it.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// How many show before the count; the count opens the rest.
+    /// How many show before the number of the others.
     #[prop(default = 4)]
     pub max: Prop<u32>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<PresenceAvatarsVariant>,
-    /// The avatar side: 32, 24 or 48 pt.
+    /// The side of an avatar: 32, 24 or 48 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -57,8 +59,8 @@ pub enum PresenceAvatarsEvent {
     Select(u32),
 }
 
-/// The status dot look for status `at`.
-fn lamp(at: u32) -> StatusDotVariant {
+/// The dot of status `at`.
+pub(crate) fn status(at: u32) -> StatusDotVariant {
     match at {
         1 => StatusDotVariant::Idle,
         2 => StatusDotVariant::Busy,
@@ -67,111 +69,97 @@ fn lamp(at: u32) -> StatusDotVariant {
     }
 }
 
-/// The corner square fill for status `at`.
-fn corner(at: u32) -> AdaptiveColor {
-    match at {
-        1 => color::muted_foreground(),
-        2 => color::primary(),
-        3 => color::border(),
-        _ => color::success(),
-    }
-}
+/// The share of its side an avatar lies under the next one.
+const OVERLAP: f32 = 0.25;
 
-/// Presence avatars: the hovered face rises half a step with its name tag dropping in under it, and the count key slides the hidden faces out one after another.
+/// The others come out one after another when their number is pressed.
 #[component]
 pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEvent>) -> impl IntoElement {
-    let roster = move || props.variant.get() == PresenceAvatarsVariant::Roster;
+    let list = move || props.variant.get() == PresenceAvatarsVariant::List;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let (opened, near) = (signal(false), signal(None::<usize>));
+    let opened = signal(false);
     let side = move || metrics(props.size.get()).0;
     let total = move || props.names.with(Vec::len);
     let shown = move || if opened.get() { total() } else { total().min(props.max.get() as usize) };
     let rest = move || total() - shown();
     let name = move |i: usize| props.names.with(|n| n.get(i).cloned().unwrap_or_default());
-    let status = move |i: usize| props.statuses.with(|s| s.get(i).copied().unwrap_or(0));
+    let state = move |i: usize| props.statuses.with(|s| s.get(i).copied().unwrap_or(0));
     let face = move |i: usize| {
-        let (lift, enter) = (animated_value(0.0), animated_value(if i < props.max.get_untracked() as usize { 1.0 } else { 0.0 }));
-        effect(move || animate(&lift, if near.get() == Some(i) && !roster() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-        if reduce_motion() {
-            enter.set(1.0);
-        } else if i >= props.max.get_untracked() as usize {
-            enter.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST / 2.0 * (i - props.max.get_untracked() as usize) as f32).easing(motion::OUT));
+        let first = props.max.get_untracked() as usize;
+        let enter = animated_value(if i < first || reduce_motion() { 1.0 } else { 0.0 });
+        if i >= first && !reduce_motion() {
+            enter.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).delay(motion::FAST / 2.0 * (i - first) as f32).easing(motion::OUT));
         }
-        let said = move || format!("{}, {}", name(i), word(status(i) as usize));
-        state_transition(nsh_base::button())
+        let said = move || [name(i), word(state(i).min(3) as usize)].iter().filter(|p| !p.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", ");
+        let badge = move || view().absolute().right(-space::S0_5).bottom(-space::S0_5).p(space::S0_5).rounded(radius::FULL).bg(color::background).child(dynamic(move || mark(status(state(i)), side() / 4.0)));
+        let button = nsh_base::button()
             .accessibility_label(move || Some(SharedString::from(said())))
             .on_press(move || cx.emit(PresenceAvatarsEvent::Select(i as u32)))
-            .on_mouse_enter(move |_: &MouseEvent| near.set(Some(i)))
-            .on_mouse_leave(move |_: &MouseEvent| near.set(None))
             .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
-            .relative()
             .flex_row()
             .items_center()
-            .gap(space::S2)
-            .ml(move || if roster() || i == 0 { space::S0 } else { -(side() / 3.0) })
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(AdaptiveColor::TRANSPARENT)
-            .focus_visible(|s| s.border_color(color::ring))
+            .gap(space::S3)
+            .ml(move || if list() || i == 0 { space::S0 } else { -(side() * OVERLAP) })
+            .min_w(touch_min())
+            // The first one lies on top, so that no status is covered.
+            .z_index(move || if list() { 0 } else { (total() - i) as i32 })
+            .style_when(list, |s| s.w_full().px(space::S2).py(space::S1_5).rounded(radius::MD))
+            .hover(move |s| s.bg(move || if list() { color::accent() } else { AdaptiveColor::TRANSPARENT }))
+            .style_when(move || !list(), |s| s.rounded(radius::FULL))
+            .focus_visible(ringed)
             .bind_opacity(&enter)
             .bind_transform(TransformKind::TranslateX, &enter.interpolate(&[0.0, 1.0], &[-space::S3.0, 0.0]))
-            .bind_transform(TransformKind::TranslateY, &lift.interpolate(&[0.0, 1.0], &[0.0, -space::S1.0]))
             .child(
                 view()
                     .relative()
-                    .p(stroke::BORDER)
-                    .bg(color::background)
-                    .rounded(radius::SM)
-                    .style_when(move || status(i) == 3, |s| s.opacity(0.5))
-                    .child(avatar().name(move || name(i)).variant(AvatarVariant::Round).size(props.size))
-                    .child(when(move || !roster(), move || view().absolute().right(-stroke::BORDER).bottom(-stroke::BORDER).size(space::S2).border(stroke::BORDER).border_color(color::background).bg(move || corner(status(i))))),
+                    .rounded(radius::FULL)
+                    .style_when(move || !list(), |s| s.ring(stroke::LINE).ring_color(color::background))
+                    .child(view().style_when(move || state(i) == 3, |s| s.opacity(opacity::DISABLED)).child(avatar().name(move || name(i)).size(props.size)))
+                    .child(when(move || !list(), badge)),
             )
-            .child(when(roster, move || {
+            .child(when(list, move || {
                 view()
                     .flex_1()
-                    .child(typeset(text(move || name(i)), text::LABEL).number_of_lines(1).text_color(color::foreground))
-                    .child(status_dot().label(move || word(status(i) as usize)).variant(move || lamp(status(i))).size(Size::Small))
-            }))
-            .child(when(move || near.get() == Some(i) && !roster(), move || {
-                typeset(text(move || name(i)), text::CAPTION)
-                    .absolute()
-                    .top(side() + space::S2)
-                    .left(space::S0)
-                    .px(space::S1)
-                    .bg(color::card)
-                    .text_color(color::card_foreground)
-                    .number_of_lines(1)
-                    .bind_opacity(&lift)
-            }))
+                    .min_w(space::S0)
+                    .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL).text_color(color::foreground))
+                    .child(status_dot().label(move || word(state(i).min(3) as usize)).variant(move || status(state(i))).size(Size::Small))
+            }));
+        state_transition(if list() { button } else { button.tooltip(bubble(Prop::bind(move || name(i)), || false)) })
     };
-    let count = move || {
-        state_transition(nsh_base::button())
-            .accessibility_label(move || Some(SharedString::from(word(5).replace("{n}", &rest().to_string()))))
-            .on_press(move || opened.set(true))
-            .size(side)
-            .ml(move || if roster() { space::S0 } else { -(side() / 3.0) })
-            .items_center()
-            .justify_center()
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(color::foreground)
-            .hover(|s| s.bg(color::primary).border_color(color::primary))
-            .focus_visible(|s| s.border_color(color::ring))
-            .child(typeset(text(move || SharedString::from(word(4).replace("{n}", &rest().to_string()))), metrics(props.size.get()).1).text_color(color::background))
+    let others = move || {
+        named(
+            move || word(5),
+            move || {
+                state_transition(nsh_base::button())
+                    .accessibility_label(move || Some(fill(&word(5), &[("n", &rest().to_string())])))
+                    .on_press(move || opened.set(true))
+                    .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
+                    .size(side)
+                    .ml(move || if list() { space::S2 } else { -(side() * OVERLAP) })
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::FULL)
+                    .ring(stroke::LINE)
+                    .ring_color(color::background)
+                    .bg(color::muted)
+                    .text_color(color::muted_foreground)
+                    .hover(|s| s.text_color(color::foreground))
+                    .focus_visible(ringed)
+                    .child(dynamic(move || typeset(text(move || fill(&word(4), &[("n", &rest().to_string())])).number_of_lines(1), metrics(props.size.get()).1).tabular_nums()))
+            },
+        )
     };
     view()
         .accessible(true)
         .role(AccessibilityRole::Group)
         .label(props.label)
         .self_start()
+        .style_when(list, |s| s.w_full())
         .child(dynamic(move || {
-            let faces = (0..shown()).map(face).collect::<Vec<_>>();
-            let column = roster();
+            let column = list();
             view()
-                .gap(if column { space::S2 } else { space::S0 })
                 .style_when(move || !column, |s| s.flex_row().items_center())
-                .children(faces)
-                .child(when(move || rest() > 0, count))
+                .children((0..shown()).map(face).collect::<Vec<_>>())
+                .child(when(move || rest() > 0, others))
         }))
 }

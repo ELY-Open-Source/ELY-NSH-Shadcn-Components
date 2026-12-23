@@ -1,25 +1,32 @@
-import { signal, Text, View } from "nsh";
+import { View } from "nsh";
 import { ConsentForm } from "ely/shadcn";
 import { copy } from "../copy/forms";
 import { Section } from "../section";
 
 const TERMS = copy.consent.terms.split(" | ");
 
-/** 0140 ConsentForm: the gauge follows the scroll natively; accept wakes at the end with the required box. */
+/** 0140 ConsentForm: scroll the terms to their end to be able to agree. */
 export function Demo() {
-  const answer = signal("");
-  const form = (variant?: "ink") => (
-    <ConsentForm title={copy.consent.title} terms={TERMS} required={copy.consent.required_box} optional={copy.consent.optional_box} accept={copy.consent.accept} decline={copy.consent.decline} hint={copy.consent.scroll_hint} variant={variant} onAccept={() => answer.set(copy.consent.accept)} onDecline={() => answer.set(copy.consent.decline)} />
+  const form = (variant?: "plain") => (
+    <ConsentForm
+      title={copy.consent.title}
+      terms={TERMS}
+      required={copy.consent.required_box}
+      optional={copy.consent.optional_box}
+      accept={copy.consent.accept}
+      decline={copy.consent.decline}
+      hint={copy.consent.scroll_hint}
+      variant={variant}
+    />
   );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
+        <View class="gap-10">
           {form()}
-          {form("ink")}
+          {form("plain")}
         </View>
       </Section>
-      {answer() ? <Text class="text-sm text-foreground">{answer()}</Text> : null}
     </View>
   );
 }

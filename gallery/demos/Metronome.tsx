@@ -7,19 +7,19 @@ const m = copy.metronome;
 const METERS = m.meters.split(" | ");
 const LABELS = [m.start, m.stop, m.readout, m.beat_a11y];
 
-/** 0337 Metronome: the pendulum swings in a sine, its weight rides with the tempo, and the lamps flash each beat. */
+/** 0337 Metronome: the weight stands lower on the rod the faster it swings; the long dot is the first beat. */
 export function Demo() {
   return (
-    <View class="gap-6">
-      <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Metronome label={m.label} meters={METERS} labels={LABELS} playing />
-          <Metronome label={m.label} value={72} meters={METERS} meter={2} labels={LABELS} playing variant="ink" />
-        </View>
+    <View class="gap-8">
+      <Section title={copy.looks.default}>
+        <Metronome label={m.label} meters={METERS} labels={LABELS} playing />
+      </Section>
+      <Section title={copy.looks.plain}>
+        <Metronome label={m.label} value={72} meter={2} meters={METERS} labels={LABELS} variant="plain" />
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <Metronome label={m.label} value={160} meters={METERS} meter={1} labels={LABELS} size="small" />
+        <View class="flex-row flex-wrap items-start gap-6">
+          <Metronome label={m.label} value={160} meter={1} meters={METERS} labels={LABELS} size="small" />
           <Metronome label={m.label} meters={METERS} labels={LABELS} size="large" />
         </View>
       </Section>

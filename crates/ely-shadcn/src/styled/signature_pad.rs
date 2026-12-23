@@ -1,7 +1,7 @@
-//! 0138 SignaturePad: a framed pad drawn on with a finger or a pointer over a signing line, with undo and clear (reference image 1 line drawings, image 6 dot grid).
+//! 0138 SignaturePad: a pad to sign on with a finger or a pointer, the line thinner the faster it is drawn.
 
 use nsh_core::{
-    TransformKind,
+    LiveRegion,
     canvas::{LineCap, LineJoin},
     prelude::*,
 };
@@ -9,18 +9,22 @@ use nsh_core::{
 use crate::{
     ButtonVariant, Size, button,
     motion::animate,
-    styled::text::typeset,
-    tokens::{color, dot, motion, radius, space, stroke, text},
+    styled::{
+        icon::{IconGlyph, icon},
+        look,
+        text::typeset,
+    },
+    tokens::{color, motion, space, stroke, text},
 };
 
-/// The look of a [`SignaturePad`]; `line` is the zero value.
+/// The look of a [`SignaturePad`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SignaturePadVariant {
-    /// A clear pad over the signing line.
+    /// A card.
     #[default]
-    Line,
-    /// A dot grid under the ink.
-    Grid,
+    Default,
+    /// A quiet fill without a border, for a pad inside another surface.
+    Muted,
 }
 
 /// The props of [`SignaturePad`].
@@ -28,23 +32,23 @@ pub enum SignaturePadVariant {
 pub struct SignaturePadProps {
     /// What screen readers call the pad.
     pub label: Prop<SharedString>,
-    /// Shown on the empty pad.
+    /// Shown on the pad until it is signed.
     #[prop(default)]
     pub prompt: Prop<SharedString>,
-    /// The clear key's label.
+    /// The label of the button that empties the pad; empty shows no button.
     pub clear: Prop<SharedString>,
-    /// The undo key's label.
+    /// The label of the button that takes back the last stroke; empty shows no button.
     pub undo: Prop<SharedString>,
-    /// The status line once signed.
+    /// The line beside the buttons once there is a stroke; screen readers hear it.
     #[prop(default)]
     pub signed: Prop<SharedString>,
-    /// The caption under the signing line.
+    /// The caption under the line to sign on.
     #[prop(default)]
     pub baseline: Prop<SharedString>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<SignaturePadVariant>,
-    /// The pad height: 192, 128 or 256 pt.
+    /// The height of the pad: 128, 192 or 256 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -52,165 +56,155 @@ pub struct SignaturePadProps {
 /// What a [`SignaturePad`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum SignaturePadEvent {
-    /// A stroke ended, or undo or clear: the strokes left.
+    /// A stroke ended, was taken back or all were cleared: how many are left.
     #[args(strokes)]
     Change(u32),
 }
 
-/// A drawn stroke, in points from the pad's corner.
-type Stroke = Vec<(f32, f32)>;
+/// Where a stroke went, from the pad's corner, and how wide it was there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Dot {
+    at: Point<Points>,
+    width: f32,
+}
 
-/// A signing pad; the stroke in progress draws vermilion and settles to ink as the finger lifts, the prompt fades away.
+/// The speed, in points a second, from which on the line is thinnest.
+const SWIFT: f32 = 1600.0;
+
+/// How far each point moves the width towards that of its speed.
+const FOLLOW: f32 = 0.3;
+
+/// The width of the line drawn at `speed`.
+fn width_at(speed: f32) -> f32 {
+    let (thin, thick) = (stroke::BORDER.0, stroke::RING.0);
+    thick - (thick - thin) * (speed / SWIFT).min(1.0)
+}
+
+/// Draws `dots` as curves between the middles of their steps, each as wide as the line was there.
+fn trace(mut p: Painter, dots: &[Dot]) -> Painter {
+    let Some(mut from) = dots.first().map(|d| d.at) else { return p };
+    for step in dots.windows(2) {
+        let (a, b) = (step[0].at, step[1].at);
+        let to = point((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        p = p.line_width(step[1].width).begin_path().move_to(from.x.0, from.y.0).quadratic_curve_to(a, to).stroke();
+        from = to;
+    }
+    let last = dots[dots.len() - 1];
+    p.line_width(last.width).begin_path().move_to(from.x.0, from.y.0).line_to(last.at.x.0, last.at.y.0).stroke()
+}
+
+/// Strokes in the text color over a line to sign on.
 #[component]
 pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> impl IntoElement {
-    let grid = move || props.variant.get() == SignaturePadVariant::Grid;
+    let muted = move || props.variant.get() == SignaturePadVariant::Muted;
     let tall = move || match props.size.get() {
         Size::Small => space::S16 * 2.0,
         Size::Default => space::S16 * 3.0,
         Size::Large => space::S16 * 4.0,
     };
-    let (strokes, drawing, area) = (signal(Vec::<Stroke>::new()), signal(false), signal((0.0_f32, 0.0_f32)));
-    let count = move || strokes.with(Vec::len) as u32;
-    let report = move || cx.emit(SignaturePadEvent::Change(count()));
-    let empty = animated_value(1.0);
-    effect(move || animate(&empty, if count() == 0 { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let paint = |c: AdaptiveColor| nsh_core::prelude::color(c);
-    let ink = canvas(move || {
-        let (w, h) = area.get();
-        let line = h - space::S10.0;
-        let mut p = Painter::new();
-        if grid() {
-            p = p.fill_color(paint(color::border()));
-            let mut y = dot::PITCH.0;
-            while y < h {
-                let mut x = dot::PITCH.0;
-                while x < w {
-                    p = p.fill_rect(x, y, stroke::BORDER.0, stroke::BORDER.0);
-                    x += dot::PITCH.0;
-                }
-                y += dot::PITCH.0;
-            }
-        }
-        let (mark, at) = (space::S2.0, space::S4.0);
-        p = p
-            .fill_color(paint(color::foreground()))
-            .fill_rect(at, line, w - 2.0 * at, stroke::BORDER.0)
-            .line_width(stroke::LINE.0)
-            .stroke_color(paint(color::primary()))
-            .begin_path()
-            .move_to(at, line - space::S3.0)
-            .line_to(at + mark, line - space::S3.0 + mark)
-            .move_to(at + mark, line - space::S3.0)
-            .line_to(at, line - space::S3.0 + mark)
-            .stroke()
-            .line_cap(LineCap::Round)
-            .line_join(LineJoin::Round);
-        strokes.with(move |all| {
-            let last = all.len().saturating_sub(1);
-            for (i, s) in all.iter().enumerate() {
-                let live = drawing.get() && i == last;
-                p = p.stroke_color(paint(if live { color::primary() } else { color::foreground() })).begin_path();
-                if let Some(&(x, y)) = s.first() {
-                    p = p.move_to(x, y).line_to(x, y);
-                }
-                for &(x, y) in s.iter().skip(1) {
-                    p = p.line_to(x, y);
-                }
-                p = p.stroke();
-            }
-            p
+    // The stroke under the finger is a drawing of its own, so that each move redraws only it.
+    let (strokes, live) = (signal(Vec::<Vec<Dot>>::new()), signal(Vec::<Dot>::new()));
+    let signed = computed(move || !strokes.with(Vec::is_empty) || !live.with(Vec::is_empty));
+    let report = move || cx.emit(SignaturePadEvent::Change(strokes.with_untracked(Vec::len) as u32));
+    let shown = animated_value(0.0);
+    effect(move || animate(&shown, if signed.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
+    let finish = move || {
+        let stroke = live.get_untracked();
+        live.set(Vec::new());
+        strokes.update(|s| s.push(stroke));
+        report();
+    };
+    let pen = || Painter::new().line_cap(LineCap::Round).line_join(LineJoin::Round).stroke_color(nsh_core::prelude::color(color::foreground()));
+    let kept = canvas(move || strokes.with(|all| all.iter().fold(pen(), |p, s| trace(p, s)))).absolute().inset(space::S0).pointer_events(PointerEvents::None);
+    let surface = canvas(move || live.with(|dots| trace(pen(), dots)))
+        .accessible(true)
+        .role(AccessibilityRole::Image)
+        .label(props.label)
+        .absolute()
+        .inset(space::S0)
+        .cursor(Cursor::Crosshair)
+        .claim_touches(TouchClaim::on_start())
+        .keep_touches(true)
+        .on_responder_grant(move |e: &ResponderEvent| live.set(vec![Dot { at: e.location, width: width_at(0.0) }]))
+        .on_responder_move(move |e: &ResponderEvent| {
+            live.update(|dots| {
+                let before = dots.last().map_or(width_at(0.0), |d| d.width);
+                let width = before + (width_at(e.gesture.vx.hypot(e.gesture.vy)) - before) * FOLLOW;
+                dots.push(Dot { at: e.location, width });
+            });
         })
-    })
-    .accessible(true)
-    .role(AccessibilityRole::Image)
-    .label(props.label)
-    .absolute()
-    .inset(space::S0)
-    .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
-    .claim_touches(TouchClaim::on_start())
-    .keep_touches(true)
-    .on_responder_grant(move |e: &ResponderEvent| {
-        drawing.set(true);
-        strokes.update(|s| s.push(vec![(e.location.x.0, e.location.y.0)]));
-    })
-    .on_responder_move(move |e: &ResponderEvent| {
-        strokes.update(|s| {
-            if let Some(last) = s.last_mut() {
-                last.push((e.location.x.0, e.location.y.0));
-            }
-        });
-    })
-    .on_responder_release(move |_: &ResponderEvent| {
-        drawing.set(false);
-        report();
-    })
-    .on_responder_terminate(move |_: &ResponderEvent| {
-        drawing.set(false);
-        report();
-    });
-    view()
-        .w_full()
+        .on_responder_release(move |_: &ResponderEvent| finish())
+        .on_responder_terminate(move |_: &ResponderEvent| finish());
+    let line = view().absolute().left(space::S6).right(space::S6).bottom(space::S10).h(stroke::BORDER).bg(color::input);
+    let caption = typeset(text(props.baseline), text::CAPTION).absolute().left(space::S6).bottom(space::S4).text_color(color::muted_foreground);
+    let prompt = view()
+        .absolute()
+        .inset(space::S0)
+        .bottom(space::S10)
+        .items_center()
+        .justify_center()
+        .bind_opacity(&shown.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
+        .accessibility_elements_hidden(move || signed.get())
+        .child(typeset(text(props.prompt), text::BODY).text_color(color::muted_foreground));
+    let status = view()
+        .flex_1()
+        .min_w(space::S0)
+        .flex_row()
+        .items_center()
         .gap(space::S2)
-        .child(
+        .accessibility_live_region(|| LiveRegion::Polite)
+        .bind_opacity(&shown)
+        .child(when(move || signed.get() && !props.signed.with(|s| s.is_empty()), move || {
             view()
-                .relative()
-                .w_full()
-                .h(tall)
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(move || if drawing.get() { color::ring() } else { color::foreground() })
-                .bg(color::card)
-                .overflow_hidden()
-                .child(
-                    view()
-                        .absolute()
-                        .top(space::S0)
-                        .left(space::S0)
-                        .right(space::S0)
-                        .bottom(space::S10)
-                        .items_center()
-                        .justify_center()
-                        .pointer_events(PointerEvents::None)
-                        .bind_opacity(&empty)
-                        .bind_transform(TransformKind::TranslateY, &empty.interpolate(&[0.0, 1.0], &[-space::S2.0, 0.0]))
-                        .child(typeset(text(props.prompt), text::BODY).text_color(color::muted_foreground)),
-                )
-                .child(
-                    typeset(text(props.baseline), text::CAPTION)
-                        .absolute()
-                        .left(space::S4)
-                        .bottom(space::S4)
-                        .pointer_events(PointerEvents::None)
-                        .text_color(color::muted_foreground),
-                )
-                .child(ink),
-        )
+                .flex_row()
+                .items_center()
+                .gap(space::S1_5)
+                .child(view().text_color(color::success).child(icon().glyph(IconGlyph::Check).size(Size::Small)))
+                .child(typeset(text(props.signed).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))
+        }));
+    let quiet = move |label: Prop<SharedString>| button().label(label).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || strokes.with(Vec::is_empty)));
+    let undo = when(move || !props.undo.with(|u| u.is_empty()), move || {
+        quiet(props.undo).on_press(move || {
+            strokes.update(|s| {
+                s.pop();
+            });
+            report();
+        })
+    });
+    let clear = when(move || !props.clear.with(|c| c.is_empty()), move || {
+        quiet(props.clear).on_press(move || {
+            strokes.set(Vec::new());
+            report();
+        })
+    });
+    look::card(view())
+        .w_full()
+        .overflow_hidden()
+        .style_when(muted, |s| s.bg(color::muted).border_color(AdaptiveColor::TRANSPARENT).shadow_none())
+        .child(view().relative().h(tall).child(prompt).child(line).child(caption).child(kept).child(surface))
         .child(
             view()
                 .flex_row()
-                .flex_wrap()
                 .items_center()
-                .gap(space::S2)
-                .child(
-                    typeset(text(props.signed), text::BODY)
-                        .flex_grow(1.0)
-                        .basis(space::S16)
-                        .text_color(color::foreground)
-                        .bind_opacity(&empty.interpolate(&[0.0, 1.0], &[1.0, 0.0])),
-                )
-                .child(
-                    button().label(props.undo).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || count() == 0)).on_press(move || {
-                        strokes.update(|s| {
-                            s.pop();
-                        });
-                        report();
-                    }),
-                )
-                .child(
-                    button().label(props.clear).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || count() == 0)).on_press(move || {
-                        strokes.set(Vec::new());
-                        report();
-                    }),
-                ),
+                .gap(space::S1)
+                .pl(space::S6)
+                .pr(space::S3)
+                .py(space::S2)
+                .border_t(stroke::BORDER)
+                .border_color(color::border)
+                .child(status)
+                .child(undo)
+                .child(clear),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_line_thins_with_speed_and_no_further() {
+        assert_eq!((width_at(0.0), width_at(SWIFT), width_at(SWIFT * 9.0)), (stroke::RING.0, stroke::BORDER.0, stroke::BORDER.0));
+        assert!(width_at(SWIFT / 2.0) < width_at(SWIFT / 4.0));
+    }
 }

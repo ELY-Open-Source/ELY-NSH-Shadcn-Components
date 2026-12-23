@@ -1,29 +1,34 @@
-import { signal, View } from "nsh";
-import { Button, Countdown } from "ely/shadcn";
+import { View } from "nsh";
+import { Countdown } from "ely/shadcn";
 import { copy } from "../copy/datetime";
 import { Section } from "../section";
 
 const UNITS = copy.countdown.units.split(" | ");
-const SPAN = ((2 * 24 + 3) * 60 + 4) * 60_000 + 30_000;
+const SHORT = copy.countdown.units_short.split(" | ");
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
-/** 0210 Countdown: each changed number rolls down into its key; the last minute lights the seconds vermilion; zero stamps the done line. */
+/** 0210 Countdown: each digit rolls to the next; at zero the closing words take the numbers' place. */
 export function Demo() {
-  const target = signal(Date.now() + SPAN);
-  const soon = signal(Date.now() + 65_000);
+  const start = Date.now();
+  const maintenance = start + 2 * DAY + 184 * MINUTE + 30_000;
+  const trial = start + 13 * DAY + 95 * MINUTE;
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4 items-start">
-          <Countdown label={copy.countdown.label} target={target()} units={UNITS} done={copy.countdown.done} />
-          <Countdown label={copy.countdown.label} target={soon()} units={UNITS} done={copy.countdown.done} variant="inline" />
-          <Button label={copy.countdown.restart} variant="outline" onPress={() => { target.set(Date.now() + SPAN); soon.set(Date.now() + 65_000); }} />
+        <View class="gap-8">
+          <Countdown label={copy.countdown.label} target={maintenance} units={UNITS} done={copy.countdown.done} />
+          <Countdown label={copy.countdown.inline_label} target={trial} units={SHORT} done={copy.countdown.done} variant="inline" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <Countdown label={copy.countdown.label} target={target()} units={UNITS} done={copy.countdown.done} size="small" />
-          <Countdown label={copy.countdown.label} target={target()} units={UNITS} done={copy.countdown.done} size="large" />
+        <View class="gap-8">
+          <Countdown label={copy.size.small} target={maintenance} units={UNITS} done={copy.countdown.done} size="small" />
+          <Countdown label={copy.size.large} target={maintenance} units={UNITS} done={copy.countdown.done} size="large" />
         </View>
+      </Section>
+      <Section title={copy.sections.states}>
+        <Countdown label={copy.countdown.done_label} target={start} units={UNITS} done={copy.countdown.done_words} />
       </Section>
     </View>
   );

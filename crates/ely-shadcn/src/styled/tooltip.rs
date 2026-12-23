@@ -49,18 +49,12 @@ pub enum TooltipEvent {
     Pin(bool),
 }
 
-/// The hint shows after the pointer rests or with the keyboard focus, growing in over `FAST`; a press pins or lets it go.
-#[component]
-pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement {
-    let (variant, size, disabled) = (props.variant, props.size, props.disabled);
-    let pinned = signal(false);
-    let outline = move || variant.get() == TooltipVariant::Outline;
+/// The bubble of a hint: `words` on the text color, or on a popover with a border when it is an `outline`.
+pub(crate) fn bubble(words: Prop<SharedString>, outline: impl Fn() -> bool + Copy + 'static) -> nsh_base::TooltipElement {
     let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
         unreachable!("motion::OUT is a cubic Bézier")
     };
-    let bubble = nsh_base::tooltip()
-        .open(move || pinned.get().then_some(true))
-        .disabled(disabled)
+    nsh_base::tooltip()
         .offset(space::S1)
         .starting_class(Some(SharedString::from("opacity-0 scale-95 translate-y-1")))
         .ending_class(Some(SharedString::from("opacity-0 scale-95")))
@@ -68,17 +62,26 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
         .duration(duration(motion::FAST))
         .ease_bezier(x1, y1, x2, y2)
         .child(
-            typeset(text(props.text), text::CAPTION)
+            typeset(text(words), text::CAPTION)
                 .max_w(space::S16 * 4.0)
                 .px(space::S3)
                 .py(space::S1_5)
                 .rounded(radius::MD)
                 .border(stroke::BORDER)
-                .shadow(shadow::MD)
+                .style_when(outline, |s| s.shadow(shadow::MD))
                 .border_color(move || if outline() { color::border() } else { AdaptiveColor::TRANSPARENT })
                 .bg(move || if outline() { color::popover() } else { color::foreground() })
                 .text_color(move || if outline() { color::popover_foreground() } else { color::background() }),
-        );
+        )
+}
+
+/// The hint shows after the pointer rests or with the keyboard focus, growing in over `FAST`; a press pins or lets it go.
+#[component]
+pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement {
+    let (variant, size, disabled) = (props.variant, props.size, props.disabled);
+    let pinned = signal(false);
+    let outline = move || variant.get() == TooltipVariant::Outline;
+    let bubble = bubble(props.text, outline).open(move || pinned.get().then_some(true)).disabled(disabled);
     let button = nsh_base::button()
         .accessibility_label(move || Some(props.label.get()))
         .accessibility_hint(move || Some(props.text.get()))

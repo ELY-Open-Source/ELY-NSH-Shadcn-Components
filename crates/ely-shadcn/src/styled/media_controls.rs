@@ -1,37 +1,40 @@
-//! 0243 MediaControls: the transport strip; skip back, a play key whose glyph pops as it flips, skip ahead, the scrubber and settings, in one row on desktop and two rows on phones (reference image 4 transport keys, image 2 key rows).
+//! 0243 MediaControls: play, skips, a timeline and settings, in one row where there is room and in two where there is not.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::linked_signal, prelude::*};
 
 use crate::{
     Size,
+    adaptive::{touch_min, touch_slop},
+    motion::spring,
     styled::{
+        button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
         scrubber::scrubber,
         text::typeset,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`MediaControls`]; `bar` is the zero value.
+/// The look of a [`MediaControls`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MediaControlsVariant {
-    /// Flat, under a hairline.
+    /// On the surface they stand on.
     #[default]
-    Bar,
-    /// A bordered plate that floats over a picture.
+    Default,
+    /// On a surface of their own that floats over a picture.
     Float,
 }
 
 /// The props of [`MediaControls`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct MediaControlsProps {
-    /// What screen readers call the toolbar.
+    /// What screen readers call the controls as a group.
     pub label: Prop<SharedString>,
-    /// It plays.
+    /// It plays; the controls keep what was pressed until the app sets another.
     #[prop(default)]
     pub playing: Prop<bool>,
-    /// The playhead, in seconds.
+    /// The position, in seconds.
     #[prop(default)]
     pub at: Prop<f64>,
     /// The length, in seconds.
@@ -40,7 +43,7 @@ pub struct MediaControlsProps {
     /// How far it has loaded, in seconds.
     #[prop(default)]
     pub buffered: Prop<f64>,
-    /// What screen readers call the keys: play, pause, skip back, skip ahead, settings, the rail.
+    /// What screen readers call each part: play, pause, skip back, skip ahead, settings, the timeline.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -51,90 +54,100 @@ pub struct MediaControlsProps {
 /// What a [`MediaControls`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum MediaControlsEvent {
-    /// The play key: play (true) or pause.
+    /// The play button asked to play (true) or to pause.
     #[args(playing)]
     Play(bool),
-    /// The rail or a skip key: the seconds asked for.
+    /// The timeline or a skip button asked for another position, in seconds.
     #[args(value)]
     Seek(f64),
-    /// The settings key.
+    /// The settings button was pressed.
     Settings,
 }
 
-/// Seconds a skip key moves.
+/// The seconds a skip button moves.
 const SKIP: f64 = 10.0;
 
-/// Keys and the rail; the play key keeps its own state until `playing` changes.
+/// Under this width the timeline stands over the buttons.
+const NARROW: f32 = space::S16.0 * 7.0;
+
+/// How small the play glyph is as it changes.
+const AWAY: f32 = 0.6;
+
+/// A round button in the primary color that plays and pauses, named `name`; its glyph springs as it changes.
+pub(crate) fn play_button(playing: impl Fn() -> bool + Copy + 'static, name: impl Fn() -> SharedString + 'static, press: impl Fn() + 'static) -> nsh_base::ButtonElement {
+    let pop = animated_value(1.0);
+    let side = size::CONTROL_LARGE;
+    let button = nsh_base::button()
+        .accessibility_label(move || Some(name()))
+        .hit_slop(touch_slop(nsh_core::Size::new(side, side)))
+        .on_press(move || {
+            pop.set(AWAY);
+            spring(&pop, 1.0, motion::SNAP);
+            press();
+        })
+        .items_center()
+        .justify_center()
+        .size(side);
+    face(button, || ButtonVariant::Default)
+        .rounded(|| radius::FULL)
+        .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(move || if playing() { IconGlyph::Pause } else { IconGlyph::Play }).size(Size::Small)))
+}
+
+/// The arrow keys on the timeline step a second, the skip buttons ten.
 #[component]
 pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -> impl IntoElement {
-    let playing = signal(props.playing.get_untracked());
-    effect(move || playing.set(props.playing.get()));
-    let at = signal(props.at.get_untracked());
-    effect(move || at.set(props.at.get()));
+    let playing = linked_signal(move || props.playing.get());
+    let at = linked_signal(move || props.at.get());
+    let narrow = signal(!is_desktop());
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let seek = move |to: f64| {
         let to = to.clamp(0.0, props.duration.get_untracked().max(0.0));
         at.set(to);
         cx.emit(MediaControlsEvent::Seek(to));
     };
-    let pop = animated_value(1.0);
-    let play = nsh_base::button()
-        .accessibility_label(move || Some(name(if playing.get() { 1 } else { 0 })))
-        .on_press(move || {
+    let play = move || {
+        play_button(move || playing.get(), move || name(usize::from(playing.get())), move || {
             let next = !playing.get_untracked();
             playing.set(next);
-            if !reduce_motion() {
-                pop.keyframes([Keyframe::new(0.6), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-            }
             cx.emit(MediaControlsEvent::Play(next));
         })
-        .size(space::S12)
-        .items_center()
-        .justify_center()
-        .rounded(radius::FULL)
-        .bg(color::foreground)
-        .text_color(color::background)
-        .hover(|s| s.bg(color::primary).text_color(color::primary_foreground))
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .child(view().bind_transform(TransformKind::Scale, &pop).child(icon().glyph(move || if playing.get() { IconGlyph::Pause } else { IconGlyph::Play }).size(Size::Large)));
+    };
     let skip = move |back: bool| {
-        view()
-            .relative()
+        let figure = typeset(text(format!("{SKIP:.0}")), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).tabular_nums();
+        let glyph = icon().glyph(if back { IconGlyph::TurnBack } else { IconGlyph::Turn }).size(Size::Small);
+        let side = height(Size::Default);
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(name(if back { 2 } else { 3 })))
+            .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, side)))
+            .min_w(touch_min())
+            .on_press(move || seek(at.get_untracked() + if back { -SKIP } else { SKIP }))
+            .flex_row()
             .items_center()
             .justify_center()
-            .child(
-                icon_button()
-                    .glyph(if back { IconGlyph::TurnBack } else { IconGlyph::Turn })
-                    .label(Prop::bind(move || name(if back { 2 } else { 3 })))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Large)
-                    .on_press(move || seek(at.get_untracked() + if back { -SKIP } else { SKIP })),
-            )
-            .child(typeset(text(format!("{SKIP:.0}")), text::CAPTION).absolute().pointer_events(nsh_core::PointerEvents::None).text_color(color::muted_foreground))
+            .gap(space::S1)
+            .h(side)
+            .px(space::S2);
+        let button = face(button, || ButtonVariant::Ghost);
+        if back { button.child(glyph).child(figure) } else { button.child(figure).child(glyph) }
     };
-    let settings = icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(MediaControlsEvent::Settings));
-    let rail = scrubber()
-        .label(Prop::bind(move || name(5)))
-        .value(at)
-        .duration(props.duration)
-        .buffered(props.buffered)
-        .on_seek(move |to: &f64| seek(*to));
-    let keys = view().flex_row().items_center().gap(space::S2).child(skip(true)).child(play).child(skip(false));
+    let settings = move || icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(MediaControlsEvent::Settings));
+    let timeline = move || scrubber().label(Prop::bind(move || name(5))).value(Prop::bind(move || at.get())).duration(props.duration).buffered(props.buffered).on_seek(move |to: &f64| seek(*to));
+    let buttons = move || view().flex_row().items_center().gap(space::S2).child(skip(true)).child(play()).child(skip(false));
     let float = move || props.variant.get() == MediaControlsVariant::Float;
-    let strip = if is_desktop() {
-        view().flex_row().items_center().gap(space::S4).child(keys).child(view().flex_1().child(rail)).child(settings)
-    } else {
-        view().gap(space::S2).child(rail).child(view().flex_row().items_center().justify_center().relative().child(keys).child(view().absolute().right(space::S0).child(settings)))
-    };
-    strip
-        .accessible(true)
+    view()
         .role(AccessibilityRole::Toolbar)
         .label(props.label)
         .w_full()
-        .p(move || if float() { space::S3 } else { space::S2 })
-        .rounded(move || if float() { radius::XL } else { radius::NONE })
-        .bg(move || if float() { color::card() } else { AdaptiveColor::TRANSPARENT })
-        .border(move || if float() { stroke::BORDER } else { space::S0 })
-        .border_t(move || if float() { stroke::BORDER } else { stroke::BORDER })
-        .border_color(move || if float() { color::foreground() } else { color::border() })
+        .on_layout(move |frame: &Bounds<Points>| narrow.set(frame.size.width.0 < NARROW))
+        .text_color(color::foreground)
+        .style_when(float, |s| s.px(space::S3).py(space::S2).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::popover).shadow(shadow::LG))
+        .child(dynamic(move || {
+            if narrow.get() {
+                // The buttons stay in the middle whatever the settings take.
+                let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons()).child(view().flex_1().items_end().child(settings()));
+                view().gap(space::S1).child(timeline()).child(foot)
+            } else {
+                view().flex_row().items_center().gap(space::S3).child(buttons()).child(view().flex_1().child(timeline())).child(settings())
+            }
+        }))
 }

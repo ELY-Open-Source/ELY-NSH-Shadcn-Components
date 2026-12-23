@@ -334,7 +334,6 @@ const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) 
 
 /// The modules whose small press targets without a hit slop wait for their restyling batch, T11 to T20.
 const UNSIZED: &[&str] = &[
-    "arpeggiator_panel",
     "calendar",
     "code_editor",
     "combobox",
@@ -347,10 +346,8 @@ const UNSIZED: &[&str] = &[
     "find_replace",
     "gantt_chart",
     "inline_edit",
-    "keyboard",
     "keyboard_toolbar",
     "markdown_editor",
-    "metronome",
     "multi_select",
     "node_editor",
     "onboarding_pager",
@@ -359,7 +356,6 @@ const UNSIZED: &[&str] = &[
     "query_builder",
     "reaction_bar",
     "status_bar",
-    "step_sequencer",
     "stepped_knob",
     "tabbed_document",
     "time_picker",

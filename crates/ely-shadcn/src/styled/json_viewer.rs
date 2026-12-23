@@ -1,44 +1,53 @@
-//! 0160 JsonViewer: a JSON document as a folding tree of keys and values (reference image 6 patch browser, image 3 register map).
+//! 0160 JsonViewer: a JSON document as a tree of keys and values in the theme's code colors, its objects and lists folding.
 
 use std::{collections::HashSet, time::Duration};
 
-use nsh_core::prelude::*;
+use nsh_base::{
+    TextViewPart, TextViewParts, text_view,
+    text_view::{Block, CodeBlock, Document},
+};
+use nsh_core::{TransformKind, prelude::*};
 use serde_json::Value;
 
 use crate::{
     CopyButtonVariant, Size,
     adaptive::touch_height,
     copy_button,
-    motion::state_transition,
-    styled::{icon::{IconGlyph, icon}, text::typeset},
+    motion::{spring, state_transition},
+    styled::{
+        data_table::{frame, ringed_inside},
+        icon::{IconGlyph, IconVariant, icon, side},
+        stat_card::spoken,
+        text::typeset,
+    },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`JsonViewer`]; `tree` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum JsonViewerVariant {
-    /// Folding nodes with depth guides.
+    /// Rows that fold, a guide under each open object and list.
     #[default]
     Tree,
-    /// The whole document indented as text, no folding.
+    /// The whole document as indented text.
     Text,
 }
 
 /// The props of [`JsonViewer`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct JsonViewerProps {
-    /// What screen readers call it.
+    /// The name over the document, as a file's; screen readers call it by this.
     pub label: Prop<SharedString>,
-    /// The JSON text.
+    /// The JSON text; one that does not parse shows where it breaks.
     #[prop(default)]
     pub source: Prop<SharedString>,
-    /// What screen readers hear on a folded node's key, before its name.
+    /// What screen readers hear on a folded row, before its key.
     #[prop(default)]
     pub expand: Prop<SharedString>,
-    /// What screen readers hear on an open node's key, before its name.
+    /// What screen readers hear on an open row, before its key.
     #[prop(default)]
     pub collapse: Prop<SharedString>,
-    /// What screen readers hear on the copy key.
+    /// What screen readers call the copy button.
     #[prop(default)]
     pub copy: Prop<SharedString>,
     /// Shown for a moment after copying.
@@ -49,158 +58,174 @@ pub struct JsonViewerProps {
     pub variant: Prop<JsonViewerVariant>,
 }
 
-/// A visible line of the tree.
+/// A visible row of the tree.
 #[derive(Debug, Clone, PartialEq)]
 struct Node {
-    /// Where it sits, `/`-joined keys.
+    /// Where it sits, as a JSON pointer.
     path: String,
     /// How deep it sits.
     depth: usize,
-    /// Its key or index; none for the root.
-    key: Option<String>,
-    /// Its value as text, or its bracket and size when it has children.
+    /// Its key or index; empty for the root.
+    key: String,
+    /// Its value as text, or its brackets around how many values it holds.
     shown: String,
-    /// Whether it has children.
+    /// Whether it holds values.
     folds: bool,
-    /// What kind of value it holds.
+    /// What kind of value it is.
     kind: Kind,
 }
 
-/// The kinds of value, each with its own ink.
+/// The kinds of value, each in its own color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     /// Text.
     Text,
-    /// A number.
-    Number,
-    /// True, false or null.
-    Word,
-    /// An object or array.
+    /// A number, true, false or null.
+    Literal,
+    /// An object or a list.
     Group,
 }
 
-/// The lines of `value` with the folded paths in `shut` hidden below their node.
-fn flatten(value: &Value, path: String, depth: usize, key: Option<String>, shut: &HashSet<String>, out: &mut Vec<Node>) {
+/// How far each level stands from the one above it.
+const INDENT: Points = size::ICON_SMALL;
+
+/// The turn of an open row's chevron, in degrees.
+const OPEN: f32 = 90.0;
+
+/// A code color of the theme.
+fn syntax(name: &str) -> AdaptiveColor {
+    nsh_base::theme().color(name).unwrap_or_else(|| panic!("theme lacks color token `{name}`"))
+}
+
+/// The color of a value of `kind`.
+fn tone(kind: Kind) -> AdaptiveColor {
+    match kind {
+        Kind::Text => syntax("syntax-string"),
+        Kind::Literal => syntax("syntax-number"),
+        Kind::Group => color::muted_foreground(),
+    }
+}
+
+/// How many values stand between `open` and `close`.
+fn holding(open: char, count: usize, close: char) -> String {
+    if count == 0 { format!("{open}{close}") } else { format!("{open} {count} {close}") }
+}
+
+/// The rows of `value` under `key` at `path`, those inside the paths of `shut` left out.
+fn flatten(value: &Value, path: String, depth: usize, key: String, shut: &HashSet<String>, rows: &mut Vec<Node>) {
     let (shown, kind, children): (String, Kind, Vec<(String, &Value)>) = match value {
-        Value::Object(map) => (format!("{{}} {}", map.len()), Kind::Group, map.iter().map(|(k, v)| (k.clone(), v)).collect()),
-        Value::Array(list) => (format!("[] {}", list.len()), Kind::Group, list.iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect()),
-        Value::String(s) => (format!("\"{s}\""), Kind::Text, Vec::new()),
-        Value::Number(n) => (n.to_string(), Kind::Number, Vec::new()),
-        other => (other.to_string(), Kind::Word, Vec::new()),
+        Value::Object(map) => (holding('{', map.len(), '}'), Kind::Group, map.iter().map(|(k, v)| (k.clone(), v)).collect()),
+        Value::Array(list) => (holding('[', list.len(), ']'), Kind::Group, list.iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect()),
+        Value::String(_) => (value.to_string(), Kind::Text, Vec::new()),
+        _ => (value.to_string(), Kind::Literal, Vec::new()),
     };
-    let folds = kind == Kind::Group && !children.is_empty();
     let open = !shut.contains(&path);
-    out.push(Node { path: path.clone(), depth, key, shown, folds, kind });
-    if folds && open {
-        for (k, v) in children {
-            flatten(v, format!("{path}/{k}"), depth + 1, Some(k), shut, out);
+    rows.push(Node { path: path.clone(), depth, key, shown, folds: !children.is_empty(), kind });
+    if open {
+        for (key, value) in children {
+            let below = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
+            flatten(value, below, depth + 1, key, shut, rows);
         }
     }
 }
 
-/// A JSON inspector: folding a node turns its chevron, a bad document shows the parser's message in red.
+/// A row that holds values folds when pressed anywhere on it, its chevron turning.
 #[component]
 pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let shut = signal(HashSet::<String>::new());
-    let shown = signal(false);
+    let copied = signal(false);
     let parsed = computed(move || {
         props.source.with(|s| serde_json::from_str::<Value>(s)).map_err(|e| {
-            log::error!("JsonViewer: the source is not JSON: {e}");
+            log::warn!("json viewer: the source is not JSON: {e}");
             e.to_string()
         })
     });
-    let text_mode = move || props.variant.get() == JsonViewerVariant::Text;
-    let ink = |kind: Kind| match kind {
-        Kind::Text => color::foreground(),
-        Kind::Number => color::primary(),
-        Kind::Word | Kind::Group => color::muted_foreground(),
-    };
-    let line = move |n: Node| {
-        let path = n.path.clone();
+    let line = move |node: ReadSignal<Node>, _: ReadSignal<usize>| {
+        let Node { path, depth, folds, .. } = node.get_untracked();
         let open = {
             let path = path.clone();
-            move || !shut.with(|s| s.contains(&path))
+            computed(move || !shut.with(|s| s.contains(&path)))
         };
-        let name = n.key.clone().unwrap_or_default();
-        let toggle = n.folds.then(|| {
-            let (path, name, open) = (path.clone(), name.clone(), open.clone());
-            let turn = {
-                let open = open.clone();
-                move || Radians(if open() { std::f32::consts::FRAC_PI_2 } else { 0.0 })
-            };
-            state_transition(nsh_base::button())
-                .accessibility_label({
-                    let open = open.clone();
-                    move || Some(format!("{} {}", if open() { props.collapse.get() } else { props.expand.get() }, name).trim_end().to_string().into())
-                })
-                .on_press(move || {
-                    shut.update(|s| {
-                        if !s.remove(&path) {
-                            s.insert(path.clone());
-                        }
-                    })
-                })
-                .size(touch_height(size::CONTROL_SMALL))
-                .items_center()
-                .justify_center()
-                .rounded(radius::SM)
-                .hover(|s| s.bg(color::muted))
-                .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-                .child(view().rotate(turn).child(icon().glyph(IconGlyph::Play).size(Size::Small)))
-        });
-        view()
+        let key = move || node.with(|n| n.key.clone());
+        let angle = animated_value(if open.get_untracked() { OPEN } else { 0.0 });
+        effect(move || spring(&angle, if open.get() { OPEN } else { 0.0 }, motion::SNAP));
+        let chevron = view().w(side(Size::Small)).flex_shrink(0.0).child(dynamic(move || {
+            folds.then(|| view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ChevronRight).variant(IconVariant::Muted).size(Size::Small)))
+        }));
+        let code = |words: Text| typeset(words, text::CODE);
+        let content = view()
             .flex_row()
-            .items_center()
+            .flex_1()
             .gap(space::S1)
-            .min_h(size::CONTROL_SMALL)
-            .pl(Length::from(px(space::S4.0 * n.depth as f32)))
-            .children(toggle)
-            .child(view().w(touch_height(size::CONTROL_SMALL)).style_when(move || n.folds, |s| s.hidden()))
-            .child(typeset(text(format!("{name}:")), text::BODY).text_color(color::foreground).style_when(move || name.is_empty(), |s| s.hidden()))
-            .child(typeset(text(n.shown), text::BODY).flex_1().min_w(space::S0).text_color(move || ink(n.kind)))
+            .child(chevron.h(text::CODE.line_height).justify_center())
+            .child(dynamic(move || (!key().is_empty()).then(|| code(text(move || format!("{}:", key()))).flex_shrink(0.0).text_color(|| syntax("syntax-attribute")))))
+            .child(code(text(move || node.with(|n| n.shown.clone()))).flex_1().text_color(move || tone(node.with(|n| n.kind))));
+        let guides = (0..depth).map(|level| view().absolute().top(space::S0).bottom(space::S0).left(space::S3 + INDENT * (level as f32 + 0.5)).w(stroke::BORDER).bg(color::border));
+        let place = |element: View| element.relative().flex_row().items_center().pl(space::S3 + INDENT * depth as f32).pr(space::S3).py(space::S0_5).children(guides.collect::<Vec<_>>()).child(content);
+        if !folds {
+            return place(view()).into_element();
+        }
+        let button = nsh_base::button()
+            .accessibility_label(move || Some(spoken([if open.get() { props.collapse.get() } else { props.expand.get() }, key().into()]).into()))
+            .expanded(move || Some(open.get()))
+            .on_press(move || {
+                shut.update(|s| {
+                    if !s.remove(&path) {
+                        s.insert(path.clone());
+                    }
+                })
+            })
+            .min_h(touch_height(text::CODE.line_height + space::S0_5 * 2.0))
+            .justify_center()
+            .hover(|s| s.bg(color::muted))
+            .focus_visible(ringed_inside)
+            .child(place(view()));
+        state_transition(button).into_element()
     };
+    provide_context(
+        TextViewParts::new()
+            .part(TextViewPart::CodeBlock, |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT).text_size(text::CODE.size).line_height(text::CODE.line_height))
+            .part(TextViewPart::CodeBlockCode, |s| s.px(space::S4).py(space::S1)),
+    );
     let body = dynamic(move || match parsed.get() {
-        Err(message) => typeset(text(message), text::BODY).p(space::S3).text_color(color::destructive).into_element(),
-        Ok(value) if text_mode() => {
-            let pretty = serde_json::to_string_pretty(&value).unwrap_or_default();
-            scroll().horizontal().child(typeset(text(pretty), text::BODY).p(space::S3).text_color(color::foreground)).into_element()
+        Err(message) => view()
+            .role(AccessibilityRole::Alert)
+            .flex_row()
+            .gap(space::S2)
+            .px(space::S4)
+            .py(space::S1)
+            .text_color(color::destructive)
+            .child(view().h(text::CODE.line_height).justify_center().child(icon().glyph(IconGlyph::Alert).size(Size::Small)))
+            .child(typeset(text(message), text::CODE).flex_1())
+            .into_element(),
+        Ok(value) if props.variant.get() == JsonViewerVariant::Text => {
+            let pretty = format!("{value:#}");
+            text_view().document(move || Some(Document::new(vec![Block::CodeBlock(CodeBlock::new(Some("json".to_string()), pretty.clone()))]))).selectable(true).text_color(color::card_foreground).into_element()
         }
         Ok(value) => {
-            let mut nodes = Vec::new();
-            shut.with(|s| flatten(&value, String::new(), 0, None, s, &mut nodes));
-            view().p(space::S2).children(nodes.into_iter().map(line)).into_element()
+            let rows = computed(move || {
+                let mut rows = Vec::new();
+                shut.with(|s| flatten(&value, String::new(), 0, String::new(), s, &mut rows));
+                rows
+            });
+            each(rows, |n: &Node| (n.path.clone(), n.folds), line)
         }
     });
-    view()
-        .accessible(true)
-        .role(AccessibilityRole::Group)
-        .label(props.label)
-        .w_full()
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
-        .overflow_hidden()
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .px(space::S3)
-                .py(space::S1)
-                .bg(color::foreground)
-                .child(typeset(text(props.label), text::CAPTION).number_of_lines(1).flex_1().text_color(color::background))
-                .child(typeset(text(props.copied), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground).style_when(move || !shown.get(), |s| s.hidden()))
-                .child(
-                    copy_button()
-                        .value(props.source)
-                        .label(props.copy)
-                        .variant(CopyButtonVariant::Ghost)
-                        .on_copy(move || {
-                            shown.set(true);
-                            set_timeout(Duration::from_millis(motion::HOLD as u64), move || shown.set(false));
-                        }),
-                ),
-        )
-        .child(body)
+    let header = view()
+        .flex_row()
+        .items_center()
+        .gap(space::S2)
+        .h(size::HEADER)
+        .pl(space::S4)
+        .pr(space::S2)
+        .border_b(stroke::BORDER)
+        .border_color(color::border)
+        .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
+        .child(typeset(text(props.label).number_of_lines(1), text::CODE).flex_1())
+        .child(dynamic(move || copied.get().then(|| typeset(text(props.copied), text::CAPTION).accessibility_live_region(|| nsh_core::LiveRegion::Polite).text_color(color::muted_foreground))))
+        .child(copy_button().value(props.source).label(props.copy).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(move || {
+            copied.set(true);
+            set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false));
+        }));
+    frame(view()).role(AccessibilityRole::Group).label(props.label).w_full().child(header).child(view().py(space::S2).child(body))
 }

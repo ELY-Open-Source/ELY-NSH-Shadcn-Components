@@ -75,14 +75,14 @@ pub fn Card(props: CardProps, cx: Scope<CardEvent>) -> impl IntoElement {
         .style_when(move || variant.get() != CardVariant::Default, |s| s.shadow_none().border_color(AdaptiveColor::TRANSPARENT))
         .child(
             view()
-                .gap(space::S1_5)
+                .gap(space::S2)
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .justify_between()
                         .gap(space::S4)
-                        .child(typeset(text(props.title), text::TITLE).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(move || colors(variant.get()).1))
+                        .child(typeset(text(props.title), text::TITLE).line_height(text::TITLE.size).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(move || colors(variant.get()).1))
                         .child(dynamic(move || (!props.meta.with(|m| m.is_empty())).then(|| typeset(text(props.meta).number_of_lines(1), text::CAPTION).tabular_nums().text_color(quiet)))),
                 )
                 .child(dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(quiet)))),

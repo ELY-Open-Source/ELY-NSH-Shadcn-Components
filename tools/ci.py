@@ -15,6 +15,7 @@ MAX_PROPS = 8
 MAX_LINES = 1000
 WRITTEN = ("*.rs", "*.py", "*.ts", "*.tsx", "*.mjs", "*.css", "*.html", "*.glsl")
 COMMENT = re.compile(r"^\s*(//[/!]?|#)(?:\s|$)")
+CALL = re.compile(r"(?<![\w.:])(\w+)\(")
 SHOWN = 20
 STATE_FLAGS = {"disabled", "checked", "selected", "open", "expanded", "pressed", "loading", "required", "read_only", "charging",
                "invalid", "indeterminate", "lit", "current", "playing", "connected", "done"}
@@ -81,17 +82,16 @@ def check_coverage(records):
 
 def check_access(found):
     """PRD §6.5: role, label, keyboard and touch target of every interactive component."""
+    parts = [(c, set(CALL.findall(c.source)), access(c)) for c in found if c.interactive]
     accessible, grown = set(), True
     while grown:
-        more = {snake(c.name) for c in found if c.interactive and access(c, accessible) == []}
+        more = {snake(c.name) for c, calls, lacks in parts if not lacks or calls & accessible}
         grown, accessible = more > accessible, more
-    return [f"{c.path.name}: {c.number:04} {c.name} 缺 {what}" for c in found if c.interactive for what in access(c, accessible)]
+    return [f"{c.path.name}: {c.number:04} {c.name} 缺 {what}" for c, calls, lacks in parts if not calls & accessible for what in lacks]
 
 
-def access(c, accessible):
-    """What `c` lacks; composing an accessible component covers all."""
-    if any(re.search(rf"(?<![\w.:]){name}\(", c.source) for name in accessible):
-        return []
+def access(c):
+    """What `c` lacks by itself."""
     text = c.source + "".join((SRC / "behavior" / f"{name}.rs").read_text(encoding="utf-8") for name in sorted(set(re.findall(r"\bbehavior::(\w+)", c.source))))
     native, names, lacks = bool(re.search(r"\bnsh_base::", text)), {name for name, _ in c.props}, []
     if not native and ".role(" not in text:

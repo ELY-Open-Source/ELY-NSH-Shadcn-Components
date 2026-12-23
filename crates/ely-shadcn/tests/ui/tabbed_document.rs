@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::tabbed_document;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -48,4 +48,53 @@ fn closing_every_file_shows_the_empty_words() {
     app.press("label:close b.rs").unwrap();
     assert!(app.settle());
     assert!(app.shows("nothing open"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Growing() -> impl IntoElement {
+    let names = signal(vec![SharedString::from("a.toml"), "b.rs".into()]);
+    view()
+        .child(ely_nsh_shadcn::button().label("add").on_press(move || names.update(|n| n.push("c.md".into()))))
+        .child(ely_nsh_shadcn::button().label("cut").on_press(move || names.set(vec!["a.toml".into()])))
+        .child(tabbed_document().label("files").names(names).bodies(vec!["alpha text".into(), "beta text".into(), "gamma text".into()]).labels(vec!["close {name}".into()]))
+}
+
+#[test]
+fn files_that_come_open_a_tab_and_the_shown_one_that_goes_gives_way() {
+    let (mut app, _) = start::<Growing>();
+    app.press("add").unwrap();
+    app.press("label:c.md").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("gamma text"), "{:?}", app.screen().texts());
+    app.press("cut").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("alpha text") && !app.shows("c.md") && !app.shows("b.rs"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn the_arrow_keys_move_between_the_tabs() {
+    let (mut app, _) = start::<Growing>();
+    app.set_environment("macos", |e| e.os = nsh_core::platform::Os::MacOs).unwrap();
+    for key in ["tab", "tab", "tab", "right"] {
+        app.press_key(key).unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("beta text"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn the_shown_file_closes_from_the_keyboard_also_while_unsaved() {
+    let mut app = start_desktop::<Probe>();
+    app.set_environment("macos", |e| e.os = nsh_core::platform::Os::MacOs).unwrap();
+    for key in ["tab", "right"] {
+        app.press_key(key).unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("beta text"), "{:?}", app.screen().texts());
+    assert!(app.screen().matches("label:close b.rs").unwrap(), "only a pointer brings up the close button");
+    for key in ["tab", "space"] {
+        app.press_key(key).unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("said:close 1"), "{:?}", app.screen().texts());
 }

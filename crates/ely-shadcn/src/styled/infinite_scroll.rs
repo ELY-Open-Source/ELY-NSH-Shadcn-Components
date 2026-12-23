@@ -1,25 +1,26 @@
-//! 0296 InfiniteScroll: a recycled list that asks for more rows as its end nears; its foot steps a row of cells while rows load, closes with a hatched end plate, or names a failure with a retry key (reference image 2 LED rows, image 9 hatched blanks).
+//! 0296 InfiniteScroll: a list that asks for more rows as its end comes near, and says when they load, fail or run out.
 
-use nsh_core::{keymap::When, prelude::*};
+use nsh_core::{LiveRegion, keymap::When, prelude::*};
 
 use crate::{
-    Size,
+    ButtonVariant, Size, button,
     adaptive::touch_height,
     styled::{
-        button::{ButtonVariant, button},
+        icon::{IconGlyph, icon},
+        pull_to_refresh::{focus_frame, spinner},
         text::typeset,
     },
-    tokens::{color, motion, size, space, stroke, text},
+    tokens::{color, size, space, stroke, text},
 };
 
-/// The look of an [`InfiniteScroll`]; `ledger` is the zero value.
+/// The look of an [`InfiniteScroll`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum InfiniteScrollVariant {
-    /// A numbered gutter ruled off at the left of every row.
+    /// The rows alone.
     #[default]
-    Ledger,
-    /// Rows without the gutter.
-    Plain,
+    Default,
+    /// Each row's number before it.
+    Numbered,
 }
 
 /// The props of [`InfiniteScroll`].
@@ -27,22 +28,22 @@ pub enum InfiniteScrollVariant {
 pub struct InfiniteScrollProps {
     /// What screen readers call the list.
     pub label: Prop<SharedString>,
-    /// The rows loaded so far.
+    /// The rows loaded so far; only those near the screen are made.
     #[prop(default)]
     pub rows: Prop<Vec<SharedString>>,
-    /// Each row's detail line.
+    /// The line under each row, in the same order; rows without one stand alone.
     #[prop(default)]
     pub details: Prop<Vec<SharedString>>,
-    /// The words: loading, the end, retry.
+    /// The words: loading, nothing more, and the button that tries again, which is left out without one.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// Whether more rows are loading.
+    /// More rows are loading.
     #[prop(default)]
     pub loading: Prop<bool>,
-    /// Whether every row is loaded.
+    /// There are no more rows.
     #[prop(default)]
     pub done: Prop<bool>,
-    /// Why the last load failed; empty when it did not.
+    /// Why the last load failed; empty means it did not.
     #[prop(default)]
     pub error: Prop<SharedString>,
     /// The look.
@@ -53,128 +54,106 @@ pub struct InfiniteScrollProps {
 /// What an [`InfiniteScroll`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum InfiniteScrollEvent {
-    /// The end came near: load the next rows.
+    /// The end came near: load more. Not sent while loading, after a failure or once `done`.
     More,
-    /// The retry key was pressed after a failure.
+    /// The button that tries again was pressed.
     Retry,
 }
 
-/// The cells in the loading foot.
-const CELLS: usize = 6;
+const LOADING: usize = 0;
+const END: usize = 1;
+const RETRY: usize = 2;
 
-/// Only the rows in view are built, so it holds 100,000 rows; it asks for more once per approach while idle, unfailed and not done; End jumps to the foot.
+/// The height of a row.
+const ROW: Points = space::S16;
+
+/// Fills its frame and scrolls in it; Home and End go to its ends.
 #[component]
 pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
     let failed = move || !props.error.with(|e| e.is_empty());
-    let gutter = move || props.variant.get() == InfiniteScrollVariant::Ledger;
-    let run = animated_value(0.0);
-    effect(move || {
-        if props.loading.get() && !reduce_motion() {
-            run.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::TICK).easing(motion::LINEAR).infinite());
-        } else {
-            run.set(0.0);
-        }
-    });
-    let cell = move |i: usize| {
-        let part = 1.0 / CELLS as f32;
-        view().w(space::S3).h(space::S2).bg(color::primary).bind_opacity(&run.interpolate(&[part * i as f32, part * (i as f32 + 0.5), part * (i + 1) as f32], &[0.2, 1.0, 0.2]))
-    };
-    let loading = view()
+    let quiet = move |i: usize| typeset(text(move || word(i)), text::BODY).text_color(color::muted_foreground);
+    let foot = view()
+        .min_h(touch_height(size::HEADER))
         .flex_row()
         .items_center()
         .justify_center()
-        .gap(space::S3)
-        .h(touch_height(size::CONTROL_LARGE))
-        .style_when(move || !props.loading.get() || failed(), |s| s.hidden())
-        .child(view().flex_row().gap(stroke::BORDER).children((0..CELLS).map(cell)))
-        .child(typeset(text(move || word(0)), text::LABEL).text_color(color::muted_foreground));
-    let end = view()
-        .relative()
-        .items_center()
-        .justify_center()
-        .h(touch_height(size::CONTROL_LARGE))
-        .overflow_hidden()
-        .style_when(move || !props.done.get() || props.loading.get() || failed(), |s| s.hidden())
-        .child(view().absolute().inset(space::S0).bg(color::muted))
-        .child(typeset(text(move || word(1)), text::LABEL).px(space::S2).bg(color::background).text_color(color::foreground));
-    let fault = view()
-        .flex_row()
-        .items_center()
-        .gap(space::S3)
-        .min_h(touch_height(size::CONTROL_LARGE))
+        .gap(space::S2)
         .px(space::S4)
-        .border_l(stroke::BORDER)
-        .border_color(color::destructive)
-        .accessible(true)
-        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
-        .style_when(move || !failed(), |s| s.hidden())
-        .child(typeset(text(props.error), text::BODY).flex_1().text_color(color::destructive))
-        .child(button().label(move || word(2)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(InfiniteScrollEvent::Retry)));
-    let foot = view().child(loading).child(end).child(fault);
-    let rows = element_ref();
+        .py(space::S2)
+        .accessibility_live_region(|| LiveRegion::Polite)
+        .child(dynamic(move || {
+            if failed() {
+                vec![
+                    view().text_color(color::destructive).child(icon().glyph(IconGlyph::Alert).size(Size::Small)).into_element(),
+                    typeset(text(props.error), text::BODY).flex_shrink(1.0).text_color(color::destructive).into_element(),
+                    when(move || !word(RETRY).is_empty(), move || {
+                        button().label(Prop::bind(move || word(RETRY))).variant(ButtonVariant::Outline).size(Size::Small).ml(space::S1).on_press(move || cx.emit(InfiniteScrollEvent::Retry))
+                    })
+                    .into_element(),
+                ]
+            } else if props.loading.get() {
+                vec![view().text_color(color::muted_foreground).child(spinner(|| true)).into_element(), quiet(LOADING).into_element()]
+            } else if props.done.get() {
+                vec![quiet(END).into_element()]
+            } else {
+                Vec::new()
+            }
+        }));
     let row = move |at: Position| {
-        let line = move || props.rows.with(|r| r.get(at.index()).cloned().unwrap_or_default());
-        let note = move || props.details.with(|d| d.get(at.index()).cloned().unwrap_or_default());
+        let line = move || props.rows.with(|r| r.get(at.index()).cloned()).unwrap_or_default();
+        let note = move || props.details.with(|d| d.get(at.index()).cloned()).unwrap_or_default();
         view()
             .accessible(true)
-            .label(move || SharedString::from(format!("{} {}", line(), note())))
+            .label(move || SharedString::from(format!("{} {}", line(), note()).trim_end().to_string()))
             .flex_row()
             .items_center()
-            .h(touch_height(size::CONTROL_LARGE))
+            .gap(space::S4)
+            .h(ROW)
+            .px(space::S4)
             .border_b(stroke::BORDER)
             .border_color(color::border)
-            .child(
-                view()
-                    .w(space::S12)
-                    .h_full()
-                    .items_center()
-                    .justify_center()
-                    .border_r(stroke::BORDER)
-                    .border_color(color::border)
-                    .style_when(move || !gutter(), |s| s.hidden())
-                    .child(typeset(text(move || format!("{:05}", at.index() + 1)), text::CAPTION).text_color(color::muted_foreground)),
-            )
+            .child(when(move || props.variant.get() == InfiniteScrollVariant::Numbered, move || {
+                typeset(text(move || (at.index() + 1).to_string()), text::BODY).min_w(space::S6).text_right().tabular_nums().text_color(color::muted_foreground)
+            }))
             .child(
                 view()
                     .flex_1()
                     .min_w(space::S0)
-                    .px(space::S3)
-                    .child(typeset(text(line), text::LABEL).number_of_lines(1).text_color(color::foreground))
-                    .child(typeset(text(note), text::BODY).number_of_lines(1).text_color(color::muted_foreground)),
+                    .gap(space::S0_5)
+                    .child(typeset(text(line).number_of_lines(1), text::LABEL).text_color(color::foreground))
+                    .child(when(move || !note().is_empty(), move || typeset(text(note).number_of_lines(1), text::BODY).text_color(color::muted_foreground))),
             )
     };
-    let focused = signal(false);
+    let (rows, focused) = (element_ref(), signal(false));
     effect(move || {
         if !focused.get() {
             return;
         }
-        on_key_with("end", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| rows.scroll_to_end(!reduce_motion()));
-        on_key_with("home", KeyOptions { when: When::NotEditing, ..KeyOptions::default() }, move |_| rows.scroll_to_offset(space::S0, !reduce_motion()));
+        let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
+        on_key_with("end", keys.clone(), move |_| rows.scroll_to_end(!reduce_motion()));
+        on_key_with("home", keys, move |_| rows.scroll_to_offset(space::S0, !reduce_motion()));
     });
     let list = list(move || props.rows.with(Vec::len), row)
-        .estimated_item_size(touch_height(size::CONTROL_LARGE))
+        .estimated_item_size(ROW)
         .footer(foot)
         .on_load_more(move || {
-            if !props.loading.get_untracked() && !props.done.get_untracked() && props.error.with_untracked(|e| e.is_empty()) {
+            if untracked(|| !props.loading.get() && !props.done.get() && !failed()) {
                 cx.emit(InfiniteScrollEvent::More);
             }
         })
         .element_ref(&rows)
-        .h(size::CONTROL * 10.0)
-        .w_full();
+        .flex_1();
     view()
-        .accessible(true)
         .role(AccessibilityRole::List)
         .label(props.label)
         .focusable(true)
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
-        .focus_visible(|s| s.border_color(color::ring))
-        .w_full()
-        .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::background)
+        .group()
+        .size_full()
+        .min_h(size::CONTROL * 10.0)
         .overflow_hidden()
         .child(list)
+        .child(focus_frame())
 }

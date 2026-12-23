@@ -3,22 +3,20 @@ import { PlaybackSpeed } from "ely/shadcn";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const s = copy.speed;
-
-/** 0240 PlaybackSpeed: pick a rate on the keys or the ruler; the normal tag shows at 1×. */
+/** 0240 PlaybackSpeed: a segment for each rate, the rates along a track, and the other two sizes. */
 export function Demo() {
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <PlaybackSpeed label={s.label} normal={s.normal} />
-          <PlaybackSpeed label={s.label} normal={s.normal} value={1.5} variant="ruler" />
+        <View class="gap-6">
+          <PlaybackSpeed label={copy.speed.label} normal={copy.speed.normal} />
+          <PlaybackSpeed label={copy.speed.label} normal={copy.speed.normal} value={1.5} variant="slider" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <PlaybackSpeed label={s.label} normal={s.normal} size="small" />
-          <PlaybackSpeed label={s.label} normal={s.normal} size="large" />
+        <View class="gap-6">
+          <PlaybackSpeed label={copy.speed.label} normal={copy.speed.normal} size="small" />
+          <PlaybackSpeed label={copy.speed.label} normal={copy.speed.normal} size="large" />
         </View>
       </Section>
     </View>

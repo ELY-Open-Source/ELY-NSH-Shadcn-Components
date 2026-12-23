@@ -3,25 +3,27 @@ import { DropdownMenu } from "ely/shadcn";
 import { copy } from "../copy/navigation";
 import { Section } from "../section";
 
-const ITEMS = copy.dropdown.items.split(" | ");
+const ENVIRONMENTS = copy.dropdown.environments.split(" | ");
+const SORTS = copy.dropdown.sorts.split(" | ");
 
-/** 0170 DropdownMenu: the chosen name rises into the key; its row's check scales in. */
+/** 0170 DropdownMenu: a filter with its name on the button, and the order of a list without one. */
 export function Demo() {
-  const menu = (variant?: "quiet", size?: "small" | "large") => (
-    <DropdownMenu label={copy.dropdown.label} trigger={copy.dropdown.trigger} items={ITEMS} checked={copy.dropdown.checked_a11y} variant={variant} size={size} />
+  const environment = (size?: "small" | "large") => (
+    <DropdownMenu label={copy.dropdown.environment_label} trigger={copy.dropdown.environment} items={ENVIRONMENTS} value={1} size={size} />
   );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="flex-row flex-wrap gap-4">
-          {menu()}
-          {menu("quiet")}
+        <View class="flex-row flex-wrap items-center gap-2">
+          {environment()}
+          <DropdownMenu label={copy.dropdown.sort_label} trigger={copy.dropdown.sort} items={SORTS} variant="ghost" />
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="flex-row flex-wrap gap-4">
-          {menu(undefined, "small")}
-          {menu(undefined, "large")}
+        <View class="flex-row flex-wrap items-center gap-2">
+          {environment("small")}
+          {environment()}
+          {environment("large")}
         </View>
       </Section>
     </View>

@@ -1,31 +1,42 @@
-//! 0258 MentionInput: a message field where @ calls up the people to notify; the chosen go in as @NAME and line up under the field (reference image 3 TEXTFIELD, image 5 personnel cards).
+//! 0258 MentionInput: a comment field where @ lists the people to notify; those named in the text stand under it.
 
-use nsh_core::{TransformKind, prelude::*};
+use std::ops::Range;
+
+use nsh_core::{
+    RevealOptions, ScrollAlignment,
+    element::{LinkedSignal, linked_signal},
+    keymap::When,
+    prelude::*,
+};
 
 use crate::{
+    Size,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::state_transition,
     styled::{
+        badge::{BadgeVariant, badge},
+        icon::{IconGlyph, IconVariant, icon},
+        look::{appear, row},
         text::typeset,
-        text_field::{caption, field_box, hint_line},
+        text_field::{caption, entry, field_box, field_height, hint_line},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, radius, shadow, space, stroke, text},
 };
 
 /// The look of a [`MentionInput`]; `field` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum MentionInputVariant {
-    /// One line, the people listed under it.
+    /// One line, the people listed below it.
     #[default]
     Field,
-    /// A message box of three lines, the people listed over it.
+    /// A message box of three lines, the people listed above it.
     Composer,
 }
 
 /// The props of [`MentionInput`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct MentionInputProps {
-    /// The label above the field, shown upper case; screen readers name the field by it.
+    /// The label above the field; screen readers name the field by it.
     pub label: Prop<SharedString>,
     /// The text; the field keeps what is typed until the app sets another.
     #[prop(default)]
@@ -39,7 +50,7 @@ pub struct MentionInputProps {
     /// Each person's role, in the order of `people`.
     #[prop(default)]
     pub roles: Prop<Vec<SharedString>>,
-    /// The words: no match, the hint under the field.
+    /// The words, in order: the line while nobody matches, and the hint under the field while nobody is mentioned.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -59,178 +70,286 @@ pub enum MentionInputEvent {
     Submit(String),
 }
 
-/// Where `mark` opens a query before `caret` in `text` (at the start or after a space, no space since): the mark's char index and what follows it.
-pub(crate) fn trigger(text: &str, caret: usize, mark: char) -> Option<(usize, String)> {
-    let head: Vec<char> = text.chars().take(caret).collect();
+/// The widest a list of suggestions gets, and the tallest before it scrolls, the next row half in view.
+const WIDEST: f32 = space::S16.0 * 5.0;
+const TALLEST: Points = Points(space::S8.0 * 6.5 + space::S1.0);
+
+/// A text field with a list of suggestions: its text, the caret in UTF-16 units, whether it is being edited, the text the list was closed on, the highlighted row and where the list goes.
+#[derive(Clone, Copy)]
+pub(crate) struct Suggesting {
+    pub(crate) typed: LinkedSignal<SharedString>,
+    caret: LinkedSignal<usize>,
+    pub(crate) editing: Signal<bool>,
+    closed: Signal<Option<SharedString>>,
+    pick: Signal<usize>,
+    field: ElementRef,
+    frame: ElementRef,
+    width: Signal<f32>,
+}
+
+impl Suggesting {
+    /// Follows `value`, the caret at its end.
+    pub(crate) fn new(value: Prop<SharedString>) -> Self {
+        Self {
+            typed: linked_signal(move || value.get()),
+            caret: linked_signal(move || value.with(|v| v.encode_utf16().count())),
+            editing: signal(false),
+            closed: signal(None),
+            pick: signal(0),
+            field: element_ref(),
+            frame: element_ref(),
+            width: signal(0.0),
+        }
+    }
+
+    /// The characters before the caret.
+    pub(crate) fn before(self) -> Vec<char> {
+        let mut left = self.caret.get();
+        self.typed.with(|t| {
+            let fits = |c: &char| {
+                let fits = left >= c.len_utf16();
+                left = left.saturating_sub(c.len_utf16());
+                fits
+            };
+            t.chars().take_while(fits).collect()
+        })
+    }
+
+    /// The query `mark` opens before the caret, as [`trigger`] gives it, until the list is closed on it.
+    pub(crate) fn query(self, mark: char) -> Option<(usize, String)> {
+        if self.is_closed() { None } else { trigger(&self.before(), mark) }
+    }
+
+    /// Whether the list was closed on this text.
+    pub(crate) fn is_closed(self) -> bool {
+        self.closed.get() == Some(self.typed.get())
+    }
+
+    /// Closes the list until the text changes.
+    pub(crate) fn close(self) {
+        self.closed.set(Some(self.typed.get_untracked()));
+    }
+
+    /// Puts `with` in place of the last `back` characters before the caret, which goes behind it: the new text.
+    pub(crate) fn replace(self, back: usize, with: &str) -> String {
+        let head = untracked(|| self.before());
+        let start = head[..head.len() - back].iter().collect::<String>() + with;
+        let next = start.clone() + &self.typed.get_untracked().chars().skip(head.len()).collect::<String>();
+        let caret = start.encode_utf16().count();
+        self.typed.set(next.clone().into());
+        self.caret.set(caret);
+        self.field.set_selection(caret as u32, caret as u32);
+        self.pick.set(0);
+        next
+    }
+
+    /// The box around the field, which the list stands at.
+    pub(crate) fn frame(self, frame: View) -> View {
+        let width = self.width;
+        frame.element_ref(&self.frame).on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+    }
+
+    /// The field's input: the arrows move the highlight through `count` rows, Tab and Return `take` the highlighted one, Return without rows submits.
+    pub(crate) fn input(self, count: impl Fn() -> usize + Copy + 'static, take: impl Fn(usize) + Copy + 'static, changed: impl Fn(String) + Copy + 'static, submitted: impl Fn(String) + Copy + 'static) -> nsh_base::Input {
+        let Self { typed, caret, editing, pick, .. } = self;
+        let highlighted = move |rows: usize| pick.get_untracked().min(rows - 1);
+        effect(move || {
+            let rows = count();
+            if rows == 0 || !editing.get() {
+                return;
+            }
+            let keys = KeyOptions { when: When::Always, for_focus: true, repeat: true, ..KeyOptions::default() };
+            on_key_with("down", keys, move |_| pick.set((highlighted(rows) + 1) % rows));
+            on_key_with("up", keys, move |_| pick.set((highlighted(rows) + rows - 1) % rows));
+            on_key_with("tab", KeyOptions { repeat: false, ..keys }, move |_| take(highlighted(rows)));
+        });
+        nsh_base::input()
+            .value(move || typed.get().to_string())
+            .element_ref(&self.field)
+            .submit_behavior(SubmitBehavior::Submit)
+            .on_focus(move || editing.set(true))
+            .on_blur(move || editing.set(false))
+            .on_selection_change(move |s: &Selection| caret.set(s.end as usize))
+            .on_change(move |t: &str| {
+                typed.set(t.to_string().into());
+                pick.set(0);
+                changed(t.to_string());
+            })
+            .on_submit(move |t: &str| match untracked(count) {
+                0 => submitted(t.to_string()),
+                rows => take(highlighted(rows)),
+            })
+    }
+
+    /// The list over the page, at the start of the field, `above` it or below; a press outside closes it, Escape runs `cancel`.
+    pub(crate) fn list(self, label: Prop<SharedString>, role: AccessibilityRole, above: bool, cancel: impl Fn() + Copy + 'static, rows: impl IntoElement) -> Overlay {
+        let width = self.width;
+        overlay()
+            .anchor(&self.frame)
+            .placement(if above { Placement::Top } else { Placement::Bottom })
+            .align(Align::Start)
+            .offset(space::S1)
+            .margin(space::S2)
+            .on_press_outside(move |_: &Point<Points>| self.close())
+            .on_cancel(cancel)
+            .child(
+                appear(view())
+                    .style_with(move |s| if above { s.origin_bottom() } else { s.origin_top() })
+                    .w(move || px(if width.get() > 0.0 { width.get().min(WIDEST) } else { WIDEST }))
+                    .rounded(radius::MD)
+                    .border(stroke::BORDER)
+                    .border_color(color::border)
+                    .bg(color::popover)
+                    .text_color(color::popover_foreground)
+                    .shadow(shadow::MD)
+                    .overflow_hidden()
+                    .child(scroll().max_h(TALLEST).child(view().p(space::S1).accessible(true).role(role).label(label).child(rows))),
+            )
+    }
+
+    /// Whether the row at `at` is highlighted.
+    pub(crate) fn highlights(self, at: ReadSignal<usize>) -> bool {
+        self.pick.get() == at.get()
+    }
+
+    /// A row of the list called `name`: a pointer highlights it, a press takes it, and it stays in view while highlighted.
+    pub(crate) fn row(self, at: ReadSignal<usize>, role: AccessibilityRole, name: impl Fn() -> SharedString + 'static, take: impl Fn() + 'static) -> nsh_base::ButtonElement {
+        let (hot, place) = (move || self.highlights(at), element_ref());
+        effect(move || {
+            if hot() {
+                place.reveal(RevealOptions::default().vertical(ScrollAlignment::Nearest));
+            }
+        });
+        state_transition(nsh_base::button())
+            .element_ref(&place)
+            .role(role)
+            .accessibility_label(move || Some(name()))
+            .selected(hot)
+            .on_press(take)
+            .on_mouse_enter(move |_: &MouseEvent| self.pick.set(at.get_untracked()))
+            .style_with(|s| row(s, Size::Default))
+            .bg(move || if hot() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+    }
+
+    /// The key that takes the row at `at`, shown at its end while it is highlighted.
+    pub(crate) fn key(self, at: ReadSignal<usize>) -> impl IntoElement {
+        view().w(space::S4).flex_shrink_0().child(when(move || self.highlights(at), || icon().glyph(IconGlyph::Enter).variant(IconVariant::Muted).size(Size::Small)))
+    }
+
+    /// The line in place of the rows while nothing matches.
+    pub(crate) fn nothing(words: impl Fn() -> SharedString + 'static) -> Text {
+        typeset(text(words), text::BODY).px(space::S2).py(space::S1_5).text_color(color::muted_foreground)
+    }
+}
+
+/// Where `mark` opens a query at the end of `head` (at its start or after a space, no space since): the query's length with the mark, and the query.
+fn trigger(head: &[char], mark: char) -> Option<(usize, String)> {
     let at = head.iter().rposition(|c| *c == mark)?;
-    let query: String = head[at + 1..].iter().collect();
     let opens = at == 0 || head[at - 1].is_whitespace();
-    (opens && !query.contains(char::is_whitespace)).then_some((at, query))
+    let query = &head[at + 1..];
+    (opens && !query.iter().any(|c| c.is_whitespace())).then(|| (head.len() - at, query.iter().collect()))
 }
 
-/// `text` with chars `from..to` replaced by `with`, and the char index after it.
-pub(crate) fn splice(text: &str, from: usize, to: usize, with: &str) -> (String, usize) {
-    let chars: Vec<char> = text.chars().collect();
-    let out = chars[..from].iter().collect::<String>() + with + &chars[to.min(chars.len())..].iter().collect::<String>();
-    (out, from + with.chars().count())
+/// The characters of `name` that `query` covers, whatever the case of either.
+pub(crate) fn covered(name: &str, query: &str) -> Option<Range<usize>> {
+    let fold = |s: &str| s.chars().filter_map(|c| c.to_lowercase().next()).collect::<Vec<_>>();
+    let (name, query) = (fold(name), fold(query));
+    let last = name.len().checked_sub(query.len())?;
+    (0..=last).find(|&i| name[i..i + query.len()] == query[..]).map(|i| i..i + query.len())
 }
 
-/// The two letters of a person's plate.
+/// The first letters of the first two words of `name`.
 fn initials(name: &str) -> String {
     name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect()
 }
 
-/// A mention field: the list rises out of the field as @ is typed with the matched letters in vermilion, and each person mentioned drops in as a plate under the field.
+/// The list opens as @ is typed after a space, narrows with every letter and puts the chosen name in the text.
 #[component]
 pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> impl IntoElement {
     let composer = move || props.variant.get() == MentionInputVariant::Composer;
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let typed = signal(props.value.get_untracked().to_string());
-    effect(move || typed.set(props.value.get().to_string()));
-    let caret = signal(0usize);
-    let pick = signal(0usize);
-    let query = computed(move || typed.with(|t| trigger(t, caret.get(), '@')));
+    let person = move |i: usize| props.people.with(|p| p.get(i).cloned().unwrap_or_default());
+    let line = Suggesting::new(props.value);
+    let query = computed(move || line.query('@'));
     let matches = computed(move || {
-        let Some((_, q)) = query.get() else { return Vec::new() };
-        let q = q.to_uppercase();
-        let mut found: Vec<usize> = props.people.with(|p| p.iter().enumerate().filter(|(_, n)| n.to_uppercase().contains(&q)).map(|(i, _)| i).collect());
-        found.sort_by_key(|&i| props.people.with(|p| !p[i].to_uppercase().starts_with(&q)));
-        found
+        let Some((_, q)) = query.get() else { return vec![] };
+        let mut found: Vec<(usize, usize)> = props.people.with(|p| p.iter().enumerate().filter_map(|(i, name)| covered(name, &q).map(|at| (at.start.min(1), i))).collect());
+        found.sort_unstable();
+        found.into_iter().map(|(_, i)| i).collect::<Vec<_>>()
     });
-    let mentioned = computed(move || typed.with(|t| props.people.with(|p| p.iter().enumerate().filter(|(_, n)| t.contains(&format!("@{n}"))).map(|(i, _)| i).collect::<Vec<_>>())));
-    let field = element_ref();
-    let insert = move |index: usize| {
-        let (Some((at, _)), Some(name)) = (query.get_untracked(), props.people.with_untracked(|p| p.get(index).cloned())) else { return };
-        let (next, to) = typed.with_untracked(|t| splice(t, at, caret.get_untracked(), &format!("@{name} ")));
-        typed.set(next.clone());
-        caret.set(to);
-        field.set_selection(to as u32, to as u32);
-        pick.set(0);
-        cx.emit(MentionInputEvent::Change(next));
-        cx.emit(MentionInputEvent::Mention(index as u32));
+    let mentioned = computed(move || {
+        let said = line.typed.get();
+        props.people.with(|p| p.iter().enumerate().filter(|(_, name)| said.contains(&format!("@{name}"))).map(|(i, _)| i).collect::<Vec<_>>())
+    });
+    let insert = move |i: usize| {
+        let Some((back, _)) = query.get_untracked() else { return };
+        cx.emit(MentionInputEvent::Change(line.replace(back, &format!("@{} ", untracked(|| person(i))))));
+        cx.emit(MentionInputEvent::Mention(i as u32));
     };
-    let rise = animated_value(0.0);
-    effect(move || animate(&rise, if query.get().is_some() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-    let input = nsh_base::input()
-        .value(typed)
+    let input = line
+        .input(
+            move || matches.with(Vec::len),
+            move |at| insert(matches.with_untracked(|m| m[at])),
+            move |t| cx.emit(MentionInputEvent::Change(t)),
+            move |t| cx.emit(MentionInputEvent::Submit(t)),
+        )
         .label(props.label)
         .placeholder(move || props.placeholder.get().to_string())
-        .multiline(composer)
-        .element_ref(&field)
-        .submit_behavior(SubmitBehavior::Submit)
-        .on_selection_change(move |s: &Selection| caret.set(s.end as usize))
-        .on_change(move |t: &str| {
-            typed.set(t.to_string());
-            pick.set(0);
-            cx.emit(MentionInputEvent::Change(t.to_string()));
-        })
-        .on_key_press(move |key: &str| {
-            let count = matches.with_untracked(Vec::len);
-            if count == 0 {
-                return;
+        .multiline(composer);
+    let option = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
+        let name = move || person(i.get());
+        let part = move |of: fn(Range<usize>, usize) -> Range<usize>| {
+            move || {
+                let (name, q) = (name(), query.get().map(|q| q.1).unwrap_or_default());
+                let range = of(covered(&name, &q).unwrap_or(0..0), name.chars().count());
+                name.chars().skip(range.start).take(range.len()).collect::<String>()
             }
-            match key {
-                "ArrowDown" => pick.update(|p| *p = (*p + 1) % count),
-                "ArrowUp" => pick.update(|p| *p = (*p + count - 1) % count),
-                "Tab" => insert(matches.with_untracked(|m| m[pick.get_untracked().min(count - 1)])),
-                _ => {}
-            }
-        })
-        .on_submit(move |t: &str| match matches.with_untracked(|m| m.get(pick.get_untracked()).copied()) {
-            Some(i) => insert(i),
-            None => cx.emit(MentionInputEvent::Submit(t.to_string())),
-        })
-        .flex_1()
-        .min_w(space::S0)
-        .h(move || if composer() { Length::from(px(text::INPUT.line_height.0 * 3.0)) } else { Length::from(touch_height(size::CONTROL)) })
-        .py(move || if composer() { space::S2 } else { space::S0 })
-        .font_family(text::INPUT.font)
-        .text_size(text::INPUT.size)
-        .line_height(text::INPUT.line_height)
-        .text_color(color::card_foreground)
-        .placeholder_color(move || nsh_core::prelude::color(color::muted_foreground()))
-        .caret_color(move || nsh_core::prelude::color(color::ring()));
-    let person = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
-        let index = i.get_untracked();
-        let name = move || props.people.with(|p| p.get(index).cloned().unwrap_or_default());
-        let hot = move || pick.get() == at.get();
-        let parts = move || {
-            let full = name().to_string();
-            let q = query.get().map(|q| q.1.to_uppercase()).unwrap_or_default();
-            let start = full.to_uppercase().find(&q).unwrap_or(0);
-            let end = (start + q.len()).min(full.len());
-            (full[..start].to_string(), full[start..end].to_string(), full[end..].to_string())
         };
-        state_transition(
-            nsh_base::button()
-                .accessibility_label(move || Some(name()))
-                .on_press(move || insert(index))
-                .flex_row()
-                .items_center()
-                .gap(space::S3)
-                .min_h(touch_height(size::CONTROL_LARGE))
-                .px(space::S3)
-                .bg(move || if hot() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                .hover(|s| s.bg(color::muted))
-                .child(typeset(text(move || initials(&name())), text::LABEL).size(size::CONTROL).text_center().line_height(size::CONTROL).rounded(radius::SM).bg(move || if hot() { color::primary() } else { color::card() }).text_color(move || if hot() { color::primary_foreground() } else { color::card_foreground() }))
-                .child(
-                    view()
-                        .flex_1()
-                        .child(
-                            view()
-                                .flex_row()
-                                .child(typeset(text(move || parts().0), text::LABEL).text_color(color::foreground))
-                                .child(typeset(text(move || parts().1), text::LABEL).text_color(color::primary))
-                                .child(typeset(text(move || parts().2), text::LABEL).text_color(color::foreground)),
-                        )
-                        .child(typeset(text(move || props.roles.with(|r| r.get(index).cloned().unwrap_or_default())), text::BODY).text_color(color::muted_foreground)),
-                ),
-        )
+        line.row(at, AccessibilityRole::Option, name, move || insert(i.get_untracked()))
+            .child(
+                typeset(text(move || initials(&name())), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION })
+                    .size(space::S6)
+                    .line_height(space::S6)
+                    .flex_shrink_0()
+                    .text_center()
+                    .rounded(radius::FULL)
+                    .bg(move || if line.highlights(at) { color::background() } else { color::muted() }),
+            )
+            .child(
+                typeset(text(""), text::BODY)
+                    .number_of_lines(1)
+                    .flex_shrink(1.0)
+                    .child(text(part(|hit, _| 0..hit.start)))
+                    .child(text(part(|hit, _| hit)).font_weight(FontWeight(text::TITLE.weight)))
+                    .child(text(part(|hit, end| hit.end..end))),
+            )
+            .child(typeset(text(move || props.roles.with(|r| r.get(i.get()).cloned().unwrap_or_default())), text::CAPTION).number_of_lines(1).flex_1().text_right().text_color(color::muted_foreground))
+            .child(line.key(at))
     };
+    let open = computed(move || query.with(Option::is_some));
     let list = move || {
-        view()
-            .py(space::S1)
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .border_color(color::foreground)
-            .bg(color::popover)
-            .opacity(0.0)
-            .bind_opacity(&rise)
-            .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[if composer() { space::S3.0 } else { -space::S3.0 }, 0.0]))
-            .accessible(true)
-            .role(AccessibilityRole::Listbox)
-            .label(props.label)
-            .child(each(move || matches.get(), |i: &usize| *i, person))
-            .child(when(move || matches.with(Vec::is_empty), move || typeset(text(move || word(0)), text::BODY).p(space::S3).text_color(color::muted_foreground)))
+        let rows = view()
+            .child(each(move || matches.get(), |i: &usize| *i, option))
+            .child(when(move || matches.with(Vec::is_empty), move || Suggesting::nothing(move || word(0))));
+        line.list(props.label, AccessibilityRole::Listbox, untracked(composer), move || line.close(), rows)
     };
-    let plates = each(
-        move || mentioned.get(),
-        |i: &usize| *i,
-        move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
-            let drop = animated_value(if reduce_motion() { 0.0 } else { -space::S2.0 });
-            animate(&drop, 0.0, motion::FAST, motion::OUT);
-            let index = i.get_untracked();
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .pr(space::S2)
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bind_transform(TransformKind::TranslateY, &drop)
-                .child(view().w(stroke::BORDER).h(space::S6).bg(color::primary))
-                .child(typeset(text(move || props.people.with(|p| p.get(index).cloned().unwrap_or_default())), text::CAPTION).text_color(color::foreground))
-        },
-    );
-    let open = move || query.get().is_some();
+    let tall = move || if composer() { text::INPUT.line_height * 3.0 + space::S2 * 2.0 } else { touch_height(field_height(Size::Default)) };
+    let under = move || {
+        if mentioned.with(Vec::is_empty) {
+            return hint_line(text(move || word(1)), Prop::from(false)).into_element();
+        }
+        let chip = move |i: ReadSignal<usize>, _: ReadSignal<usize>| appear(view()).child(badge().label(move || person(i.get())).variant(BadgeVariant::Secondary));
+        view().flex_row().flex_wrap().gap(space::S1).child(each(move || mentioned.get(), |i: &usize| *i, chip)).into_element()
+    };
     view()
         .w_full()
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
-        .child(when(move || composer() && open(), list))
-        .child(field_box(view(), Prop::from(crate::Size::Default), Prop::from(false), Prop::from(false)).style_when(composer, |s| s.items_start()).child(input))
-        .child(when(move || !composer() && open(), list))
-        .child(view().flex_row().flex_wrap().gap(space::S1).child(plates))
-        .child(when(move || !open() && mentioned.with(Vec::is_empty), move || hint_line(text(move || word(1)), Prop::from(false))))
+        .child(
+            line.frame(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)))
+                .h(tall)
+                .child(entry(input, Prop::from(Size::Default), Prop::from(false)).line_height(text::INPUT.line_height).py(move || if composer() { space::S2 } else { space::S0 })),
+        )
+        .child(view().min_h(space::S6).justify_center().child(dynamic(under)))
+        .child(when(move || open.get(), list))
 }

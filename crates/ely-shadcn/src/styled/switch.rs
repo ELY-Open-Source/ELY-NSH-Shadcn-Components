@@ -12,7 +12,7 @@ use crate::{
         radio_group::hint,
         text::typeset,
     },
-    tokens::{color, motion, radius, shadow, space, stroke, text},
+    tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
 /// The look of a [`Switch`]; `default` is the zero value.
@@ -45,7 +45,7 @@ pub struct SwitchProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<SwitchVariant>,
-    /// The track: 32 × 18, 28 × 16 or 40 × 22 pt.
+    /// The track: 32 × 18, 24 × 14 or 40 × 22 pt.
     #[prop(default)]
     pub size: Prop<Size>,
     /// No presses.
@@ -63,7 +63,7 @@ pub enum SwitchEvent {
 /// The thumb's side at `size` and how far it travels.
 fn thumb(size: Size) -> (Points, Points) {
     match size {
-        Size::Small => (space::S3 + space::S0_5, space::S3),
+        Size::Small => (space::S3, space::S2_5),
         Size::Default => (space::S4, space::S4 - space::S0_5),
         Size::Large => (space::S5, space::S4 + space::S0_5),
     }
@@ -105,14 +105,13 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
                 .border(stroke::BORDER)
                 .border_color(AdaptiveColor::TRANSPARENT)
                 .shadow(shadow::XS)
-                .bg(move || if on.get() { color::primary() } else { color::input() })
+                .bg(move || if on.get() { color::primary() } else { AdaptiveColor { light: color::input().light, dark: color::input().opacity(opacity::QUIET).dark } })
                 .group_focus_visible(ringed)
         })
         .thumb_style(move |s| {
             s.size(side)
                 .rounded(radius::FULL)
                 .bg(move || if on.get() { color::primary_foreground() } else { AdaptiveColor { light: color::background().light, dark: color::foreground().dark } })
-                .shadow(shadow::SM)
                 .translate_x(move || if on.get() { travel } else { space::S0 })
                 .transition_transform()
                 .ease_spring(motion::SNAP)

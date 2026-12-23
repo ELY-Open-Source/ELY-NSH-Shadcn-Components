@@ -1,121 +1,124 @@
-//! 0121 Form: a titled sheet of fields over a footer rule; the rule scans while it saves and the status line drops in (reference image 3 form blocks, image 2 module headers).
+//! 0121 Form: a titled set of fields over a bar with its status, a reset and a submit button.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{LiveRegion, TransformKind, prelude::*};
 
 use crate::{
-    ButtonVariant, LoadingButtonVariant, button, loading_button,
-    motion::animate,
-    styled::{text::typeset, text_field::shake},
-    tokens::{color, motion, radius, space, stroke, text},
+    ButtonVariant, Size, button, loading_button,
+    styled::{
+        icon::{IconGlyph, icon},
+        look,
+        text::typeset,
+        text_field::shake,
+    },
+    tokens::{color, radius, space, stroke, text},
 };
 
-/// The look of a [`Form`]; `sheet` is the zero value.
+/// The look of a [`Form`]; `card` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FormVariant {
-    /// A card sheet in a hairline frame with an ink corner tab.
+    /// A card, the status and the buttons in a shaded bar at its foot.
     #[default]
-    Sheet,
-    /// No frame: the fields on the page, the footer rule alone.
-    Bare,
+    Card,
+    /// No frame, for fields that stand on the page or in a dialog.
+    Plain,
 }
 
 /// The props of [`Form`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct FormProps {
-    /// The title over the fields, upper case; screen readers name the form by it.
+    /// The title over the fields; screen readers name the form by it.
     pub title: Prop<SharedString>,
-    /// The submit key's label.
+    /// The submit button's label.
     pub submit: Prop<SharedString>,
-    /// The reset key's label; empty shows none.
+    /// The reset button's label; empty shows no button.
     #[prop(default)]
     pub reset: Prop<SharedString>,
-    /// The status line under the rule: progress, the result or the error.
+    /// The line beside the buttons: a note, the progress, the result or the error. Screen readers hear it change.
     #[prop(default)]
     pub message: Prop<SharedString>,
-    /// Saving: the submit key spins and the rule scans.
+    /// It is being sent: the submit button turns a spinner and takes no presses.
     #[prop(default)]
     pub loading: Prop<bool>,
-    /// The last submit failed: the status line in the error color, shaken once.
+    /// The last submit failed: `message` takes the error color and an icon, and shakes once.
     #[prop(default)]
     pub invalid: Prop<bool>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<FormVariant>,
-    /// The fields.
+    /// The fields, 24 pt apart.
     pub children: Prop<Children>,
 }
 
 /// What a [`Form`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum FormEvent {
-    /// The submit key was pressed.
+    /// The submit button was pressed.
     Submit,
-    /// The reset key was pressed.
+    /// The reset button was pressed.
     Reset,
 }
 
-/// A form sheet: the fields, then a rule that a vermilion bar sweeps over `PULSE` while `loading`, the status line and the keys.
+/// `element` around the parts of a form, 24 pt apart: a card, or nothing while `plain`.
+pub(crate) fn frame(element: View, plain: impl Fn() -> bool + 'static) -> View {
+    look::card(element).w_full().gap(space::S6).p(space::S6).style_when(plain, |s| {
+        s.p(space::S0).rounded(radius::NONE).border(space::S0).bg(AdaptiveColor::TRANSPARENT).shadow_none()
+    })
+}
+
+/// The title of a form over a line of `body`; an empty line shows none.
+pub(crate) fn head(title: Prop<SharedString>, body: Prop<SharedString>) -> View {
+    view()
+        .gap(space::S1_5)
+        .child(typeset(text(title), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground))
+        .child(dynamic(move || (!body.with(|b| b.is_empty())).then(|| typeset(text(body), text::BODY).text_color(color::muted_foreground))))
+}
+
+/// What its spinner and the gap after it add to the submit button.
+const SPINNER: Points = space::S6;
+
+/// The fields over the bar; on narrow screens the buttons go under the status.
 #[component]
 pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
-    let (variant, invalid, loading) = (props.variant, props.invalid, props.loading);
-    let sheet = move || variant.get() == FormVariant::Sheet;
-    let wide = signal(0.0_f32);
-    let (drop, offset) = (animated_value(1.0), animated_value(0.0));
-    effect(move || {
-        if !props.message.with(|m| m.is_empty()) {
-            drop.set(0.0);
-            animate(&drop, 1.0, motion::BASE, motion::OUT);
-        }
-    });
+    let (invalid, message) = (props.invalid, props.message);
+    let card = move || props.variant.get() == FormVariant::Card;
+    let offset = animated_value(0.0);
     effect(move || {
         if invalid.get() {
             shake(&offset);
         }
     });
-    view()
-        .accessible(true)
+    let size = Prop::bind(move || if card() { Size::Small } else { Size::Default });
+    // The status gives the spinner its room, so that sending never moves the buttons to another line.
+    let least = move || space::S16 * 2.0 - if props.loading.get() { SPINNER } else { space::S0 };
+    let status = view()
+        .flex_1()
+        .min_w(least)
+        .flex_row()
+        .gap(space::S2)
+        .accessibility_live_region(|| LiveRegion::Polite)
+        .text_color(move || if invalid.get() { color::destructive() } else { color::muted_foreground() })
+        .style_when(move || message.with(|m| m.is_empty()), |s| s.hidden())
+        .bind_transform(TransformKind::TranslateX, &offset)
+        .child(dynamic(move || invalid.get().then(|| view().h(text::BODY.line_height).justify_center().child(icon().glyph(IconGlyph::Alert).size(Size::Small)))))
+        .child(typeset(text(message), text::BODY).flex_shrink(1.0));
+    let buttons = view()
+        .flex_row()
+        .gap(space::S2)
+        .ml(auto())
+        .child(dynamic(move || {
+            (!props.reset.with(|r| r.is_empty())).then(|| button().label(props.reset).variant(ButtonVariant::Outline).size(size).on_press(move || cx.emit(FormEvent::Reset)))
+        }))
+        .child(loading_button().label(props.submit).loading(props.loading).size(size).on_press(move || cx.emit(FormEvent::Submit)));
+    frame(view(), move || !card())
         .role(AccessibilityRole::Region)
         .label(props.title)
-        .w_full()
-        .gap(space::S4)
-        .p(move || if sheet() { space::S4 } else { space::S0 })
-        .rounded(radius::MD)
-        .border(move || if sheet() { stroke::BORDER } else { space::S0 })
-        .border_color(color::foreground)
-        .bg(move || if sheet() { color::card() } else { AdaptiveColor::TRANSPARENT })
+        .style_when(card, |s| s.p(space::S0).gap(space::S0).overflow_hidden())
         .child(
             view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(view().w(space::S1).h(text::TITLE.line_height).bg(move || if sheet() { color::foreground() } else { color::primary() }))
-                .child(typeset(text(props.title).number_of_lines(1), text::TITLE).text_color(color::foreground)),
-        )
-        .child(view().gap(space::S4).child(props.children))
-        .child(
-            view()
-                .relative()
-                .w_full()
-                .h(stroke::BORDER)
-                .bg(color::border)
-                .overflow_hidden()
-                .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-                .child(dynamic(move || {
-                    loading.get().then(|| {
-                        let sweep = animated_value(0.0);
-                        if !reduce_motion() {
-                            sweep.keyframes([Keyframe::new(0.0), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).easing(motion::LINEAR).infinite());
-                        }
-                        view()
-                            .absolute()
-                            .top(space::S0)
-                            .left(space::S0)
-                            .w(space::S16)
-                            .h(stroke::BORDER)
-                            .bg(color::primary)
-                            .bind_transform(TransformKind::TranslateX, &sweep.interpolate(&[0.0, 1.0], &[-space::S16.0, wide.get()]))
-                    })
-                })),
+                .gap(space::S6)
+                .style_when(card, |s| s.p(space::S6))
+                .child(head(props.title, Prop::from(SharedString::default())))
+                .child(view().gap(space::S6).child(props.children)),
         )
         .child(
             view()
@@ -123,17 +126,8 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
                 .flex_wrap()
                 .items_center()
                 .gap(space::S3)
-                .child(
-                    typeset(text(props.message), text::BODY)
-                        .flex_grow(1.0)
-                        .basis(space::S16)
-                        .text_color(move || if invalid.get() { color::destructive() } else { color::muted_foreground() })
-                        .bind_opacity(&drop)
-                        .bind_transform(TransformKind::TranslateX, &offset),
-                )
-                .child(dynamic(move || {
-                    (!props.reset.with(|r| r.is_empty())).then(|| button().label(props.reset).variant(ButtonVariant::Ghost).on_press(move || cx.emit(FormEvent::Reset)))
-                }))
-                .child(loading_button().label(props.submit).loading(loading).variant(LoadingButtonVariant::Default).on_press(move || cx.emit(FormEvent::Submit))),
+                .style_when(card, |s| s.px(space::S6).py(space::S3).border_t(stroke::BORDER).border_color(color::border).bg(color::muted))
+                .child(status)
+                .child(buttons),
         )
 }

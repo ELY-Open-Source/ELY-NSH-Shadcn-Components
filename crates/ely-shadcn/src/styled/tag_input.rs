@@ -1,52 +1,49 @@
-//! 0025 TagInput: chips with a remove key each and a dashed add key that opens a field (reference image 3 0025 TAGINPUT).
+//! 0025 TagInput: tags as chips in a field box that grows by rows, with a field after them that adds more.
 
-use nsh_core::{keymap::When, AutoCapitalize, TransformKind, prelude::*};
+use nsh_core::{AutoCapitalize, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
-    motion::{animate, state_transition},
+    adaptive::touch_slop,
+    motion::state_transition,
     styled::{
-        icon::{IconGlyph, icon, side},
-        text_field::{caption, entry},
+        icon::{IconGlyph, icon},
+        look::{appear, ringed},
+        text_field::{caption, entry, field_box, field_height},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{TypeStyle, color, radius, size, space, stroke, text},
 };
 
-/// The look of a [`TagInput`]'s chips; `outline` is the zero value.
+/// The look of a [`TagInput`]'s chips; `secondary` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum TagInputVariant {
-    /// Ink border on the card (image 3 Swiss ×).
+    /// A quiet fill.
     #[default]
+    Secondary,
+    /// A border.
     Outline,
-    /// Ink fill (image 3 Industrial ×).
-    Ink,
-    /// Accent fill (image 3 Design ×).
-    Accent,
 }
 
 /// The props of [`TagInput`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TagInputProps {
-    /// The label above the chips, shown upper case; screen readers name the add field by it.
+    /// The label above the box; screen readers name the field by it.
     pub label: Prop<SharedString>,
     /// The tags; adds and removes change the chips at once and are reported for the app to keep.
     #[prop(default)]
     pub tags: Prop<Vec<SharedString>>,
-    /// The add key's words (`+ ADD TAG`).
-    pub add: Prop<SharedString>,
-    /// Shown in the add field while it is empty.
+    /// Shown in the field while nothing is typed.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// What screen readers say for a chip's remove key; `{tag}` is the tag.
+    /// What screen readers call a chip's remove button; `{tag}` is the tag.
     pub remove: Prop<SharedString>,
     /// The chips' look.
     #[prop(default)]
     pub variant: Prop<TagInputVariant>,
-    /// The chip height: 32, 24 or 40 pt.
+    /// The height of a box of one row: 32, 36 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
-    /// No adding or removing; the chips gray.
+    /// No adding or removing.
     #[prop(default)]
     pub disabled: Prop<bool>,
 }
@@ -60,173 +57,142 @@ pub enum TagInputEvent {
     Remove(u32),
 }
 
-/// The chip height at `size`.
-fn chip_height(size: Size) -> Points {
-    match size {
-        Size::Small => size::CONTROL_SMALL,
-        Size::Default => size::CONTROL,
-        Size::Large => size::CONTROL_LARGE,
-    }
+/// The room around the rows of chips; the neighbors' remove buttons are twice that apart on touch screens.
+pub(crate) fn chip_gap() -> Points {
+    if is_desktop() { space::S1_5 } else { space::S2_5 }
 }
 
-/// Fill, border and text of a chip in `variant`, gray while `disabled`.
-fn chip_colors(variant: TagInputVariant, disabled: bool) -> (AdaptiveColor, AdaptiveColor, AdaptiveColor) {
-    match (disabled, variant) {
-        (true, _) => (color::background(), color::muted_foreground(), color::muted_foreground()),
-        (false, TagInputVariant::Outline) => (color::card(), color::foreground(), color::card_foreground()),
-        (false, TagInputVariant::Ink) => (color::primary(), color::primary(), color::primary_foreground()),
-        (false, TagInputVariant::Accent) => (color::primary(), color::primary(), color::primary_foreground()),
-    }
+/// The height of a chip in a box of `size`, which one row fills.
+pub(crate) fn chip_height(size: Size) -> Points {
+    if is_desktop() { field_height(size) - (space::S1_5 + stroke::BORDER) * 2.0 } else { size::TOUCH_MIN - chip_gap() }
 }
 
-/// Chips that pop in as they are added; Return adds the field's text, Escape closes the field, Backspace in the empty field removes the last chip.
+/// The room between a box's border and its rows, so that one row fills the least height of the box.
+pub(crate) fn chip_inset(size: Size) -> Points {
+    if is_desktop() { space::S1_5 } else { (size::TOUCH_MIN - chip_height(size)) / 2.0 - stroke::BORDER }
+}
+
+/// A chip in a box of `size`: `name`, and a button called `remove`, held by `me` if given, that takes it out.
+pub(crate) fn chip(name: impl Fn() -> SharedString + 'static, outline: impl Fn() -> bool + 'static, remove: impl Fn() -> SharedString + 'static, size: Prop<Size>, disabled: Prop<bool>, me: Option<&ElementRef>, out: impl Fn() + 'static) -> View {
+    let height = move || chip_height(size.get());
+    let words = move || if size.get() == Size::Large || !is_desktop() { text::LABEL } else { TypeStyle { weight: text::LABEL.weight, ..text::CAPTION } };
+    let button = match me {
+        Some(me) => nsh_base::button().element_ref(me),
+        None => nsh_base::button(),
+    };
+    let button = button
+        .accessibility_label(move || Some(remove()))
+        .disabled(disabled)
+        .on_press(out)
+        .hit_slop(move || touch_slop(nsh_core::Size::new(height(), height())))
+        .size(height)
+        .items_center()
+        .justify_center()
+        .rounded(radius::SM)
+        .text_color(color::muted_foreground)
+        .hover(|s| s.text_color(color::foreground))
+        .focus_visible(ringed)
+        .child(icon().glyph(IconGlyph::Close).size(Size::Small));
+    let outline = computed(outline);
+    appear(view())
+        .max_w(relative(1.0))
+        .flex_row()
+        .items_center()
+        .h(height)
+        .pl(space::S2)
+        .rounded(radius::SM)
+        .bg(move || if outline.get() { AdaptiveColor::TRANSPARENT } else { color::secondary() })
+        .style_when(move || outline.get(), |s| s.inset_ring(stroke::BORDER).inset_ring_color(color::border))
+        .child(
+            text(name)
+                .number_of_lines(1)
+                .flex_shrink(1.0)
+                .font_family(text::LABEL.font)
+                .font_weight(FontWeight(text::LABEL.weight))
+                .text_size(move || words().size)
+                .line_height(move || words().line_height)
+                .text_color(color::secondary_foreground),
+        )
+        .child(state_transition(button))
+}
+
+/// Return adds what is typed, as leaving the field does; Escape drops it, Backspace in the empty field removes the last chip.
 #[component]
 pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElement {
-    let (variant, size, disabled) = (props.variant, props.size, props.disabled);
+    let (size, disabled) = (props.size, props.disabled);
     let tags = signal(props.tags.get_untracked());
     effect(move || tags.set(props.tags.get()));
-    let adding = signal(false);
     let draft = signal(String::new());
+    let typing = element_ref();
     let remove = move |index: usize| {
-        if disabled.get_untracked() {
-            return;
+        if index < tags.with_untracked(Vec::len) {
+            tags.update(|list| {
+                list.remove(index);
+            });
+            cx.emit(TagInputEvent::Remove(index as u32));
         }
-        tags.update(|list| {
-            list.remove(index);
-        });
-        cx.emit(TagInputEvent::Remove(index as u32));
     };
     let add = move || {
         let tag = draft.get_untracked().trim().to_string();
         draft.set(String::new());
-        if tag.is_empty() || tags.with_untracked(|list| list.iter().any(|t| t.eq_ignore_ascii_case(&tag))) {
+        if tag.is_empty() || tags.with_untracked(|list| list.iter().any(|t| t.to_lowercase() == tag.to_lowercase())) {
             return;
         }
         tags.update(|list| list.push(SharedString::from(tag.clone())));
         cx.emit(TagInputEvent::Add(tag));
     };
+    let drafting = computed(move || !draft.with(String::is_empty));
     effect(move || {
-        if adding.get() {
-            on_key_with(
-                "escape",
-                KeyOptions { when: When::Always, ..KeyOptions::default() },
-                move |_| {
-                    draft.set(String::new());
-                    adding.set(false);
-                },
-            );
+        if drafting.get() {
+            on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| draft.set(String::new()));
         }
     });
-    let label = text::LABEL;
-    let chip_text = move || if size.get() == Size::Large { text::INPUT } else { text::BODY };
     let chips = each(
         move || tags.get(),
-        |tag: &SharedString| tag.clone(),
+        SharedString::clone,
         move |tag: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-            let pop = animated_value(0.0);
-            animate(&pop, 1.0, motion::FAST, motion::OUT);
-            let colors = move || chip_colors(variant.get(), disabled.get());
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S1)
-                .pl(space::S2)
-                .pr(space::S1)
-                .h(move || chip_height(size.get()))
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .bg(move || colors().0)
-                .border_color(move || colors().1)
-                .text_color(move || colors().2)
-                .font_family(move || chip_text().font)
-                .text_size(move || chip_text().size)
-                .bind_transform(TransformKind::Scale, &pop)
-                .child(text(move || tag.get().to_string()).number_of_lines(1))
-                .child(state_transition(
-                    nsh_base::button()
-                        .accessibility_label(move || Some(SharedString::from(props.remove.get().replace("{tag}", &tag.get()))))
-                        .disabled(disabled)
-                        .on_press(move || remove(index.get_untracked()))
-                        .hit_slop(move || {
-                            let glyph = side(Size::Small);
-                            touch_slop(nsh_core::Size::new(glyph, glyph))
-                        })
-                        .rounded(radius::SM)
-                        .focus(|s| s.bg(color::ring))
-                        .child(icon().glyph(IconGlyph::Close).size(Size::Small)),
-                ))
+            chip(
+                move || tag.get(),
+                move || props.variant.get() == TagInputVariant::Outline,
+                move || SharedString::from(props.remove.with(|r| r.replace("{tag}", &tag.get()))),
+                size,
+                disabled,
+                None,
+                move || {
+                    remove(index.get_untracked());
+                    // On touch screens this would bring the keyboard up.
+                    if is_desktop() {
+                        typing.focus();
+                    }
+                },
+            )
         },
     );
-    view()
-        .gap(space::S2)
-        .child(caption(text(props.label).number_of_lines(1)))
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(space::S2)
-                .child(chips)
-                .child(dynamic(move || {
-                    if adding.get() {
-                        let field = nsh_base::input()
-                            .value(draft)
-                            .label(props.label)
-                            .placeholder(move || props.placeholder.get().to_string())
-                            .auto_focus(true)
-                            .auto_capitalize(AutoCapitalize::Characters)
-                            .on_change(move |text: &str| draft.set(text.to_string()))
-                            .on_submit(move |_: &str| add())
-                            .on_blur(move || {
-                                add();
-                                adding.set(false);
-                            })
-                            .on_key_press(move |key: &str| {
-                                if key == "Backspace" && draft.with_untracked(String::is_empty) {
-                                    let last = tags.with_untracked(Vec::len);
-                                    if last > 0 {
-                                        remove(last - 1);
-                                    }
-                                }
-                            });
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .w(space::S16 + space::S16)
-                            .h(move || touch_height(chip_height(size.get())))
-                            .px(space::S2)
-                            .rounded(radius::SM)
-                            .border(stroke::BORDER)
-                            .border_color(color::ring)
-                            .bg(color::card)
-                            .child(entry(field, size, Prop::from(false)))
-                            .into_element()
-                    } else {
-                        state_transition(
-                            nsh_base::button()
-                                .accessibility_label(move || Some(props.add.get()))
-                                .disabled(disabled)
-                                .on_press(move || adding.set(true))
-                                .hit_slop(move || touch_slop(nsh_core::Size::new(space::S16, chip_height(size.get()))))
-                                .flex_row()
-                                .items_center()
-                                .h(move || chip_height(size.get()))
-                                .px(space::S2)
-                                .rounded(radius::SM)
-                                .border(stroke::BORDER)
-                                .border_dashed()
-                                .border_color(color::foreground)
-                                .text_color(color::foreground)
-                                .font_family(label.font)
-                                .font_weight(FontWeight(label.weight))
-                                .text_size(label.size)
-                                .hover(|s| s.bg(color::muted))
-                                .focus(|s| s.border_color(color::ring))
-                                .disabled_style(|s| s.border_color(color::muted_foreground).text_color(color::muted_foreground))
-                                .child(text(props.add).number_of_lines(1)),
-                        )
-                        .into_element()
-                    }
-                })),
-        )
+    let field = nsh_base::input()
+        .element_ref(&typing)
+        .value(draft)
+        .label(props.label)
+        .placeholder(move || props.placeholder.get().to_string())
+        .disabled(disabled)
+        .auto_capitalize(AutoCapitalize::None)
+        .on_change(move |text: &str| draft.set(text.to_string()))
+        .on_submit(move |_: &str| add())
+        .submit_behavior(SubmitBehavior::Submit)
+        .on_blur(add)
+        .on_key_press(move |key: &str| {
+            if key == "Backspace" && draft.with_untracked(String::is_empty) {
+                if let Some(last) = tags.with_untracked(|t| t.len().checked_sub(1)) {
+                    remove(last);
+                }
+            }
+        });
+    view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
+        field_box(view(), size, Prop::from(false), disabled)
+            .flex_wrap()
+            .gap(chip_gap())
+            .p(move || chip_inset(size.get()))
+            .px(move || chip_inset(size.get()))
+            .child(chips)
+            .child(entry(field, size, Prop::from(false)).h(move || chip_height(size.get())).basis(space::S0).min_w(size::CONTROL * 2.5).px(space::S1_5)),
+    )
 }

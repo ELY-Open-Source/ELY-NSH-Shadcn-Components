@@ -3,20 +3,25 @@ import { Inspector } from "ely/shadcn";
 import { copy } from "../copy/desktop";
 import { Section } from "../section";
 
-const i = copy.inspector;
+const SECTIONS = copy.inspector.sections.split(" | ");
+const FIELDS = copy.inspector.fields.split(" | ");
+const VALUES = ["checkout", "Node.js 22", "iad1", "index.handler", "1024 MB", "60 s", "443", copy.inspector.access];
 
-/** 0289 Inspector: a section's chevron turns as its cells drop in; a committed cell flashes its red rule; no selection shows a hatched plate. */
+/** 0289 Inspector: press a section to fold it, a field to edit it. */
 export function Demo() {
+  const selected = { label: copy.inspector.label, sections: SECTIONS, counts: [4, 2, 2], fields: FIELDS, values: VALUES };
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-6">
-          <Inspector label={i.label} sections={i.sections.split(" | ")} counts={[4, 2, 2]} fields={i.fields.split(" | ")} values={i.values.split(" | ")} empty={i.empty} />
-          <Inspector label={i.label} sections={i.sections.split(" | ")} counts={[4, 2, 2]} fields={i.fields.split(" | ")} values={i.values.split(" | ")} empty={i.empty} variant="flush" />
+        <View class="gap-8">
+          <Inspector {...selected} />
+          <View class="w-full max-w-80">
+            <Inspector {...selected} variant="flush" />
+          </View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <Inspector label={i.label} empty={i.empty} />
+        <Inspector label={copy.inspector.label} empty={copy.inspector.empty} />
       </Section>
     </View>
   );

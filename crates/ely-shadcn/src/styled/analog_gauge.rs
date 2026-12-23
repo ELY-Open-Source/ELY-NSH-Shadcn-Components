@@ -1,23 +1,26 @@
-//! 0324 AnalogGauge: a moving-coil panel gauge with a mirror band under its scale; the needle swings past the new reading and settles back (reference image 5 graticule, image 1 hatch and rails).
+//! 0324 AnalogGauge: a reading on a dial with a needle that swings past it and settles, the ends of its scale named.
 
-use std::f32::consts::PI;
-
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{TransformKind, element::Spring, prelude::*};
 
 use crate::{
     Size,
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    motion::spring,
+    styled::{
+        knob::{paint, radians, spot},
+        segment_display::{screen, tones},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of an [`AnalogGauge`]; `panel` is the zero value.
+/// The look of an [`AnalogGauge`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum AnalogGaugeVariant {
-    /// A bone face with an ink needle.
+    /// A face in the card color.
     #[default]
-    Panel,
-    /// An ink face with an accent needle.
-    Ink,
+    Default,
+    /// A face in the primary color.
+    Filled,
 }
 
 /// The props of [`AnalogGauge`].
@@ -25,123 +28,135 @@ pub enum AnalogGaugeVariant {
 pub struct AnalogGaugeProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The reading.
+    /// The reading; the needle stops at the ends of the scale.
     #[prop(default)]
     pub value: Prop<f32>,
-    /// The scale's low end.
+    /// The low end of the scale.
     #[prop(default)]
     pub min: Prop<f32>,
-    /// The scale's high end.
+    /// The high end of the scale.
     #[prop(default = 100.0)]
     pub max: Prop<f32>,
-    /// The unit, the low end caption and the high end caption.
+    /// The unit after the reading, then the words at the low and the high end.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<AnalogGaugeVariant>,
-    /// The face width: 128, 192 or 256 pt.
+    /// The width of the face: 128, 192 or 256 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
-/// Half the needle's swing in degrees.
-const SWING: f32 = 50.0;
-/// Major divisions on the scale.
-const MAJOR: usize = 5;
+/// How far the needle swings left and right of the top, in degrees.
+const SWING: f32 = 70.0;
 
-/// A panel gauge; screen readers hear the label, the reading and the unit.
-#[component]
-pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
-    let wide = move || match props.size.get() {
+/// The parts of the scale between its long marks, and the short marks of each.
+const PARTS: usize = 5;
+const SHORT: usize = 2;
+
+/// The needle's spring: heavy enough to swing past a new reading and come back.
+const NEEDLE: Spring = Spring { damping: motion::GENTLE.damping * 0.7, ..motion::GENTLE };
+
+/// The side of the hub the needle turns on.
+const HUB: Points = space::S3;
+
+/// The width of the face at `size`.
+fn width(size: Size) -> f32 {
+    match size {
         Size::Small => space::S16.0 * 2.0,
         Size::Default => space::S16.0 * 3.0,
         Size::Large => space::S16.0 * 4.0,
-    };
-    let ink = move || props.variant.get() == AnalogGaugeVariant::Ink;
+    }
+}
+
+/// The type of the reading at `size`.
+fn figure(size: Size) -> TypeStyle {
+    match size {
+        Size::Small => text::LABEL,
+        Size::Default => text::H3,
+        Size::Large => text::STAT,
+    }
+}
+
+/// A gauge; screen readers hear the label, the reading and the unit.
+#[component]
+pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
+    let filled = move || props.variant.get() == AnalogGaugeVariant::Filled;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let angle = move || {
-        let (lo, hi) = (props.min.get(), props.max.get());
-        let t = if hi > lo { ((props.value.get() - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
-        (t * 2.0 - 1.0) * SWING
+        let (min, max) = (props.min.get(), props.max.get());
+        let share = if max > min { ((props.value.get() - min) / (max - min)).max(0.0).min(1.0) } else { 0.0 };
+        (share * 2.0 - 1.0) * SWING
     };
-    let (needle, last) = (animated_value(untracked(angle)), signal(untracked(angle)));
-    effect(move || {
-        let to = angle();
-        let from = last.get_untracked();
-        last.set(to);
-        if to == from {
-            return;
-        }
-        if reduce_motion() {
-            needle.set(to);
-            return;
-        }
-        let over = to + (to - from) * 0.08;
-        needle.keyframes([Keyframe::at(0.6, over), Keyframe::at(0.85, to - (to - from) * 0.02), Keyframe::new(to)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
+    let needle = animated_value(untracked(angle));
+    effect(move || spring(&needle, angle(), NEEDLE));
+    let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
+    let tone = move || tones(filled()).0;
+    let shown = move || format!("{:.1}", props.value.get());
+    let face = dynamic(move || {
+        let size = props.size.get();
+        let wide = width(size);
+        let (mid, r) = (wide / 2.0, wide * 0.4);
+        let hub = r + space::S4.0;
+        let down = hub - mid;
+        let scale = canvas(move || {
+            let p = Painter::new()
+                .stroke_color(paint(tones(filled()).1))
+                .line_width(space::S2.0)
+                .begin_path()
+                .arc(mid, hub, r - space::S1.0, radians(-SWING), radians(SWING))
+                .stroke()
+                .stroke_color(paint(quiet()))
+                .line_width(stroke::BORDER.0);
+            (0..=PARTS * SHORT).fold(p, |p, i| {
+                let at = SWING * (2.0 * i as f32 / (PARTS * SHORT) as f32 - 1.0);
+                let long = if i % SHORT == 0 { space::S2.0 } else { space::S1.0 };
+                let ((x, y), (to_x, to_y)) = (spot(mid, r, at), spot(mid, r - long, at));
+                p.begin_path().move_to(x, y + down).line_to(to_x, to_y + down).stroke()
+            })
+        });
+        let arm = r - space::S1.0;
+        let hand = view()
+            .absolute()
+            .left(px(mid) - stroke::LINE / 2.0)
+            .top(px(hub - arm))
+            .w(stroke::LINE)
+            .h(px(arm * 2.0))
+            .bind_transform(TransformKind::Rotate, &needle)
+            .child(view().h(px(arm)).rounded(radius::FULL).bg(tone));
+        let pivot = view()
+            .absolute()
+            .left(px(mid) - HUB / 2.0)
+            .top(px(hub) - HUB / 2.0)
+            .size(HUB)
+            .rounded(radius::FULL)
+            .border(stroke::RING)
+            .border_color(tone)
+            .bg(move || if filled() { color::primary() } else { color::card() })
+            .shadow(shadow::SM);
+        let end = move |i: usize, side: f32| {
+            let (x, y) = spot(mid, r - space::S1.0, side * SWING);
+            view().absolute().left(px(x)).top(px(y + down) + space::S3 + space::S0_5).size(space::S0).items_center().justify_center().child(
+                typeset(text(move || word(i)).whitespace_nowrap(), text::CAPTION).tabular_nums().text_color(quiet),
+            )
+        };
+        let reading = view()
+            .flex_row()
+            .items_baseline()
+            .justify_center()
+            .gap(space::S1)
+            .child(typeset(text(shown).number_of_lines(1), figure(size)).tabular_nums())
+            .child(typeset(text(move || word(0)).number_of_lines(1), text::CAPTION).text_color(quiet));
+        let dial = view().h(px(hub) + HUB).child(scale.absolute().inset(space::S0)).child(end(1, -1.0)).child(end(2, 1.0)).child(hand).child(pivot);
+        view().w(px(wide)).pb(space::S3).child(dial).child(reading)
     });
-    let line = move || if ink() { color::card_foreground() } else { color::foreground() };
-    let face = canvas(move || {
-        let w = wide();
-        let (cx, cy, r) = (w / 2.0, w * 0.8, w * 0.62);
-        let rad = |deg: f32| (deg - 90.0) * PI / 180.0;
-        let mut p = Painter::new()
-            .stroke_color(nsh_core::prelude::color(color::border()))
-            .line_width(space::S2.0)
-            .begin_path()
-            .arc(cx, cy, r - space::S3.0, rad(-SWING), rad(SWING))
-            .stroke()
-            .stroke_color(nsh_core::prelude::color(line()))
-            .line_width(stroke::BORDER.0)
-            .begin_path()
-            .arc(cx, cy, r, rad(-SWING), rad(SWING))
-            .stroke();
-        for k in 0..=MAJOR * 5 {
-            let a = rad(-SWING + 2.0 * SWING * k as f32 / (MAJOR * 5) as f32);
-            let long = if k % 5 == 0 { space::S3.0 } else { space::S2.0 / 2.0 + stroke::BORDER.0 };
-            p = p.begin_path().move_to(cx + r * a.cos(), cy + r * a.sin()).line_to(cx + (r + long) * a.cos(), cy + (r + long) * a.sin()).stroke();
-        }
-        p
-    })
-    .absolute()
-    .inset(space::S0);
-    let arm = move || wide() * 0.72;
-    view()
+    let face = screen(filled)
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {:.1} {}", props.label.get(), props.value.get(), word(0))))
-        .self_start()
-        .gap(space::S1)
-        .child(
-            view()
-                .relative()
-                .w(move || px(wide()))
-                .h(move || px(wide() * 0.62))
-                .rounded(radius::MD)
-                .border(stroke::BORDER)
-                .border_color(color::foreground)
-                .bg(move || if ink() { color::card() } else { color::card() })
-                .overflow_hidden()
-                .child(face)
-                .child(
-                    view()
-                        .absolute()
-                        .left(move || px(wide() / 2.0 - stroke::BORDER.0))
-                        .top(move || px(wide() * 0.8 - arm()))
-                        .w(stroke::BORDER)
-                        .h(move || px(arm() * 2.0))
-                        .bind_transform(TransformKind::Rotate, &needle)
-                        .child(view().w_full().h(move || px(arm())).bg(move || if ink() { color::primary() } else { color::foreground() })),
-                )
-                .child(view().absolute().left(move || px(wide() / 2.0 - space::S2.0)).top(move || px(wide() * 0.8 - space::S2.0)).size(space::S4).rounded(radius::FULL).bg(line))
-                .child(typeset(text(move || word(0)), text::CAPTION).absolute().left(space::S0).right(space::S0).top(move || px(wide() * 0.34)).text_center().text_color(line)),
-        )
-        .child(
-            view()
-                .flex_row()
-                .justify_between()
-                .child(typeset(text(move || word(1)), text::CAPTION).text_color(color::muted_foreground))
-                .child(typeset(text(move || format!("{:.1}", props.value.get())), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(move || word(2)), text::CAPTION).text_color(color::muted_foreground)),
-        )
+        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), shown(), word(0)).trim().to_string()))
+        .overflow_hidden()
+        .child(face);
+    // Hugs the gauge in a column without leaving the middle of a row.
+    view().items_start().child(face)
 }

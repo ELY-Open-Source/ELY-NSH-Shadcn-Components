@@ -1,28 +1,32 @@
-//! 0139 SurveyQuestion: one question with lettered answers to pick one or several of, or a five-step scale between two anchors (reference image 2 sequencer keys, image 3 RADIO and CHECKBOX).
+//! 0139 SurveyQuestion: a question with one answer, several answers or a scale of five.
 
-use nsh_core::{AccessibilityState, Checked, TransformKind, prelude::*};
+use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    Size,
+    BadgeVariant, Size, badge,
     adaptive::touch_height,
-    motion::{animate, state_transition},
+    motion::{spring, state_transition},
     styled::{
-        icon::{IconGlyph, icon},
+        checkbox::{check_box, option_label},
+        checkbox_group::mark,
+        icon::IconGlyph,
+        look::{raised, ringed},
+        radio_group::ring,
         text::typeset,
-        text_field::shake,
+        text_field::{hint_line, shake},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
 
 /// The kind of a [`SurveyQuestion`]; `single` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SurveyQuestionVariant {
-    /// One answer, as radio rows.
+    /// One of the answers.
     #[default]
     Single,
-    /// Any answers, as check rows.
+    /// Any of the answers.
     Multi,
-    /// One of five steps; `options` are the low and high anchors.
+    /// One of five steps between the two ends in `options`.
     Scale,
 }
 
@@ -31,22 +35,22 @@ pub enum SurveyQuestionVariant {
 pub struct SurveyQuestionProps {
     /// The question; screen readers name the answers by it.
     pub question: Prop<SharedString>,
-    /// The answers, or the scale's two anchors.
+    /// The answers, one without a text left out, or what the lowest and the highest step of a scale mean.
     #[prop(default)]
     pub options: Prop<Vec<SharedString>>,
-    /// The readout over the question (`Question 2 of 5`); empty shows none.
+    /// The line over the question, such as "Question 2 of 5"; empty shows none.
     #[prop(default)]
     pub progress: Prop<SharedString>,
-    /// The tag after the progress for a required question; empty shows none.
+    /// The badge of a question that must be answered; empty shows none.
     #[prop(default)]
     pub required: Prop<SharedString>,
-    /// Shown while `invalid`.
+    /// The line under the answers while `invalid`.
     #[prop(default)]
     pub error: Prop<SharedString>,
-    /// No answer yet where one is required: the error shows and the answers shake.
+    /// An answer is missing: `error` shows and the answers shake once.
     #[prop(default)]
     pub invalid: Prop<bool>,
-    /// The chosen answers' indexes (the step from 0 on a scale); the question keeps what is chosen until the app sets another.
+    /// The indexes of the chosen answers, or of the chosen step; the question keeps what is chosen until the app sets others.
     #[prop(default)]
     pub value: Prop<Vec<u32>>,
     /// The kind.
@@ -57,196 +61,149 @@ pub struct SurveyQuestionProps {
 /// What a [`SurveyQuestion`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum SurveyQuestionEvent {
-    /// The answer changed: the chosen indexes.
+    /// The answer changed: the chosen indexes, in order.
     Change(Vec<u32>),
 }
 
 /// Steps of a scale.
 const STEPS: u32 = 5;
 
-/// The look of an answer row: framed, filled while chosen.
-fn row<E: Styled>(e: E, on: impl Fn() -> bool + Copy + 'static) -> E {
-    state_transition(e)
-        .relative()
+/// The look of an answer: a bordered row, its border and fill in the primary color while chosen.
+fn answer_row<E: ComponentBuilder + Styled>(row: E, on: impl Fn() -> bool + Copy + 'static) -> E {
+    let chosen = || color::primary().opacity(opacity::CHOSEN);
+    let row = row
+        .group()
         .flex_row()
-        .items_center()
+        .items_start()
         .gap(space::S3)
-        .min_h(touch_height(size::CONTROL))
-        .pr(space::S3)
-        .rounded(radius::MD)
+        .min_h(touch_height(size::CONTROL_LARGE))
+        .px(space::S4)
+        .py(space::S3)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(move || if on() { color::foreground() } else { color::border() })
-        .bg(move || if on() { color::muted() } else { color::card() })
-        .overflow_hidden()
+        .border_color(move || if on() { color::primary() } else { color::border() })
+        .bg(move || if on() { chosen() } else { raised() })
+        .shadow(shadow::XS)
+        .hover(move |s| s.bg(move || if on() { chosen() } else { color::accent() }))
+        .focus_visible(ringed);
+    state_transition(row)
 }
 
-/// A survey question; a chosen row's rail draws down, the scale's carriage slides to the chosen step, a missing answer shakes.
+/// Rings for one answer, boxes for several, or a row of numbered steps.
 #[component]
 pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>) -> impl IntoElement {
-    let variant = props.variant;
+    let (variant, invalid) = (props.variant, props.invalid);
     let chosen = signal(props.value.get_untracked());
     effect(move || chosen.set(props.value.get()));
-    let invalid = props.invalid;
+    let several = move || variant.get() == SurveyQuestionVariant::Multi;
+    let has = move |i: u32| chosen.with(|c| if several() { c.contains(&i) } else { c.first() == Some(&i) });
+    let end = move || if variant.get() == SurveyQuestionVariant::Scale { STEPS } else { props.options.with(Vec::len) as u32 };
+    let pick = move |i: u32| {
+        let (several, end) = (untracked(several), untracked(end));
+        chosen.update(|c| {
+            let on = several && c.contains(&i);
+            // An index with no answer behind it goes, whether the app set it or the list got shorter.
+            c.retain(|x| several && *x != i && *x < end);
+            if !on {
+                c.push(i);
+            }
+            c.sort_unstable();
+            c.dedup();
+        });
+        cx.emit(SurveyQuestionEvent::Change(chosen.get_untracked()));
+    };
+    let option = move |i: u32| props.options.with(|o| o.get(i as usize).cloned()).unwrap_or_default();
     let offset = animated_value(0.0);
     effect(move || {
         if invalid.get() {
             shake(&offset);
         }
     });
-    let pick = move |i: u32| {
-        chosen.update(|c| match variant.get_untracked() {
-            SurveyQuestionVariant::Multi => {
-                if let Some(at) = c.iter().position(|x| *x == i) {
-                    c.remove(at);
-                } else {
-                    c.push(i);
-                    c.sort_unstable();
-                }
-            }
-            _ => *c = vec![i],
-        });
-        cx.emit(SurveyQuestionEvent::Change(chosen.get_untracked()));
+    let medium = Prop::from(Size::Default);
+    let (side, line) = (ring(Size::Default).0, ring(Size::Default).1.line_height);
+    let words = move |i: u32| option_label(text(move || option(i)), medium, Prop::from(false)).flex_1();
+    let one = move |i: u32| {
+        let lit = animated_value(if untracked(|| has(i)) { 1.0 } else { 0.0 });
+        effect(move || spring(&lit, if has(i) { 1.0 } else { 0.0 }, motion::SNAP));
+        let circle = state_transition(view())
+            .size(side)
+            .items_center()
+            .justify_center()
+            .rounded(radius::FULL)
+            .border(stroke::BORDER)
+            .border_color(move || if has(i) { color::primary() } else { color::input() })
+            .bg(raised)
+            .shadow(shadow::XS)
+            .child(view().size(side / 2.0).rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &lit));
+        answer_row(nsh_base::radio().checked(move || has(i)).accessibility_label(move || Some(option(i))).on_change(move |_: &bool| pick(i)), move || has(i))
+            .child(view().h(line).justify_center().child(circle))
+            .child(words(i))
     };
-    let has = move |i: u32| chosen.with(|c| c.contains(&i));
-    let answer = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        let at = move || index.get() as u32;
-        let rail = animated_value(if has(at()) { 1.0 } else { 0.0 });
-        effect(move || animate(&rail, if has(at()) { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-        let multi = move || variant.get() == SurveyQuestionVariant::Multi;
-        let parts = move || {
-            [
-                (view().absolute().top(space::S0).bottom(space::S0).left(space::S0).w(space::S1).bg(color::primary).origin_top().bind_transform(TransformKind::ScaleY, &rail)).into_element(),
-                (typeset(text(move || char::from(b'A' + (at() % 26) as u8).to_string()), text::LABEL)
-                    .w(space::S10)
-                    .h_full()
-                    .text_center()
-                    .py(space::S2)
-                    .border_r(stroke::BORDER)
-                    .border_color(color::border)
-                    .text_color(move || if has(at()) { color::foreground() } else { color::muted_foreground() })).into_element(),
-                (typeset(text(name), text::BODY).flex_grow(1.0).flex_shrink(1.0).py(space::S2)).into_element(),
-                (view()
-                    .size(space::S4)
-                    .items_center()
-                    .justify_center()
-                    .rounded(move || if multi() { radius::SM } else { radius::FULL })
-                    .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .bg(move || if has(at()) && multi() { color::primary() } else { AdaptiveColor::TRANSPARENT })
-                    .text_color(color::primary_foreground)
-                    .child(dynamic(move || {
-                        has(at()).then(|| if multi() { icon().glyph(IconGlyph::Check).size(Size::Small).into_element() } else { view().size(space::S2).rounded(radius::FULL).bg(color::primary).into_element() })
-                    }))).into_element(),
-            ]
-        };
-        if variant.get_untracked() == SurveyQuestionVariant::Multi {
-            row(
-                view()
-                    .accessible(true)
-                    .role(AccessibilityRole::Checkbox)
-                    .label(name)
-                    .accessibility_state(move || AccessibilityState { checked: Some(if has(at()) { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
-                    .on_press(move || pick(at())),
-                move || has(at()),
-            )
-            .hover(|s| s.border_color(color::foreground))
-            .focus_visible(|s| s.border_color(color::ring))
-            .children(parts())
-            .into_element()
-        } else {
-            row(nsh_base::radio().checked(move || has(at())).accessibility_label(move || Some(name.get())).on_change(move |_: &bool| pick(at())), move || has(at()))
-                .hover(|s| s.border_color(color::foreground))
-                .focus_visible(|s| s.border_color(color::ring))
-                .children(parts())
+    let any = move |i: u32| {
+        let square = check_box(view(), medium, move || has(i), || false, Prop::from(false)).style_when(|| true, |s| s.group_focus_visible(|s| s.ring(space::S0))).child(mark(IconGlyph::Check, move || has(i)));
+        answer_row(nsh_base::checkbox().checked(move || has(i)).accessibility_label(move || Some(option(i))).on_change(move |_: &bool| pick(i)), move || has(i))
+            .indicator(view().h(line).justify_center().child(square))
+            .child(words(i))
+    };
+    let step = move |i: u32| {
+        let on = move || has(i);
+        let end = move || if i == 0 { option(0) } else if i + 1 == STEPS { option(1) } else { SharedString::default() };
+        let fill = move |rest: fn() -> AdaptiveColor| move || if on() { color::primary() } else { rest() };
+        let radio = nsh_base::radio()
+            .checked(on)
+            .on_change(move |_: &bool| pick(i))
+            .accessibility_label(move || Some(SharedString::from(format!("{} {}", i + 1, end()).trim_end().to_string())))
+            .flex_1()
+            .h(touch_height(size::CONTROL_LARGE))
+            .items_center()
+            .justify_center()
+            .when(i == 0, |s| s.rounded_l(radius::MD))
+            .when(i + 1 == STEPS, |s| s.rounded_r(radius::MD))
+            .when(i > 0, |s| s.border_l(stroke::BORDER))
+            .border_color(color::input)
+            .bg(fill(|| AdaptiveColor::TRANSPARENT))
+            .text_color(move || if on() { color::primary_foreground() } else { color::foreground() })
+            .hover(move |s| s.bg(fill(color::accent)))
+            .focus_visible(ringed)
+            .child(typeset(text((i + 1).to_string()), text::LABEL).tabular_nums().style_when(on, |s| s.font_weight(FontWeight(text::TITLE.weight))));
+        state_transition(radio)
+    };
+    let set = move || nsh_base::radio_group().accessibility_label(move || Some(props.question.get()));
+    let count = move || props.options.with(|o| (0..o.len() as u32).filter(|i| !o[*i as usize].is_empty()).collect::<Vec<_>>());
+    let answers = dynamic(move || match variant.get() {
+        SurveyQuestionVariant::Single => set().gap(space::S2).child(each(count, |i: &u32| *i, move |i: ReadSignal<u32>, _: ReadSignal<usize>| one(i.get_untracked()))).into_element(),
+        SurveyQuestionVariant::Multi => view()
+            .role(AccessibilityRole::Group)
+            .label(props.question)
+            .gap(space::S2)
+            .child(each(count, |i: &u32| *i, move |i: ReadSignal<u32>, _: ReadSignal<usize>| any(i.get_untracked())))
+            .into_element(),
+        SurveyQuestionVariant::Scale => {
+            let end = move |i: u32| typeset(text(move || option(i)), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground);
+            view()
+                .gap(space::S2)
+                .child(set().flex_row().rounded(radius::MD).border(stroke::BORDER).border_color(color::input).bg(raised).shadow(shadow::XS).children((0..STEPS).map(step)))
+                .child(view().flex_row().justify_between().gap(space::S4).child(end(0)).child(end(1)))
                 .into_element()
         }
-    };
-    let wide = signal(0.0_f32);
-    let step = animated_value(chosen.with_untracked(|c| c.first().copied().unwrap_or(0)) as f32);
-    effect(move || animate(&step, chosen.with(|c| c.first().copied().unwrap_or(0)) as f32, motion::BASE, motion::OUT));
-    let end_label = move |i: usize| props.options.with(|o| o.get(i).cloned().unwrap_or_default());
-    let scale = move || {
-        view()
-            .gap(space::S2)
-            .child(
-                nsh_base::radio_group()
-                    .accessibility_label(move || Some(props.question.get()))
-                    .relative()
-                    .flex_row()
-                    .border(stroke::BORDER)
-                    .border_color(color::foreground)
-                    .rounded(radius::MD)
-                    .overflow_hidden()
-                    .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-                    .child(dynamic(move || {
-                        let pitch = (wide.get() - 2.0 * stroke::BORDER.0) / STEPS as f32;
-                        chosen.with(|c| !c.is_empty()).then(|| {
-                            view()
-                                .absolute()
-                                .top(space::S0)
-                                .bottom(space::S0)
-                                .left(space::S0)
-                                .w(px(pitch))
-                                .bg(color::primary)
-                                .bind_transform(TransformKind::TranslateX, &step.interpolate(&[0.0, 1.0], &[0.0, pitch]))
-                        })
-                    }))
-                    .children((0..STEPS).map(move |i| {
-                        state_transition(nsh_base::radio())
-                            .checked(move || has(i))
-                            .on_change(move |_: &bool| pick(i))
-                            .accessibility_label(move || Some(format!("{} {}", i + 1, if i == 0 { end_label(0) } else if i + 1 == STEPS { end_label(1) } else { SharedString::default() }).trim_end().to_string().into()))
-                            .flex_grow(1.0)
-                            .basis(space::S0)
-                            .h(touch_height(size::CONTROL_LARGE))
-                            .items_center()
-                            .justify_center()
-                            .border_l(if i == 0 { space::S0 } else { stroke::BORDER })
-                            .border_color(color::foreground)
-                            .text_color(move || if has(i) { color::primary_foreground() } else { color::foreground() })
-                            .hover(move |s| s.bg(move || if has(i) { AdaptiveColor::TRANSPARENT } else { color::muted() }))
-                            .focus_visible(move |s| s.bg(move || if has(i) { AdaptiveColor::TRANSPARENT } else { color::muted() }))
-                            .child(typeset(text(format!("{}", i + 1)), text::TITLE))
-                    })),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .justify_between()
-                    .child(typeset(text(move || end_label(0)), text::CAPTION).text_color(color::muted_foreground))
-                    .child(typeset(text(move || end_label(1)), text::CAPTION).text_color(color::muted_foreground)),
-            )
-    };
+    });
+    let over = move || !props.progress.with(|p| p.is_empty()) || !props.required.with(|r| r.is_empty());
     view()
         .w_full()
-        .gap(space::S3)
+        .gap(space::S4)
         .child(
             view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .child(dynamic(move || (!props.progress.with(|p| p.is_empty())).then(|| typeset(text(props.progress), text::CAPTION).text_color(color::muted_foreground))))
-                .child(dynamic(move || (!props.required.with(|r| r.is_empty())).then(|| typeset(text(props.required), text::CAPTION).px(space::S1).bg(color::primary).text_color(color::primary_foreground)))),
-        )
-        .child(typeset(text(props.question), text::TITLE).text_color(color::foreground))
-        .child(
-            view()
-                .bind_transform(TransformKind::TranslateX, &offset)
-                .child(dynamic(move || match variant.get() {
-                    SurveyQuestionVariant::Scale => scale().into_element(),
-                    SurveyQuestionVariant::Single => nsh_base::radio_group()
-                        .accessibility_label(move || Some(props.question.get()))
+                .gap(space::S1_5)
+                .child(when(over, move || {
+                    view()
+                        .flex_row()
+                        .items_center()
                         .gap(space::S2)
-                        .child(each(props.options, SharedString::clone, answer))
-                        .into_element(),
-                    SurveyQuestionVariant::Multi => view()
-                        .accessible(true)
-                        .role(AccessibilityRole::Group)
-                        .label(props.question)
-                        .gap(space::S2)
-                        .child(each(props.options, SharedString::clone, answer))
-                        .into_element(),
-                })),
+                        .child(typeset(text(props.progress), text::BODY).text_color(color::muted_foreground))
+                        .child(when(move || !props.required.with(|r| r.is_empty()), move || badge().label(props.required).variant(BadgeVariant::Secondary).size(Size::Small)))
+                }))
+                .child(typeset(text(props.question), text::TITLE).text_color(color::foreground)),
         )
-        .child(dynamic(move || invalid.get().then(|| typeset(text(props.error), text::BODY).text_color(color::destructive))))
+        .child(view().bind_transform(TransformKind::TranslateX, &offset).child(answers))
+        .child(when(invalid, move || hint_line(text(props.error), Prop::from(true)).role(AccessibilityRole::Alert)))
 }

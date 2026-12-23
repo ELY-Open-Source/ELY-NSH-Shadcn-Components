@@ -1,45 +1,52 @@
-//! 0164 SideBar: the sections of an app in grouped rows down the side, folding to a strip of module codes (reference image 2 channel strip labels, image 6 side rack).
+//! 0164 SideBar: the destinations of an app in groups down its side, folding to a strip of icons.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
-    IconButtonVariant, icon_button,
+    Size,
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{icon::IconGlyph, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        button::{ButtonVariant, face, height},
+        icon::{IconGlyph, icon},
+        look::{heading, ringed},
+        nav_item::nav_item,
+        text::typeset,
+        toolbar::tip,
+    },
+    tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`SideBar`]; `panel` is the zero value.
+/// The look of a [`SideBar`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum SideBarVariant {
-    /// A card panel ruled in ink at its edge.
+    /// Flush with the app's edge, a line between it and the page.
     #[default]
-    Panel,
-    /// An ink panel with bone rows.
-    Ink,
+    Default,
+    /// A rounded card with a shadow, off the app's edges.
+    Floating,
 }
 
 /// The props of [`SideBar`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SideBarProps {
-    /// What screen readers call it.
+    /// What screen readers call it and the button that folds it.
     pub label: Prop<SharedString>,
-    /// The group headings.
+    /// The headings of the groups.
     #[prop(default)]
     pub sections: Prop<Vec<SharedString>>,
     /// The destinations.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// Each destination's group, an index in `sections`.
+    /// The group of each destination, an index in `sections`; those without one come first.
     #[prop(default)]
     pub members: Prop<Vec<u32>>,
-    /// The destination the user is at.
+    /// The icon of each destination; one without shows the first two letters of its name while folded.
+    #[prop(default)]
+    pub glyphs: Prop<Vec<IconGlyph>>,
+    /// The index of the destination the user is at.
     #[prop(default)]
     pub current: Prop<u32>,
-    /// What screen readers hear on the fold key: to fold, then to unfold.
-    #[prop(default)]
-    pub toggle: Prop<Vec<SharedString>>,
     /// A status line at the foot; empty shows none.
     #[prop(default)]
     pub footer: Prop<SharedString>,
@@ -56,123 +63,102 @@ pub enum SideBarEvent {
     Navigate(u32),
 }
 
-/// A side rack: folding fades the names out, the vermilion rail slides to the chosen row.
+/// The width of the open bar: 240 pt.
+const WIDTH: f32 = space::S16.0 * 3.75;
+
+/// The first two letters of a destination, for one without an icon in the folded bar.
+fn code(name: &str) -> SharedString {
+    name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().into()
+}
+
+/// The button that folds a bar to its icons and opens it again; screen readers hear `label`, expanded or not.
+pub(crate) fn folder(label: impl Fn() -> SharedString + Copy + 'static, open: impl Fn() -> bool + Copy + 'static, flip: impl Fn() + 'static) -> nsh_base::ButtonElement {
+    let side = touch_height(height(Size::Small));
+    let button = nsh_base::button().accessibility_label(move || Some(label())).expanded(move || Some(open())).on_press(flip).size(side).items_center().justify_center();
+    face(button, || ButtonVariant::Ghost).text_color(color::muted_foreground).child(icon().glyph(IconGlyph::PanelLeft).size(Size::Small))
+}
+
+/// Fades `element` in as it is made: what a bar shows once it is folded or open.
+pub(crate) fn faded_in(element: View) -> View {
+    let shown = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
+    animate(&shown, 1.0, motion::BASE, motion::OUT);
+    element.bind_opacity(&shown)
+}
+
+/// Rows of links under their headings; the folded bar keeps their icons, and names them under a pointer.
 #[component]
 pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement {
-    let ink = move || props.variant.get() == SideBarVariant::Ink;
-    let face = move || if ink() { color::background() } else { color::foreground() };
-    let quiet = move || if ink() { color::muted() } else { color::muted_foreground() };
     let folded = signal(false);
-    let names = animated_value(1.0);
-    effect(move || animate(&names, if folded.get() { 0.0 } else { 1.0 }, motion::BASE, motion::OUT));
-    let current = signal(props.current.get_untracked());
-    effect(move || current.set(props.current.get()));
-    let tops = signal(Vec::<f32>::new());
-    let heads = signal(Vec::<f32>::new());
-    let y = animated_value(0.0);
-    effect(move || {
-        let at = current.get() as usize;
-        let head = props.members.with(|m| m.get(at).copied()).and_then(|g| heads.with(|h| h.get(g as usize).copied()));
-        if let (Some(top), Some(head)) = (tops.with(|t| t.get(at).copied()), head) {
-            animate(&y, head + top, motion::BASE, motion::OUT);
-        }
-    });
+    let current = linked_signal(move || props.current.get() as usize);
     let name = move |i: usize| props.items.with(|t| t.get(i).cloned().unwrap_or_default());
-    let code = move |i: usize| name(i).chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>();
-    let row = move |i: usize| {
-        let on = move || current.get() as usize == i;
-        state_transition(nsh_base::link())
+    let glyph = move |i: usize| props.glyphs.with(|g| g.get(i).copied());
+    let go = move |i: usize| {
+        current.set(i);
+        cx.emit(SideBarEvent::Navigate(i as u32));
+    };
+    // The group of destination `i`: 0 without one, else the place of its heading from 1.
+    let group_of = move |i: usize| props.members.with(|m| m.get(i).map(|g| *g as usize)).filter(|g| *g < props.sections.with(Vec::len)).map_or(0, |g| g + 1);
+    let members = move |g: usize| (0..props.items.with(Vec::len)).filter(|i| group_of(*i) == g).collect::<Vec<_>>();
+    let groups = move || (0..=props.sections.with(Vec::len)).filter(|g| !members(*g).is_empty()).collect::<Vec<_>>();
+    let mark = move |i: usize| {
+        let on = move || current.get() == i;
+        let link = nsh_base::link()
             .current(on)
             .accessibility_label(move || Some(name(i)))
-            .on_press(move || {
-                current.set(i as u32);
-                cx.emit(SideBarEvent::Navigate(i as u32));
-            })
-            .on_layout(move |b: &Bounds<Points>| {
-                tops.update(|t| {
-                    if t.len() <= i {
-                        t.resize(i + 1, 0.0);
-                    }
-                    t[i] = b.origin.y.0;
-                })
-            })
-            .flex_row()
+            .on_press(move || go(i))
+            .tooltip(tip(move || name(i)).placement(Placement::Right))
+            .size(touch_height(size::CONTROL_SMALL))
             .items_center()
-            .gap(space::S3)
-            .h(touch_height(size::CONTROL))
-            .px(space::S3)
-            .hover(|s| s.bg(color::muted))
-            .focus_visible(|s| s.bg(color::muted))
-            .child(
-                typeset(text(move || code(i)), text::CAPTION)
-                    .w(space::S6)
-                    .text_center()
-                    .rounded(radius::SM)
-                    .border(stroke::BORDER)
-                    .border_color(move || if on() { color::primary() } else { quiet() })
-                    .text_color(move || if on() { color::primary() } else { quiet() }),
-            )
-            .child(typeset(text(move || name(i)), text::LABEL).number_of_lines(1).flex_1().text_color(move || if on() { face() } else { quiet() }).bind_opacity(&names).style_when(folded, |s| s.hidden()))
+            .justify_center()
+            .rounded(radius::MD)
+            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+            .bg(move || if on() { color::accent() } else { AdaptiveColor::TRANSPARENT })
+            .hover(|s| s.bg(color::accent).text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(dynamic(move || match glyph(i) {
+                Some(glyph) => icon().glyph(glyph).size(Size::Small).into_element(),
+                None => typeset(text(move || code(&name(i))), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).into_element(),
+            }));
+        state_transition(link)
     };
-    let group = move |g: usize| {
-        let heading = move || props.sections.with(|t| t.get(g).cloned().unwrap_or_default());
-        let rows = props.members.with(|m| m.iter().enumerate().filter(|(_, at)| **at as usize == g).map(|(i, _)| i).collect::<Vec<_>>());
+    let row = move |i: usize| nav_item().label(move || name(i)).glyph(move || glyph(i)).current(move || current.get() == i).on_press(move || go(i));
+    let group = move |narrow: bool, g: usize, place: ReadSignal<usize>| {
+        let title = move || g.checked_sub(1).and_then(|at| props.sections.with(|t| t.get(at).cloned())).unwrap_or_default();
         view()
-            .accessible(true)
             .role(AccessibilityRole::Group)
-            .label(heading)
-            .on_layout(move |b: &Bounds<Points>| {
-                heads.update(|h| {
-                    if h.len() <= g {
-                        h.resize(g + 1, 0.0);
-                    }
-                    h[g] = b.origin.y.0;
-                })
+            .label(title)
+            .gap(space::S0_5)
+            .child(dynamic(move || (!narrow && !title().is_empty()).then(|| text(title).number_of_lines(1).style_with(heading))))
+            .child(dynamic(move || (narrow && place.get() > 0).then(|| view().h(stroke::BORDER).mx(space::S1).mb(space::S1_5).bg(color::border))))
+            .child(each(move || members(g), |i: &usize| *i, move |i, _| {
+                let i = i.get_untracked();
+                if narrow { mark(i).into_element() } else { row(i).into_element() }
+            }))
+    };
+    let foot = move || {
+        dynamic(move || {
+            (!folded.get() && !props.footer.with(|f| f.is_empty())).then(|| {
+                view().px(space::S4).py(space::S3).border_t(stroke::BORDER).border_color(color::border).child(typeset(text(props.footer).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))
             })
-            .pt(space::S3)
-            .child(typeset(text(heading), text::CAPTION).px(space::S3).pb(space::S1).text_color(quiet).bind_opacity(&names).style_when(folded, |s| s.hidden()))
-            .child(view().mx(space::S3).h(stroke::BORDER).bg(quiet).style_when(move || !folded.get(), |s| s.hidden()))
-            .children(rows.into_iter().map(row))
+        })
     };
     view()
-        .accessible(true)
         .role(AccessibilityRole::Navigation)
         .label(props.label)
         .h_full()
-        .w(move || if folded.get() { size::CONTROL_LARGE + space::S8 } else { space::S16 * 4.0 })
-        .bg(move || if ink() { color::foreground() } else { color::card() })
-        .border_r(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(
-            view().flex_row().justify_end().p(space::S1).border_b(stroke::BORDER).border_color(quiet).child(
-                view().rotate(move || Radians(if folded.get() { 0.0 } else { std::f32::consts::PI })).child(
-                    icon_button()
-                        .glyph(IconGlyph::ArrowRight)
-                        .label(Prop::bind(move || props.toggle.with(|t| t.get(usize::from(folded.get())).cloned().unwrap_or_default())))
-                        .variant(IconButtonVariant::Ghost)
-                        .on_press(move || folded.update(|f| *f = !*f)),
-                ),
-            ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .relative()
-                    .pb(space::S3)
-                    .child(dynamic(move || view().children((0..props.sections.with(Vec::len)).map(group))))
-                    .child(view().absolute().top(space::S0).left(space::S0).w(stroke::BORDER).h(touch_height(size::CONTROL)).bg(color::primary).bind_transform(TransformKind::TranslateY, &y)),
-            ),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .p(space::S3)
-                .border_t(stroke::BORDER)
-                .border_color(quiet)
-                .style_when(move || props.footer.with(|f| f.is_empty()), |s| s.hidden())
-                .child(view().size(space::S2).bg(color::primary))
-                .child(typeset(text(props.footer), text::CAPTION).number_of_lines(1).text_color(quiet).bind_opacity(&names).style_when(folded, |s| s.hidden())),
-        )
+        .w(move || if folded.get() { touch_height(size::CONTROL_SMALL) + space::S2 * 2.0 } else { px(WIDTH) })
+        .flex_shrink(0.0)
+        .overflow_hidden()
+        .bg(color::background)
+        .border_color(color::border)
+        .style_with(move |s| match props.variant.get() {
+            SideBarVariant::Default => s.border_r(stroke::BORDER),
+            SideBarVariant::Floating => s.border(stroke::BORDER).rounded(radius::LG).bg(color::card).shadow(shadow::SM),
+        })
+        .child(view().flex_row().p(space::S2).child(folder(move || props.label.get(), move || !folded.get(), move || folded.update(|f| *f = !*f))))
+        .child(scroll().flex_1().child(dynamic(move || {
+            let narrow = folded.get();
+            faded_in(view()).px(space::S2).pb(space::S2).gap(space::S3).child(each(groups, |g: &usize| *g, move |g, place| group(narrow, g.get_untracked(), place)))
+        })))
+        .child(foot())
 }

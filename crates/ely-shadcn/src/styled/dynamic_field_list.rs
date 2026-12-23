@@ -1,48 +1,48 @@
-//! 0137 DynamicFieldList: numbered slots of one field each, added up to a limit, moved up and down and removed (reference image 2 channel slots, image 3 TEXTFIELD).
+//! 0137 DynamicFieldList: a list of fields to add to, reorder and remove from, up to a limit.
 
-use nsh_core::prelude::*;
+use nsh_core::{TransformKind, element::Stored, prelude::*};
 
 use crate::{
     ButtonVariant, IconButtonVariant, Size, button, icon_button,
     adaptive::touch_height,
-    motion::animate,
+    motion::{animate, spring},
     styled::{
         icon::IconGlyph,
         text::typeset,
-        text_field::{entry, field_box},
+        text_field::{caption, entry, field_box, field_height},
     },
-    tokens::{color, motion, radius, size, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
-/// The look of a [`DynamicFieldList`]; `slots` is the zero value.
+/// The look of a [`DynamicFieldList`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DynamicFieldListVariant {
-    /// Numbered slot plates in a frame.
+    /// A box for each value.
     #[default]
-    Slots,
-    /// Bare rows on the page between hairlines.
-    Rows,
+    Default,
+    /// The values in one bordered table, a rule between them.
+    Table,
 }
 
 /// The props of [`DynamicFieldList`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DynamicFieldListProps {
-    /// The title, upper case.
+    /// The label over the list; a count stands across from it while there is a limit.
     pub title: Prop<SharedString>,
-    /// A slot's label; `{n}` is its number.
+    /// What screen readers call a field; `{n}` is its place from 1.
     pub item_label: Prop<SharedString>,
-    /// The first values.
+    /// The values; the list keeps what is typed, moved and removed until the app sets others.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// The most slots.
+    /// The most values: the add button stops there. `0` sets no limit.
     #[prop(default)]
     pub max: Prop<u32>,
-    /// The add key's label.
+    /// The label of the button that adds a field; empty shows no button.
     pub add: Prop<SharedString>,
-    /// Shown once the list is full.
+    /// The line beside that button once the list is full.
     #[prop(default)]
     pub limit: Prop<SharedString>,
-    /// What screen readers hear on a slot's remove, up and down keys; `{name}` is its value.
+    /// What screen readers say for a field's remove, up and down buttons, `{name}` its value or, while it has none, its label; a button without a text is left out.
     #[prop(default)]
     pub actions: Prop<Vec<SharedString>>,
     /// The look.
@@ -53,11 +53,11 @@ pub struct DynamicFieldListProps {
 /// What a [`DynamicFieldList`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum DynamicFieldListEvent {
-    /// A value, a move or a slot changed: the values in order.
+    /// A value was typed, moved, added or removed: all of them, in order.
     Change(Vec<String>),
 }
 
-/// One slot.
+/// One field.
 #[derive(Debug, Clone, PartialEq)]
 struct Item {
     id: u32,
@@ -68,139 +68,169 @@ const REMOVE: usize = 0;
 const UP: usize = 1;
 const DOWN: usize = 2;
 
-/// A list of fields; a slot that moves flashes its vermilion plate, a new one drops in.
+/// What a list knows of its rows: whether the first ones are drawn, and the row a press just added.
+#[derive(Clone, Copy)]
+pub(crate) struct Arrivals {
+    drawn: Stored<bool>,
+    added: Stored<Option<u32>>,
+}
+
+impl Arrivals {
+    /// For a list being made.
+    pub(crate) fn new() -> Self {
+        let drawn = stored(false);
+        request_animation_frame(move |_| {
+            drawn.replace(true);
+        });
+        Self { drawn, added: stored(None) }
+    }
+
+    /// Row `id` is about to be added by a press.
+    pub(crate) fn add(&self, id: u32) {
+        self.added.replace(Some(id));
+    }
+
+    /// Whether row `id` was just added by a press, so that its field takes the focus.
+    pub(crate) fn is_added(&self, id: u32) -> bool {
+        self.added.get() == Some(id)
+    }
+
+    /// `row`, the one at `index`: it fades in when it comes after the first ones, and springs to its new place when rows move or go.
+    pub(crate) fn place(&self, row: View, index: ReadSignal<usize>) -> View {
+        let late = self.drawn.get();
+        let (shown, slide) = (animated_value(if late { 0.0 } else { 1.0 }), animated_value(0.0));
+        if late {
+            animate(&shown, 1.0, motion::BASE, motion::OUT);
+        }
+        let (place, tall) = (stored(index.get_untracked()), stored(0.0_f32));
+        effect(move || {
+            let now = index.get();
+            let before = place.replace(now);
+            if now != before && !reduce_motion() {
+                slide.set((before as f32 - now as f32) * tall.get());
+                spring(&slide, 0.0, motion::GENTLE);
+            }
+        });
+        row.on_layout(move |frame: &Bounds<Points>| {
+            tall.replace(frame.size.height.0);
+        })
+        .bind_opacity(&shown)
+        .bind_transform(TransformKind::TranslateY, &slide)
+    }
+}
+
+/// A field that loses its box inside a table until it edits, or while `wrong`.
+pub(crate) fn boxless(field: View, table: impl Fn() -> bool + 'static, wrong: impl Fn() -> bool + 'static) -> View {
+    field.style_when(move || table() && !wrong(), |s| s.border_color(AdaptiveColor::TRANSPARENT).bg(AdaptiveColor::TRANSPARENT).shadow_none())
+}
+
+/// The frame of a table of fields, or none while not a `table`.
+pub(crate) fn table_frame(rows: View, table: impl Fn() -> bool + 'static) -> View {
+    rows.style_when(table, |s| s.rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card))
+}
+
+/// Buttons after each field move it one place or remove it; a field just added takes the focus, one removed hands it on to the add button.
 #[component]
 pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldListEvent>) -> impl IntoElement {
-    let slots = move || props.variant.get() == DynamicFieldListVariant::Slots;
+    let table = move || props.variant.get() == DynamicFieldListVariant::Table;
     let seed = |items: &Vec<SharedString>| items.iter().enumerate().map(|(i, t)| Item { id: i as u32, text: t.to_string() }).collect::<Vec<_>>();
     let list = signal(props.items.with_untracked(seed));
-    let (next, moved) = (signal(list.with_untracked(Vec::len) as u32), signal(None::<u32>));
+    let next = stored(list.with_untracked(Vec::len) as u32);
+    let arrivals = Arrivals::new();
+    let values = move || list.with(|l| l.iter().map(|i| i.text.clone()).collect::<Vec<_>>());
     effect(move || {
         let fresh = props.items.with(seed);
-        next.set(fresh.len() as u32);
-        list.set(fresh);
+        // An app that hands back what was reported changes nothing.
+        if fresh.iter().map(|i| &i.text).ne(untracked(values).iter()) {
+            next.replace(fresh.len() as u32);
+            list.set(fresh);
+        }
     });
-    let full = move || list.with(Vec::len) as u32 >= props.max.get();
-    let changed = move || cx.emit(DynamicFieldListEvent::Change(list.with(|l| l.iter().map(|i| i.text.clone()).collect())));
-    let action = move |which: usize, name: String| props.actions.with(|a| a.get(which).map(|t| t.replace("{name}", &name)).unwrap_or_default());
+    let count = move || list.with(Vec::len);
+    let full = move || props.max.get() > 0 && count() as u32 >= props.max.get();
+    let changed = move || cx.emit(DynamicFieldListEvent::Change(untracked(values)));
     let shift = move |id: u32, by: isize| {
         list.update(|l| {
             if let Some(at) = l.iter().position(|i| i.id == id) {
-                let to = at as isize + by;
-                if (0..l.len() as isize).contains(&to) {
-                    l.swap(at, to as usize);
-                }
+                let to = at.saturating_add_signed(by).min(l.len() - 1);
+                l.swap(at, to);
             }
         });
-        moved.set(Some(id));
         changed();
     };
-    let slot = move |item: ReadSignal<Item>, index: ReadSignal<usize>| {
+    let size = Prop::from(Size::Default);
+    let acts = move |which: usize| props.actions.with(|a| a.get(which).is_some_and(|t| !t.is_empty()));
+    let adder = element_ref();
+    let row = move |item: ReadSignal<Item>, index: ReadSignal<usize>| {
         let id = item.get_untracked().id;
-        let name = move || item.get().text;
-        let (enter, flash) = (animated_value(0.0), animated_value(0.0));
-        animate(&enter, 1.0, motion::BASE, motion::OUT);
-        effect(move || {
-            if moved.get() == Some(id) && !reduce_motion() {
-                flash.keyframes([Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::EMPHASIS).easing(motion::OUT));
-            }
-        });
-        let label = move || props.item_label.with(|l| l.replace("{n}", &(index.get() + 1).to_string()));
-        let field = nsh_base::input().value(name).label(label).on_change(move |t: &str| {
-            let typed = t.to_string();
-            list.update(|l| l.iter_mut().filter(|i| i.id == id).for_each(|i| i.text = typed.clone()));
-            changed();
-        });
-        let count = move || list.with(Vec::len);
-        view()
-            .flex_row()
-            .items_center()
-            .gap(space::S2)
-            .py(space::S1)
-            .border_t(move || if slots() { space::S0 } else { stroke::BORDER })
-            .border_color(color::border)
-            .bind_opacity(&enter)
-            .child(
-                view()
-                    .relative()
-                    .w(space::S12)
-                    .h(touch_height(size::CONTROL_SMALL))
-                    .justify_center()
-                    .items_center()
-                    .rounded(radius::SM)
-                    .bg(move || if slots() { color::card() } else { AdaptiveColor::TRANSPARENT })
-                    .child(view().absolute().inset(space::S0).rounded(radius::SM).bg(color::primary).bind_opacity(&flash))
-                    .child(typeset(text(move || format!("{:02}", index.get() + 1)), text::LABEL).text_color(move || if slots() { color::card_foreground() } else { color::muted_foreground() })),
-            )
-            .child(field_box(view(), Prop::from(Size::Small), Prop::from(false), Prop::from(false)).flex_grow(1.0).h(touch_height(size::CONTROL_SMALL)).child(entry(field, Prop::from(Size::Small), Prop::from(false))))
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::ChevronUp)
-                    .label(Prop::bind(move || SharedString::from(action(UP, name()))))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Small)
-                    .disabled(Prop::bind(move || index.get() == 0))
-                    .on_press(move || shift(id, -1)),
-            )
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::ChevronDown)
-                    .label(Prop::bind(move || SharedString::from(action(DOWN, name()))))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Small)
-                    .disabled(Prop::bind(move || index.get() + 1 >= count()))
-                    .on_press(move || shift(id, 1)),
-            )
-            .child(
-                icon_button()
-                    .glyph(IconGlyph::Close)
-                    .label(Prop::bind(move || SharedString::from(action(REMOVE, name()))))
-                    .variant(IconButtonVariant::Ghost)
-                    .size(Size::Small)
-                    .on_press(move || {
+        let place = move || props.item_label.with(|l| l.replace("{n}", &(index.get() + 1).to_string()));
+        let named = move || Some(item.get().text).filter(|t| !t.is_empty()).unwrap_or_else(place);
+        let action = move |which: usize| Prop::bind(move || SharedString::from(props.actions.with(|a| a.get(which).map(|t| t.replace("{name}", &named())).unwrap_or_default())));
+        let field = nsh_base::input()
+            .value(move || item.get().text)
+            .label(place)
+            .auto_capitalize(AutoCapitalize::None)
+            .auto_correct(false)
+            .auto_focus(arrivals.is_added(id))
+            .on_change(move |t: &str| {
+                list.update(|l| l.iter_mut().filter(|i| i.id == id).for_each(|i| i.text = t.to_string()));
+                changed();
+            });
+        let field = field_box(view(), size, Prop::from(false), Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(field, size, Prop::from(false)));
+        let press = move |glyph: IconGlyph, which: usize| icon_button().glyph(glyph).label(action(which)).variant(IconButtonVariant::Ghost).size(Size::Small);
+        // On touch screens the buttons stand 12 pt apart, so that their targets meet without crossing.
+        let buttons = move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap(if is_desktop() { space::S0_5 } else { space::S3 })
+                .child(when(move || acts(UP), move || press(IconGlyph::ChevronUp, UP).disabled(Prop::bind(move || index.get() == 0)).on_press(move || shift(id, -1))))
+                .child(when(move || acts(DOWN), move || press(IconGlyph::ChevronDown, DOWN).disabled(Prop::bind(move || index.get() + 1 >= count())).on_press(move || shift(id, 1))))
+                .child(when(move || acts(REMOVE), move || {
+                    press(IconGlyph::Close, REMOVE).on_press(move || {
                         list.update(|l| l.retain(|i| i.id != id));
                         changed();
-                    }),
-            )
+                        adder.focus();
+                    })
+                }))
+        };
+        let row = view()
+            .flex_row()
+            .items_center()
+            .gap(if is_desktop() { space::S1 } else { space::S3 })
+            .py(move || if table() { space::S0 } else { space::S1 })
+            .style_when(move || table() && index.get() > 0, |s| s.border_t(stroke::BORDER).border_color(color::border))
+            .style_when(table, |s| s.pr(space::S1))
+            .child(boxless(field, table, || false).flex_1().min_w(space::S0))
+            .child(when(move || [UP, DOWN, REMOVE].into_iter().any(acts), buttons));
+        arrivals.place(row, index)
     };
+    let tally = when(move || props.max.get() > 0, move || {
+        typeset(text(move || format!("{}/{}", count(), props.max.get())), text::BODY).tabular_nums().text_color(color::muted_foreground)
+    });
+    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
+        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(full)).on_press(move || {
+            let id = next.get();
+            next.replace(id + 1);
+            arrivals.add(id);
+            list.update(|l| l.push(Item { id, text: String::new() }));
+            changed();
+        })
+    });
     view()
-        .accessible(true)
         .role(AccessibilityRole::Group)
         .label(props.title)
         .w_full()
         .gap(space::S2)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(typeset(text(props.title).number_of_lines(1), text::LABEL))
-                .child(typeset(text(move || format!("{:02}/{:02}", list.with(Vec::len), props.max.get())), text::CAPTION).text_color(move || if full() { color::primary() } else { color::muted_foreground() })),
-        )
-        .child(
-            view()
-                .role(AccessibilityRole::List)
-                .gap(move || if slots() { space::S1 } else { space::S0 })
-                .p(move || if slots() { space::S2 } else { space::S0 })
-                .rounded(radius::MD)
-                .border(move || if slots() { stroke::BORDER } else { space::S0 })
-                .border_color(color::foreground)
-                .child(each(list, |i: &Item| i.id, slot)),
-        )
+        .child(view().flex_row().justify_between().gap(space::S4).child(caption(text(props.title)).flex_shrink(1.0)).child(tally))
+        .child(table_frame(view().role(AccessibilityRole::List), table).child(each(list, |i: &Item| i.id, row)))
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .items_center()
                 .gap(space::S3)
-                .child(
-                    button().label(props.add).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(full)).on_press(move || {
-                        let id = next.get_untracked();
-                        next.set(id + 1);
-                        list.update(|l| l.push(Item { id, text: String::new() }));
-                        changed();
-                    }),
-                )
-                .child(dynamic(move || full().then(|| typeset(text(props.limit), text::BODY).text_color(color::muted_foreground)))),
+                .child(add)
+                .child(when(full, move || typeset(text(props.limit), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))),
         )
 }

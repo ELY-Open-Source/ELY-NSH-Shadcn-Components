@@ -1,9 +1,16 @@
 //! 0089 AvatarGroup: past the most it counts the rest; screen readers hear the shown names and the count; where the space is narrow fewer show; a press reports.
 
-use ely_nsh_shadcn::avatar_group;
-use nsh_core::prelude::*;
+use std::collections::HashMap;
 
-use crate::start;
+use ely_nsh_shadcn::{Size, avatar_group};
+use nsh_core::{
+    MountItem, NodeId,
+    animation::{AnimationOp, AnimationProp, Driver, MathOp, Operand, Output},
+    prelude::*,
+};
+use nsh_testing::Headless;
+
+use crate::{Seen, start};
 
 fn names() -> Vec<SharedString> {
     vec!["ada lin".into(), "bo chen".into(), "cy dee".into(), "di eve".into()]
@@ -61,4 +68,78 @@ fn a_tight_group_follows_a_shorter_list() {
     assert!(app.settle(), "the app never settled");
     assert_eq!(app.screen().texts(), ["AL"]);
     assert!(app.screen().matches("label:tight: ada lin").unwrap());
+}
+
+#[component]
+fn Exact() -> impl IntoElement {
+    let people = signal(names());
+    let leave = move || people.update(|p| drop(p.pop()));
+    view().child(view().w(px(88.0)).child(avatar_group().names(people).label("exact").overflow("+{n}").more("{n} more").on_press(leave)))
+}
+
+#[test]
+fn a_shorter_list_that_fits_shows_whole() {
+    let (mut app, _) = start::<Exact>();
+    assert_eq!(app.screen().texts(), ["AL", "BC", "+2"]);
+    app.press("role:button").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert_eq!(app.screen().texts(), ["AL", "BC", "CD"], "three avatars are 88 pt wide");
+}
+
+/// Where the value of animation node `node` comes to rest, as the operations sent say.
+fn rest(ops: &[AnimationOp], node: NodeId) -> f32 {
+    let of = |operand: &Operand| match operand {
+        Operand::Node(node) => rest(ops, *node),
+        Operand::Const(value) => *value,
+    };
+    ops.iter().rev().find_map(|op| match op {
+        AnimationOp::CreateValue { node: n, value } | AnimationOp::Set { node: n, value } if *n == node => Some(*value),
+        AnimationOp::Start { node: n, driver: Driver::Spring { to, .. } | Driver::Timing { to, .. }, .. } if *n == node => Some(*to),
+        AnimationOp::CreateInterpolate { node: n, input, input_range, output: Output::Numbers(out), .. } if *n == node => {
+            let share = (rest(ops, *input) - input_range[0]) / (input_range[1] - input_range[0]);
+            Some(out[0] + share * (out[1] - out[0]))
+        }
+        AnimationOp::CreateMath { node: n, op: MathOp::Mul, a, b } if *n == node => Some(of(a) * of(b)),
+        _ => None,
+    }).unwrap_or_default()
+}
+
+/// The left and right edges the texts on screen come to rest at, their views' bound moves along x applied.
+fn drawn(app: &Headless, seen: &Seen) -> HashMap<String, (f32, f32)> {
+    let items = seen.lock().unwrap();
+    let ops: Vec<AnimationOp> = items.iter().filter_map(|i| if let MountItem::Animation(op) = i { Some(op.clone()) } else { None }).collect();
+    let nodes = app.screen().layout_nodes();
+    let moved = |id: NodeId| items.iter().rev().find_map(|i| match i {
+        MountItem::AnimationBindings { id: of, bindings } if *of == id => bindings.iter().find_map(|(prop, node)| matches!(prop, AnimationProp::Transform(_)).then(|| rest(&ops, *node))),
+        _ => None,
+    }).unwrap_or_default();
+    nodes.iter().filter_map(|n| {
+        let (mut by, mut up) = (moved(n.id), nodes.iter().find(|p| p.id == n.parent));
+        while let Some(view) = up {
+            by += moved(view.id);
+            up = nodes.iter().find(|p| p.id == view.parent);
+        }
+        let (left, width) = (n.bounds.origin.x.0 + by, n.bounds.size.width.0);
+        Some((n.text.as_ref()?.text.text.clone(), (left, left + width)))
+    }).collect()
+}
+
+#[component]
+fn Crowd() -> impl IntoElement {
+    let group = |label: &'static str, names: &str| avatar_group().names(names.chars().map(|c| SharedString::from(format!("{c} {c}"))).collect::<Vec<_>>()).label(label).max(7).size(Size::Large);
+    view().child(group("left", "abcdefg")).child(view().flex_row().justify_end().child(group("right", "hijklmn")))
+}
+
+#[test]
+fn a_group_that_spreads_stays_on_screen() {
+    let (mut app, seen) = start::<Crowd>();
+    app.set_viewport(nsh_core::Size::new(px(320.0), px(568.0))).unwrap();
+    for (side, first, last) in [("left", "AA", "GG"), ("right", "HH", "NN")] {
+        app.press(&format!("label:/^{side}/")).unwrap();
+        assert!(app.settle(), "the app never settled");
+        let drawn = drawn(&app, &seen);
+        let (first, last) = (drawn[first], drawn[last]);
+        assert!(first.0 >= 0.0 && last.1 <= 320.0, "{side}: {first:?} to {last:?}");
+        assert!(last.0 - first.0 > 6.0 * 42.0, "{side}: it spreads into the room there is, {first:?} to {last:?}");
+    }
 }

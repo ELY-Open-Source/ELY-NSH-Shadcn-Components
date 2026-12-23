@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{DropzoneVariant, dropzone};
 use nsh_core::{platform::Os, prelude::*};
 
-use crate::start;
+use crate::{file_list::nameless, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -38,4 +38,16 @@ fn drops_split_by_extension() {
 fn its_parts_are_reached_one_by_one() {
     let (app, _) = start::<Probe>();
     assert!(app.screen().matches("role:group[zone] >> role:button[browse]").unwrap());
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(dropzone().label("zone"))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:button"), Ok(0));
 }

@@ -1,11 +1,17 @@
-import { setColorScheme, signal, Storage, UrlScheme, type JSX } from "nsh";
+import { host, setColorScheme, signal, Storage, UrlScheme, type JSX } from "nsh";
 import { Themes } from "ely/shadcn";
 import { pages, type Page } from "./pages";
 
 export type Scheme = "light" | "dark";
 
-/** What the address or an embedding page asks for: a component alone (`bare`), which, in which theme and on which side. */
-export type Stage = { bare?: boolean; page?: string; theme?: string; scheme?: Scheme };
+/** What the page's address (`href`) or an embedding page asks for: a component alone (`bare`), on no ground of its own (`clear`), only the first part of its demo (`specimen`), which, in which theme and on which side. */
+export type Stage = { href?: string; bare?: boolean; clear?: boolean; specimen?: boolean; page?: string; theme?: string; scheme?: Scheme };
+
+/** What the website shows that is not a component of its own, by name. */
+const stages: Record<string, Page["load"]> = {
+  light: () => import("./stages/light"),
+  card: () => import("./stages/card"),
+};
 
 export const themes = Themes.list();
 const THEME = "theme";
@@ -15,28 +21,35 @@ const SCHEME = "scheme";
 export const page = signal<Page>(pages[0]);
 /** Its demo, once loaded. */
 export const demo = signal<{ Demo: () => JSX.Element } | null>(null);
+/** Whether a demo shows its first part only, without its title. */
+export const specimen = signal(false);
 /** The id of the theme worn. */
 export const theme = signal(themes[0].id);
 
 const known = (id: string | null) => themes.find((entry) => entry.id === id)?.id;
 const side = (scheme: string | null): Scheme | undefined => (scheme === "light" || scheme === "dark" ? scheme : undefined);
 
-/** What the address asks for: `?bare&theme=blue&scheme=dark#0113`. */
-export function address(): Stage {
-  const url = UrlScheme.url();
-  if (url === null) return {};
-  const { hash, searchParams } = new URL(url);
-  return { bare: searchParams.has("bare"), page: hash.slice(1), theme: known(searchParams.get("theme")), scheme: side(searchParams.get("scheme")) };
+/** What the address asks for: `?bare&clear&theme=blue&scheme=dark#0113`. */
+export function address(href = UrlScheme.url()): Stage {
+  if (href === null) return {};
+  const { hash, searchParams } = new URL(href);
+  return { bare: searchParams.has("bare"), clear: searchParams.has("clear"), specimen: searchParams.has("specimen"), page: hash.slice(1), theme: known(searchParams.get("theme")), scheme: side(searchParams.get("scheme")) };
 }
 
-/** Shows component `number`, the first one when there is none of that number. */
-export function show(number?: string) {
+let shown: Page["load"] | null = null;
+
+/** Shows component `number` or the stage of that name, the first component when there is neither, and tells the page around once it does. */
+export function show(number = "") {
   const next = pages.find((entry) => entry.number === number) ?? pages[0];
-  if (demo() && next === page()) return;
+  const load = stages[number] ?? next.load;
+  if (load === shown) return;
+  shown = load;
   page.set(next);
   demo.set(null);
-  next.load().then((loaded) => {
-    if (page() === next) demo.set(loaded);
+  load().then((loaded) => {
+    if (shown !== load) return;
+    demo.set(loaded);
+    if (host.available()) host.post("report", { shown: number });
   });
 }
 

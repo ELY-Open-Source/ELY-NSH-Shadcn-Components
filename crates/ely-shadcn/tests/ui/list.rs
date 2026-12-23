@@ -1,4 +1,4 @@
-//! 0146 List: 100 000 items, created only near the screen; a press reports; no items shows the empty text.
+//! 0146 List: 100 000 items, created only near the screen; a press reports and chooses; no items shows the empty text.
 
 use ely_nsh_shadcn::{ListVariant, list};
 use nsh_core::prelude::*;
@@ -35,4 +35,24 @@ fn only_items_near_the_screen_exist() {
     app.press("label:preset 2").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(2)"), "{:?}", app.screen().texts());
+    assert!(app.screen().selected("label:preset 2").unwrap() && !app.screen().selected("label:preset 1").unwrap());
+}
+
+#[component]
+fn Described() -> impl IntoElement {
+    let short = signal(false);
+    let items = move || if short.get() { vec!["one".into()] } else { vec![SharedString::from("one"), "two".into(), "three".into()] };
+    view()
+        .child(ely_nsh_shadcn::button().label("shorten").on_press(move || short.set(true)))
+        .child(list().label("rows").items(items).descriptions(vec!["first line".into(), "second line".into()]))
+}
+
+#[test]
+fn rows_without_a_line_stand_alone_and_rows_that_go_take_the_choice_with_them() {
+    let (mut app, _) = start::<Described>();
+    assert!(app.shows("first line") && app.shows("second line") && app.shows("three"), "{:?}", app.screen().texts());
+    app.press("label:three").unwrap();
+    app.press("shorten").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("one") && !app.shows("two") && !app.screen().selected("label:one").unwrap(), "{:?}", app.screen().texts());
 }

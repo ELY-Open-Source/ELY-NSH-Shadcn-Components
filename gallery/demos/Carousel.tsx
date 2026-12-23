@@ -1,27 +1,30 @@
 import { signal, View } from "nsh";
 import { Carousel } from "ely/shadcn";
-import take1 from "../assets/take1.png?url";
-import take2 from "../assets/take2.png?url";
-import take3 from "../assets/take3.png?url";
-import take4 from "../assets/take4.png?url";
-import panel from "../assets/panel.png?url";
+import blog from "../assets/site-blog.webp?url";
+import dashboard from "../assets/site-dashboard.webp?url";
+import docs from "../assets/site-docs.webp?url";
+import launch from "../assets/site-launch.webp?url";
+import store from "../assets/site-store.webp?url";
 import { copy } from "../copy/playback";
 import { Section } from "../section";
 
-const c = copy.carousel;
-const IMAGES = [panel, take1, take2, take3, take4];
-const CAPTIONS = c.captions.split(" | ");
-const LABELS = [c.prev_a11y, c.next_a11y, c.position_a11y];
+const IMAGES = [store, docs, dashboard, blog, launch];
+const CAPTIONS = copy.carousel.captions.split(" | ");
+const LABELS = [copy.carousel.prev_a11y, copy.carousel.next_a11y, copy.carousel.position_a11y];
 
-/** 0235 Carousel: swipe or use the keys; the caption tag slides in when a slide lands. */
+/** 0235 Carousel: website templates one at a time, and with the next one in sight. */
 export function Demo() {
   const at = signal(0);
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <Carousel label={c.label} images={IMAGES} captions={CAPTIONS} value={at()} labels={LABELS} onChange={({ index }) => at.set(index)} />
-          <Carousel label={c.label} images={IMAGES} captions={CAPTIONS} labels={LABELS} variant="peek" />
+        <View class="w-full max-w-md">
+          <Carousel label={copy.carousel.label} images={IMAGES} captions={CAPTIONS} value={at()} labels={LABELS} onChange={({ index }) => at.set(index)} />
+        </View>
+      </Section>
+      <Section title={copy.carousel.peek}>
+        <View class="w-full max-w-xl">
+          <Carousel label={copy.carousel.label} images={IMAGES} captions={CAPTIONS} labels={LABELS} variant="peek" />
         </View>
       </Section>
     </View>

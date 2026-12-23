@@ -1,23 +1,28 @@
-//! 0330 ParameterReadout: the active parameter of a synth voice in a readout window; a new parameter slides its name in from the side it came from, the value bar glides, and an EDITED lamp lights while the value differs from the stored one (reference image 4 LCD window, image 2 lamps).
+//! 0330 ParameterReadout: one parameter of many by name and value, its saved value marked on the bar and a badge while the two differ.
 
-use nsh_core::{TransformKind, keymap::When, prelude::*};
+use nsh_core::{TransformKind, element::linked_signal, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::text::typeset,
-    tokens::{color, motion, radius, space, stroke, text},
+    adaptive::touch_min,
+    motion::{animate, spring, state_transition},
+    styled::{
+        icon::{IconGlyph, icon},
+        look::ringed,
+        segment_display::{screen, tones},
+        text::typeset,
+    },
+    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
-/// The look of a [`ParameterReadout`]; `ink` is the zero value.
+/// The look of a [`ParameterReadout`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ParameterReadoutVariant {
-    /// Accent type in an ink window.
+    /// A card.
     #[default]
-    Ink,
-    /// Ink type on a bone window.
-    Paper,
+    Default,
+    /// A face in the primary color.
+    Filled,
 }
 
 /// The props of [`ParameterReadout`].
@@ -25,25 +30,25 @@ pub enum ParameterReadoutVariant {
 pub struct ParameterReadoutProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The parameter names.
+    /// The parameters' names, in order.
     #[prop(default)]
     pub names: Prop<Vec<SharedString>>,
-    /// Each parameter's value, 0 to 1.
+    /// Each parameter's value, 0 to 1; a missing one is 0.
     #[prop(default)]
     pub values: Prop<Vec<f32>>,
-    /// Each parameter's stored value, 0 to 1.
+    /// Each parameter's saved value, 0 to 1; a missing one is 0.
     #[prop(default)]
     pub stored: Prop<Vec<f32>>,
-    /// The active parameter.
+    /// The index of the parameter shown; the display keeps what was pressed until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The readout with `{name}` and `{value}`, and the edited lamp's caption.
+    /// The reading: `{name}` is the parameter, `{value}` its value in percent. Then the word while it differs from the saved one, which is a mark alone in the small size.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<ParameterReadoutVariant>,
-    /// The window width: 160, 224 or 320 pt.
+    /// The width: 160, 240 or 320 pt, less where there is no room.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -51,28 +56,54 @@ pub struct ParameterReadoutProps {
 /// What a [`ParameterReadout`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum ParameterReadoutEvent {
-    /// Another parameter became active.
+    /// A press or an arrow key went on to another parameter: its index.
     #[args(index)]
     Select(u32),
 }
 
-/// A parameter readout: a press or the right arrow steps forward, the left arrow steps back.
+/// How far a new parameter slides in from the side it came from.
+const SLIDE: f32 = space::S3.0;
+
+/// The height of the bar, and of the mark of the saved value on it.
+const BAR: Points = space::S1;
+const SAVED: Points = space::S2_5;
+
+/// The width at `size`.
+fn width(size: Size) -> Points {
+    match size {
+        Size::Small => space::S16 * 2.5,
+        Size::Default => space::S16 * 3.75,
+        Size::Large => space::S16 * 5.0,
+    }
+}
+
+/// `share` as the whole percent shown.
+fn percent(share: f32) -> i32 {
+    (share * 100.0).round() as i32
+}
+
+/// A press or Right shows the next parameter, Left the one before.
 #[component]
 pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadoutEvent>) -> impl IntoElement {
-    let wide = move || match props.size.get() {
-        Size::Small => space::S16.0 * 2.5,
-        Size::Default => space::S16.0 * 3.5,
-        Size::Large => space::S16.0 * 5.0,
-    };
-    let paper = move || props.variant.get() == ParameterReadoutVariant::Paper;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let (active, from) = (signal(props.value.get_untracked()), signal(0.0f32));
-    effect(move || active.set(props.value.get()));
-    let count = move || props.names.with(Vec::len).max(1) as i32;
-    let step = move |by: i32| {
-        let to = (active.get_untracked() as i32 + by).rem_euclid(count()) as u32;
-        from.set(by.signum() as f32);
-        active.set(to);
+    let count = move || props.names.with(Vec::len);
+    let chosen = linked_signal(move || props.value.get());
+    let at = computed(move || chosen.get().min(count().saturating_sub(1) as u32) as usize);
+    let of = move |list: Prop<Vec<f32>>| list.with(|l| l.get(at.get()).copied().unwrap_or_default().max(0.0).min(1.0));
+    let (amount, saved) = (move || of(props.values), move || of(props.stored));
+    let edited = computed(move || percent(amount()) != percent(saved()));
+    let reading = move || SharedString::from(word(0).replace("{name}", &props.names.with(|n| n.get(at.get()).cloned().unwrap_or_default())).replace("{value}", &percent(amount()).to_string()));
+    let slide = animated_value(0.0);
+    let step = move |by: i64| {
+        if count() < 2 {
+            return;
+        }
+        let to = (at.get() as i64 + by).rem_euclid(count() as i64) as u32;
+        if !reduce_motion() {
+            slide.set(by as f32);
+            animate(&slide, 0.0, motion::BASE, motion::OUT);
+        }
+        chosen.set(to);
         cx.emit(ParameterReadoutEvent::Select(to));
     };
     let focused = signal(false);
@@ -81,93 +112,72 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("right", keys.clone(), move |_| step(1));
-        on_key_with("left", keys.clone(), move |_| step(-1));
+        on_key_with("right", keys, move |_| step(1));
+        on_key_with("left", keys, move |_| step(-1));
     });
-    let at = move |list: &Vec<f32>| list.get(active.get() as usize).copied().unwrap_or_default().clamp(0.0, 1.0);
-    let amount = move || props.values.with(at);
-    let kept = move || props.stored.with(at);
-    let edited = move || (amount() - kept()).abs() > 0.005;
-    let name = move || props.names.with(|n| n.get(active.get() as usize).cloned().unwrap_or_default());
-    let readout = move || word(0).replace("{name}", &name()).replace("{value}", &format!("{:.0}", amount() * 100.0));
-    let (slide, level) = (animated_value(0.0), animated_value(untracked(amount)));
-    effect(move || {
-        active.get();
-        let side = from.get_untracked();
-        if side == 0.0 || reduce_motion() {
-            return;
-        }
-        slide.set(side);
-        animate(&slide, 0.0, motion::BASE, motion::OUT);
+    let filled = move || props.variant.get() == ParameterReadoutVariant::Filled;
+    let (level, mark) = (animated_value(untracked(amount)), animated_value(untracked(saved)));
+    effect(move || spring(&level, amount(), motion::SNAP));
+    effect(move || spring(&mark, saved(), motion::SNAP));
+    let long = signal(0.0_f32);
+    let bar = dynamic(move || {
+        let long = long.get();
+        let fill = view().size_full().rounded(radius::FULL).bg(move || tones(filled()).0).bind_transform(TransformKind::TranslateX, &level.interpolate(&[0.0, 1.0], &[-long, 0.0]));
+        let ground = view().h(BAR).rounded(radius::FULL).overflow_hidden().bg(move || if filled() { color::primary_foreground().opacity(opacity::ERROR_RING) } else { color::muted() }).child(fill);
+        let notch = view()
+            .absolute()
+            .top(space::S0)
+            .left(space::S0)
+            .w(stroke::LINE)
+            .h(SAVED)
+            .rounded(radius::FULL)
+            .bg(move || if filled() { color::primary_foreground() } else { color::muted_foreground() })
+            .bind_transform(TransformKind::TranslateX, &mark.interpolate(&[0.0, 1.0], &[0.0, (long - stroke::LINE.0).max(0.0)]));
+        view().h(SAVED).justify_center().child(ground).child(notch)
     });
-    effect(move || animate(&level, amount(), motion::SLOW, motion::OUT));
-    let ink = move || if paper() { color::foreground() } else { color::primary() };
-    let rail = move || wide() - space::S3.0 * 2.0;
-    let ruler = canvas(move || {
-        let w = rail();
-        let mut p = Painter::new().fill_color(nsh_core::prelude::color(if paper() { color::muted_foreground() } else { color::border() }));
-        for k in 0..=10 {
-            let tall = if k % 5 == 0 { space::S2.0 } else { space::S1.0 };
-            p = p.fill_rect((w - stroke::BORDER.0) * k as f32 / 10.0, space::S2.0 - tall, stroke::BORDER.0, tall);
-        }
-        let x = (w - space::S2.0) * kept() + space::S1.0;
-        p.stroke_color(nsh_core::prelude::color(color::destructive()))
-            .line_width(stroke::BORDER.0)
-            .begin_path()
-            .move_to(0.0, space::S2.0)
-            .line_to(w, space::S2.0)
-            .stroke()
-            .fill_color(nsh_core::prelude::color(color::destructive()))
-            .begin_path()
-            .move_to(x - space::S1.0, space::S2.0)
-            .line_to(x, 0.0)
-            .line_to(x + space::S1.0, space::S2.0)
-            .close_path()
-            .fill()
-    })
-    .w(move || px(rail()))
-    .h(space::S2);
-    state_transition(view())
+    let small = move || props.size.get() == Size::Small;
+    let caption = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
+    let flag = dynamic(move || {
+        edited.get().then(|| {
+            let flag = view().flex_row().items_center().gap(space::S1).child(icon().glyph(IconGlyph::Edit).size(Size::Small));
+            if small() { flag } else { flag.child(typeset(text(move || word(1)).number_of_lines(1), caption)) }
+        })
+    });
+    let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
+    let head = view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(space::S2)
+        .min_h(text::TITLE.line_height)
+        .child(
+            typeset(text(reading).number_of_lines(1), text::LABEL)
+                .tabular_nums()
+                .flex_shrink(1.0)
+                .bind_translate_x(&slide.mul(SLIDE))
+                .bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0])),
+        )
+        .child(view().text_color(quiet).child(flag));
+    let readout = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{} {}{}", props.label.get(), readout(), if edited() { format!(" {}", word(1)) } else { String::new() })))
+        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), reading(), if edited.get() { word(1) } else { SharedString::default() }).trim().to_string()))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || step(1))
-        .self_start()
-        .w(move || px(wide()))
-        .min_h(touch_height(px(0.0)))
-        .p(space::S3)
-        .gap(space::S2)
-        .rounded(radius::MD)
-        .border(stroke::BORDER)
-        .border_color(move || if paper() { color::foreground() } else { color::card() })
-        .bg(move || if paper() { color::card() } else { color::card() })
+        .cursor(Cursor::Pointer)
+        .w(move || width(props.size.get()))
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .min_h(touch_min())
+        .gap(space::S1_5)
+        .px(space::S4)
+        .py(space::S3)
         .overflow_hidden()
-        .focus_visible(|s| s.border_color(color::ring))
-        .child(
-            view()
-                .flex_row()
-                .justify_between()
-                .items_center()
-                .child(typeset(text(readout), text::STAT).number_of_lines(1).text_color(ink).bind_transform(TransformKind::TranslateX, &slide.interpolate(&[-1.0, 1.0], &[-space::S8.0, space::S8.0])).bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0])))
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(space::S1)
-                        .child(view().size(space::S2).rounded(radius::FULL).bg(move || if edited() { color::destructive() } else { color::muted() }))
-                        .child(typeset(text(move || word(1)), text::CAPTION).text_color(move || if edited() { color::destructive() } else if paper() { color::muted_foreground() } else { color::card_foreground() })),
-                ),
-        )
-        .child(
-            view()
-                .relative()
-                .w(move || px(rail()))
-                .h(space::S2)
-                .overflow_hidden()
-                .bg(move || if paper() { color::muted() } else { color::border() })
-                .child(view().absolute().inset(space::S0).bg(ink).bind_transform(TransformKind::TranslateX, &level.interpolate(&[0.0, 1.0], &[-rail(), 0.0]))),
-        )
-        .child(ruler)
+        .hover(move |s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
+        .focus_visible(ringed)
+        .child(head)
+        .child(view().on_layout(move |b: &Bounds<Points>| long.set(b.size.width.0)).child(bar));
+    // Hugs the display in a column without leaving the middle of a row.
+    view().items_start().flex_shrink(1.0).min_h(auto()).child(readout)
 }

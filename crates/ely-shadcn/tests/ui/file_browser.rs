@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileBrowserVariant, file_browser};
 use nsh_core::{Size, prelude::*};
 
-use crate::{start, start_desktop};
+use crate::{file_list::nameless, start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -43,8 +43,7 @@ fn entries_open_and_the_path_climbs() {
 #[test]
 fn a_level_of_the_path_reports_and_the_last_does_not() {
     let (mut app, _) = start::<Probe>();
-    app.press("role:link[sub]").unwrap();
-    assert!(app.shows("said:"), "{:?}", app.screen().texts());
+    assert!(!app.screen().enabled("role:link[sub]").unwrap(), "the folder shown is no way to itself");
     app.press("role:link[root] >> nth=0").unwrap();
     assert!(app.shows("said:go 1"), "{:?}", app.screen().texts());
     assert!(!app.screen().enabled("label:up >> nth=1").unwrap(), "there is nothing above the top");
@@ -73,4 +72,32 @@ fn missing_cells_stay_empty() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("b.txt") && app.shows("c.txt") && app.shows("when"), "{:?}", app.screen().texts());
     assert!(!app.shows("0 B"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Tiles() -> impl IntoElement {
+    let browser = move || file_browser().path(names("root")).folders(names("a,b,c")).rows(vec![names("d.txt,inf"), names("e.txt"), vec![]]).labels(labels());
+    view().child(browser().label("tiles").variant(FileBrowserVariant::Grid)).child(browser().label("rows"))
+}
+
+#[test]
+fn tiles_are_the_cells_of_a_grid_and_rows_a_list() {
+    let (app, _) = start::<Tiles>();
+    assert!(app.screen().matches("role:grid[tiles] >> role:row >> role:cell >> role:button[a]").unwrap());
+    assert_eq!((app.screen().count("role:row"), app.screen().count("role:cell")), (Ok(3), Ok(5)), "five entries, two to a row on a phone");
+    assert!(app.screen().matches("role:list[rows] >> role:button[a]").unwrap());
+    assert_eq!(app.screen().count("role:grid"), Ok(1));
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    let browser = move || file_browser().path(names("root,sub")).folders(names("a")).rows(vec![names("b.txt,2048"), vec![]]);
+    view().child(browser().label("rows")).child(browser().label("tiles").variant(FileBrowserVariant::Grid))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:radio"), Ok(0), "views without names cannot be told apart");
 }

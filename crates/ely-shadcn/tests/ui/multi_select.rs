@@ -1,10 +1,10 @@
-//! 0030 MultiSelect: rows toggle into chips; a chip's key takes it out.
+//! 0030 MultiSelect: rows toggle into chips while the list stays open; a chip's button takes it out, the clear button all; the keys do as much on the desktop.
 
 use ely_nsh_shadcn::multi_select;
 use ely_nsh_shadcn::SelectItem;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -13,30 +13,72 @@ fn Probe() -> impl IntoElement {
         .child(
             multi_select()
                 .label("channels")
-                .items(vec![SelectItem::new("a", "alpha"), SelectItem::new("b", "beta")])
-                .remove("remove {item}")
-                .clear("clear channels")
+                .items(vec![SelectItem::new("a", "alpha"), SelectItem::new("b", "beta"), SelectItem::new("c", "gamma")])
+                .placeholder("add some")
+                .words(["remove {item}", "clear channels", "find", "no channel"].map(SharedString::from).to_vec())
                 .on_change(move |v: &Vec<String>| value.set(v.join(","))),
         )
         .child(text(move || format!("value:{}", value.get())))
 }
 
 #[test]
-fn rows_toggle_chips_and_a_chip_key_removes() {
+fn rows_toggle_chips_and_a_chip_button_removes() {
     let (mut app, _) = start::<Probe>();
-    app.type_text("label:channels", "a").unwrap();
+    assert_eq!(app.screen().count("label:clear channels").unwrap(), 0, "an empty box has a clear button");
+    app.press("label:channels").unwrap();
     assert!(app.settle(), "the app never settled");
-    app.press("label:alpha").unwrap();
+    app.type_text("label:find", "a").unwrap();
     assert!(app.settle());
     app.press("label:beta").unwrap();
     assert!(app.settle());
-    assert!(app.shows("value:a,b"), "{:?}", app.screen().texts());
+    app.press("label:alpha").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:b,a"), "the values come in the order chosen: {:?}", app.screen().texts());
     app.press_key("escape").unwrap();
     assert!(app.settle());
+    assert_eq!(app.screen().count("label:find").unwrap(), 0, "Escape leaves the list open");
     app.press("label:remove alpha").unwrap();
     assert!(app.settle());
     assert!(app.shows("value:b"), "{:?}", app.screen().texts());
     app.press("label:clear channels").unwrap();
     assert!(app.settle());
+    assert!(app.shows("value:") && app.shows("add some"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn a_row_pressed_again_is_taken_out() {
+    let mut app = start_desktop::<Probe>();
+    app.press("label:channels").unwrap();
+    assert!(app.settle());
+    app.press_key("down").unwrap();
+    app.press_key("enter").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:b"), "{:?}", app.screen().texts());
+    app.press_key("enter").unwrap();
+    assert!(app.settle());
     assert!(app.shows("value:"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn the_keys_close_the_list_and_take_the_chips_out() {
+    let mut app = start_desktop::<Probe>();
+    app.press_key("tab").unwrap();
+    app.press_key("down").unwrap();
+    assert!(app.settle());
+    app.press_keys(&["enter", "down", "enter", "down", "enter"]).unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:a,b,c"), "{:?}", app.screen().texts());
+    app.press_key("mod+enter").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("label:find").unwrap(), 0, "the list stays open");
+    app.press_key("backspace").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:a,b"), "Backspace leaves the last chip: {:?}", app.screen().texts());
+    app.press_key("shift+tab").unwrap();
+    app.press_key("enter").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:a"), "{:?}", app.screen().texts());
+    app.press_key("enter").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("value:") && app.shows("add some"), "the chip beside the one taken out has no focus: {:?}", app.screen().texts());
 }

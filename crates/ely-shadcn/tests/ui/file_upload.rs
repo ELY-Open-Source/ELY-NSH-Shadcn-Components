@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{FileUploadVariant, file_upload};
 use nsh_core::{EllipsizeMode, prelude::*};
 
-use crate::start;
+use crate::{file_list::nameless, start};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(',').map(|w| SharedString::from(w.to_string())).collect()
@@ -69,4 +69,28 @@ fn long_names_are_cut_in_the_middle() {
     let (app, _) = start::<Probe>();
     let name = app.screen().layout_nodes().into_iter().find_map(|n| n.text.filter(|t| t.text.text == "big.bin")).unwrap();
     assert_eq!((name.text.max_lines, name.text.ellipsize), (1, EllipsizeMode::Middle));
+}
+
+#[component]
+fn Braces() -> impl IntoElement {
+    view().child(file_upload().label("in").files(names("{limit}.csv,b.csv")).sizes(vec![30_000_000.0, f64::INFINITY]).limit(25_000_000.0).labels(labels()))
+}
+
+#[test]
+fn a_name_like_a_placeholder_stays_as_it_is() {
+    let (app, _) = start::<Braces>();
+    assert!(app.shows("{limit}.csv over 23.8 MB"), "{:?}", app.screen().texts());
+    assert!(!app.screen().texts().iter().any(|t| t.contains("inf")), "no size is infinite: {:?}", app.screen().texts());
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(file_upload().label("a").files(names("a.csv"))).child(file_upload().label("b").files(names("b.csv")).variant(FileUploadVariant::Compact))
+}
+
+#[test]
+fn what_has_no_name_is_not_there() {
+    let (app, seen) = start::<Wordless>();
+    assert!(nameless(&app, &seen).is_empty(), "a control has no name: {:?}", app.screen().texts());
+    assert!(app.shows("a.csv") && app.shows("b.csv"), "{:?}", app.screen().texts());
 }

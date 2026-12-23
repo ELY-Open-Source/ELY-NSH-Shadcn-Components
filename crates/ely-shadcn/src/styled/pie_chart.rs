@@ -1,16 +1,17 @@
-//! 0215 PieChart: slices cut by card-colored rules, a legend of shares beside them (reference image 4 dial sectors, image 2 swatch keys).
+//! 0215 PieChart: shares of a whole as slices, beside a list of their names, values and shares.
 
-use nsh_base::plot::{AppearKey, SliceClass};
-use nsh_core::{element::RowAccessor, prelude::*};
+use nsh_base::plot::{AppearKey, PlotAccessibilityValue, SliceClass};
+use nsh_core::{AccessibilityValue, prelude::*};
 
 use crate::{
-    adaptive::{touch_height, touch_slop},
-    motion::state_transition,
+    adaptive::{touch_height, touch_min},
     styled::{
-        line_chart::{HEIGHT, fill_class, ink, plot_motion, reading, rows},
+        chart_legend::{Mark, key, pick, picked_name, series_class},
+        line_chart::{HEIGHT, chart, field, figure, header, places, plot_motion, rows},
+        look::ringed,
         text::typeset,
     },
-    tokens::{color, radius, size, space, stroke, text},
+    tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`PieChart`]; `pie` is the zero value.
@@ -19,25 +20,25 @@ pub enum PieChartVariant {
     /// Whole slices.
     #[default]
     Pie,
-    /// Alias 0216 DonutChart: a ring with the total or the picked share in its hole.
+    /// Alias 0216 DonutChart: a ring around the total, or around the share of the slice picked.
     Donut,
 }
 
 /// The props of [`PieChart`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct PieChartProps {
-    /// The caption; screen readers name the chart by it.
+    /// The title; screen readers name the chart by it.
     pub label: Prop<SharedString>,
-    /// The slice names.
+    /// The slices' names; their order gives them their colors.
     #[prop(default)]
     pub slices: Prop<Vec<SharedString>>,
-    /// Each slice's value.
+    /// Each slice's value; one of 0 or less has no slice.
     #[prop(default)]
     pub values: Prop<Vec<f64>>,
-    /// The unit after the total.
+    /// The unit after each value.
     #[prop(default)]
     pub unit: Prop<SharedString>,
-    /// The word over the total in a donut's hole.
+    /// The word under the total in a donut's hole.
     #[prop(default)]
     pub total: Prop<SharedString>,
     /// The look.
@@ -48,86 +49,92 @@ pub struct PieChartProps {
 /// What a [`PieChart`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum PieChartEvent {
-    /// Another slice is under the pointer or picked in the legend; `null` when none.
+    /// Another slice is under the pointer or picked in the list: its index, or `null` when none is.
     #[args(index)]
     Hover(Option<u32>),
 }
 
-/// A pie whose slice under the pointer lifts out; a legend row picks a slice by touch or keys, and the donut's hole reads the share.
+/// The hole of a donut, as a share of its radius.
+const HOLE: f32 = 0.64;
+
+/// How much of a donut's width the word in its hole takes at most.
+const WORD: f32 = 0.5;
+
+/// The least width of the list beside the slices.
+const LIST: Points = Points(space::S16.0 * 3.0);
+
+/// A share of a whole in percent, to one decimal.
+fn percent(share: f64) -> SharedString {
+    figure(share * 100.0, 1, "%")
+}
+
+/// Slices that sweep in once and then follow their data; the one under the pointer, or picked in the list by touch or keys, grows and the others step back.
 #[component]
 pub fn PieChart(props: PieChartProps, cx: Scope<PieChartEvent>) -> impl IntoElement {
-    let hovered = signal(None::<u32>);
+    let picked = signal(None::<u32>);
     let report = move |row: Option<u32>| {
-        hovered.set(row);
+        picked.set(row);
         cx.emit(PieChartEvent::Hover(row));
     };
-    let sum = computed(move || props.values.with(|v| v.iter().sum::<f64>()));
-    let share = move |i: usize| props.values.with(|v| v.get(i).copied().unwrap_or(0.0)) / sum.get().max(f64::EPSILON) * 100.0;
+    let count = computed(move || props.values.with(Vec::len));
+    let row = move || picked.get().map(|r| r as usize).filter(|r| *r < count.get());
+    let value = move |i: usize| props.values.with(|v| v.get(i).copied().unwrap_or(f64::NAN));
+    let whole = computed(move || props.values.with(|v| v.iter().filter(|v| **v > 0.0 && v.is_finite()).sum::<f64>()));
+    let share = move |i: usize| if whole.get() > 0.0 { value(i).max(0.0) / whole.get() } else { 0.0 };
+    let digits = computed(move || props.values.with(|v| places(v.iter().copied())));
     let name = move |i: usize| props.slices.with(|s| s.get(i).cloned().unwrap_or_default());
+    let worth = move |value: f64| figure(value, digits.get(), &props.unit.get());
     let donut = move || props.variant.get() == PieChartVariant::Donut;
-    let disc = dynamic(move || {
-        let ring = donut();
-        let hole = view()
+    let hole = move || {
+        let word = move || row().map_or_else(|| props.total.get(), name);
+        let figure = move || row().map_or_else(|| worth(whole.get()), |i| percent(share(i)));
+        view()
             .absolute()
             .inset(space::S0)
             .items_center()
             .justify_center()
             .pointer_events(PointerEvents::None)
-            .child(typeset(text(move || hovered.get().map_or(props.total.get(), |i| name(i as usize))), text::CAPTION).text_color(color::muted_foreground))
-            .child(typeset(text(move || hovered.get().map_or(reading(sum.get(), &props.unit.get()), |i| format!("{:.1}%", share(i as usize)))), text::TITLE).text_color(color::foreground));
-        view().relative().child(nsh_base::plot::plot()
-            .data(move || props.values.with(|v| rows(&[v.clone()])))
-            .accessibility_label(move || Some(props.label.get()))
-            .motion(plot_motion())
-            .appear_generation(Some(AppearKey::from(0u32)))
-            .size(HEIGHT)
-            .on_hover_change(move |index: &Option<u32>| report(*index))
-            .child(
-                nsh_base::plot::pie()
-                    .value(RowAccessor::key("s0"))
-                    .inner_radius(relative(if ring { 0.62 } else { 0.0 }))
-                    .slice_class(Some(SliceClass::from_fn(fill_class)))
-                    .hover_lift(space::S2)
-                    .hover_dim(Percentage(0.4))
-                    .stroke_color(color::card)
-                    .stroke_width(stroke::LINE),
-            ))
-            .children(ring.then_some(hole))
-    });
-    let legend = dynamic(move || {
-        view().gap(space::S1).children((0..props.values.with(Vec::len)).map(|i| {
-            let on = move || hovered.get() == Some(i as u32);
-            state_transition(nsh_base::toggle())
-                .pressed(move || on())
-                .accessibility_label(move || Some(name(i)))
-                .on_change(move |next: &bool| report(next.then_some(i as u32)))
-                .hit_slop(touch_slop(nsh_core::Size::new(space::S16 * 2.0, size::CONTROL_SMALL)))
-                .flex_row()
-                .items_center()
-                .gap(space::S2)
-                .min_h(touch_height(size::CONTROL_SMALL))
-                .px(space::S2)
-                .rounded(radius::NONE)
-                .border(stroke::BORDER)
-                .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
-                .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-                .child(typeset(text(move || name(i)), text::CAPTION).flex_1().text_color(color::muted_foreground))
-                .child(typeset(text(move || format!("{:.1}%", share(i))), text::LABEL).text_color(color::foreground))
-        }))
-    });
-    view()
-        .gap(space::S2)
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .max_w(relative(1.0))
-        .child(typeset(text(props.label), text::LABEL).text_color(color::muted_foreground))
+            .child(typeset(text(figure).number_of_lines(1), text::STAT).text_color(color::foreground))
+            .child(typeset(text(word).number_of_lines(1), text::CAPTION).max_w(HEIGHT * WORD).text_color(color::muted_foreground))
+    };
+    let slices = nsh_base::plot::pie()
+        .value(field(0))
+        .inner_radius(move || DefiniteLength::from(relative(if donut() { HOLE } else { 0.0 })))
+        .slice_class(Some(SliceClass::from_fn(|i| series_class(i, 1.0))))
+        .hover_lift(space::S1)
+        .hover_dim(Percentage(opacity::DISABLED))
+        .stroke_color(color::background)
+        .stroke_width(stroke::LINE);
+    let disc = view()
+        .relative()
         .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(space::S6)
-                .child(disc)
-                .child(view().flex_1().min_w(space::S16 * 2.0).child(legend)),
+            nsh_base::plot::plot()
+                .data(move || props.values.with(|v| rows(std::slice::from_ref(v))))
+                .accessibility_label(move || Some(props.label.get()))
+                .accessibility_value(move || {
+                    let words = row().map(|i| format!("{} {}, {}", name(i), worth(value(i)), percent(share(i))).into());
+                    Some(PlotAccessibilityValue { text: words, ..PlotAccessibilityValue::default() })
+                })
+                .motion(plot_motion())
+                .appear_generation(Some(AppearKey::from(0u32)))
+                .size(HEIGHT)
+                .rounded(radius::FULL)
+                .focus_visible(ringed)
+                .on_hover_change(move |index: &Option<u32>| report(*index))
+                .child(slices),
         )
+        .child(when(donut, hole));
+    let line = move |i: usize| {
+        let on = move || row() == Some(i);
+        pick(move || name(i), on, move |next| report(next.then_some(i as u32)))
+            .accessibility_value(move || Some(AccessibilityValue { text: Some(format!("{}, {}", worth(value(i)), percent(share(i))).into()), ..AccessibilityValue::default() }))
+            .h(touch_height(size::CONTROL_SMALL))
+            .min_w(touch_min())
+            .child(key(i, Mark::Swatch))
+            .child(picked_name(move || name(i), on).flex_1())
+            .child(typeset(text(move || worth(value(i))).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground))
+            .child(typeset(text(move || percent(share(i))).number_of_lines(1), text::LABEL).tabular_nums().text_right().min_w(space::S12))
+    };
+    let list = view().flex_1().min_w(LIST).child(each(move || (0..count.get()).collect::<Vec<_>>(), |i| *i, move |i, _| line(i.get_untracked())));
+    chart(header(props.label, Vec::new), view().flex_row().flex_wrap().items_center().justify_center().gap(space::S6).child(disc).child(list))
 }

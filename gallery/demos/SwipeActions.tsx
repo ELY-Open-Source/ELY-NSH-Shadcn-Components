@@ -3,17 +3,23 @@ import { SwipeActions } from "ely/shadcn";
 import { copy } from "../copy/mobile";
 import { Section } from "../section";
 
-const s = copy.swipe;
-const LABELS = [s.leading, ...s.trailing.split(" | "), s.removed, s.undo];
+const PROJECTS = ["acme-web", "docs", "checkout", "status-page"];
+const DETAILS = copy.swipe.details.split(" | ");
+const LABELS = [copy.swipe.leading, ...copy.swipe.trailing.split(" | "), copy.swipe.removed, copy.swipe.undo];
 
-/** 0294 SwipeActions: a row slides to bare its keys and rests open; a long drag left deletes it and the note offers undo. */
+/** 0294 SwipeActions: drag a row to either side; far enough left deletes it. */
 export function Demo() {
+  const phone = (variant?: "rounded") => (
+    <View class="h-96 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background">
+      <SwipeActions label={copy.swipe.label} titles={PROJECTS} details={DETAILS} labels={LABELS} variant={variant} />
+    </View>
+  );
   return (
-    <View class="gap-6">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <SwipeActions label={s.label} titles={s.titles.split(" | ")} details={s.details.split(" | ")} labels={LABELS} />
-          <SwipeActions label={s.label} titles={s.titles.split(" | ")} details={s.details.split(" | ")} labels={LABELS} variant="plates" />
+        <View class="gap-6">
+          {phone()}
+          {phone("rounded")}
         </View>
       </Section>
     </View>

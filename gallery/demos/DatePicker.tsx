@@ -1,36 +1,39 @@
 import { View } from "nsh";
-import { DatePicker } from "ely/shadcn";
+import { DatePicker, type DatePickerProps } from "ely/shadcn";
 import { copy } from "../copy/datetime";
 import { Section } from "../section";
 
 const WEEKDAYS = copy.calendar.weekdays.split(" | ");
-const MONTHS = copy.calendar.months.split(" | ");
-const KEYS = [copy.calendar.prev_a11y, copy.calendar.next_a11y, copy.datepicker.clear_a11y, copy.datepicker.time];
-const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const shift = (days: number) => new Date(Date.now() + days * 86_400_000);
+const MONTHS = copy.calendar.months_short.split(" | ");
+const WORDS = [copy.calendar.prev_a11y, copy.calendar.next_a11y, copy.datepicker.clear_a11y, copy.datepicker.time];
+const TODAY = new Date();
+const on = (day: number) => `${TODAY.getFullYear()}-${String(TODAY.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-/** 0200 DatePicker: the month drops from the box; DateRangePicker (0201) bands a range, DateTimePicker (0203) sets a time under it. */
+/** 0200 DatePicker, with 0201 DateRangePicker and 0203 DateTimePicker as its variants. */
 export function Demo() {
-  const picker = (label: string, value: string, variant?: "range" | "time", size?: "small" | "large", disabled?: boolean) => (
-    <DatePicker label={label} value={value} keys={KEYS} weekdays={WEEKDAYS} months={MONTHS} variant={variant} size={size} disabled={disabled} />
+  const picker = (props?: Partial<DatePickerProps>) => (
+    <DatePicker label={copy.datepicker.label} words={[...WORDS, copy.datepicker.placeholder]} weekdays={WEEKDAYS} months={MONTHS} {...props} />
   );
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          {picker(copy.datepicker.label, iso(shift(0)))}
-          {picker(copy.datepicker.range_label, `${iso(shift(1))}/${iso(shift(6))}`, "range")}
-          {picker(copy.datepicker.time_label, `${iso(shift(2))}T09:30`, "time")}
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">{picker({ value: on(16) })}</View>
+          <View class="w-full max-w-xs">{picker({ label: copy.datepicker.range_label, value: `${on(8)}/${on(18)}`, variant: "range" })}</View>
+          <View class="w-full max-w-xs">{picker({ label: copy.datepicker.time_label, value: `${on(16)}T09:30`, variant: "time" })}</View>
+          <View class="w-full max-w-xs">{picker({ label: copy.datepicker.range_label, variant: "range", words: [...WORDS, copy.datepicker.range_placeholder] })}</View>
         </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          {picker(copy.datepicker.label, "", undefined, "small")}
-          {picker(copy.datepicker.label, "", undefined, "large")}
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-48">{picker({ label: copy.size.small, size: "small" })}</View>
+          <View class="w-48">{picker({ label: copy.size.default })}</View>
+          <View class="w-48">{picker({ label: copy.size.large, size: "large" })}</View>
         </View>
       </Section>
-      <Section title={copy.sections.states}>{picker(copy.datepicker.label, iso(shift(0)), undefined, undefined, true)}</Section>
+      <Section title={copy.sections.states}>
+        <View class="w-full max-w-xs">{picker({ value: on(16), disabled: true })}</View>
+      </Section>
     </View>
   );
 }

@@ -14,7 +14,6 @@ fn Probe() -> impl IntoElement {
         .child(
             whiteboard_canvas()
                 .label("board")
-                .tools(["select", "pen", "line", "rect", "ellipse", "text", "eraser"].map(SharedString::from).to_vec())
                 .names(["select", "pen", "line", "rect", "ellipse", "text", "eraser"].map(SharedString::from).to_vec())
                 .labels(vec!["undo".into(), "redo".into(), "clear".into(), "zoom".into()])
                 .on_change(move |n: &u32| said.set(format!("{n} shapes"))),

@@ -1,15 +1,16 @@
-//! 0213 BarChart: square-cut bars grown from the baseline one after another, the rest dimmed under the cross line (reference image 10 TANKLEVEL columns, image 8 grid).
+//! 0213 BarChart: a value per category as bars, the series side by side or stacked, or samples counted into a histogram.
 
-use nsh_base::plot::{AppearKey, AxisPlacement, BandScale, Scale, TickFormat};
-use nsh_core::{element::RowAccessor, prelude::*};
+use nsh_base::plot::{AxisPlacement, BandScale, BarCornerRadii, Scale};
+use nsh_core::prelude::*;
 
 use crate::{
     adaptive::touch_height,
     styled::{
-        line_chart::{HEIGHT, axis_room, chart_header, even, ink, key, plot_motion, reading, rows, scrub, tick_style},
-        text::typeset,
+        chart_legend::{Mark, series_color},
+        chart_tooltip::{Entry, Reading},
+        line_chart::{Bottom, Frame, HEIGHT, ROUNDING, Ticks, chart, extent, field, figure, header, in_order, longest, nearest_band, number, places, round_step, rows, shown},
     },
-    tokens::{color, radius, space, stroke, text},
+    tokens::{opacity, radius, space, stroke},
 };
 
 /// The look of a [`BarChart`]; `grouped` is the zero value.
@@ -18,27 +19,27 @@ pub enum BarChartVariant {
     /// The series side by side in each category.
     #[default]
     Grouped,
-    /// Alias 0214 StackedBarChart: the series stacked in each category.
+    /// Alias 0214 StackedBarChart: the series on top of each other in each category.
     Stacked,
-    /// Alias 0222 Histogram: the first series' samples counted into touching bins.
+    /// Alias 0222 Histogram: the samples of the first series counted into ranges.
     Histogram,
 }
 
 /// The props of [`BarChart`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct BarChartProps {
-    /// The caption; screen readers name the chart by it.
+    /// The title; screen readers name the chart by it.
     pub label: Prop<SharedString>,
-    /// The series names.
+    /// The series' names; their order gives them their colors. A histogram takes what it counts, such as `builds`, and writes it after each count.
     #[prop(default)]
     pub series: Prop<Vec<SharedString>>,
-    /// Each series' values, one per category; a histogram's samples.
+    /// Each series' values, one per category; a series without values is hidden and keeps its color. A histogram takes its samples.
     #[prop(default)]
     pub values: Prop<Vec<Vec<f64>>>,
-    /// The category names along the bottom axis.
+    /// The categories' names under the chart; where they would run together, every few are shown.
     #[prop(default)]
     pub categories: Prop<Vec<SharedString>>,
-    /// The unit after each value; a histogram's sample unit.
+    /// The unit after each value, or of a histogram's samples.
     #[prop(default)]
     pub unit: Prop<SharedString>,
     /// The look.
@@ -49,106 +50,154 @@ pub struct BarChartProps {
 /// What a [`BarChart`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum BarChartEvent {
-    /// The cross line moved to another category; `null` once the pointer leaves.
+    /// The pointer, an arrow key or a finger moved to another category: its index, or `null` once it left.
     #[args(index)]
     Hover(Option<u32>),
 }
 
-/// A histogram's bins.
-const BINS: usize = 8;
+/// The most ranges a histogram counts its samples into, but for one at an uneven end.
+const BINS: f64 = 10.0;
 
-/// `samples` counted into [`BINS`] equal bins: the counts, the first edge and the bin width.
-fn bins(samples: &[f64]) -> (Vec<f64>, f64, f64) {
-    let (lo, hi) = samples.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-    if samples.is_empty() {
-        return (Vec::new(), 0.0, 0.0);
-    }
-    let width = ((hi - lo) / BINS as f64).max(f64::EPSILON);
-    let mut counts = vec![0.0; BINS];
-    for v in samples {
-        counts[(((v - lo) / width) as usize).min(BINS - 1)] += 1.0;
-    }
-    (counts, lo, width)
+/// Samples counted into ranges of a round width.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Bins {
+    first: f64,
+    width: f64,
+    counts: Vec<f64>,
 }
 
-/// Bars per category: they grow in staggered; under the cross line the others dim and the readout lists the category's values.
+impl Bins {
+    /// `samples` counted; the greatest one belongs to the last range.
+    fn of(samples: &[f64]) -> Self {
+        let samples = || samples.iter().copied().filter(|v| v.is_finite());
+        let Some((lo, hi)) = extent(samples()) else { return Self::default() };
+        let width = if hi > lo { round_step((hi - lo) / BINS, |_| true) } else { 1.0 };
+        let first = (lo / width + ROUNDING).floor() * width;
+        let mut counts = vec![0.0; (((hi - first) / width - ROUNDING).ceil() as usize).max(1)];
+        let last = counts.len() - 1;
+        for sample in samples() {
+            counts[(((sample - first) / width + ROUNDING) as usize).min(last)] += 1.0;
+        }
+        Self { first, width, counts }
+    }
+
+    /// The names of the ranges, each from its first value to the next one's.
+    fn names(&self) -> Vec<SharedString> {
+        let digits = places([self.first, self.width].into_iter());
+        let edge = |i: usize| self.first + self.width * i as f64;
+        let dash = if self.first < 0.0 { " – " } else { "–" };
+        (0..self.counts.len()).map(|i| format!("{}{dash}{}", number(edge(i), digits), number(edge(i + 1), digits)).into()).collect()
+    }
+}
+
+/// The series of `values` as a stack draws them: each bar but a row's last cut short by `gap`, then what was cut from each, so that every row adds up as before.
+fn cut(values: &[Vec<f64>], gap: f64) -> Vec<Vec<f64>> {
+    let (mut bars, mut gaps) = (values.to_vec(), values.to_vec());
+    for row in 0..longest(values) {
+        let any = |i: usize| values[i].get(row).is_some_and(|v| v.is_finite() && *v != 0.0);
+        let last = (0..values.len()).rev().find(|i| any(*i));
+        for i in (0..values.len()).filter(|i| row < values[*i].len()) {
+            let value = values[i][row];
+            gaps[i][row] = if Some(i) == last || !value.is_finite() { 0.0 } else { value.abs().min(gap).copysign(value) };
+            bars[i][row] = value - gaps[i][row];
+        }
+    }
+    bars.append(&mut gaps);
+    bars
+}
+
+/// What each row of `values` adds up to, above and below zero.
+fn totals(values: &[Vec<f64>]) -> impl Iterator<Item = f64> {
+    let side = |row: usize, sign: f64| values.iter().filter_map(|v| v.get(row)).filter(|v| **v * sign > 0.0).sum::<f64>();
+    (0..longest(values)).flat_map(move |row| [side(row, 1.0), side(row, -1.0)])
+}
+
+/// The bands of the categories: how much of a band stands between neighbors, and the widest one.
+fn band(variant: BarChartVariant) -> BandScale {
+    let (between, widest) = match variant {
+        BarChartVariant::Grouped => (0.3, Some(space::S16)),
+        BarChartVariant::Stacked => (0.4, Some(space::S10)),
+        BarChartVariant::Histogram => (0.04, None),
+    };
+    let mut band = BandScale::default();
+    band.padding_inner = Percentage(between);
+    band.padding_outer = Percentage(between / 2.0);
+    band.group_padding = Percentage(0.08);
+    band.max_band_width = widest;
+    band
+}
+
+/// Bars that grow in once and then follow their data; at the category under the pointer, the arrow keys or a finger the others step back.
 #[component]
 pub fn BarChart(props: BarChartProps, cx: Scope<BarChartEvent>) -> impl IntoElement {
     let hovered = signal(None::<u32>);
-    let histogram = move || props.variant.get() == BarChartVariant::Histogram;
-    let shown = computed(move || props.values.with(|v| if histogram() { vec![bins(v.first().map_or(&[][..], |s| s)).0] } else { v.clone() }));
-    let edges = computed(move || props.values.with(|v| v.first().map(|s| bins(s)).map_or((0.0, 0.0), |(_, lo, w)| (lo, w))));
-    let category = move |i: usize| -> SharedString {
-        if histogram() {
-            let (lo, w) = edges.get();
-            return format!("{:.0}–{:.0}", lo + w * i as f64, lo + w * (i + 1) as f64).into();
-        }
-        props.categories.with(|c| c.get(i).cloned().unwrap_or_default())
-    };
-    let count = computed(move || shown.with(Vec::len));
-    let width = computed(move || shown.with(|v| v.iter().map(Vec::len).max().unwrap_or(0)));
-    let readout = dynamic(move || {
-        let row = hovered.get().map(|r| r as usize);
-        view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap(space::S3)
-            .children(row.map(|r| typeset(text(category(r)), text::LABEL).text_color(color::foreground)))
-            .children((0..count.get()).map(|i| {
-                let value = move || shown.with(|v| v.get(i).and_then(|s| row.map_or(s.last(), |r| s.get(r))).copied().unwrap_or(f64::NAN));
-                let unit = move || if histogram() { String::new() } else { props.unit.get().to_string() };
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(space::S1)
-                    .child(view().size(space::S2).rounded(radius::NONE).bg(move || ink(i)))
-                    .child(typeset(text(move || if histogram() { props.unit.get() } else { props.series.with(|s| s.get(i).cloned().unwrap_or_default()) }), text::CAPTION).text_color(color::muted_foreground))
-                    .child(typeset(text(move || if histogram() && value().is_finite() { format!("{:.0}", value()) } else { reading(value(), &unit()) }), text::LABEL).text_color(color::foreground))
-            }))
+    let variant = props.variant;
+    let histogram = move || variant.get() == BarChartVariant::Histogram;
+    let stacked = move || variant.get() == BarChartVariant::Stacked;
+    let bins = computed(move || if histogram() { props.values.with(|v| v.first().map(|s| Bins::of(s))).unwrap_or_default() } else { Bins::default() });
+    let values = computed(move || if histogram() { vec![bins.with(|b| b.counts.clone())] } else { props.values.get() });
+    let names = computed(move || if histogram() { bins.with(Bins::names) } else { props.categories.get() });
+    let series = move |i: usize| props.series.with(|s| s.get(i).cloned().unwrap_or_default());
+    let count = computed(move || values.with(|v| longest(v)));
+    let digits = computed(move || values.with(|v| places(v.iter().flatten().copied())));
+    let ticks = computed(move || {
+        values.with(|v| {
+            let ends: Vec<f64> = if stacked() { totals(v).collect() } else { v.iter().flatten().copied().collect() };
+            Ticks::around(ends.into_iter().chain((longest(v) > 0).then_some(0.0)))
+        })
     });
-    let chart = dynamic(move || {
-        let variant = props.variant.get();
-        let mut band = BandScale::default();
-        band.padding_inner = Percentage(if variant == BarChartVariant::Histogram { 0.04 } else { 0.24 });
-        band.padding_outer = Percentage(0.12);
-        band.group_padding = Percentage(0.08);
-        let report = move |row: Option<u32>| {
-            hovered.set(row);
-            cx.emit(BarChartEvent::Hover(row));
+    let entries = move |at: Option<usize>| -> Vec<Entry> {
+        let total = |v: &Vec<f64>| v.iter().copied().filter(|v| v.is_finite()).sum::<f64>();
+        let value = |i: usize| values.with(|v| at.map_or_else(|| total(&v[i]), |row| v[i].get(row).copied().unwrap_or(f64::NAN)));
+        let entry = |i: usize| {
+            let (name, unit) = if histogram() { (SharedString::default(), series(i)) } else { (series(i), props.unit.get()) };
+            Entry { mark: Some((i, Mark::Swatch)), name, value: figure(value(i), digits.get(), &unit) }
         };
-        let stacked = variant == BarChartVariant::Stacked;
-        let totals = move |v: &Vec<Vec<f64>>, up: bool| (0..width.get()).map(move |c| v.iter().filter_map(|s| s.get(c).copied()).filter(|x| (*x > 0.0) == up).sum::<f64>()).filter(move |_| stacked).collect::<Vec<_>>();
-        view()
-            .relative()
-            .ml(move || shown.with(|v| axis_room(v.iter().flatten().copied().chain(totals(v, true)).chain(totals(v, false)), 4)))
-            .mb(text::CAPTION.line_height)
-            .child(
-                nsh_base::plot::plot()
-                    .data(move || shown.with(|v| rows(v)))
-                    .x_scale(Some(Scale::Band(band)))
-                    .accessibility_label(move || Some(props.label.get()))
-                    .motion(plot_motion())
-                    .appear_generation(Some(AppearKey::from(0u32)))
-                    .w_full()
-                    .h(touch_height(HEIGHT))
-                    .cross_line_style(|s| s.w(stroke::BORDER).bg(color::primary))
-                    .on_hover_change(move |index: &Option<u32>| report(*index))
-                    .child(nsh_base::plot::grid().ticks(4).stroke_color(color::border).stroke_width(stroke::BORDER))
-                    .children((0..count.get()).map(move |i| {
-                        let mark = nsh_base::plot::bar().value(RowAccessor::key(key(i))).stagger(Percentage(0.5)).inactive_opacity(Some(Percentage(0.32))).fill_color(move || ink(i));
-                        if variant == BarChartVariant::Stacked { mark.stack(Some(SharedString::from("all"))) } else { mark }
-                    }))
-                    .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Left).ticks(4).label_style(tick_style()).line_style(|s| s.bg(color::foreground)))
-                    .child(nsh_base::plot::plot_axis().placement(AxisPlacement::Bottom).format(TickFormat::from_fn(move |_, i| category(i))).label_style(tick_style()).line_style(|s| s.bg(color::foreground))),
-            )
-            .child(scrub(move |at| even(width.get_untracked(), true, at), report))
+        values.with(|v| shown(v)).into_iter().map(entry).collect()
+    };
+    let title = move |row: usize| {
+        let name = names.with(|n| n.get(row).cloned().unwrap_or_default());
+        if histogram() && !props.unit.with(|u| u.is_empty()) { format!("{name} {}", props.unit.get()).into() } else { name }
+    };
+    let reading = computed(move || {
+        let row = hovered.get().map(|r| r as usize).filter(|r| *r < count.get())?;
+        Some(Reading { title: title(row), entries: entries(Some(row)) })
     });
-    view()
-        .gap(space::S2)
-        .flex_shrink(1.0)
-        .min_h(auto())
-        .max_w(relative(1.0))
-        .child(chart_header(props.label, readout))
-        .child(chart)
+    let corners = move |i: usize| {
+        let (tip, below) = (radius::SM, values.with(|v| v.iter().flatten().any(|v| *v < 0.0)));
+        let top = !stacked() || values.with(|v| shown(v)).last() == Some(&i);
+        match (top, below) {
+            (false, _) => BarCornerRadii::default(),
+            (true, true) => BarCornerRadii::all(tip),
+            (true, false) => BarCornerRadii::from(Corners { top_left: tip, top_right: tip, ..Corners::default() }),
+        }
+    };
+    let bars = move |i: usize, stacked: bool| {
+        let pile = stacked.then(|| SharedString::from("all"));
+        let bar = nsh_base::plot::bar()
+            .value(field(i))
+            .stack(pile.clone())
+            .corner_radii(move || corners(i))
+            .inactive_opacity(Some(Percentage(opacity::DISABLED)))
+            .fill_color(move || series_color(i));
+        let gap = stacked.then(|| nsh_base::plot::bar().value(move || Some(field(values.with(Vec::len) + i))).stack(pile).fill_color(AdaptiveColor::TRANSPARENT));
+        std::iter::once(bar).chain(gap)
+    };
+    let set = computed(move || (stacked(), values.with(|v| shown(v))));
+    let marks = in_order(move || set.get(), move |(stacked, series)| series.iter().flat_map(|i| bars(*i, *stacked)).collect());
+    let frame = Frame { label: props.label, height: touch_height(HEIGHT), values: (AxisPlacement::Left, ticks), bottom: Bottom::Bands(names), count, reading };
+    let report = move |row: Option<u32>| {
+        hovered.set(row);
+        cx.emit(BarChartEvent::Hover(row));
+    };
+    let plot = frame.plot(
+        move |plot| {
+            plot.data(move || values.with(|v| if stacked() { rows(&cut(v, ticks.with(|t| t.span(stroke::LINE)))) } else { rows(v) }))
+                .x_scale(move || Some(Scale::Band(band(variant.get()))))
+                .child(marks)
+        },
+        move |share| nearest_band(count.get_untracked(), share),
+        report,
+    );
+    chart(header(props.label, move || entries(None)), plot)
 }

@@ -1,44 +1,51 @@
-//! 0259 EmojiPicker: Unicode's emoji in group tabs over a searchable grid, with recent picks and a skin tone key (reference image 10 key rows, image 6 dot matrix panels).
+//! 0259 EmojiPicker: Unicode's emoji in a grid to search, with a tab for each group, the recent picks first and a skin tone button.
 
 use nsh_base::{EmojiEntry, EmojiGroup, EmojiGroupId, EmojiGroupLabels, EmojiPickerApi, EmojiSkinTone};
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
-    IconGlyph, Size, icon,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{text::typeset, text_field::caption},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    Size,
+    adaptive::{touch_height, touch_min},
+    motion::{spring, state_transition},
+    styled::{
+        button::{ButtonVariant, face},
+        icon::{IconGlyph, IconVariant, icon},
+        look::{heading, ringed},
+        rich_text_editor::outline,
+        text::typeset,
+        text_field::caption,
+    },
+    tokens::{TypeStyle, color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of an [`EmojiPicker`]; `panel` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum EmojiPickerVariant {
-    /// Group tabs above the grid and the lit emoji's name below it.
+    /// A tab for each group over the grid, the highlighted emoji's name under it.
     #[default]
     Panel,
-    /// The grid alone under the search field.
+    /// The search field and the grid alone.
     Compact,
 }
 
 /// The props of [`EmojiPicker`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct EmojiPickerProps {
-    /// What screen readers call the picker, shown upper case above it.
+    /// The heading above the picker; screen readers name the picker by it.
     pub label: Prop<SharedString>,
     /// Shown in the empty search field.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// The ten group names: recent, smileys, people, nature, food, travel, activities, objects, symbols, flags.
+    /// The names of the ten groups: recent, smileys, people, nature, food, travel, activities, objects, symbols, flags.
     #[prop(default)]
     pub groups: Prop<Vec<SharedString>>,
-    /// The words: the no-match line (`{query}`), the skin tone key.
+    /// The words, in order: the line while nothing matches with `{query}`, the skin tone button, and what stands under the grid while no emoji is highlighted.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
     #[prop(default)]
     pub variant: Prop<EmojiPickerVariant>,
-    /// Cells to a row: 8, 6 or 10.
+    /// The emoji in a row: 8, 6 or 10, fewer where there is no room for them.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -46,26 +53,33 @@ pub struct EmojiPickerProps {
 /// What an [`EmojiPicker`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum EmojiPickerEvent {
-    /// An emoji was chosen: the emoji to insert, with the skin tone.
+    /// An emoji was chosen: the emoji to insert, in the skin tone.
     #[args(emoji)]
     Select(String),
 }
 
-/// The groups in the order of `groups`.
-const GROUPS: [EmojiGroupId; 10] = [
-    EmojiGroupId::Recent,
-    EmojiGroupId::SmileysEmotion,
-    EmojiGroupId::PeopleBody,
-    EmojiGroupId::AnimalsNature,
-    EmojiGroupId::FoodDrink,
-    EmojiGroupId::TravelPlaces,
-    EmojiGroupId::Activities,
-    EmojiGroupId::Objects,
-    EmojiGroupId::Symbols,
-    EmojiGroupId::Flags,
+/// A group's sign on its tab.
+#[derive(Debug, Clone, Copy)]
+enum Sign {
+    Glyph(IconGlyph),
+    Outline(&'static str),
+}
+
+/// The groups in the order of `groups`, each with its sign.
+const GROUPS: [(EmojiGroupId, Sign); 10] = [
+    (EmojiGroupId::Recent, Sign::Glyph(IconGlyph::Clock)),
+    (EmojiGroupId::SmileysEmotion, Sign::Glyph(IconGlyph::Smile)),
+    (EmojiGroupId::PeopleBody, Sign::Glyph(IconGlyph::User)),
+    (EmojiGroupId::AnimalsNature, Sign::Outline("M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10ZM2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12")),
+    (EmojiGroupId::FoodDrink, Sign::Outline("M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7")),
+    (EmojiGroupId::TravelPlaces, Sign::Outline("M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z")),
+    (EmojiGroupId::Activities, Sign::Outline("M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z")),
+    (EmojiGroupId::Objects, Sign::Outline("M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4")),
+    (EmojiGroupId::Symbols, Sign::Outline("M4 9h16M4 15h16M10 3 8 21M16 3l-2 18")),
+    (EmojiGroupId::Flags, Sign::Outline("M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7")),
 ];
 
-/// The skin tones in the key's turn, each with the raised hand that shows it.
+/// The skin tones in the order the button goes through them, each with the hand that shows it.
 const TONES: [(EmojiSkinTone, &str); 6] = [
     (EmojiSkinTone::None, "\u{270B}"),
     (EmojiSkinTone::Light, "\u{270B}\u{1F3FB}"),
@@ -75,112 +89,137 @@ const TONES: [(EmojiSkinTone, &str); 6] = [
     (EmojiSkinTone::Dark, "\u{270B}\u{1F3FF}"),
 ];
 
+/// The newest Emoji version current systems draw; later emoji would stand as blanks.
+const NEWEST: &str = "16.0";
+
 /// The recent picks kept.
 const RECENT: usize = 16;
 
-/// The highlighted cell's class: ink under the pointer and the keys.
-const HOT: &str = "focus:bg-card focus:text-card-foreground hover:bg-muted";
+/// How large the emoji under the grid is for a moment as it is chosen.
+const CHOSEN: f32 = 1.3;
 
-/// Cells to a row at `size`.
-fn columns(size: Size) -> u32 {
+/// The rows of emoji in view, the last one cut to show that more follow.
+const ROWS: f32 = 4.5;
+
+/// The emoji in a row at `size`.
+fn columns(size: Size) -> f32 {
     match size {
-        Size::Small => 6,
-        Size::Default => 8,
-        Size::Large => 10,
+        Size::Small => 6.0,
+        Size::Default => 8.0,
+        Size::Large => 10.0,
     }
 }
 
-/// An emoji picker: the tab under the group in view carries a vermilion rule, a chosen emoji jumps in the readout and lands first in RECENT, and the tone key turns through the skin tones.
+/// `words` with its first letter raised.
+fn sentence(words: &str) -> String {
+    let mut words = words.to_string();
+    if let Some(first) = words.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    words
+}
+
+/// A tab scrolls to its group; the arrow keys walk the grid and Return chooses the highlighted emoji.
 #[component]
 pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl IntoElement {
     let panel = move || props.variant.get() == EmojiPickerVariant::Panel;
     let name = move |at: usize| props.groups.with(|g| g.get(at).cloned());
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let target = component_ref::<nsh_base::EmojiPicker>();
-    let (recent, tone, query) = (signal(Vec::<SharedString>::new()), signal(0usize), signal(SharedString::default()));
-    let (group, lit) = (signal(EmojiGroupId::SmileysEmotion), signal(None::<EmojiEntry>));
-    let jump = animated_value(1.0);
-    let shown = move || GROUPS.iter().enumerate().filter(move |(i, _)| *i > 0 || recent.with(|r| !r.is_empty())).map(|(i, g)| (i, *g)).collect::<Vec<_>>();
-    let labels = move || {
+    let (recent, tone, query) = (signal(Vec::<SharedString>::new()), signal(0_usize), signal(SharedString::default()));
+    let (group, highlighted, room) = (signal(EmojiGroupId::SmileysEmotion), signal(None::<EmojiEntry>), signal(0.0_f32));
+    let cell = move || touch_height(size::CONTROL).0;
+    let rim = (space::S2.0 + stroke::BORDER.0) * 2.0;
+    let across = computed(move || {
+        let wanted = columns(props.size.get());
+        if room.get() > 0.0 { ((room.get() - rim) / cell()).floor().clamp(1.0, wanted) } else { wanted }
+    });
+    let shown = computed(move || GROUPS.iter().map(|g| g.0).filter(|id| *id != EmojiGroupId::Recent || recent.with(|r| !r.is_empty())).collect::<Vec<_>>());
+    let names = move || {
         let mut l = EmojiGroupLabels::default();
         (l.recent, l.smileys_emotion, l.people_body, l.animals_nature, l.food_drink) = (name(0), name(1), name(2), name(3), name(4));
         (l.travel_places, l.activities, l.objects, l.symbols, l.flags) = (name(5), name(6), name(7), name(8), name(9));
         l
     };
-    let tab = move |at: usize, id: EmojiGroupId| {
+    let tab = move |id: ReadSignal<EmojiGroupId>, _: ReadSignal<usize>| {
+        let id = id.get_untracked();
+        let at = GROUPS.iter().position(|g| g.0 == id).unwrap_or_default();
         let on = move || group.get() == id;
-        let rule = animated_value(0.0);
-        effect(move || animate(&rule, if on() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
-        state_transition(
-            nsh_base::button()
-                .accessibility_label(move || name(at))
-                .on_press(move || match target.api::<EmojiPickerApi>() {
-                    Some(api) => api.scroll_to_group(id, Some(!reduce_motion())),
-                    None => log::error!(target: "ely::emoji", "a tab pressed before the picker mounted"),
-                })
-                .relative()
-                .h(touch_height(size::CONTROL))
-                .px(space::S2)
-                .items_center()
-                .justify_center()
-                .hover(|s| s.bg(color::muted))
-                .focus(|s| s.bg(color::ring))
-                .child(typeset(text(move || name(at).unwrap_or_default()), text::CAPTION).text_color(move || if on() { color::foreground() } else { color::muted_foreground() }))
-                .child(view().absolute().left(space::S1).right(space::S1).bottom(space::S0).h(stroke::BORDER).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &rule)),
-        )
-    };
-    let tabs = move || {
-        scroll().horizontal().child(
-            view()
-                .flex_row()
-                .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .accessible(true)
-                .role(AccessibilityRole::Tablist)
-                .label(props.label)
-                .child(dynamic(move || view().flex_row().children(shown().into_iter().map(|(i, g)| tab(i, g))).into_element())),
-        )
-    };
-    let tone_key = state_transition(
-        nsh_base::button()
-            .accessibility_label(move || Some(word(1)))
-            .on_press(move || tone.update(|t| *t = (*t + 1) % TONES.len()))
-            .size(touch_height(size::CONTROL))
+        let line = animated_value(if untracked(on) { 1.0 } else { 0.0 });
+        effect(move || spring(&line, if on() { 1.0 } else { 0.0 }, motion::SNAP));
+        let sign = match GROUPS[at].1 {
+            Sign::Glyph(glyph) => icon().glyph(glyph).size(Size::Small).into_element(),
+            Sign::Outline(path) => outline(path).into_element(),
+        };
+        state_transition(nsh_base::tab())
+            .selected(on)
+            .accessibility_label(move || name(at))
+            .on_press(move || match target.api::<EmojiPickerApi>() {
+                Some(api) => api.scroll_to_group(id, Some(!reduce_motion())),
+                None => log::error!(target: "ely::emoji", "a tab was pressed before the grid mounted"),
+            })
+            .relative()
+            .flex_1()
+            .min_w(touch_min())
+            .h(touch_height(size::CONTROL))
             .items_center()
             .justify_center()
-            .rounded(radius::SM)
+            .rounded(radius::MD)
             .border(stroke::BORDER)
-            .border_color(color::border)
-            .hover(|s| s.bg(color::muted))
-            .focus(|s| s.bg(color::ring))
-            .child(typeset(text(move || TONES[tone.get()].1), text::BODY)),
-    );
-    let readout = move || {
-        view()
-        .flex_row()
-        .items_center()
-        .gap(space::S3)
-        .h(touch_height(size::CONTROL_LARGE))
-        .px(space::S3)
-        .border_t(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(typeset(text(move || lit.with(|e| e.as_ref().map(|e| e.emoji.clone()).unwrap_or_default())), text::H2).bind_transform(TransformKind::Scale, &jump))
-        .child(typeset(text(move || lit.with(|e| e.as_ref().map(|e| e.label.to_uppercase()).unwrap_or_default())), text::LABEL).flex_1().number_of_lines(1).text_color(color::muted_foreground))
-            .child(view().w(space::S2).h(space::S2).bg(color::primary).style_when(move || lit.with(Option::is_none), |s| s.opacity(0.0)))
+            .border_color(AdaptiveColor::TRANSPARENT)
+            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+            .hover(|s| s.text_color(color::foreground))
+            .focus_visible(ringed)
+            .child(sign)
+            .child(view().absolute().left(space::S1).right(space::S1).bottom(-stroke::BORDER * 2.0).h(stroke::LINE).bg(color::foreground).bind_transform(TransformKind::ScaleX, &line))
     };
+    let tabs = move || {
+        let list = nsh_base::tabs().accessibility_label(move || Some(props.label.get())).flex_row().min_w(relative(1.0)).px(space::S1).child(each(move || shown.get(), |id: &EmojiGroupId| *id, tab));
+        view().border_b(stroke::BORDER).border_color(color::border).child(scroll().horizontal().child(list))
+    };
+    let tones = face(nsh_base::button(), || ButtonVariant::Ghost)
+        .accessibility_label(move || Some(word(1)))
+        .on_press(move || tone.update(|t| *t = (*t + 1) % TONES.len()))
+        .size(touch_height(size::CONTROL_SMALL))
+        .items_center()
+        .justify_center()
+        .child(typeset(text(move || TONES[tone.get()].1), text::TITLE));
+    let jump = animated_value(1.0);
+    let readout = move || {
+        let named = move || highlighted.with(|e| e.as_ref().map(|e| sentence(&e.label)));
+        view()
+            .flex_row()
+            .items_center()
+            .gap(space::S2)
+            .h(size::CONTROL_LARGE)
+            .px(space::S3)
+            .border_t(stroke::BORDER)
+            .border_color(color::border)
+            .child(when(
+                move || highlighted.with(Option::is_some),
+                move || typeset(text(move || highlighted.with(|e| e.as_ref().map(|e| e.emoji.clone()).unwrap_or_default())), text::H2).bind_transform(TransformKind::Scale, &jump),
+            ))
+            .child(
+                typeset(text(move || named().map_or_else(|| word(2), SharedString::from)).number_of_lines(1), text::BODY)
+                    .flex_1()
+                    .text_color(move || if highlighted.with(Option::is_some) { color::popover_foreground() } else { color::muted_foreground() }),
+            )
+    };
+    let entry = text::INPUT;
     let picker = nsh_base::emoji_picker()
         .component_ref(&target)
         .query(move || Some(query.get()))
         .skin_tone(move || TONES[tone.get()].0)
-        .columns(move || columns(props.size.get()))
-        .groups(move || Some(shown().into_iter().map(|(_, g)| g).collect()))
+        .columns(move || across.get() as u32)
+        .groups(move || Some(shown.get()))
         .recent(recent)
-        .group_labels(labels)
+        .emoji_version(Some(SharedString::from(NEWEST)))
+        .group_labels(names)
         .placeholder(move || Some(props.placeholder.get()))
         .accessibility_label(move || Some(props.label.get()))
         .on_query_change(move |q: &SharedString| query.set(q.clone()))
         .on_group_change(move |g: &EmojiGroupId| group.set(*g))
-        .on_highlight_change(move |e: &Option<EmojiEntry>| lit.set(e.clone()))
+        .on_highlight_change(move |e: &Option<EmojiEntry>| highlighted.set(e.clone()))
         .on_select(move |e: &nsh_base::EmojiPickerEvent| {
             let nsh_base::EmojiPickerEvent::Select(emoji, base, _, _) = e else { return };
             recent.update(|r| {
@@ -188,28 +227,34 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
                 r.insert(0, base.clone());
                 r.truncate(RECENT);
             });
-            if !reduce_motion() {
-                jump.keyframes([Keyframe::new(1.4), Keyframe::new(1.0)], KeyframeTiming::new(motion::BASE).easing(motion::OUT));
-            }
+            jump.set(if reduce_motion() { 1.0 } else { CHOSEN });
+            spring(&jump, 1.0, motion::SNAP);
             cx.emit(EmojiPickerEvent::Select(emoji.to_string()));
         })
-        .search_bar_style(|s| s.flex_row().items_center().gap(space::S2).h(touch_height(size::CONTROL_LARGE)).px(space::S3).border_b(stroke::BORDER).border_color(color::foreground))
-        .search_style(|s| s.flex_1().font_family(text::INPUT.font).text_size(text::INPUT.size).text_color(color::foreground))
-        .search_prefix(icon().glyph(IconGlyph::Search).size(Size::Small))
-        .search_suffix(tone_key)
-        .list_style(|s| s.h(space::S16 * 4.0).px(space::S2))
-        .item_class(Some(SharedString::from(HOT)))
-        .item_style(|s| s.flex_1().h(touch_height(size::CONTROL)).items_center().justify_center().rounded(radius::SM).text_size(text::H2.size))
-        .group_style(|s| s.px(space::S1).pt(space::S3).pb(space::S1).text_color(color::muted_foreground))
-        .render_group(|g: &EmojiGroup| typeset(text(g.label.clone()), text::CAPTION))
-        .empty(typeset(text(move || word(0).replace("{query}", &query.get())), text::BODY).p(space::S4).text_center().text_color(color::muted_foreground))
+        .search_bar_style(|s| s.flex_row().items_center().gap(space::S2).h(touch_height(size::CONTROL_LARGE)).pl(space::S3).pr(space::S1).border_b(stroke::BORDER).border_color(color::border))
+        .search_style(move |s| s.flex_1().h_full().font_family(entry.font).text_size(entry.size).text_color(color::popover_foreground))
+        .search_prefix(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
+        .search_suffix(tones)
+        .list_style(move |s| s.h(px(cell() * ROWS) + space::S6).px(space::S2))
+        .item_class(Some(SharedString::from("focus:bg-accent hover:bg-accent")))
+        .item_style(move |s| s.flex_1().h(px(cell())).items_center().justify_center().rounded(radius::MD).text_size(text::H2.size))
+        .group_style(heading)
+        .render_group(|g: &EmojiGroup| typeset(text(g.label.clone()), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }))
+        .empty(typeset(text(move || word(0).replace("{query}", &query.get())), text::BODY).p(space::S6).text_center().text_color(color::muted_foreground))
         .header(when(panel, tabs))
         .footer(when(panel, readout))
-        .w_full()
+        .w(move || px(across.get() * cell() + rim))
         .rounded(radius::MD)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
-        .bg(color::card)
+        .border_color(color::border)
+        .bg(color::popover)
+        .text_color(color::popover_foreground)
         .overflow_hidden();
-    view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(picker)
+    view()
+        .w_full()
+        .items_start()
+        .gap(space::S2)
+        .on_layout(move |b: &Bounds<Points>| room.set(b.size.width.0))
+        .child(caption(text(props.label).number_of_lines(1)))
+        .child(picker)
 }

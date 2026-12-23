@@ -1,22 +1,26 @@
-//! 0173 NavigationRail: the app's destinations in a narrow column at the side, its main action on top (reference image 2 channel strip, image 4 transport column).
+//! 0173 NavigationRail: the main destinations of an app in a narrow column at its side, its main action on top.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::{element::linked_signal, prelude::*};
 
 use crate::{
-    IconButtonVariant, NavItemVariant, Size, icon_button, nav_item,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon::{IconGlyph, icon}, text::typeset},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    styled::{
+        button::button,
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        nav_item::{NavItemVariant, nav_item},
+        side_bar::{faded_in, folder},
+        toolbar::tip,
+    },
+    tokens::{color, space, stroke},
 };
 
-/// The look of a [`NavigationRail`]; `rail` is the zero value.
+/// The look of a [`NavigationRail`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum NavigationRailVariant {
-    /// A narrow column: glyphs over their names; the menu key widens it.
+    /// Narrow at first: the names under their icons.
     #[default]
-    Rail,
-    /// Wide from the start: names beside the glyphs.
+    Default,
+    /// Wide at first: the names beside their icons.
     Expanded,
 }
 
@@ -28,16 +32,16 @@ pub struct NavigationRailProps {
     /// The destinations.
     #[prop(default)]
     pub items: Prop<Vec<SharedString>>,
-    /// The glyph of each destination.
+    /// The icon of each destination.
     #[prop(default)]
     pub glyphs: Prop<Vec<IconGlyph>>,
-    /// The destination the user is at.
+    /// The index of the destination the user is at.
     #[prop(default)]
     pub current: Prop<u32>,
-    /// The main action's name, on the plate at the top; empty shows none.
+    /// The label of the main action's button, a plus alone while the rail is narrow; empty shows none.
     #[prop(default)]
     pub action: Prop<SharedString>,
-    /// What screen readers hear on the key that widens and narrows it.
+    /// What screen readers call the button that widens and narrows the rail.
     #[prop(default)]
     pub menu: Prop<SharedString>,
     /// The look.
@@ -55,36 +59,16 @@ pub enum NavigationRailEvent {
     Action,
 }
 
-/// A rail: the action plate's record dot breathes, widening slides the names in beside the glyphs.
+/// The width of the rail with the names under the icons, and beside them: 80 and 224 pt.
+const WIDTHS: (f32, f32) = (space::S16.0 * 1.25, space::S16.0 * 3.5);
+
+/// A column of links that scrolls where it is short of room; screen readers hear which one is the current page.
 #[component]
 pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>) -> impl IntoElement {
-    let wide = signal(props.variant.get_untracked() == NavigationRailVariant::Expanded);
-    effect(move || wide.set(props.variant.get() == NavigationRailVariant::Expanded));
-    let current = signal(props.current.get_untracked());
-    effect(move || current.set(props.current.get()));
-    let breathe = animated_value(1.0);
-    if !reduce_motion() {
-        breathe.keyframes([Keyframe::new(1.0), Keyframe::new(0.4), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).easing(motion::OUT).infinite());
-    }
-    let open = animated_value(if wide.get_untracked() { 1.0 } else { 0.0 });
-    effect(move || animate(&open, if wide.get() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
-    let action = state_transition(nsh_base::button())
-        .accessibility_label(move || Some(props.action.get()))
-        .on_press(move || cx.emit(NavigationRailEvent::Action))
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .gap(space::S2)
-        .min_h(touch_height(size::CONTROL_LARGE))
-        .mx(space::S2)
-        .rounded(radius::SM)
-        .bg(color::primary)
-        .hover(|s| s.opacity(0.85))
-        .focus_visible(|s| s.border(stroke::BORDER).border_color(color::ring))
-        .style_when(move || props.action.with(|a| a.is_empty()), |s| s.hidden())
-        .child(view().text_color(color::primary_foreground).bind_opacity(&breathe).child(icon().glyph(IconGlyph::Record).size(Size::Small)))
-        .child(typeset(text(props.action), text::LABEL).text_color(color::primary_foreground));
-    let slot = move |i: usize| {
+    let wide = linked_signal(move || props.variant.get() == NavigationRailVariant::Expanded);
+    let current = linked_signal(move || props.current.get());
+    let item = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let i = index.get_untracked();
         nav_item()
             .label(move || props.items.with(|t| t.get(i).cloned().unwrap_or_default()))
             .glyph(move || props.glyphs.with(|g| g.get(i).copied()))
@@ -94,25 +78,33 @@ pub fn NavigationRail(props: NavigationRailProps, cx: Scope<NavigationRailEvent>
                 current.set(i as u32);
                 cx.emit(NavigationRailEvent::Change(i as u32));
             })
-            .bind_transform(TransformKind::TranslateX, &open.interpolate(&[0.0, 1.0], &[0.0, space::S1.0]))
+    };
+    let act = move || cx.emit(NavigationRailEvent::Action);
+    let action = move || {
+        dynamic(move || {
+            if wide.get() {
+                button().icon(IconGlyph::Plus).label(props.action).on_press(act).into_element()
+            } else {
+                icon_button().glyph(IconGlyph::Plus).label(props.action).variant(IconButtonVariant::Primary).tooltip(tip(move || props.action.get()).placement(Placement::Right)).self_center().on_press(act).into_element()
+            }
+        })
     };
     view()
-        .accessible(true)
         .role(AccessibilityRole::Navigation)
         .label(props.label)
         .h_full()
-        .w(move || if wide.get() { space::S16 * 4.0 } else { space::S16 * 1.75 })
-        .gap(space::S2)
-        .py(space::S2)
-        .bg(color::card)
+        .w(move || px(if wide.get() { WIDTHS.1 } else { WIDTHS.0 }))
+        .flex_shrink(0.0)
+        .overflow_hidden()
+        .gap(space::S3)
+        .p(space::S2)
+        .bg(color::background)
         .border_r(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(
-            view().items_center().child(
-                icon_button().glyph(IconGlyph::Menu).label(props.menu).variant(IconButtonVariant::Ghost).on_press(move || wide.update(|w| *w = !*w)),
-            ),
-        )
-        .child(action)
-        .child(view().mx(space::S2).h(stroke::BORDER).bg(color::border))
-        .child(dynamic(move || view().gap(space::S1).children((0..props.items.with(Vec::len)).map(slot))))
+        .border_color(color::border)
+        .child(folder(move || props.menu.get(), move || wide.get(), move || wide.update(|w| *w = !*w)).self_start().style_when(move || !wide.get(), |s| s.self_center()))
+        .child(when(move || !props.action.with(|a| a.is_empty()), action))
+        .child(scroll().flex_1().child(dynamic(move || {
+            wide.get();
+            faded_in(view()).gap(space::S1).child(each(move || (0..props.items.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, item))
+        })))
 }

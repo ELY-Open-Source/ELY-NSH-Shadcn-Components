@@ -1,44 +1,49 @@
-//! 0183 Drawer: a panel that slides over the screen from an edge for work beside the page, its title bar with a close key (reference image 2 side rack, image 6 header strip).
+//! 0183 Drawer: a panel that slides in from an edge of the screen, for work beside the page.
 
-use nsh_core::prelude::*;
+use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
-    IconButtonVariant, icon_button,
+    Size,
     adaptive::touch_height,
-    styled::{icon::IconGlyph, text::typeset},
-    tokens::{color, radius, size, space, stroke, text},
+    styled::{
+        icon::IconGlyph,
+        icon_button::{IconButtonVariant, icon_button},
+        look::scrim_style,
+        text::typeset,
+    },
+    tokens::{color, opacity, radius, shadow, space, stroke, text},
 };
 
-/// The look of a [`Drawer`]; `right` is the zero value.
+/// The edge a [`Drawer`] comes from; `right` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum DrawerVariant {
-    /// From the trailing edge.
+    /// The right edge.
     #[default]
     Right,
-    /// From the leading edge.
+    /// The left edge.
     Left,
-    /// Alias 0184 Sheet: from the bottom, a grab handle on top that moves it between half and full height.
+    /// Alias 0184 Sheet: the bottom edge, with a handle that moves it between half and nearly full height.
     Bottom,
 }
 
 /// The props of [`Drawer`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DrawerProps {
-    /// Shown while true.
+    /// Shown while true; the app sets it to false on `close`.
     #[prop(default)]
     pub open: Prop<bool>,
-    /// The title bar's text.
+    /// The title.
     pub title: Prop<SharedString>,
-    /// What screen readers hear on the close key.
+    /// What screen readers call the close button.
     #[prop(default)]
     pub close: Prop<SharedString>,
-    /// What screen readers hear on the bottom look's grab handle.
+    /// What screen readers call the handle of the `bottom` look.
     #[prop(default)]
     pub grabber: Prop<SharedString>,
-    /// The look.
+    /// The edge it comes from.
     #[prop(default)]
     pub variant: Prop<DrawerVariant>,
-    /// The body.
+    /// The body; it scrolls when it is taller than the panel, and what has `mt-auto` stands at its end.
     #[prop(lazy)]
     pub children: Prop<Children>,
 }
@@ -46,53 +51,69 @@ pub struct DrawerProps {
 /// What a [`Drawer`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum DrawerEvent {
-    /// The close key, Escape, the backdrop or a swipe asked it to close.
+    /// The close button, Escape, a press beside it or, from the bottom, a swipe down asked it to close.
     Close,
 }
 
-/// A drawer: the panel slides in from its edge over a dimmed page; the bottom look rests at half height and springs between heights.
+/// The share of the screen a panel at a side takes, up to `WIDTH`.
+const SHARE: f32 = 0.85;
+const WIDTH: f32 = 6.0 * space::S16.0;
+
+/// The widest the title and the body get in a panel at the bottom.
+const COLUMN: f32 = 10.0 * space::S16.0;
+
+/// The share of the screen a panel at the bottom takes when it is raised; half of it is too little on a screen lower than `LOW`.
+const RAISED: SheetDetent = SheetDetent::Fraction(Percentage(0.92));
+const LOW: f32 = 9.0 * space::S16.0;
+
+/// A modal panel over the page; it slides out the way it came in.
 #[component]
 pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
     let bottom = move || props.variant.get() == DrawerVariant::Bottom;
-    let side = move || match props.variant.get() {
-        DrawerVariant::Right => Placement::Right,
-        DrawerVariant::Left => Placement::Left,
-        DrawerVariant::Bottom => Placement::Bottom,
-    };
-    let bar = view()
+    let column = move || view().w_full().style_when(bottom, |s| s.max_w(px(COLUMN)).self_center());
+    // The glyph, not its button, stands as far from the edge as the title.
+    let bar = column()
         .flex_row()
         .items_center()
-        .gap(space::S3)
-        .min_h(touch_height(size::HEADER))
-        .pl(space::S4)
-        .pr(space::S2)
-        .border_b(stroke::BORDER)
-        .border_color(color::foreground)
-        .child(view().w(stroke::BORDER).h(space::S4).bg(color::primary))
-        .child(typeset(text(props.title), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground))
-        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(DrawerEvent::Close)));
+        .gap(space::S2)
+        .pl(space::S6)
+        .pr(space::S4)
+        .py(space::S3)
+        .child(typeset(text(props.title), text::TITLE).flex_1().role(AccessibilityRole::Header))
+        .child(icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(DrawerEvent::Close)));
+    let body = scroll().flex_1().child(column().min_h(relative(1.0)).gap(space::S4).px(space::S6).pt(space::S1).pb(space::S6).child(props.children));
+    let ring = format!("rounded-full focus-visible:ring-[{}px] focus-visible:ring-ring/{}", stroke::RING.0, opacity::RING * 100.0);
     nsh_base::sheet()
         .open(move || Some(props.open.get()))
-        .side(side)
+        .side(move || match props.variant.get() {
+            DrawerVariant::Right => Placement::Right,
+            DrawerVariant::Left => Placement::Left,
+            DrawerVariant::Bottom => Placement::Bottom,
+        })
         .on_open_change(move |e: &nsh_base::SheetEvent| {
             if let nsh_base::SheetEvent::OpenChange(false, _) = e {
                 cx.emit(DrawerEvent::Close);
             }
         })
         .accessibility_label(move || Some(props.title.get()))
+        .close_on_swipe(bottom)
+        .detents(move || if bottom() { vec![SheetDetent::Medium, RAISED] } else { vec![] })
+        .default_detent((window().height.0 < LOW).then_some(RAISED))
         .grabber(bottom)
         .grabber_accessibility_label(move || Some(props.grabber.get()))
-        .grabber_style(|s| s.self_center().w(space::S10).h(stroke::BORDER).my(space::S2).rounded(radius::FULL).bg(color::muted_foreground))
-        .detents(move || if bottom() { vec![SheetDetent::Medium, SheetDetent::Large] } else { Vec::new() })
+        .grabber_class(Some(SharedString::from(ring)))
+        .grabber_style(|s| s.self_center().w(space::S16).h(touch_height(space::S5)).items_center().justify_center())
+        .grabber_content(view().w(space::S10).h(space::S1).rounded(radius::FULL).bg(color::input))
+        .backdrop_style(scrim_style)
         .popup_style(move |s| {
-            let s = s.bg(color::card).border_color(color::foreground);
+            let s = s.bg(color::popover).text_color(color::popover_foreground).border_color(color::border).shadow(shadow::LG);
+            let beside = |s: StyleRefinement| s.w(relative(SHARE)).max_w(px(WIDTH)).h_full().py_safe_area();
             match props.variant.get() {
-                DrawerVariant::Right => s.w_full().max_w(space::S16 * 6.0).h_full().border_l(stroke::BORDER),
-                DrawerVariant::Left => s.w_full().max_w(space::S16 * 6.0).h_full().border_r(stroke::BORDER),
-                DrawerVariant::Bottom => s.w_full().border_t(stroke::BORDER).rounded_t(radius::XL),
+                DrawerVariant::Right => beside(s).border_l(stroke::BORDER),
+                DrawerVariant::Left => beside(s).border_r(stroke::BORDER),
+                DrawerVariant::Bottom => s.w_full().border_t(stroke::BORDER).rounded_t(radius::LG).pb_safe_area(),
             }
         })
-        .backdrop_style(|s| s.bg(color::foreground).opacity(0.4))
         .child(bar)
-        .child(view().flex_1().p(space::S4).gap(space::S3).child(props.children))
+        .child(body)
 }

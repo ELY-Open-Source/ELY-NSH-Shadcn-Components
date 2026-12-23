@@ -1,27 +1,36 @@
-//! 0264 FindReplace: a find and replace bar over a text; matches light in the text, the bar counts them and steps through them (reference image 9 db.query console, image 3 TEXTFIELD).
+//! 0264 FindReplace: a text to edit under a find bar that marks every match, counts them, steps through them and replaces them.
 
-use nsh_core::{TransformKind, prelude::*};
-
-use crate::{
-    ButtonVariant, IconButtonVariant, IconGlyph, Size, button,
-    adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{
-        icon::icon,
-        icon_button::icon_button,
-        text::typeset,
-        text_field::shake,
-    },
-    tokens::{color, motion, radius, size, space, stroke, text},
+use nsh_base::{EditorApi, EditorCommand, EditorStyles, text_view::PartStyle};
+use nsh_core::{
+    TransformKind,
+    element::{LinkedSignal, linked_signal},
+    keymap::When,
+    prelude::*,
 };
 
-/// The bar of a [`FindReplace`] at first; `find` is the zero value.
+use crate::{
+    Size,
+    adaptive::touch_height,
+    motion::animate,
+    styled::{
+        button::{ButtonVariant, button},
+        code_editor::{LEAD, lead, numbered_styles, source},
+        icon::{IconGlyph, icon},
+        icon_button::{IconButtonVariant, icon_button},
+        rich_text_editor::{part, tool},
+        text::typeset,
+        text_field::{entry, field_box, field_height, shake},
+    },
+    tokens::{color, motion, opacity, radius, size, space, stroke, text},
+};
+
+/// What a [`FindReplace`] opens with; `find` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum FindReplaceVariant {
-    /// The find row; the chevron opens the replace row.
+    /// The find field alone; its chevron opens the replace field.
     #[default]
     Find,
-    /// The find and replace rows open.
+    /// The find and replace fields.
     Replace,
 }
 
@@ -30,16 +39,19 @@ pub enum FindReplaceVariant {
 pub struct FindReplaceProps {
     /// What screen readers call the text.
     pub label: Prop<SharedString>,
-    /// The text searched; it keeps its edits and replacements until the app sets another.
+    /// The text to search; it keeps its edits and replacements until the app sets another.
     #[prop(default)]
     pub value: Prop<SharedString>,
-    /// The words, in order: find field, replace field, match count (`{n}`, `{total}`), no matches, previous, next, replace, replace all, match case, whole word, pattern, close.
+    /// What to look for at first, such as the word selected elsewhere; the find field keeps what is typed until the app sets another.
+    #[prop(default)]
+    pub query: Prop<SharedString>,
+    /// The words, in order: the find field, the replace field, the count with `{n}` and `{total}`, no matches, previous, next, replace, replace all, match case, whole words, regular expression, close, and the chevron.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The bar at first.
+    /// What it opens with.
     #[prop(default)]
     pub variant: Prop<FindReplaceVariant>,
-    /// The text height: 12, 8 or 20 rows.
+    /// The height of the text: 12, 8 or 20 lines.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -49,226 +61,171 @@ pub struct FindReplaceProps {
 pub enum FindReplaceEvent {
     /// The text changed: the whole new text.
     Change(String),
-    /// The close key was pressed.
+    /// The close button or Escape in a field asked it to go.
     Close,
 }
 
-/// The text rows at `size`.
-fn rows(size: Size) -> u32 {
+/// The switches of a search: their glyphs, and the place of their names in `labels`.
+const FLAGS: [(IconGlyph, usize); 3] = [(IconGlyph::Case, 8), (IconGlyph::Word, 9), (IconGlyph::Regex, 10)];
+
+/// A quarter turn in degrees: the chevron points at the closed replace field.
+const QUARTER: f32 = 90.0;
+
+/// The least width of a field before what stands beside it wraps under it.
+const FIELD: Points = Points(space::S16.0 * 3.5);
+
+/// The lines of text at `size`.
+fn rows(size: Size) -> f32 {
     match size {
-        Size::Small => 8,
-        Size::Default => 12,
-        Size::Large => 20,
+        Size::Small => 8.0,
+        Size::Default => 12.0,
+        Size::Large => 20.0,
     }
 }
 
-/// Find and replace over a text: the count flips up as the current match moves, the find box shakes vermilion when nothing matches, and the replace row folds open under the chevron.
+/// The text's parts: every match on a tint, the current one outlined too.
+fn styles() -> EditorStyles {
+    let mut styles = numbered_styles();
+    let mark = || part(|s| s.rounded(radius::SM).bg(|| color::foreground().opacity(opacity::TINT)));
+    styles.search_match = Some(PartStyle(mark()));
+    styles.current_search_match = Some(PartStyle(part(|s| s.border(stroke::BORDER).border_color(color::primary))));
+    styles
+}
+
+/// Return in the find field goes to the next match, in the replace field replaces the current one; the find box shakes once as nothing matches.
 #[component]
 pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let source = signal(props.value.get_untracked().to_string());
-    effect(move || source.set(props.value.get().to_string()));
-    let (query, replacement) = (signal(String::new()), signal(String::new()));
+    let typed = linked_signal(move || props.value.get());
+    let (query, with) = (linked_signal(move || props.query.get().to_string()), linked_signal(String::new));
     let flags = signal([false; 3]);
-    let found = signal((0u32, None::<u32>, false));
-    let open = signal(None::<bool>);
-    let replacing = move || open.get().unwrap_or(props.variant.get() == FindReplaceVariant::Replace);
+    let found = signal((0_u32, None::<u32>));
+    let open = linked_signal(move || props.variant.get() == FindReplaceVariant::Replace);
     let target = component_ref::<nsh_base::Editor>();
-    let api = move |f: &dyn Fn(&nsh_base::EditorApi)| match target.api::<nsh_base::EditorApi>() {
-        Some(api) => f(&api),
+    let act = move |run: &dyn Fn(&EditorApi)| match target.api::<EditorApi>() {
+        Some(api) => run(&api),
         None => log::error!(target: "ely::find", "the bar acted before its text mounted"),
     };
+    let (none, idle) = (computed(move || !query.with(String::is_empty) && found.get().0 == 0), move || found.get().0 == 0);
     let offset = animated_value(0.0);
-    let flip = animated_value(0.0);
     effect(move || {
-        let (_, current, _) = found.get();
-        if current.is_some() && !reduce_motion() {
-            flip.keyframes([Keyframe::new(space::S2.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::FAST).easing(motion::OUT));
-        }
-    });
-    let none = move || query.with(|q| !q.is_empty()) && found.get().0 == 0;
-    effect(move || {
-        if none() {
+        if none.get() {
             shake(&offset);
         }
     });
-    let fold = animated_value(if replacing() { 1.0 } else { 0.0 });
-    effect(move || animate(&fold, if replacing() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
     let search = move || {
-        let mut s = nsh_base::EditorSearch::new(query.get());
-        let [case, whole, regex] = flags.get();
-        s.case_sensitive = case;
-        s.whole_word = whole;
-        s.regex = regex;
-        Some(s)
+        let mut search = nsh_base::EditorSearch::new(query.get());
+        [search.case_sensitive, search.whole_word, search.regex] = flags.get();
+        Some(search)
     };
-    let field = move |at: usize, value: Signal<String>, first: bool| {
-        view()
+    let field = move |name: usize, value: LinkedSignal<String>, wrong: Prop<bool>, enter: fn(&EditorApi, String)| {
+        let editing = signal(false);
+        effect(move || {
+            if editing.get() {
+                on_key_with("escape", KeyOptions { when: When::Always, for_focus: true, ..KeyOptions::default() }, move |_| cx.emit(FindReplaceEvent::Close));
+            }
+        });
+        let input = nsh_base::input()
+            .value(move || value.get())
+            .label(move || word(name))
+            .placeholder(move || word(name).to_string())
+            .auto_focus(name == 0)
+            .auto_capitalize(AutoCapitalize::None)
+            .auto_correct(false)
+            .submit_behavior(SubmitBehavior::Submit)
+            .on_change(move |t: &str| value.set(t.to_string()))
+            .on_focus(move || editing.set(true))
+            .on_blur(move || editing.set(false))
+            .on_submit(move |_: &str| act(&|api| enter(api, with.get_untracked())));
+        field_box(view(), Prop::from(Size::Small), wrong, Prop::from(false))
             .flex_1()
-            .min_w(space::S0)
-            .flex_row()
-            .items_center()
-            .h(touch_height(size::CONTROL))
-            .px(space::S2)
-            .rounded(radius::MD)
-            .border(stroke::BORDER)
-            .bg(color::card)
-            .border_color(move || if first && none() { color::destructive() } else { color::input() })
-            .focus_within(|s| s.border_color(color::ring))
-            .style_when(move || first, |s| s.gap(space::S1))
-            .bind_transform(TransformKind::TranslateX, &if first { offset } else { animated_value(0.0) })
-            .child(
-                nsh_base::input()
-                    .value(value)
-                    .label(move || word(at))
-                    .placeholder(move || word(at).to_string())
-                    .auto_focus(first)
-                    .submit_behavior(SubmitBehavior::Submit)
-                    .on_change(move |t: &str| value.set(t.to_string()))
-                    .on_submit(move |_: &str| {
-                        if first {
-                            api(&|a| a.run(nsh_base::EditorCommand::FindNext));
-                        } else {
-                            api(&|a| a.replace(replacement.get_untracked()));
-                        }
-                    })
-                    .on_key_press(move |key: &str| {
-                        if key == "Escape" {
-                            cx.emit(FindReplaceEvent::Close);
-                        }
-                    })
-                    .flex_1()
-                    .min_w(space::S0)
-                    .h_full()
-                    .font_family(text::INPUT.font)
-                    .text_size(text::INPUT.size)
-                    .text_color(color::card_foreground)
-                    .placeholder_color(move || nsh_core::prelude::color(color::muted_foreground()))
-                    .caret_color(move || nsh_core::prelude::color(color::ring())),
-            )
+            .min_w(FIELD)
+            .h(touch_height(field_height(Size::Small)))
+            .child(entry(input, Prop::from(Size::Small), wrong))
     };
-    let flag = move |at: usize, glyph: IconGlyph| {
-        let on = move || flags.get()[at];
-        state_transition(
-            nsh_base::toggle()
-                .accessibility_label(move || Some(word(8 + at)))
-                .pressed(on)
-                .on_change(move |_: &bool| flags.update(|f| f[at] = !f[at]))
-                .size(touch_height(size::CONTROL_SMALL))
-                .items_center()
-                .justify_center()
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if on() { color::primary() } else { AdaptiveColor::TRANSPARENT })
-                .bg(move || if on() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-                .text_color(move || if on() { color::primary() } else { color::muted_foreground() })
-                .focus(|s| s.bg(color::ring))
-                .child(icon().glyph(glyph).size(Size::Small)),
-        )
-    };
+    let switches = view().flex_row().gap(space::S0_5).mr(-space::S1_5).children(FLAGS.iter().enumerate().map(|(i, &(glyph, name))| {
+        tool(move || flags.get()[i])
+            .size(touch_height(space::S6))
+            .accessibility_label(move || Some(word(name)))
+            .on_change(move |on: &bool| flags.update(|f| f[i] = *on))
+            .child(icon().glyph(glyph).size(Size::Small))
+    }));
     let count = move || {
-        typeset(
-            text(move || {
-                let (total, current, _) = found.get();
-                if none() {
-                    word(3).to_string()
-                } else if query.with(String::is_empty) {
-                    String::new()
-                } else {
-                    word(2).replace("{n}", &current.map_or(0, |c| c + 1).to_string()).replace("{total}", &total.to_string())
-                }
-            }),
-            text::LABEL,
-        )
-        .min_w(space::S16)
-        .text_right()
-        .text_color(move || if none() { color::destructive() } else { color::foreground() })
-        .bind_transform(TransformKind::TranslateY, &flip)
+        let (total, at) = found.get();
+        SharedString::from(match (query.with(String::is_empty), total) {
+            (true, _) => String::new(),
+            (_, 0) => word(3).to_string(),
+            _ => word(2).replace("{n}", &at.map_or(0, |i| i + 1).to_string()).replace("{total}", &total.to_string()),
+        })
     };
-    let step = move |glyph: IconGlyph, at: usize, command: nsh_base::EditorCommand| {
-        icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || api(&|a| a.run(command)))
+    let step = move |glyph: IconGlyph, name: usize, command: EditorCommand| {
+        icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(idle).on_press(move || act(&|api| api.run(command)))
     };
-    let find_row = view()
+    let beside = view()
         .flex_row()
         .items_center()
         .gap(space::S1)
-        .child(
-            state_transition(
-                nsh_base::toggle()
-                    .accessibility_label(move || Some(word(6)))
-                    .pressed(replacing)
-                    .on_change(move |next: &bool| open.set(Some(*next)))
-                    .size(touch_height(size::CONTROL_SMALL))
-                    .items_center()
-                    .justify_center()
-                    .rounded(radius::SM)
-                    .focus(|s| s.bg(color::ring))
-                    .child(view().bind_transform(TransformKind::Rotate, &fold.interpolate(&[0.0, 1.0], &[-90.0, 0.0])).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small))),
-            ),
-        )
-        .child(field(0, query, true).child(flag(0, IconGlyph::Case)).child(flag(1, IconGlyph::Word)).child(flag(2, IconGlyph::Regex)))
-        .child(count())
-        .child(step(IconGlyph::ChevronUp, 4, nsh_base::EditorCommand::FindPrevious))
-        .child(step(IconGlyph::ChevronDown, 5, nsh_base::EditorCommand::FindNext))
-        .child(icon_button().glyph(IconGlyph::Close).label(move || word(11)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(FindReplaceEvent::Close)));
-    let replace_row = move || {
-        let drop = animated_value(if reduce_motion() { 0.0 } else { -space::S3.0 });
-        animate(&drop, 0.0, motion::BASE, motion::OUT);
-        view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap(space::S1)
+        .child(typeset(text(count).number_of_lines(1), text::CAPTION).min_w(space::S16).flex_1().px(space::S1).tabular_nums().text_color(move || if none.get() { color::destructive() } else { color::muted_foreground() }))
+        .child(step(IconGlyph::ChevronUp, 4, EditorCommand::FindPrevious))
+        .child(step(IconGlyph::ChevronDown, 5, EditorCommand::FindNext))
+        .child(icon_button().label(move || word(11)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(FindReplaceEvent::Close)));
+    let angle = animated_value(if open.get_untracked() { 0.0 } else { -QUARTER });
+    effect(move || animate(&angle, if open.get() { 0.0 } else { -QUARTER }, motion::BASE, motion::OUT));
+    let chevron = tool(move || false)
+        .pressed(move || open.get())
+        .accessibility_label(move || Some(if word(12).is_empty() { word(6) } else { word(12) }))
+        .on_change(move |next: &bool| open.set(*next))
+        .child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
+    let row = || view().flex_1().flex_row().flex_wrap().items_center().gap(space::S1);
+    let finding = view().flex_row().gap(space::S1).child(chevron).child(
+        row()
+            .child(field(0, query, Prop::bind(move || none.get()), |api, _| api.run(EditorCommand::FindNext)).bind_transform(TransformKind::TranslateX, &offset).child(switches))
+            .child(beside),
+    );
+    let replacing = move || {
+        let shown = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
+        animate(&shown, 1.0, motion::BASE, motion::OUT);
+        let replace = |name: usize, run: fn(&EditorApi, String)| button().label(move || word(name)).variant(ButtonVariant::Outline).size(Size::Small).disabled(idle).on_press(move || act(&|api| run(api, with.get_untracked())));
+        row()
             .pl(touch_height(size::CONTROL_SMALL) + space::S1)
-            .bind_transform(TransformKind::TranslateY, &drop)
-            .child(field(1, replacement, false))
-            .child(button().label(move || word(6)).variant(ButtonVariant::Outline).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || api(&|a| a.replace(replacement.get_untracked()))))
-            .child(
-                button().label(move || word(7)).variant(ButtonVariant::Default).size(Size::Small).disabled(Prop::bind(move || found.get().0 == 0)).on_press(move || {
-                    api(&|a| {
-                        let done = a.replace_all(replacement.get_untracked());
-                        log::info!(target: "ely::find", "replaced {} matches", done.count);
-                    })
-                }),
-            )
+            .bind_opacity(&shown)
+            .child(field(1, with, Prop::from(false), |api, with| _ = api.replace(with)))
+            .child(replace(6, |api, with| _ = api.replace(with)))
+            .child(replace(7, |api, with| _ = api.replace_all(with)))
     };
+    let bar = view()
+        .gap(space::S1)
+        .p(space::S2)
+        .border_b(stroke::BORDER)
+        .border_color(color::border)
+        .accessible(true)
+        .role(AccessibilityRole::Search)
+        .label(move || word(0))
+        .child(finding)
+        .child(when(move || open.get(), replacing));
+    let body = source(signal(false))
+        .component_ref(&target)
+        .value(move || Some(typed.get()))
+        .accessibility_label(move || Some(props.label.get()))
+        .folding(false)
+        .gutter_decorations_width(LEAD)
+        .decorations(lead())
+        .styles(styles())
+        .search(search)
+        .on_search_change(move |r: &nsh_base::EditorSearchResult| found.set((r.count, r.current)))
+        .on_change(move |value: &SharedString| {
+            typed.set(value.clone());
+            cx.emit(FindReplaceEvent::Change(value.to_string()));
+        })
+        .h(move || text::CODE.line_height * rows(props.size.get()));
     view()
         .w_full()
-        .rounded(radius::MD)
+        .rounded(radius::LG)
         .border(stroke::BORDER)
-        .border_color(color::foreground)
+        .border_color(color::border)
+        .bg(color::card)
+        .text_color(color::card_foreground)
         .overflow_hidden()
-        .child(
-            view()
-                .gap(space::S1)
-                .p(space::S2)
-                .bg(color::background)
-                .border_b(stroke::BORDER)
-                .border_color(color::foreground)
-                .accessible(true)
-                .role(AccessibilityRole::Search)
-                .label(move || word(0))
-                .child(find_row)
-                .child(when(replacing, replace_row)),
-        )
-        .child(
-            nsh_base::editor()
-                .component_ref(&target)
-                .value(move || Some(SharedString::from(source.get())))
-                .accessibility_label(move || Some(props.label.get()))
-                .font_family(Some(SharedString::from(text::INPUT.font)))
-                .font_size(text::BODY.size)
-                .line_height(text::BODY.line_height + space::S1)
-                .soft_wrap(true)
-                .min_rows(move || Some(rows(props.size.get())))
-                .max_rows(move || Some(rows(props.size.get())))
-                .search(search)
-                .on_search_change(move |r: &nsh_base::EditorSearchResult| found.set((r.count, r.current, r.error.is_some())))
-                .on_change(move |value: &SharedString| {
-                    source.set(value.to_string());
-                    cx.emit(FindReplaceEvent::Change(value.to_string()));
-                })
-                .w_full()
-                .bg(color::card),
-        )
+        .child(bar)
+        .child(view().py(space::S3).child(body))
 }

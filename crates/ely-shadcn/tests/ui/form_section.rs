@@ -1,4 +1,4 @@
-//! 0124 FormSection: the header folds and opens the section and reports it; screen readers hear the state; an open card's ink header keeps its ink under the pointer.
+//! 0124 FormSection: the header folds and opens the section and reports it; screen readers hear the state; what was typed outlives a fold; an open card's header keeps its fill under the pointer.
 
 use ely_nsh_shadcn::{FormSectionVariant, form_section};
 use nsh_core::prelude::*;
@@ -27,12 +27,29 @@ fn the_header_toggles() {
 }
 
 #[component]
+fn Typed() -> impl IntoElement {
+    view().child(form_section().title("preamp").expand("open").collapse("close").expanded(true).child(nsh_base::input().label("gain").h(px(44.0))))
+}
+
+#[test]
+fn what_was_typed_outlives_a_fold() {
+    let (mut app, _) = start::<Typed>();
+    app.type_text("label:gain", "12").unwrap();
+    app.press("label:close").unwrap();
+    assert!(app.settle());
+    assert!(app.screen().layout("label:gain").unwrap().is_none_or(|l| l.hidden), "a folded field shows");
+    app.press("label:open").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().input_text("label:gain").unwrap(), Some("12"));
+}
+
+#[component]
 fn Card() -> impl IntoElement {
     view().child(form_section().title("preamp").expand("open {name}").collapse("close {name}").expanded(true).variant(FormSectionVariant::Card).child(text("gain"))).child(text("rest"))
 }
 
 #[test]
-fn an_open_cards_header_keeps_its_ink_under_the_pointer() {
+fn an_open_cards_header_keeps_its_fill_under_the_pointer() {
     let mut app = start_desktop::<Card>();
     app.hover("text:rest").unwrap();
     assert!(app.settle());
@@ -40,5 +57,5 @@ fn an_open_cards_header_keeps_its_ink_under_the_pointer() {
     let resting = app.screen().view_style(&header).unwrap().unwrap().background_color;
     app.hover("label:close preamp").unwrap();
     assert!(app.settle());
-    assert_eq!(app.screen().view_style(&header).unwrap().unwrap().background_color, resting, "the ink header turns gray under the pointer, under its paper title");
+    assert_eq!(app.screen().view_style(&header).unwrap().unwrap().background_color, resting, "the header turns gray under the pointer inside its card");
 }

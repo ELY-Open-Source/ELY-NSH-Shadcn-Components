@@ -1,29 +1,33 @@
-//! 0271 Composer: the line a message is written in, with attach, emoji and send keys and a character count (reference image 3 TEXTFIELD, image 2 CONFIRM ACTION key).
+//! 0271 Composer: the field a message is written in, with buttons to attach, to add an emoji and to send.
 
-use nsh_core::{TransformKind, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
-    IconButtonVariant, IconGlyph, Size, icon,
+    IconButtonVariant, IconGlyph, Size, button,
     adaptive::touch_height,
-    motion::{animate, state_transition},
-    styled::{icon_button::icon_button, text::typeset, text_field::caption},
-    tokens::{color, motion, radius, size, space, stroke, text},
+    motion::state_transition,
+    styled::{
+        icon_button::icon_button,
+        look::{named, raised, ringed, wrong},
+        text::{fill, typeset},
+    },
+    tokens::{color, radius, shadow, size, space, stroke, text},
 };
 
-/// The look of a [`Composer`]; `bar` is the zero value.
+/// The look of a [`Composer`]; `default` is the zero value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PropEnum)]
 pub enum ComposerVariant {
-    /// One framed row: attach, the growing line, emoji, send.
+    /// One row: attach, the field that grows with its lines, emoji, send.
     #[default]
-    Bar,
-    /// A framed card: the text on top, the keys and the count on a rule below.
+    Default,
+    /// The field over a bar with the buttons and the count, for longer messages.
     Card,
 }
 
 /// The props of [`Composer`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ComposerProps {
-    /// What screen readers call the field; the card shows it upper case above.
+    /// What screen readers call the field.
     pub label: Prop<SharedString>,
     /// The text; the field keeps what is typed until the app sets another.
     #[prop(default)]
@@ -31,10 +35,10 @@ pub struct ComposerProps {
     /// Shown while it is empty.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
-    /// The most characters; 0 sets no limit and hides the count.
+    /// The most characters it sends; 0 sets no limit and shows no count.
     #[prop(default)]
     pub max: Prop<u32>,
-    /// The words: send, attach, emoji keys, the count (`{n}`, `{max}`), the card's send key.
+    /// The words: what screen readers call the buttons that send, attach and add an emoji, the count (`{n}`, `{max}`), and the word on the card's send button. A button without its word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -47,15 +51,15 @@ pub struct ComposerProps {
 pub enum ComposerEvent {
     /// The text changed.
     Change(String),
-    /// The message was sent; the field empties.
+    /// The message was sent, by its button or by Return on desktops; the field empties.
     Send(String),
-    /// The attach key was pressed.
+    /// The button to attach something was pressed.
     Attach,
-    /// The emoji key was pressed.
+    /// The button to add an emoji was pressed.
     Emoji,
 }
 
-/// A composer: the send key fills vermilion from the left once there is something to send, the glyph flies off up-right as the message goes, and the count turns red past the limit.
+/// Sends once there is something to send and it keeps to the limit.
 #[component]
 pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElement {
     let card = move || props.variant.get() == ComposerVariant::Card;
@@ -65,25 +69,22 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
     let length = move || draft.with(|d| d.chars().count()) as u32;
     let over = move || props.max.get() > 0 && length() > props.max.get();
     let ready = move || draft.with(|d| !d.trim().is_empty()) && !over();
-    let (fill, fly) = (animated_value(0.0), animated_value(0.0));
-    effect(move || animate(&fill, if ready() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
     let send = move || {
-        if !ready() {
+        if !untracked(ready) {
             return;
         }
         let message = draft.get_untracked().trim().to_string();
         draft.set(String::new());
-        if !reduce_motion() {
-            fly.keyframes([Keyframe::new(0.0), Keyframe::new(1.0), Keyframe::new(0.0)], KeyframeTiming::new(motion::SLOW).easing(motion::OUT));
-        }
         cx.emit(ComposerEvent::Change(String::new()));
         cx.emit(ComposerEvent::Send(message));
     };
+    let line = touch_height(size::CONTROL_SMALL);
     let field = move || {
         nsh_base::input()
             .multiline(true)
             .value(draft)
             .label(props.label)
+            .accessibility_state(move || AccessibilityState { invalid: over(), ..AccessibilityState::default() })
             .placeholder(move || props.placeholder.get().to_string())
             .submit_behavior(if is_desktop() { SubmitBehavior::Submit } else { SubmitBehavior::Newline })
             .on_change(move |t: &str| {
@@ -91,95 +92,70 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
                 cx.emit(ComposerEvent::Change(t.to_string()));
             })
             .on_submit(move |_: &str| send())
-            .flex_1()
+            .flex_grow(1.0)
+            .flex_shrink(1.0)
             .min_w(space::S0)
-            .min_h(move || if card() { space::S16 + space::S4 } else { touch_height(size::CONTROL) })
-            .max_h(space::S16 * 2.0)
-            .py(space::S2)
-            .font_family(text::BODY.font)
-            .font_weight(FontWeight(text::BODY.weight))
-            .text_size(text::BODY.size)
-            .line_height(text::BODY.line_height)
+            .min_h(move || if card() { space::S16 } else { line })
+            .max_h(space::S16 * 3.0)
+            .py((line - text::INPUT.line_height) / 2.0)
+            .font_family(text::INPUT.font)
+            .font_weight(FontWeight(text::INPUT.weight))
+            .text_size(text::INPUT.size)
+            .line_height(text::INPUT.line_height)
             .text_color(color::foreground)
             .placeholder_color(move || nsh_core::prelude::color(color::muted_foreground()))
-            .caret_color(move || nsh_core::prelude::color(color::ring()))
-    };
-    let key = move || {
-        state_transition(
-            nsh_base::button()
-                .accessibility_label(move || Some(word(0)))
-                .disabled(move || !ready())
-                .on_press(send)
-                .relative()
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .gap(space::S2)
-                .h(touch_height(size::CONTROL))
-                .min_w(touch_height(size::CONTROL))
-                .px(move || if card() { space::S3 } else { space::S0 })
-                .rounded(radius::SM)
-                .border(stroke::BORDER)
-                .border_color(move || if ready() { color::primary() } else { color::border() })
-                .overflow_hidden()
-                .focus(|s| s.border_color(color::ring))
-                .child(view().absolute().inset(space::S0).bg(color::primary).origin_left().bind_transform(TransformKind::ScaleX, &fill))
-                .child(
-                    view()
-                        .text_color(move || if ready() { color::card_foreground() } else { color::muted_foreground() })
-                        .bind_opacity(&fly.interpolate(&[0.0, 0.5, 1.0], &[1.0, 0.0, 0.0]))
-                        .bind_transform(TransformKind::TranslateX, &fly.interpolate(&[0.0, 1.0], &[0.0, space::S6.0]))
-                        .bind_transform(TransformKind::TranslateY, &fly.interpolate(&[0.0, 1.0], &[0.0, -space::S6.0]))
-                        .child(icon().glyph(IconGlyph::Send).size(Size::Small)),
-                )
-                .child(when(card, move || typeset(text(move || word(4)), text::LABEL).text_color(move || if ready() { color::card_foreground() } else { color::muted_foreground() }))),
-        )
+            .caret_color(move || nsh_core::prelude::color(color::foreground()))
     };
     let count = move || {
-        typeset(text(move || word(3).replace("{n}", &length().to_string()).replace("{max}", &props.max.get().to_string())), text::CAPTION)
-            .text_color(move || if over() { color::destructive() } else { color::muted_foreground() })
-            .style_when(move || props.max.get() == 0, |s| s.hidden())
+        when(
+            move || props.max.get() > 0,
+            move || {
+                let words = move || fill(&word(3), &[("n", &length().to_string()), ("max", &props.max.get().to_string())]);
+                typeset(text(words).number_of_lines(1), text::CAPTION).tabular_nums().text_color(move || if over() { color::destructive() } else { color::muted_foreground() })
+            },
+        )
     };
-    let tool = move |glyph: IconGlyph, at: usize, event: fn() -> ComposerEvent| icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(event()));
+    let tool = move |glyph: IconGlyph, at: usize, event: fn() -> ComposerEvent| {
+        named(move || word(at), move || icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(event())))
+    };
+    let row = || view().flex_row().items_center().gap(space::S1);
     let frame = view()
         .w_full()
-        .rounded(radius::MD)
+        .rounded(radius::XL)
         .border(stroke::BORDER)
-        .border_color(move || if over() { color::destructive() } else { color::foreground() })
-        .bg(color::card)
-        .focus_within(|s| s.border_color(color::ring))
+        .border_color(color::input)
+        .bg(raised)
+        .shadow(shadow::XS)
+        .focus_within(ringed)
+        .style_when(over, wrong)
         .child(dynamic(move || {
             if card() {
+                let go = named(move || word(4), move || button().label(move || word(4)).size(Size::Small).disabled(Prop::bind(move || !ready())).on_press(send));
                 view()
-                    .child(view().px(space::S3).child(field()))
+                    .child(view().px(space::S4).pt(space::S2).child(field()))
                     .child(
                         view()
                             .flex_row()
                             .items_center()
-                            .gap(space::S1)
+                            .justify_between()
+                            .gap(space::S2)
                             .p(space::S2)
-                            .border_t(stroke::BORDER)
-                            .border_color(color::border)
-                            .child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach))
-                            .child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji))
-                            .child(view().flex_1())
-                            .child(count())
-                            .child(key()),
+                            .child(row().child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach)).child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji)))
+                            .child(row().gap(space::S3).child(count()).child(go)),
                     )
                     .into_element()
             } else {
+                let go = named(move || word(0), move || icon_button().glyph(IconGlyph::Send).label(move || word(0)).variant(IconButtonVariant::Primary).size(Size::Small).disabled(Prop::bind(move || !ready())).on_press(send));
                 view()
                     .flex_row()
                     .items_end()
                     .gap(space::S1)
-                    .p(space::S1)
+                    .p(space::S1_5)
                     .child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach))
-                    .child(field())
-                    .child(view().items_end().gap(space::S1).child(count()))
-                    .child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji))
-                    .child(key())
+                    .child(view().flex_1().min_w(space::S0).pl(move || if word(1).is_empty() { space::S2 } else { space::S0 }).child(field()))
+                    .child(row().h(line).child(count()).child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji)).child(go))
                     .into_element()
             }
         }));
-    view().w_full().gap(space::S2).child(when(card, move || caption(text(props.label).number_of_lines(1)))).child(frame)
+    state_transition(frame)
 }

@@ -1,28 +1,40 @@
-import { View, signal } from "nsh";
+import { signal, View } from "nsh";
 import { CommentThread } from "ely/shadcn";
 import { copy } from "../copy/communication";
 import { Section } from "../section";
 
 const c = copy.comments;
 const LABELS = [c.reply, c.resolve, c.resolved, c.reopen, c.reply_placeholder, c.more];
+const AUTHORS = ["Mira Tanaka", "Jonas Lind", "Claire Vogel", "Ravi Patel", "Devon Chen"];
+const COMMENTS = c.comments.split(" | ");
+const TIMES = c.times.split(" | ");
 
-/** 0274 CommentThread: replies past two fold behind a count; resolving folds the thread under a RESOLVED stamp. */
+/** 0274 CommentThread: reply to it, resolve it, open it again; older replies fold behind their number. */
 export function Demo() {
-  const authors = signal(c.authors.split(" | "));
-  const comments = signal(c.comments.split(" | "));
-  const times = signal(c.times.split(" | "));
-  const reply = (text: string) => {
-    authors.set([...authors(), authors()[0]]);
-    comments.set([...comments(), text]);
-    times.set([...times(), times()[times().length - 1]]);
-  };
+  const replies = signal<string[]>([]);
+  const notes = signal<string[]>([]);
   return (
-    <View class="gap-6">
+    <View class="w-full max-w-xl gap-8">
       <Section title={copy.sections.variants}>
-        <View class="gap-4">
-          <CommentThread label={c.label} authors={authors()} comments={comments()} times={times()} labels={LABELS} onReply={({ value }) => reply(value)} />
-          <CommentThread label={c.label} authors={authors().slice(0, 2)} comments={comments().slice(0, 2)} times={times().slice(0, 2)} labels={LABELS} variant="margin" />
-        </View>
+        <CommentThread
+          label={c.label}
+          authors={[...AUTHORS, ...replies().map(() => AUTHORS[0])]}
+          comments={[...COMMENTS, ...replies()]}
+          times={[...TIMES, ...replies().map(() => c.now)]}
+          labels={LABELS}
+          onReply={({ value }) => replies.set([...replies(), value])}
+        />
+      </Section>
+      <Section title={copy.looks.margin}>
+        <CommentThread
+          label={c.label}
+          authors={[...AUTHORS.slice(2, 4), ...notes().map(() => AUTHORS[0])]}
+          comments={[...COMMENTS.slice(2, 4), ...notes()]}
+          times={[...TIMES.slice(2, 4), ...notes().map(() => c.now)]}
+          labels={LABELS}
+          variant="margin"
+          onReply={({ value }) => notes.set([...notes(), value])}
+        />
       </Section>
     </View>
   );

@@ -1,25 +1,32 @@
 import { View } from "nsh";
-import { Combobox } from "ely/shadcn";
+import { Combobox, type ComboboxProps } from "ely/shadcn";
 import { copy } from "../copy/selection";
 import { Section } from "../section";
 
-const ITEMS = copy.combobox.items.split(" | ").map((title) => ({ value: title, title }));
+const FRAMEWORKS = ["Next.js", "SvelteKit", "Nuxt", "Remix", "Astro", "Gatsby", "SolidStart", "Angular", "Vite", "Eleventy"].map((title) => ({ value: title, title }));
 
-/** 0029 Combobox: typing narrows the list; a row fills the box. */
+/** 0029 Combobox: a box like a select's, whose list narrows to what is typed. */
 export function Demo() {
+  const framework = (props?: Partial<ComboboxProps>) => (
+    <Combobox label={copy.combobox.label} items={FRAMEWORKS} placeholder={copy.combobox.placeholder} search={copy.combobox.search} empty={copy.combobox.empty} {...props} />
+  );
   return (
-    <View class="gap-6 w-80">
+    <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <Combobox label={copy.combobox.label} items={ITEMS} placeholder={copy.combobox.placeholder} empty={copy.combobox.empty} />
+        <View class="flex-row flex-wrap gap-6">
+          <View class="w-full max-w-xs">{framework({ value: "Next.js" })}</View>
+          <View class="w-full max-w-xs">{framework()}</View>
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <View class="gap-4">
-          <Combobox label={copy.combobox.label} items={ITEMS} placeholder={copy.combobox.placeholder} empty={copy.combobox.empty} size="small" />
-          <Combobox label={copy.combobox.label} items={ITEMS} placeholder={copy.combobox.placeholder} empty={copy.combobox.empty} size="large" />
+        <View class="flex-row flex-wrap items-end gap-6">
+          <View class="w-48">{framework({ label: copy.size.small, size: "small" })}</View>
+          <View class="w-48">{framework({ label: copy.size.default })}</View>
+          <View class="w-48">{framework({ label: copy.size.large, size: "large" })}</View>
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <Combobox label={copy.combobox.label} items={ITEMS} value={ITEMS[2].value} disabled />
+        <View class="w-full max-w-xs">{framework({ value: "Astro", disabled: true })}</View>
       </Section>
     </View>
   );

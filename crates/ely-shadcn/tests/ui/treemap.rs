@@ -1,9 +1,9 @@
-//! 0225 Treemap: tags each tile with its value; a chip picks a tile and the readout gives its share.
+//! 0225 Treemap: names each tile with its value; a name in the list, or the keys, pick a tile and read its share.
 
 use ely_nsh_shadcn::{TreemapVariant, treemap};
-use nsh_core::prelude::*;
+use nsh_core::{platform::Os, prelude::*};
 
-use crate::start;
+use crate::{start, start_desktop};
 
 fn names(s: &str) -> Vec<SharedString> {
     s.split(' ').map(|w| SharedString::from(w.to_string())).collect()
@@ -19,10 +19,39 @@ fn Probe() -> impl IntoElement {
 }
 
 #[test]
-fn a_chip_picks_a_tile() {
+fn a_name_picks_a_tile_and_lets_it_go() {
     let (mut app, _) = start::<Probe>();
-    assert!(app.shows("30") && app.shows("drums"), "{:?}", app.screen().texts());
+    assert!(app.shows("30 gb") && app.shows("drums") && app.shows("40 gb"), "{:?}", app.screen().texts());
     app.press("label:bass").unwrap();
     assert!(app.settle(), "the app never settled");
-    assert!(app.shows("said:Some(1)") && app.shows("10.0 gb · 25.0%"), "{:?}", app.screen().texts());
+    assert!(app.shows("said:Some(1)") && app.shows("10 gb · 25.0%"), "{:?}", app.screen().texts());
+    app.press("label:bass").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:None") && app.shows("40 gb"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn the_keys_pick_a_tile() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("home").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:Some(0)") && app.shows("30 gb · 75.0%"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Odd() -> impl IntoElement {
+    view().child(treemap().label("odd").items(names("a b c")).values(vec![4.0, 0.0, f64::NAN])).child(treemap().label("none"))
+}
+
+#[test]
+fn a_part_without_a_value_reads_none() {
+    let mut app = start_desktop::<Odd>();
+    app.press("label:b").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("0 · 0.0%"), "{:?}", app.screen().texts());
+    app.press("label:c").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("– · 0.0%") && !app.screen().texts().iter().any(|t| t.contains("NaN")), "{:?}", app.screen().texts());
 }
