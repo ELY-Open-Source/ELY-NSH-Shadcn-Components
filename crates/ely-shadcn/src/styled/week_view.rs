@@ -267,7 +267,7 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
         let here_blocks = places.with(|p| p.get(i).cloned().unwrap_or_default());
         let present = view()
             .accessible(move || !props.now.with(|n| n.is_empty()))
-            .role(AccessibilityRole::Image)
+            .role(move || if props.now.with(|n| n.is_empty()) { AccessibilityRole::None } else { AccessibilityRole::Image })
             .label(props.now)
             .absolute()
             .top(space::S0)

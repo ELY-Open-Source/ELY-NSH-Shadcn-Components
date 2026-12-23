@@ -1,9 +1,11 @@
 //! 0204 MonthPicker: a month press picks it; the buttons turn the year; the year look turns twelve years; without a value none is picked.
 
-use ely_nsh_shadcn::{MonthPickerVariant, month_picker};
-use nsh_core::prelude::*;
+use std::time::{Duration, SystemTime};
 
-use crate::start;
+use ely_nsh_shadcn::{MonthPickerVariant, month_picker};
+use nsh_core::{prelude::*, time::Clock};
+
+use crate::{start, start_on};
 
 fn names(words: &str) -> Vec<SharedString> {
     words.split(' ').map(|w| SharedString::from(w.to_string())).collect()
@@ -68,4 +70,16 @@ fn the_years_end_where_a_date_does_and_months_without_names_are_not_there() {
     assert!(app.press("label:on").is_err() && app.press("label:later").is_err(), "a button past the last year takes a press");
     assert!(app.shows("9996 – 9999") && !app.shows("10000"), "{:?}", app.screen().texts());
     assert_eq!(app.screen().count("role:button").unwrap(), 4 + 2 + 4, "{:?}", app.screen().texts());
+}
+
+#[test]
+fn this_month_moves_on_at_midnight() {
+    let late = chrono::NaiveDate::from_ymd_opt(2026, 1, 31).unwrap().and_hms_opt(23, 59, 0).unwrap().and_local_timezone(chrono::Local).unwrap();
+    let (mut app, _) = start_on::<Unset>(Clock::manual(SystemTime::from(late)));
+    let ground = |app: &nsh_testing::Headless, month: &str| app.screen().view_style(&format!("label:{month}")).unwrap().unwrap().background_color;
+    assert_ne!(ground(&app, "ja"), ground(&app, "ma"));
+    app.run_for(Duration::from_secs(120)).unwrap();
+    assert!(app.settle());
+    assert_eq!(ground(&app, "ja"), ground(&app, "ma"), "last month is still marked");
+    assert_ne!(ground(&app, "fe"), ground(&app, "ma"));
 }

@@ -71,7 +71,11 @@ pub(crate) fn day(text: &str) -> Option<NaiveDate> {
     if text.is_empty() {
         return None;
     }
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").inspect_err(|e| log::error!("calendar: `{text}` is not an ISO date: {e}")).ok().filter(|d| (0..=LAST_YEAR).contains(&d.year()))
+    let read = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|d| (0..=LAST_YEAR).contains(&d.year()));
+    if read.is_none() {
+        log::error!("calendar: `{text}` is not an ISO date");
+    }
+    read
 }
 
 /// `value` as a calendar value: `start/end` is a range.

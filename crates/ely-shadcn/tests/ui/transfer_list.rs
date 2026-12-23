@@ -69,3 +69,11 @@ fn a_disabled_list_fades_its_buttons_once() {
     let shown = app.screen().view_style("label:add all").unwrap().unwrap().effective_opacity;
     assert_eq!(shown, ely_nsh_shadcn::tokens::opacity::DISABLED);
 }
+
+#[test]
+fn a_box_to_check_is_rounded_as_a_checkbox() {
+    let (app, _) = start::<Probe>();
+    let side = ely_nsh_shadcn::tokens::size::ICON_SMALL;
+    let boxes = app.screen().layout_nodes().into_iter().filter(|n| n.bounds.size == nsh_core::Size::new(side, side)).filter_map(|n| app.screen().view_style(&format!("view:{}", n.id)).ok().flatten()).filter(|s| s.border_widths[0] > px(0.0)).map(|s| s.corner_radii[0]).collect::<Vec<_>>();
+    assert_eq!(boxes, [ely_nsh_shadcn::tokens::radius::CHECK; 3]);
+}

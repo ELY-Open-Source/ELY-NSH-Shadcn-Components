@@ -145,6 +145,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
         .rounded(radius::MD)
         .bg(move || if outline() { color::accent() } else { raised() })
         .style_when(move || !outline(), |s| s.border(stroke::BORDER).border_color(edge).shadow(shadow::SM))
+        .style_when(move || thumb.get().1 <= 0.0, |s| s.hidden())
         .bind_transform(TransformKind::TranslateX, &shift)
         .bind_transform(TransformKind::ScaleX, &stretch);
     view().gap(space::S2).flex_shrink(1.0).min_h(auto()).child(caption(text(props.label).number_of_lines(1))).child(

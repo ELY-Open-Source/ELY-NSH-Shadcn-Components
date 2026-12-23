@@ -77,3 +77,19 @@ fn a_schedule_of_today_goes_on_at_midnight() {
     assert!(app.settle());
     assert!(app.shows(&day(1)) && !app.shows(&day(0)), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(week_view().label("day").events(rows(&[["0", "22:00", "01:00", "drums", "", ""]])).variant(WeekViewVariant::Day))
+}
+
+#[test]
+fn copy_left_out_is_not_read_and_a_night_goes_on_to_midnight() {
+    let noon = chrono::Local::now().date_naive().and_hms_opt(12, 0, 0).unwrap().and_local_timezone(chrono::Local).unwrap();
+    let (app, seen) = start_on::<Bare>(Clock::manual(SystemTime::from(noon)));
+    assert_eq!(app.screen().count("role:image").unwrap(), 0, "a line without a name is read");
+    assert!(app.screen().texts().iter().all(|t| !t.is_empty()), "an empty weekday: {:?}", app.screen().texts());
+    let hinted = seen.lock().unwrap().iter().any(|item| matches!(item, nsh_core::MountItem::ViewProps { props, .. } if props.accessibility.hint.as_deref() == Some("")));
+    assert!(!hinted, "an event without a detail has an empty hint");
+    assert!(app.shows("23:00"), "the hours end before the event: {:?}", app.screen().texts());
+}

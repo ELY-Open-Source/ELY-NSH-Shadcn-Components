@@ -40,3 +40,11 @@ fn icons_without_names_are_not_there() {
     assert!(!app.screen().matches("role:radio").unwrap());
     assert!(app.shows("no icon"));
 }
+
+#[test]
+fn a_search_without_words_is_named_by_the_picker() {
+    let (app, _) = start::<Nameless>();
+    let input = app.screen().layout_nodes().iter().find(|n| n.kind == nsh_core::ViewKind::Input).unwrap().id;
+    let node = app.screen().accessibility(Some(&format!("view:{input}"))).unwrap().unwrap();
+    assert_eq!(node.label.as_deref(), Some("icon"));
+}

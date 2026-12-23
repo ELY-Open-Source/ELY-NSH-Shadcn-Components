@@ -54,3 +54,26 @@ fn segments_stand_apart_again_once_there_is_room() {
     assert!(app.settle());
     assert!(wide(&app, "playback") >= close + 15.0, "still close: {close} then {}", wide(&app, "playback"));
 }
+
+#[component]
+fn Shrinking() -> impl IntoElement {
+    let few = signal(false);
+    let items = move || ["a", "playback", "record"][..if few.get() { 2 } else { 3 }].iter().map(|n| SharedString::from(*n)).collect::<Vec<_>>();
+    view().child(text("shrink").on_press(move |_: &PressEvent| few.set(true)).focusable(false)).child(segmented_control().label("stage").items(items).value(2_u32))
+}
+
+#[test]
+fn no_thumb_stays_where_the_chosen_segment_was() {
+    let mut app = start_desktop::<Shrinking>();
+    assert!(app.settle());
+    let id = app.screen().press_target("label:record").unwrap().unwrap();
+    let nodes = app.screen().layout_nodes();
+    let at = nodes.iter().find(|n| n.id == id).unwrap().bounds;
+    let same = |b: &Bounds<Points>| (b.size.width - at.size.width).0.abs() < 0.5 && (b.size.height - at.size.height).0.abs() < 0.5;
+    let thumbs = nodes.iter().filter(|n| n.id != id && same(&n.bounds)).map(|n| n.id).collect::<Vec<_>>();
+    assert!(!thumbs.is_empty(), "there is no thumb");
+    app.press("text:shrink").unwrap();
+    assert!(app.settle());
+    let left = app.screen().layout_nodes().into_iter().filter(|n| thumbs.contains(&n.id) && !n.hidden).count();
+    assert_eq!(left, 0, "the thumb stands on no segment");
+}
