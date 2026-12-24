@@ -7,7 +7,7 @@ use crate::{
     motion::spring,
     styled::{
         data_table::TITLE,
-        look::{appear, card},
+        look::{appear, card, choices, named, says},
         text::typeset,
     },
     tokens::{color, motion, radius, shadow, size, space, stroke, text},
@@ -69,22 +69,24 @@ fn initials(name: &str) -> String {
 #[component]
 pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
     let cards = move || props.variant.get() == FeedVariant::Cards;
-    let waiting = move || props.unread.get() > 0;
+    let waiting = move || props.unread.get() > 0 && props.fresh.with(|f| says(f));
     let drop = animated_value(if untracked(waiting) { 1.0 } else { 0.0 });
     effect(move || spring(&drop, if waiting() { 1.0 } else { 0.0 }, motion::SNAP));
     let settled = signal(false);
     effect(move || settled.set(true));
-    let post = move |body: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        let of = move |list: Prop<Vec<SharedString>>| list.with(|l| l.get(index.get()).cloned().unwrap_or_default());
+    let posts = choices(props.posts);
+    let post = move |entry: ReadSignal<(usize, SharedString)>, place: ReadSignal<usize>| {
+        let body = move || entry.get().1;
+        let of = move |list: Prop<Vec<SharedString>>| list.with(|l| l.get(entry.get().0).cloned().unwrap_or_default());
         let (author, time) = (move || of(props.authors), move || of(props.times));
-        let last = move || index.get() + 1 == props.posts.with(Vec::len);
+        let last = move || place.get() + 1 == posts.with(Vec::len);
         let face = view()
             .size(size::CONTROL_SMALL)
             .items_center()
             .justify_center()
             .rounded(radius::FULL)
             .bg(color::muted)
-            .child(typeset(text(move || initials(&author())), TITLE).text_color(color::muted_foreground));
+            .child(named(author, move || typeset(text(move || initials(&author())), TITLE).text_color(color::muted_foreground)));
         let rail = view().flex_1().w(stroke::BORDER).my(space::S1_5).bg(color::border);
         let words = view()
             .flex_1()
@@ -96,15 +98,15 @@ pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
                     .flex_wrap()
                     .items_baseline()
                     .gap_x(space::S2)
-                    .child(typeset(text(author), text::LABEL).text_color(color::foreground))
-                    .child(typeset(text(time), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
+                    .child(named(author, move || typeset(text(author), text::LABEL).text_color(color::foreground)))
+                    .child(named(time, move || typeset(text(time), text::CAPTION).tabular_nums().text_color(color::muted_foreground))),
             )
             .child(typeset(text(body), text::BODY).text_color(color::muted_foreground));
         let row = if settled.get_untracked() { appear(view()) } else { view() };
         row.accessible(true)
             .label(move || {
-                let by = [author(), time()].iter().filter(|w| !w.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", ");
-                if by.is_empty() { body.get().to_string() } else { format!("{by}: {}", body.get()) }
+                let by = [author(), time()].iter().filter(|w| says(w)).map(ToString::to_string).collect::<Vec<_>>().join(", ");
+                if by.is_empty() { body().to_string() } else { format!("{by}: {}", body()) }
             })
             .flex_row()
             .gap(space::S3)
@@ -128,9 +130,9 @@ pub fn Feed(props: FeedProps, cx: Scope<FeedEvent>) -> impl IntoElement {
                 .style_when(move || !waiting(), |s| s.hidden())
                 .child(fresh),
         )
-        .child(view().role(AccessibilityRole::List).label(props.label).gap(move || if cards() { space::S3 } else { space::S0 }).child(each(props.posts, SharedString::clone, post)))
+        .child(view().role(AccessibilityRole::List).label(props.label).gap(move || if cards() { space::S3 } else { space::S0 }).child(each(posts, |p: &(usize, SharedString)| p.1.clone(), post)))
         .child(dynamic(move || {
-            (!props.more.with(|m| m.is_empty()))
+            props.more.with(|m| says(m))
                 .then(|| view().items_center().pt(space::S6).child(button().label(props.more).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(FeedEvent::More))))
         }))
 }

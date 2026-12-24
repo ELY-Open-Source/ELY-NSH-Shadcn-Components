@@ -6,6 +6,7 @@ use crate::{
     SegmentedControlElement, Size, segmented_control,
     styled::{
         data_table::frame,
+        look::says,
         text::{measure, typeset},
     },
     tokens::{color, opacity, space, stroke, text},
@@ -181,7 +182,9 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
         view().flex_row().min_h(text::CODE.line_height).children(line)
     };
     let count = |words: SharedString, tone: fn() -> AdaptiveColor| typeset(text(words), text::LABEL).tabular_nums().text_color(tone);
-    let header = view()
+    let counted = move || says(&tally(0, |l| matches!(l, Line::Added(_)))) || says(&tally(1, |l| matches!(l, Line::Removed(_))));
+    let moded = move || props.modes.with(|m| m.iter().any(|m| says(m)));
+    let header = move || view()
         .flex_row()
         .flex_wrap()
         .items_center()
@@ -193,18 +196,18 @@ pub fn DiffViewer(props: DiffViewerProps) -> impl IntoElement {
             view()
                 .flex_row()
                 .gap(space::S3)
-                .child(dynamic(move || count(tally(0, |l| matches!(l, Line::Added(_))).into(), color::success)))
-                .child(dynamic(move || count(tally(1, |l| matches!(l, Line::Removed(_))).into(), color::destructive))),
+                .child(dynamic(move || Some(tally(0, |l| matches!(l, Line::Added(_)))).filter(|n| says(n)).map(|n| count(n.into(), color::success))))
+                .child(dynamic(move || Some(tally(1, |l| matches!(l, Line::Removed(_)))).filter(|n| says(n)).map(|n| count(n.into(), color::destructive)))),
         )
-        .child(uncaptioned(segmented_control().label(props.label).items(props.modes).value(move || u32::from(unified.get())).size(Size::Small).on_change(move |i: &u32| unified.set(*i == 1))));
-    let name = |words: SharedString| typeset(text(words).number_of_lines(1), text::CAPTION).flex_1().basis(space::S0).px(space::S4).py(space::S2).text_color(color::muted_foreground);
-    let titles = view().flex_row().border_y(stroke::BORDER).border_color(color::border).child(dynamic(move || {
-        if unified.get() { vec![name(format!("{} → {}", title(0), title(1)).into()).into_element()] } else { vec![name(title(0)).into_element(), rule().into_element(), name(title(1)).into_element()] }
+        .child(when(moded, move || uncaptioned(segmented_control().label(move || SharedString::from(props.modes.get().join(" / "))).items(props.modes).value(move || u32::from(unified.get())).size(Size::Small).on_change(move |i: &u32| unified.set(*i == 1)))));
+    let name = |words: SharedString| view().flex_1().basis(space::S0).px(space::S4).py(space::S2).children(says(&words).then(|| typeset(text(words).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground)));
+    let titles = move || view().flex_row().border_y(stroke::BORDER).border_color(color::border).child(dynamic(move || {
+        if unified.get() { vec![name([title(0), title(1)].iter().filter(|t| says(t)).map(|t| t.as_ref()).collect::<Vec<&str>>().join(" → ").into()).into_element()] } else { vec![name(title(0)).into_element(), rule().into_element(), name(title(1)).into_element()] }
     }));
     let body = view()
         .min_w(relative(1.0))
         .w(move || Length::from(px(if unified.get() { least.get() } else { least.get() * 2.0 + stroke::BORDER.0 })))
-        .child(titles)
+        .child(when(move || says(&title(0)) || says(&title(1)), titles))
         .child(view().py(space::S2).child(dynamic(move || rows.get().into_iter().map(row).collect::<Vec<_>>())));
-    frame(view()).role(AccessibilityRole::Group).label(props.label).w_full().child(header).child(scroll().horizontal().child(body))
+    frame(view()).role(AccessibilityRole::Group).label(props.label).w_full().child(when(move || counted() || moded(), header)).child(scroll().horizontal().child(body))
 }

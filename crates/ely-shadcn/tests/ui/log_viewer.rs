@@ -84,3 +84,26 @@ fn it_opens_at_the_newest_line_and_scrolling_back_pauses_it() {
     assert!(app.settle());
     assert!(!app.shows("line 61"), "a new line pulls the view back: {:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    log_viewer().label("log").lines(vec!["INFO: up".into()])
+}
+
+#[test]
+fn a_log_without_words_has_no_controls() {
+    let (app, seen) = start::<Wordless>();
+    assert!(app.shows("up"), "{:?}", app.screen().texts());
+    assert!(!seen.lock().unwrap().iter().any(|i| matches!(i, nsh_core::MountItem::Events { events, .. } if events.contains(nsh_core::EventKind::Press))));
+}
+
+#[component]
+fn Accents() -> impl IntoElement {
+    log_viewer().label("log").lines(vec!["ÉCHEC: disque".into(), "ОШИБКА: диск".into()])
+}
+
+#[test]
+fn a_level_of_any_script_starts_with_a_capital() {
+    let (app, _) = start::<Accents>();
+    assert!(app.shows("Échec") && app.shows("Ошибка"), "{:?}", app.screen().texts());
+}

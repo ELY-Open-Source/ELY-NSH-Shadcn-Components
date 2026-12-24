@@ -201,6 +201,6 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
             .p(move || chip_inset(size.get()))
             .px(move || chip_inset(size.get()))
             .child(chips)
-            .child(entry(field, size, Prop::from(false)).h(move || chip_height(size.get())).basis(space::S0).min_w(size::CONTROL * 2.5).px(space::S1_5)),
+            .child(entry(field, size, Prop::from(false)).h(move || chip_height(size.get())).hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, chip_height(size.get())))).basis(space::S0).min_w(size::CONTROL * 2.5).px(space::S1_5)),
     )
 }

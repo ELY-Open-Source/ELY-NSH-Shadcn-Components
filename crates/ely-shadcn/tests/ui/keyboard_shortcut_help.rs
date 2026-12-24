@@ -1,9 +1,11 @@
 //! 0291 KeyboardShortcutHelp: the filter narrows the rows and names a query with no match; close reports.
 
-use ely_nsh_shadcn::{KeyboardShortcutHelpVariant, keyboard_shortcut_help};
-use nsh_core::prelude::*;
+use std::time::{Duration, SystemTime};
 
-use crate::start;
+use ely_nsh_shadcn::{KeyboardShortcutHelpVariant, keyboard_shortcut_help, tokens::motion};
+use nsh_core::{prelude::*, time::Clock};
+
+use crate::{start, start_on};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -37,4 +39,40 @@ fn filters_and_names_the_query() {
     app.press("label:close help").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:close"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Zoom() -> impl IntoElement {
+    keyboard_shortcut_help().groups(vec!["view".into()]).members(vec![0, 0]).actions(vec!["Zoom in".into(), "Nothing".into()]).keys(vec!["Ctrl++".into()]).labels(vec!["shortcuts".into(), "filter".into()]).variant(KeyboardShortcutHelpVariant::Card)
+}
+
+#[test]
+fn a_plus_is_a_key_and_missing_keys_and_names_leave_nothing() {
+    let (app, _) = start::<Zoom>();
+    assert!(app.shows("Ctrl") && app.shows("+") && app.shows("Nothing"), "{:?}", app.screen().texts());
+    assert!(!app.screen().texts().iter().any(|t| t.is_empty()), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Reload() -> impl IntoElement {
+    keyboard_shortcut_help().groups(vec!["view".into()]).members(vec![0]).actions(vec!["Reload page".into()]).keys(vec!["Ctrl+F5".into()]).labels(vec!["shortcuts".into(), "filter".into()]).variant(KeyboardShortcutHelpVariant::Card)
+}
+
+#[test]
+fn a_shortcut_pressed_again_stays_lit_its_whole_time() {
+    let (mut app, _) = start_on::<Reload>(Clock::manual(SystemTime::UNIX_EPOCH));
+    app.set_environment("linux", |e| e.os = nsh_core::platform::Os::Linux).unwrap();
+    app.press_key("tab").unwrap();
+    assert!(app.settle(), "the app never settled");
+    app.pause_clock().unwrap();
+    let look = |app: &nsh_testing::Headless| format!("{:?}", app.screen().span_style("text:Reload page").unwrap());
+    let resting = look(&app);
+    let most = Duration::from_millis((motion::HOLD * 0.7) as u64);
+    for _ in 0..2 {
+        app.press_key("ctrl+f5").unwrap();
+        app.run_for(most).unwrap();
+        assert_ne!(look(&app), resting, "the row is not lit");
+    }
+    app.run_for(most).unwrap();
+    assert_eq!(look(&app), resting);
 }

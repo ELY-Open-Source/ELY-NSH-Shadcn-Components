@@ -7,7 +7,7 @@ use crate::{
     adaptive::touch_height,
     icon,
     styled::{
-        look::appear,
+        look::{appear, says},
         text::{measure, typeset},
     },
     tokens::{TypeStyle, color, radius, size, space, stroke, text},
@@ -56,11 +56,11 @@ pub fn WindowTitleBar(props: WindowTitleBarProps, _cx: Scope<NoEvent>) -> impl I
     let (bar, side) = (signal(0.0_f32), signal(0.0_f32));
     // The room for the words beside the app's buttons, and what the name needs with the parts after it.
     let room = move || bar.get() - space::S4.0 * 2.0 - if centered() { side.get() * 2.0 } else { side.get() };
-    let part = |words: SharedString, style: TypeStyle, mark: Points| if words.is_empty() { 0.0 } else { (GAP + mark + space::S1_5).0 + measure(&words, style) };
+    let part = |words: SharedString, style: TypeStyle, mark: Points| if !says(&words) { 0.0 } else { (GAP + mark + space::S1_5).0 + measure(&words, style) };
     let marked = computed(move || measure(&props.title.get(), text::LABEL) + part(props.edited.get(), text::CAPTION, space::S1_5));
     let need = computed(move || marked.get() + part(props.document.get(), text::BODY, size::ICON_SMALL));
     let document = dynamic(move || {
-        let shown = !props.document.with(|d| d.is_empty()) && (bar.get() == 0.0 || need.get() <= room());
+        let shown = props.document.with(|d| says(d)) && (bar.get() == 0.0 || need.get() <= room());
         shown.then(|| {
             view()
                 .flex_row()
@@ -71,7 +71,7 @@ pub fn WindowTitleBar(props: WindowTitleBarProps, _cx: Scope<NoEvent>) -> impl I
         })
     });
     let mark = dynamic(move || {
-        (!props.edited.with(|e| e.is_empty())).then(|| {
+        props.edited.with(|e| says(e)).then(|| {
             appear(view())
                 .flex_row()
                 .items_center()

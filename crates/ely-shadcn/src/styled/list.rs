@@ -9,6 +9,7 @@ use crate::{
     styled::{
         data_table::ringed_inside,
         icon::{IconGlyph, icon},
+        look::{named, says, told},
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -75,25 +76,28 @@ pub fn List(props: ListProps, cx: Scope<ListEvent>) -> impl IntoElement {
     let selected = signal(None::<u32>);
     let index = move || props.variant.get() == ListVariant::Index;
     let height = move || row_height(props.variant.get(), props.size.get());
-    let count = move || props.items.with(Vec::len);
+    let shown = told(props.items);
+    let count = move || shown.with(Vec::len);
     let row = move |at: Position| {
-        let on = move || selected.get() == Some(at.index() as u32);
-        let title = move || props.items.with(|items| items.get(at.index()).cloned().unwrap_or_default());
-        let line = move || if index() { SharedString::default() } else { props.descriptions.with(|d| d.get(at.index()).cloned().unwrap_or_default()) };
+        let source = move || shown.with(|s| s.get(at.index()).copied()).unwrap_or_default();
+        let on = move || selected.get() == Some(source() as u32);
+        let title = move || props.items.with(|items| items.get(source()).cloned().unwrap_or_default());
+        let line = move || if index() { SharedString::default() } else { props.descriptions.with(|d| d.get(source()).cloned().unwrap_or_default()) };
         let hairline = view().absolute().left(space::S3).right(space::S3).bottom(space::S0).h(stroke::BORDER).bg(color::border).style_when(move || at.index() + 1 == count(), |s| s.hidden());
         let check = control_transition(view()).opacity(move || if on() { 1.0_f32 } else { 0.0 }).child(icon().glyph(IconGlyph::Check).size(Size::Small));
         let number = typeset(text(move || format!("{:06}", at.index() + 1)), text::MONO).text_color(color::muted_foreground).style_when(move || !index(), |s| s.hidden());
         let words = view()
             .flex_1()
             .child(typeset(text(title).number_of_lines(1), text::BODY).style_when(move || !index(), |s| s.font_weight(FontWeight(text::LABEL.weight))))
-            .child(typeset(text(line).number_of_lines(1), text::BODY).text_color(color::muted_foreground).style_when(move || line().is_empty(), |s| s.hidden()));
+            .child(typeset(text(line).number_of_lines(1), text::BODY).text_color(color::muted_foreground).style_when(move || !says(&line()), |s| s.hidden()));
         let button = nsh_base::button()
             .accessibility_label(move || Some(title()))
-            .accessibility_hint(move || Some(line()).filter(|l| !l.is_empty()))
+            .accessibility_hint(move || Some(line()).filter(|l| says(l)))
             .selected(on)
             .on_press(move || {
-                selected.set(Some(at.index() as u32));
-                cx.emit(ListEvent::Select(at.index() as u32));
+                let at = untracked(source) as u32;
+                selected.set(Some(at));
+                cx.emit(ListEvent::Select(at));
             })
             .relative()
             .flex_row()
@@ -114,7 +118,7 @@ pub fn List(props: ListProps, cx: Scope<ListEvent>) -> impl IntoElement {
     };
     nsh_core::element::list(count, row)
         .estimated_item_size(height)
-        .empty(view().h(size::CONTROL_LARGE * EMPTY).items_center().justify_center().child(typeset(text(props.empty), text::BODY).text_color(color::muted_foreground)))
+        .empty(view().h(size::CONTROL_LARGE * EMPTY).items_center().justify_center().child(named(move || props.empty.get(), move || typeset(text(props.empty), text::BODY).text_color(color::muted_foreground))))
         .accessible(false)
         .role(AccessibilityRole::List)
         .label(props.label)

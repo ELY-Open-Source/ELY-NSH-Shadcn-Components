@@ -7,7 +7,7 @@ use crate::{
     styled::{
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::{appear, scrim},
+        look::{appear, says, scrim},
         text::typeset,
     },
     tokens::{color, opacity, radius, shadow, size, space, stroke, text},
@@ -96,7 +96,7 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
                 .child(view().flex_row().items_center().gap(space::S4).child(mark).child(heading))
                 .child(view().gap(space::S4).child(props.children))
                 .child(when(
-                    move || props.close.with(|c| !c.is_empty()),
+                    move || props.close.with(|c| says(c)),
                     move || view().absolute().top(space::S2).right(space::S2).child(icon_button().label(props.close).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(DialogEvent::Close))),
                 ));
             let layer = view()

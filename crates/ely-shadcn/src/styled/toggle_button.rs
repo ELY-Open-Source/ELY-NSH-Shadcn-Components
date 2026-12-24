@@ -61,6 +61,7 @@ pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> i
         .accessibility_label(move || Some(props.label.get()))
         .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
+        .max_w(relative(1.0))
         .on_change(move |next: &bool| cx.emit(ToggleButtonEvent::Change(*next)))
         .flex_row()
         .items_center()
@@ -80,7 +81,8 @@ pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> i
     .child(dynamic(move || props.icon.get().map(|glyph| icon().glyph(glyph).size(Size::Small))))
     .child(
         typeset(text(props.label).number_of_lines(1), text::BODY)
-            .min_w(move || px(props.label.with(|l| measure(l, text::LABEL))))
+            .w(move || px(props.label.with(|l| measure(l, text::LABEL)).ceil()))
+            .flex_shrink(1.0)
             .text_center()
             .style_when(move || on.get(), |s| s.font_weight(FontWeight(text::LABEL.weight))),
     )

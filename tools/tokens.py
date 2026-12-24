@@ -107,6 +107,8 @@ def rust(tokens):
     lines = ["", "    fn role(name: &str) -> AdaptiveColor {", '        nsh_base::theme().color(name).unwrap_or_else(|| panic!("theme lacks color token `{name}`"))', "    }"]
     for name, doc in tokens["roles"].items():
         lines += ["", f"    /// {doc}", f"    pub fn {name.replace('-', '_')}() -> AdaptiveColor {{", f'        role("{name}")', "    }"]
+    for kind in tokens["syntax"]["light"]:
+        lines += ["", f"    /// The {kind} color of code.", f"    pub fn syntax_{kind}() -> AdaptiveColor {{", f'        role("syntax-{kind}")', "    }"]
     out += module("color", "Theme colors by role; reading one subscribes to the theme.", lines)
     return "\n".join(out + [""])
 

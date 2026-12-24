@@ -59,3 +59,14 @@ fn windows_closes_at_the_right_and_the_mac_at_the_left() {
     assert_eq!(order(&start::<Probe>().0), ["minimize", "maximize", "close"]);
     assert_eq!(order(&start::<Mac>().0), ["close", "minimize", "maximize"]);
 }
+
+#[component]
+fn Named() -> impl IntoElement {
+    let labels = || vec!["".into(), "".into(), "".into(), "close".into()];
+    view().child(window_controls().labels(labels())).child(window_controls().labels(labels()).variant(WindowControlsVariant::Mac))
+}
+
+#[test]
+fn a_button_without_a_name_is_not_there() {
+    assert_eq!(start::<Named>().0.screen().count("label:close").unwrap(), 2);
+}

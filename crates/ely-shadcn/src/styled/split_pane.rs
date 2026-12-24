@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     adaptive::touch_min,
-    styled::{data_table::frame, text::typeset},
+    styled::{data_table::frame, look::named, text::typeset},
     tokens::{color, motion, opacity, size, space, stroke, text},
 };
 
@@ -104,10 +104,10 @@ pub fn SplitPane(props: SplitPaneProps, cx: Scope<SplitPaneEvent>) -> impl IntoE
                     .items_center()
                     .justify_between()
                     .gap(space::S2)
-                    .child(typeset(text(move || of(props.panes)).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(color::card_foreground))
-                    .child(typeset(text(reading), text::CAPTION).tabular_nums().text_color(color::muted_foreground)),
+                    .child(view().flex_shrink(1.0).child(named(move || of(props.panes), move || typeset(text(move || of(props.panes)).number_of_lines(1), text::LABEL).role(AccessibilityRole::Header).text_color(color::card_foreground))))
+                    .child(named(reading, move || typeset(text(reading), text::CAPTION).tabular_nums().text_color(color::muted_foreground))),
             )
-            .child(typeset(text(move || of(props.bodies)), text::BODY).text_color(color::muted_foreground))
+            .child(named(move || of(props.bodies), move || typeset(text(move || of(props.bodies)), text::BODY).text_color(color::muted_foreground)))
     };
     let split = dynamic(move || {
         let group = if across() { h_resizable() } else { v_resizable() };

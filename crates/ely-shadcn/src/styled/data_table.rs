@@ -10,6 +10,7 @@ use crate::{
     motion::{control_transition, spring, state_transition},
     styled::{
         icon::{IconGlyph, icon, side},
+        look::{named, says},
         text::{measure, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
@@ -57,14 +58,16 @@ pub enum DataTableEvent {
     Select(u32),
 }
 
-/// The type of a table's column titles.
+/// The type of small headings over fields and groups.
 pub(crate) const TITLE: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
 
 /// The room on either side of what a cell shows.
 pub(crate) const PAD: Points = space::S3;
 
-/// The strength of a stripe under the full shade of a hovered or chosen row.
-const STRIPE: f32 = opacity::DISABLED;
+/// The fill of a row under a pointer: half the shade of a chosen one, which keeps its own.
+pub(crate) fn hovered(chosen: bool) -> AdaptiveColor {
+    if chosen { color::muted() } else { color::muted().opacity(opacity::VEIL) }
+}
 
 /// The most rows shown at once.
 const VISIBLE: usize = 10;
@@ -146,7 +149,7 @@ pub(crate) fn figure(cell: &str) -> Option<(f64, &str)> {
 /// Whether `cells` all read as numbers of one unit, those without text aside.
 pub(crate) fn figures<'a>(cells: impl Iterator<Item = &'a str>) -> bool {
     let mut unit = None;
-    for cell in cells.filter(|c| !c.is_empty()) {
+    for cell in cells.filter(|c| says(c)) {
         match figure(cell) {
             Some((_, of)) if *unit.get_or_insert(of) == of => {}
             _ => return false,
@@ -219,25 +222,36 @@ fn columns(titles: &[SharedString], rows: &[Vec<SharedString>]) -> Vec<Column> {
     let of = |(at, title): (usize, &SharedString)| {
         let cells = || rows.iter().filter_map(|row| row.get(at)).map(|s| s.as_ref());
         let mut widths = Widths::new(cell_type(at));
-        let head = measure(title, TITLE) + space::S1.0 + side(Size::Small).0;
+        let head = measure(title, text::LABEL) + space::S1.0 + side(Size::Small).0;
         Column { width: (cells().map(|c| widths.of(c)).fold(head, f32::max) + PAD.0 * 2.0).ceil(), figures: figures(cells()) }
     };
     titles.iter().enumerate().map(of).collect()
+}
+
+/// Drops `sort` once the title that turns it back does not show.
+pub(crate) fn forget_sort(sort: Signal<Option<(usize, bool)>>, titled: impl Fn(usize) -> bool + 'static) {
+    effect(move || {
+        if sort.get().is_some_and(|(c, _)| !titled(c)) {
+            sort.set(None);
+        }
+    });
 }
 
 /// A table whose titles sort by their column (press again to reverse); it scrolls sideways once its cells need more than the width given.
 #[component]
 pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoElement {
     let sort = signal(None::<(usize, bool)>);
+    forget_sort(sort, move |c| props.columns.with(|t| t.get(c).is_some_and(|t| says(t))));
     let selected = signal(None::<u32>);
     let list_ref = element_ref();
     let order = computed(move || {
+        let across = props.columns.with(Vec::len);
         Rc::new(props.rows.with(|rows| match sort.get() {
             Some((column, ascending)) => sorted(rows, column, ascending),
-            None => (0..rows.len() as u32).collect(),
-        }))
+            None => (0..rows.len() as u32).collect::<Vec<_>>(),
+        }.into_iter().filter(|i| rows[*i as usize].iter().take(across).any(|c| says(c))).collect::<Vec<_>>()))
     });
-    let count = move || props.rows.with(Vec::len);
+    let count = move || order.with(|o| o.len());
     let height = move || row_height(props.size.get());
     let ledger = move || props.variant.get() == DataTableVariant::Ledger;
     let gutter = computed(move || if ledger() { px((measure(&count().to_string(), text::MONO) + PAD.0 * 2.0).ceil()) } else { space::S0 });
@@ -255,9 +269,12 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
     };
     let title = move |(c, title): (usize, &SharedString)| {
         let by = move || sort.get().filter(|(at, _)| *at == c).map(|(_, up)| up);
+        if !says(title) {
+            return view().flex_grow(1.0).basis(move || width(c)).into_element();
+        }
         let named = title.clone();
         let button = nsh_base::button()
-            .accessibility_label(move || props.sort.with(|s| (!s.is_empty()).then(|| s.replace("{column}", &named).into())))
+            .accessibility_label(move || props.sort.with(|s| says(s).then(|| s.replace("{column}", &named).into())))
             .selected(move || by().is_some())
             .on_press(move || press(c))
             .group()
@@ -269,12 +286,11 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
             .px(PAD)
             // The mark stands on the inner side of a title over numbers, which ends where they do.
             .style_when(move || right(c), |s| s.flex_row_reverse())
-            .text_color(move || if by().is_some() { color::foreground() } else { color::muted_foreground() })
-            .hover(|s| s.text_color(color::foreground))
+            .hover(|s| s.bg(|| hovered(false)))
             .focus_visible(ringed_inside)
-            .child(typeset(text(title.clone()).number_of_lines(1), TITLE))
+            .child(typeset(text(title.clone()).number_of_lines(1), text::LABEL))
             .child(sort_mark(by));
-        state_transition(button)
+        state_transition(button).into_element()
     };
     let head = view()
         .flex_row()
@@ -289,11 +305,8 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
         let on = move || selected.get() == Some(index());
         let cell = move |c: usize| props.rows.with(|rows| rows.get(index() as usize).and_then(|row| row.get(c)).cloned().unwrap_or_default());
         let striped = move || props.variant.get() == DataTableVariant::Striped;
-        let fill = move || match on() {
-            true => color::muted(),
-            false if striped() && at.index() % 2 == 1 => color::muted().opacity(STRIPE),
-            false => AdaptiveColor::TRANSPARENT,
-        };
+        let stripe = move || striped() && at.index() % 2 == 1;
+        let fill = move || if on() || stripe() { hovered(on()) } else { AdaptiveColor::TRANSPARENT };
         let number = typeset(text(move || (at.index() + 1).to_string()).number_of_lines(1), text::MONO).px(PAD).w(move || gutter.get()).text_right().tabular_nums().text_color(color::muted_foreground);
         let button = nsh_base::button()
             .selected(on)
@@ -309,7 +322,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
             .border_b(move || if striped() || at.index() + 1 == count() { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
             .bg(fill)
-            .hover(|s| s.bg(color::muted))
+            .hover(move |s| s.bg(move || hovered(on() || stripe())))
             .focus_visible(ringed_inside)
             .child(rail(on))
             .child(number.style_when(move || !ledger(), |s| s.hidden()))
@@ -331,7 +344,7 @@ pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoE
         .element_ref(&list_ref)
         .estimated_item_size(height)
         // As wide as what is seen of the table, however far its columns reach.
-        .empty(view().w(move || px(viewport.get())).h(move || height() * EMPTY).items_center().justify_center().child(typeset(text(props.empty), text::BODY).text_color(color::muted_foreground)))
+        .empty(view().w(move || px(viewport.get())).h(move || height() * EMPTY).items_center().justify_center().child(named(move || props.empty.get(), move || typeset(text(props.empty), text::BODY).text_color(color::muted_foreground))))
         .h(move || match count() {
             0 => height() * EMPTY,
             rows if rows <= VISIBLE => height() * rows as f32,

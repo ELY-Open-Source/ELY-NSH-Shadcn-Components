@@ -11,8 +11,8 @@ use crate::{
     motion::{control_transition, spring},
     styled::{
         icon::IconGlyph,
-        look::{appear, card as surface},
-        text::typeset,
+        look::{appear, card as surface, named, says},
+        text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
 };
@@ -128,7 +128,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
         });
     });
     let lane = move |i: usize| lanes.with(|l| l.get(i).map(|c| *c as usize));
-    let members = move |c: usize| order.with(|o| o.iter().copied().filter(|i| lane(*i) == Some(c)).collect::<Vec<_>>());
+    let members = move |c: usize| order.with(|o| o.iter().copied().filter(|i| lane(*i) == Some(c) && says(&name(*i))).collect::<Vec<_>>());
     let others = move |c: usize, card: usize| untracked(|| members(c)).into_iter().filter(|i| *i != card).collect::<Vec<_>>();
     // The size of each card, the point it was taken by, the one in the air, the one that lands and from where, and the slot one left.
     let sizes = signal(HashMap::<usize, nsh_core::Size<Points>>::new());
@@ -136,6 +136,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
     let lifted = signal(None::<Lifted>);
     let landing = signal(None::<(usize, Point<Points>)>);
     let left = signal(None::<(usize, usize, f32)>);
+    let settling = stored(None::<Spawned<()>>);
     let tall = move |i: usize| sizes.with_untracked(|s| s.get(&i).map_or(0.0, |s| s.height.0));
     let slot = move |i: usize| tall(i) + GAP.0;
     let put = move |card: usize, c: usize, place: usize| {
@@ -171,15 +172,17 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             above
         }).count()
     };
+    let beside = move |c: usize, back: bool| if back { c.checked_sub(1) } else { (c + 1 < width.get()).then_some(c + 1) };
+    let towards = move |i: usize, to: usize| props.shift.with(|s| fill(s, &[("card", &name(i)), ("column", &title(to))]));
     let step = move |i: usize, c: usize, back: bool| {
-        let to = if back { c.checked_sub(1) } else { (c + 1 < width.get()).then_some(c + 1) };
-        to.map(|to| {
-            icon_button()
+        beside(c, back).map(|to| {
+            let label = move || towards(i, to);
+            named(label, move || icon_button()
                 .glyph(if back { IconGlyph::ArrowLeft } else { IconGlyph::ArrowRight })
-                .label(Prop::bind(move || SharedString::from(props.shift.with(|s| s.replace("{card}", &name(i)).replace("{column}", &title(to))))))
+                .label(Prop::bind(label))
                 .variant(IconButtonVariant::Ghost)
                 .size(Size::Small)
-                .on_press(move || send(i, c, to))
+                .on_press(move || send(i, c, to)))
         })
     };
     let words = move |i: usize| typeset(text(move || name(i)), text::BODY).flex_shrink(1.0).text_color(color::card_foreground);
@@ -231,7 +234,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .translate_x(move || -grab.get().x)
             .translate_y(move || -grab.get().y)
             .child(face(view()).w(move || sizes.with(|s| s.get(&i).map_or(COLUMN, |s| s.width))).shadow(shadow::XL).bind_transform(TransformKind::Rotate, &lift).child(words(i)));
-        let steps = control_transition(view())
+        let steps = move || control_transition(view())
             .flex_row()
             .items_center()
             .style_when(is_desktop(), |s| {
@@ -276,7 +279,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .bind_transform(TransformKind::TranslateY, &y)
             .bind_transform(TransformKind::Rotate, &lean)
             .child(words(i))
-            .child(steps);
+            .child(when(move || [true, false].into_iter().filter_map(|back| beside(c, back)).any(|to| says(&towards(i, to))), steps));
         let sent = left.get_untracked().is_some() && !untracked(lands);
         view()
             .z_index(move || i32::from(lands()))
@@ -298,7 +301,7 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             .gap(space::S2)
             .h(size::CONTROL_SMALL)
             .px(space::S2)
-            .child(typeset(text(move || title(c)).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(color::foreground))
+            .child(view().flex_shrink(1.0).child(named(move || title(c), move || typeset(text(move || title(c)).number_of_lines(1), text::LABEL).role(AccessibilityRole::Header).text_color(color::foreground))))
             .child(typeset(text(move || count.get().to_string()), text::CAPTION).tabular_nums().text_color(color::muted_foreground));
         let cards = view()
             .gap(GAP)
@@ -310,10 +313,10 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
             }))
             .child(dynamic(move || {
                 (count.get() == 0 && guest.get().is_none())
-                    .then(|| view().h(space::S16).items_center().justify_center().child(typeset(text(props.empty), text::BODY).text_color(color::muted_foreground)))
+                    .then(|| view().h(space::S16).items_center().justify_center().child(named(move || props.empty.get(), move || typeset(text(props.empty), text::BODY).text_color(color::muted_foreground))))
             }));
         let add = dynamic(move || {
-            (!props.add.with(|a| a.is_empty()))
+            props.add.with(|a| says(a))
                 .then(|| button().label(props.add).icon(IconGlyph::Plus).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(KanbanEvent::Add(c as u32))).justify_start().px(space::S2))
         });
         view()
@@ -344,7 +347,9 @@ pub fn Kanban(props: KanbanProps, cx: Scope<KanbanEvent>) -> impl IntoElement {
                 let from = e.position - grab.get_untracked() - start.get_untracked() - Point::new(space::S0, px(top));
                 lifted.set(None);
                 landing.set(Some((card, from)));
-                set_timeout(Duration::from_millis(motion::SLOW as u64), move || landing.set(None));
+                if let Some(clock) = settling.replace(Some(set_timeout(Duration::from_millis(motion::SLOW as u64), move || landing.set(None)))) {
+                    clock.cancel();
+                }
                 put(card, c, place);
             })
             .child(heading)

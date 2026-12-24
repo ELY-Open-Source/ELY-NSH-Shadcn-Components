@@ -72,3 +72,26 @@ fn only_what_is_done_is_checked_and_only_the_current_event_is_tagged() {
     assert_eq!(checks(&app), 3);
     assert!(!app.shows("now"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Shrinking() -> impl IntoElement {
+    let short = signal(false);
+    let picked = signal(None::<u32>);
+    let events = move || if short.get() { vec![SharedString::from("a")] } else { vec!["a".into(), "b".into(), "c".into(), "d".into()] };
+    view()
+        .child(timeline().label("short").events(events).current(3_u32).on_select(move |i: &u32| {
+            picked.set(Some(*i));
+            short.set(true);
+        }))
+        .child(text(move || format!("picked:{:?}", picked.get())))
+}
+
+#[test]
+fn the_keys_stay_among_the_events_left() {
+    let (mut app, _) = start::<Shrinking>();
+    app.press("label:d").unwrap();
+    app.set_environment("linux", |e| e.os = Os::Linux).unwrap();
+    app.press_keys(&["tab", "up"]).unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("picked:Some(0)"), "{:?}", app.screen().texts());
+}

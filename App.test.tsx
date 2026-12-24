@@ -67,6 +67,24 @@ describe("a page", () => {
   });
 });
 
+describe("a demo", () => {
+  test("adds the next task to the column asked", async () => {
+    const app = await open("./App.tsx", at("0153"));
+    const added = "id:demo >> text:Upgrade build workers to Node.js 22 >> nth=1";
+    await app.waitFor("id:demo >> text:Add task >> nth=0");
+    expect(app.shows(added)).toBe(false);
+    await app.press("id:demo >> text:Add task >> nth=0");
+    await app.waitFor(added);
+  });
+
+  test("loads the rest of the feed and takes its button away", async () => {
+    const app = await open("./App.tsx", at("0152"));
+    await app.press("id:demo >> text:Load more");
+    await app.waitFor("id:demo >> text:Tomás Ruiz >> nth=2");
+    expect(app.shows("id:demo >> text:Load more")).toBe(false);
+  });
+});
+
 describe("the looks", () => {
   test("a theme is kept, and leaves the page as it was", async () => {
     const app = await open("./App.tsx", at("0113"));

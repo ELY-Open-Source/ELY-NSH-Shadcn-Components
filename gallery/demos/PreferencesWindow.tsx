@@ -5,7 +5,7 @@ import { Section } from "../section";
 
 const p = copy.prefs;
 const SETTINGS = {
-  labels: [p.title, p.reset, p.close_a11y],
+  labels: [p.title, p.reset, ""],
   categories: p.categories.split(" | "),
   members: [0, 0, 1, 1, 2, 2, 3, 3],
   rows: p.rows.split(" | "),

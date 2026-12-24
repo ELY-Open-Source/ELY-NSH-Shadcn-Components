@@ -69,3 +69,18 @@ fn a_line_that_changes_in_place_shows_its_new_text() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("c") && !app.shows("b"), "{:?}", app.screen().texts());
 }
+
+#[test]
+fn the_switch_ends_where_its_layouts_do() {
+    let (app, _) = start::<Edges>();
+    let right = |words: &str| {
+        let bounds = app.screen().layout(&format!("label:{words}")).unwrap().unwrap().bounds;
+        bounds.origin.x.0 + bounds.size.width.0
+    };
+    assert!(right("a much longer name for the whole diff than its two layouts") - right("unified") < 24.0, "{} {}", right("a much longer name for the whole diff than its two layouts"), right("unified"));
+}
+
+#[component]
+fn Edges() -> impl IntoElement {
+    diff_viewer().label("a much longer name for the whole diff than its two layouts").before(vec!["a".into()]).after(vec!["b".into()]).modes(vec!["split".into(), "unified".into()])
+}

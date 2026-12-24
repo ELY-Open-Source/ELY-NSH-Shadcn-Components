@@ -5,6 +5,7 @@ use nsh_core::prelude::*;
 use crate::{
     motion::animate,
     styled::{
+        look::{choices, named},
         stat_card::{changing, spoken},
         text::{measure, typeset},
     },
@@ -52,15 +53,17 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
         let widest = |list: Prop<Vec<SharedString>>, style| list.with(|l| l.iter().map(|w| measure(w, style)).fold(0.0, f32::max));
         CELL.max(widest(props.values, text::STAT).max(widest(props.items, text::BODY)) + PAD.0 * 2.0 + stroke::BORDER.0).ceil()
     });
-    let count = computed(move || props.items.with(Vec::len));
+    let items = choices(props.items);
+    let count = computed(move || items.with(Vec::len));
     // The cells of a row: as many as fit, fewer where that evens out the rows.
     let across = computed(move || {
         let n = count.get().max(1);
         let fit = ((wide.get() / need.get()) as usize).clamp(1, n);
         n.div_ceil(n.div_ceil(fit))
     });
-    let cell = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        let figure = move || props.values.with(|v| v.get(index.get()).cloned().unwrap_or_default());
+    let cell = move |item: ReadSignal<(usize, SharedString)>, index: ReadSignal<usize>| {
+        let name = move || item.get().1;
+        let figure = move || props.values.with(|v| v.get(item.get().0).cloned().unwrap_or_default());
         let glow = animated_value(0.0);
         let first = signal(true);
         effect(move || {
@@ -76,7 +79,7 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
         let last = move || row() + 1 == count.get().div_ceil(across.get());
         view()
             .accessible(true)
-            .label(move || spoken([name.get(), figure()]))
+            .label(move || spoken([name(), figure()]))
             .relative()
             .w(move || Length::from(px(wide.get() / across.get() as f32)))
             .gap(space::S1)
@@ -86,7 +89,7 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
             .border_color(color::border)
             .child(view().absolute().inset(space::S0).bg(color::accent).bind_opacity(&glow))
             .child(typeset(text(name).number_of_lines(1), text::BODY).text_color(color::muted_foreground))
-            .child(changing(view(), figure).child(typeset(text(figure).number_of_lines(1), text::STAT).tabular_nums().text_color(color::foreground)))
+            .child(changing(view(), figure).child(named(figure, move || typeset(text(figure).number_of_lines(1), text::STAT).tabular_nums().text_color(color::foreground))))
     };
     view()
         .role(AccessibilityRole::List)
@@ -97,5 +100,5 @@ pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
         .border_color(move || if muted() { AdaptiveColor::TRANSPARENT } else { color::border() })
         .bg(move || if muted() { color::muted() } else { color::card() })
         .overflow_hidden()
-        .child(view().flex_row().flex_wrap().on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).child(each(props.items, SharedString::clone, cell)))
+        .child(view().flex_row().flex_wrap().on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).child(each(items, |i: &(usize, SharedString)| i.1.clone(), cell)))
 }

@@ -1,9 +1,11 @@
 //! 0160 JsonViewer: keys show with their values, a row folds away what it holds, a bad document shows the parser's message.
 
-use ely_nsh_shadcn::{JsonViewerVariant, json_viewer};
-use nsh_core::prelude::*;
+use std::time::{Duration, SystemTime};
 
-use crate::start;
+use ely_nsh_shadcn::{JsonViewerVariant, json_viewer, tokens::motion};
+use nsh_core::{prelude::*, time::Clock};
+
+use crate::{start, start_on};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -39,4 +41,18 @@ fn keys_that_look_like_paths_fold_apart_and_text_keeps_its_escapes() {
     app.press("label:fold a/b").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(!app.shows("x:") && app.shows("y:"), "{:?}", app.screen().texts());
+}
+
+#[test]
+fn copying_again_keeps_the_word_its_whole_time() {
+    let (mut app, _) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
+    app.pause_clock().unwrap();
+    let most = Duration::from_millis((motion::HOLD * 0.7) as u64);
+    for _ in 0..2 {
+        app.press("label:copy").unwrap();
+        app.run_for(most).unwrap();
+        assert!(app.shows("copied"), "{:?}", app.screen().texts());
+    }
+    app.run_for(most).unwrap();
+    assert!(!app.shows("copied"), "{:?}", app.screen().texts());
 }

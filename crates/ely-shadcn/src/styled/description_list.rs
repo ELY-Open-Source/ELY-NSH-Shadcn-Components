@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::{stat_card::spoken, text::typeset},
+    styled::{look::{choices, named, says}, stat_card::spoken, text::typeset},
     tokens::{color, space, stroke, text},
 };
 
@@ -44,12 +44,14 @@ const TERM: f32 = 1.0 / 3.0;
 #[component]
 pub fn DescriptionList(props: DescriptionListProps) -> impl IntoElement {
     let cells = move || props.variant.get() == DescriptionListVariant::Cells;
-    let pair = move |term: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        let detail = move || props.details.with(|d| d.get(index.get()).cloned().unwrap_or_default());
-        let last = move || index.get() + 1 == props.terms.with(Vec::len);
+    let terms = choices(props.terms);
+    let pair = move |entry: ReadSignal<(usize, SharedString)>, place: ReadSignal<usize>| {
+        let term = move || entry.get().1;
+        let detail = move || props.details.with(|d| d.get(entry.get().0).cloned().unwrap_or_default());
+        let last = move || place.get() + 1 == terms.with(Vec::len);
         view()
             .accessible(true)
-            .label(move || spoken([term.get(), detail()]))
+            .label(move || spoken([term(), detail()]))
             .flex_row()
             .gap(space::S4)
             .py(space::S3)
@@ -57,17 +59,17 @@ pub fn DescriptionList(props: DescriptionListProps) -> impl IntoElement {
             .border_color(color::border)
             .style_when(cells, |s| s.flex_col().gap(space::S1).py(space::S0))
             .child(typeset(text(term), text::BODY).w(move || if cells() { Length::Auto } else { Length::from(relative(TERM)) }).flex_shrink(0.0).text_color(color::muted_foreground))
-            .child(typeset(text(detail), text::BODY).flex_shrink(1.0).text_color(color::foreground))
+            .child(named(detail, move || typeset(text(detail), text::BODY).flex_shrink(1.0).text_color(color::foreground)))
     };
     view()
         .w_full()
         .gap(move || if cells() { space::S4 } else { space::S1 })
-        .child(dynamic(move || (!props.title.with(|t| t.is_empty())).then(|| typeset(text(props.title), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground))))
+        .child(dynamic(move || props.title.with(|t| says(t)).then(|| typeset(text(props.title), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground))))
         .child(
             view()
                 .role(AccessibilityRole::List)
                 .label(props.title)
                 .style_when(cells, |s| s.grid().grid_template_columns(SharedString::from(format!("repeat(auto-fill, minmax({CELL}px, 1fr))"))).gap(space::S6))
-                .child(each(props.terms, SharedString::clone, pair)),
+                .child(each(terms, |t: &(usize, SharedString)| t.1.clone(), pair)),
         )
 }

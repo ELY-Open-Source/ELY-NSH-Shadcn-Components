@@ -280,17 +280,12 @@ pub(crate) fn readout(value: f64) -> String {
     }
 }
 
-/// The theme's color for a kind of code token, as code blocks show it.
-pub(crate) fn syntax(name: &str) -> AdaptiveColor {
-    nsh_base::theme().color(name).unwrap_or_else(|| panic!("theme lacks syntax color `{name}`"))
-}
-
 /// The color of a token.
 pub(crate) fn tint(kind: Token) -> AdaptiveColor {
     match kind {
-        Token::Name => syntax("syntax-title"),
-        Token::Cell => syntax("syntax-attribute"),
-        Token::Number => syntax("syntax-number"),
+        Token::Name => color::syntax_title(),
+        Token::Cell => color::syntax_attribute(),
+        Token::Number => color::syntax_number(),
         Token::Unknown => color::destructive(),
         Token::Operator | Token::Bracket | Token::Separator => color::muted_foreground(),
     }

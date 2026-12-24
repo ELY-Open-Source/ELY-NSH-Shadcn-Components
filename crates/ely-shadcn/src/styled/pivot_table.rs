@@ -7,8 +7,9 @@ use crate::{
     adaptive::touch_height,
     motion::state_transition,
     styled::{
-        data_table::{PAD, TITLE, frame, rail, ringed_inside, sort_mark},
+        data_table::{PAD, forget_sort, frame, hovered, rail, ringed_inside, sort_mark},
         icon::side,
+        look::{named, says},
         stat_card::spoken,
         text::{measure, typeset},
     },
@@ -66,6 +67,16 @@ const PEAK: f32 = opacity::DISABLED;
 /// The base numbers are written in.
 const TEN: f64 = 10.0;
 
+/// The greatest finite value, 0 at least.
+fn greatest(values: &[Vec<f64>]) -> f64 {
+    values.iter().flatten().copied().filter(|v| v.is_finite()).fold(0.0, f64::max)
+}
+
+/// The part of `peak` that `value` is, 0 to 1; one that is no number has none.
+fn part(value: f64, peak: f64) -> f32 {
+    if peak > 0.0 && !value.is_nan() { (value / peak).clamp(0.0, 1.0) as f32 } else { 0.0 }
+}
+
 /// A column's title sorts the rows by it, the greatest first; again turns the order, a third time gives the app's back.
 #[component]
 pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl IntoElement {
@@ -79,11 +90,12 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
     // The numbers of a row, its total after them.
     let of_row = move |r: usize, c: usize| if c == across.get() { row_sum(r) } else { value(r, c) };
     let of_foot = move |c: usize| if c == across.get() { (0..across.get()).map(column_sum).sum() } else { column_sum(c) };
-    let peak = computed(move || props.values.with(|v| v.iter().flatten().copied().fold(0.0_f64, f64::max)));
+    let listed = computed(move || (0..down.get()).map(|r| (0..across.get()).map(|c| value(r, c)).collect()).collect::<Vec<Vec<f64>>>());
+    let peak = computed(move || listed.with(|v| greatest(v)));
     // Every number is written with the decimals the longest value needs, so that their points line up.
     let scale = computed(move || {
         let places = |v: &f64| NumberRange::default().show(*v).split_once('.').map_or(0, |(_, places)| places.len() as i32);
-        let most = props.values.with(|v| v.iter().flatten().map(places).max().unwrap_or(0));
+        let most = listed.with(|v| v.iter().flatten().map(places).max().unwrap_or(0));
         NumberRange::new(0.0, 0.0, TEN.powi(-most))
     });
     let shown = move |v: f64| scale.with(|s| s.show(v));
@@ -103,25 +115,29 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
             }
         })
     };
-    let corner = move || SharedString::from(format!("{} / {}", props.row_field.get(), props.column_field.get()));
+    let corner = move || SharedString::from([props.row_field.get(), props.column_field.get()].iter().filter(|f| says(f)).map(|f| f.as_ref()).collect::<Vec<&str>>().join(" / "));
     let title = move |c: usize| if c == across.get() { props.total.get() } else { props.columns.with(|t| t.get(c).cloned().unwrap_or_default()) };
+    forget_sort(sort, move |c| c <= across.get() && says(&title(c)));
     let name = move |r: usize| props.rows.with(|rows| rows.get(r).cloned().unwrap_or_default());
     let name_w = computed(move || {
         let names = props.rows.with(|r| r.iter().map(|n| measure(n, text::LABEL)).fold(0.0_f32, f32::max));
-        (names.max(measure(&corner(), TITLE)).max(measure(&props.total.get(), text::LABEL)) + PAD.0 * 2.0).ceil()
+        (names.max(measure(&corner(), text::LABEL)).max(measure(&props.total.get(), text::LABEL)) + PAD.0 * 2.0).ceil()
     });
     let cell_w = computed(move || {
         let numbers = (0..=across.get()).flat_map(|c| (0..down.get()).map(move |r| of_row(r, c)).chain([of_foot(c)]));
         let widest = numbers.map(|v| measure(&shown(v), text::LABEL)).fold(0.0_f32, f32::max);
-        let titles = (0..=across.get()).map(|c| measure(&title(c), TITLE) + space::S1.0 + side(Size::Small).0).fold(widest, f32::max);
+        let titles = (0..=across.get()).map(|c| measure(&title(c), text::LABEL) + space::S1.0 + side(Size::Small).0).fold(widest, f32::max);
         (titles + PAD.0 * 2.0).ceil()
     });
     let height = touch_height(size::CONTROL_LARGE);
     let place = |width: Memo<f32>| view().relative().flex_grow(1.0).basis(move || px(width.get())).justify_center();
-    let named = move |words: Text| place(name_w).child(words.number_of_lines(1).px(PAD));
+    let headed = move |words: Prop<SharedString>| place(name_w).child(named(move || words.get(), move || typeset(text(words), text::LABEL).number_of_lines(1).px(PAD)));
     let numbered = move |number: Text, tint: Option<View>| place(cell_w).children(tint).child(number.number_of_lines(1).px(PAD).text_right().tabular_nums());
     let titles = dynamic(move || {
         let titles = (0..=across.get()).map(|c| {
+            if !says(&title(c)) {
+                return place(cell_w).into_element();
+            }
             let by = move || sort.get().filter(|(at, _)| *at == c).map(|(_, up)| up);
             let button = nsh_base::button()
                 .accessibility_label(move || Some(title(c)))
@@ -134,12 +150,11 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
                 .items_center()
                 .gap(space::S1)
                 .px(PAD)
-                .text_color(move || if by().is_some() { color::foreground() } else { color::muted_foreground() })
-                .hover(|s| s.text_color(color::foreground))
+                .hover(|s| s.bg(|| hovered(false)))
                 .focus_visible(ringed_inside)
-                .child(typeset(text(move || title(c)).number_of_lines(1), TITLE))
+                .child(typeset(text(move || title(c)).number_of_lines(1), text::LABEL))
                 .child(sort_mark(by));
-            state_transition(button)
+            state_transition(button).into_element()
         });
         titles.collect::<Vec<_>>()
     });
@@ -148,23 +163,24 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
         .h(height + stroke::BORDER)
         .border_b(stroke::BORDER)
         .border_color(color::border)
-        .child(named(typeset(text(corner), TITLE).text_color(color::muted_foreground)))
+        .child(headed(Prop::bind(corner)))
         .child(titles);
     let row = move |r: ReadSignal<usize>, _: ReadSignal<usize>| {
         let r = r.get_untracked();
         let on = move || picked.get() == Some(r);
+        let numbers = move |r: usize| SharedString::from((0..=across.get()).map(|c| spoken([title(c), shown(of_row(r, c)).into()])).collect::<Vec<_>>().join(", "));
         let cells = dynamic(move || {
             let cells = (0..=across.get()).map(|c| {
                 let total = c == across.get();
-                let share = move || if props.variant.get() == PivotTableVariant::Heat && !total && peak.get() > 0.0 { (value(r, c) / peak.get()).clamp(0.0, 1.0) as f32 } else { 0.0 };
+                let share = move || if props.variant.get() == PivotTableVariant::Heat && !total { part(value(r, c), peak.get()) } else { 0.0 };
                 let tint = view().absolute().inset(space::S0).bg(move || color::chart_1().opacity(share() * PEAK));
                 numbered(typeset(text(move || shown(of_row(r, c))), if total { text::LABEL } else { text::BODY }), Some(tint))
             });
             cells.collect::<Vec<_>>()
         });
         let button = nsh_base::button()
-            .accessibility_label(move || Some(name(r)))
-            .accessibility_description(move || (0..=across.get()).map(|c| spoken([title(c), shown(of_row(r, c)).into()])).collect::<Vec<_>>().join(", "))
+            .accessibility_label(move || Some(if says(&name(r)) { name(r) } else { numbers(r) }))
+            .accessibility_description(move || if says(&name(r)) { numbers(r) } else { SharedString::default() })
             .selected(on)
             .on_press(move || {
                 picked.set(Some(r));
@@ -177,14 +193,14 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
             .border_b(stroke::BORDER)
             .border_color(color::border)
             .bg(move || if on() { color::muted() } else { AdaptiveColor::TRANSPARENT })
-            .hover(|s| s.bg(color::muted))
+            .hover(move |s| s.bg(move || hovered(on())))
             .focus_visible(ringed_inside)
             .child(rail(on))
-            .child(named(typeset(text(move || name(r)), text::LABEL)))
+            .child(headed(Prop::bind(move || name(r))))
             .child(cells);
         state_transition(button)
     };
-    let foot = line().h(height).bg(color::muted).child(named(typeset(text(props.total), text::LABEL))).child(dynamic(move || {
+    let foot = line().h(height).bg(|| hovered(false)).child(headed(props.total)).child(dynamic(move || {
         let sums = (0..=across.get()).map(|c| numbered(typeset(text(move || shown(of_foot(c))), text::LABEL), None));
         sums.collect::<Vec<_>>()
     }));
@@ -195,4 +211,21 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
         .role(AccessibilityRole::Table)
         .label(props.label)
         .child(scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(view().w(whole).child(head).child(each(order, |r: &usize| *r, row)).child(foot)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{greatest, part};
+
+    #[test]
+    fn a_value_that_is_no_number_or_endless_leaves_the_tint_of_the_others() {
+        let odd = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX, -4.0, 0.0, 10.0];
+        for a in odd {
+            for b in odd {
+                assert!((0.0..=1.0).contains(&part(a, greatest(&[vec![a, b]]))), "{a} {b}");
+            }
+        }
+        let peak = greatest(&[vec![f64::NAN, f64::INFINITY], vec![5.0, 10.0]]);
+        assert_eq!((part(5.0, peak), part(10.0, peak), part(f64::INFINITY, peak)), (0.5, 1.0, 1.0));
+    }
 }

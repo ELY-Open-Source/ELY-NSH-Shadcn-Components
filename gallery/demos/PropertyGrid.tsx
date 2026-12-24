@@ -5,6 +5,7 @@ import { Section } from "../section";
 
 const GROUPS = copy.propgrid.groups.split(" | ");
 const PROPERTIES = copy.propgrid.properties.split(" | ");
+const LABELS = [copy.propgrid.reset_a11y, copy.propgrid.clear_a11y];
 const MEMBERS = [0, 0, 0, 1, 1, 1];
 const VALUES = ["Next.js", "npm run build", ".next", "22.x", "iad1", "1024 MB"];
 
@@ -17,7 +18,7 @@ export function Demo() {
     properties: PROPERTIES,
     values: VALUES,
     placeholder: copy.propgrid.search_placeholder,
-    reset: copy.propgrid.reset_a11y,
+    labels: LABELS,
   };
   return (
     <View class="gap-8">

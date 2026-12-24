@@ -8,7 +8,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{appear, dimmed},
+        look::{appear, dimmed, says},
         text_field::{entry, field_box, field_height},
     },
     tokens::{color, radius, size, space, stroke},
@@ -98,6 +98,15 @@ pub(crate) fn end_button<E: ComponentBuilder + Styled>(element: E, size: Prop<Si
         .text_color(color::muted_foreground)
         // The box fades as one.
         .disabled_style(|s| s.opacity(1.0))
+}
+
+/// Empties `query` once the field that writes it has no name left, and so does not show.
+pub(crate) fn forget(query: Signal<String>, name: impl Fn() -> SharedString + 'static) {
+    effect(move || {
+        if !says(&name()) {
+            query.set(String::new());
+        }
+    });
 }
 
 /// A search box: the clear button and Escape empty it and keep the focus in it.

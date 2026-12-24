@@ -5,7 +5,7 @@ use nsh_core::{AccessibilityState, AutoCapitalize, AutoFill, KeyboardType, Trans
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_slop},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
@@ -109,7 +109,7 @@ pub(crate) fn field_box<E: Styled + Interactive>(element: E, size: Prop<Size>, i
     state_transition(element)
 }
 
-/// The look of the text input in a box at `size`, filling the row; screen readers hear `invalid`.
+/// The look of the text input in a box at `size`, filling the row, on touch screens with the box's borders too; screen readers hear `invalid`.
 pub(crate) fn entry(input: Input, size: Prop<Size>, invalid: Prop<bool>) -> Input {
     input
         .accessibility_state(move || AccessibilityState { invalid: invalid.get(), ..AccessibilityState::default() })
@@ -117,6 +117,7 @@ pub(crate) fn entry(input: Input, size: Prop<Size>, invalid: Prop<bool>) -> Inpu
         .flex_shrink(1.0)
         .min_w(space::S0)
         .h_full()
+        .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::TOUCH_MIN - stroke::BORDER * 2.0)))
         .font_family(move || entry_type(size.get()).font)
         .font_weight(FontWeight(text::INPUT.weight))
         .text_size(move || entry_type(size.get()).size)

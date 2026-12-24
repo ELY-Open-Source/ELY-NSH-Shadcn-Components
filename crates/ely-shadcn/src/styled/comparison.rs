@@ -10,7 +10,7 @@ use crate::{
     styled::{
         data_table::{PAD, frame, ringed_inside},
         icon::{IconGlyph, IconVariant, icon, side},
-        look::{raised, ringed},
+        look::{raised, ringed, says, told},
         stat_card::spoken,
         text::{measure, typeset},
     },
@@ -72,15 +72,18 @@ const CARD: Points = px(space::S16.0 * 3.25);
 #[component]
 pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl IntoElement {
     let chosen = signal(None::<usize>);
-    let products = computed(move || props.products.with(Vec::len));
-    let features = computed(move || props.features.with(Vec::len));
+    let products = told(props.products);
+    let features = told(props.features);
     let name = move |p: usize| props.products.with(|t| t.get(p).cloned().unwrap_or_default());
     let feature = move |f: usize| props.features.with(|t| t.get(f).cloned().unwrap_or_default());
     let value = move |f: usize, p: usize| props.values.with(|v| v.get(f).and_then(|row| row.get(p)).cloned().unwrap_or_default());
-    let best = move |p: usize| props.pick.get() as usize == p && !props.recommended.with(|r| r.is_empty());
+    let best = move |p: usize| props.pick.get() as usize == p && props.recommended.with(|r| says(r));
     let cell = move |f: usize, p: usize| {
         dynamic(move || {
             let word = value(f, p);
+            if !says(&word) {
+                return view().into_element();
+            }
             match props.marks.with(|m| m.iter().position(|mark| *mark == word)) {
                 Some(0) => icon().glyph(IconGlyph::Check).label(Some(word)).size(Size::Small).into_element(),
                 Some(_) => icon().glyph(IconGlyph::Minus).label(Some(word)).variant(IconVariant::Muted).size(Size::Small).into_element(),
@@ -119,12 +122,12 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
     let widths = computed(move || {
         let widest = |list: Prop<Vec<SharedString>>, style| list.with(|l| l.iter().map(|w| measure(w, style)).fold(0.0, f32::max));
         let heads = (widest(props.products, text::LABEL) + (space::S2 + side(Size::Small)).0).max(measure(&props.recommended.get(), text::MONO) + space::S3.0);
-        let cells = props.values.with(|v| v.iter().flatten().filter(|w| !props.marks.with(|m| m.contains(w))).map(|w| measure(w, text::BODY)).fold(heads, f32::max));
+        let cells = features.with(|f| products.with(|p| f.iter().flat_map(|f| p.iter().map(|p| value(*f, *p))).filter(|w| !props.marks.with(|m| m.contains(w))).map(|w| measure(&w, text::BODY)).fold(heads, f32::max)));
         (widest(props.features, text::BODY).min(FEATURE) + PAD.0 * 2.0 + stroke::BORDER.0, (cells + PAD.0 * 2.0).ceil())
     });
     let table = move || {
         let viewport = signal(0.0_f32);
-        let whole = move || px(viewport.get().max(widths.get().0 + widths.get().1 * products.get() as f32));
+        let whole = move || px(viewport.get().max(widths.get().0 + widths.get().1 * products.with(Vec::len) as f32));
         // The names stay at the left edge, over what scrolls under them.
         let side = move |content: AnyElement| view().sticky().left(space::S0).z_index(1).flex_grow(1.0).basis(move || px(widths.get().0)).justify_center().px(PAD).py(space::S2_5).bg(color::card).child(content);
         let column = move |element: View, p: usize| state_transition(element).flex_grow(1.0).basis(move || px(widths.get().1)).bg(move || if chosen.get() == Some(p) { color::muted() } else { AdaptiveColor::TRANSPARENT });
@@ -134,7 +137,7 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
             column(view(), p).child(radio)
         };
         let row = move |f: usize| {
-            let cells = move || (0..products.get()).map(|p| column(view(), p).items_center().justify_center().px(PAD).py(space::S2_5).child(cell(f, p))).collect::<Vec<_>>();
+            let cells = move || products.get().into_iter().map(|p| column(view(), p).items_center().justify_center().px(PAD).py(space::S2_5).child(cell(f, p))).collect::<Vec<_>>();
             view()
                 .flex_row()
                 .border_t(stroke::BORDER)
@@ -142,8 +145,8 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
                 .child(side(typeset(text(move || feature(f)), text::BODY).text_color(color::muted_foreground).into_element()))
                 .child(dynamic(cells))
         };
-        let heads = nsh_base::radio_group().accessibility_label(move || Some(props.label.get())).flex_row().child(side(view().into_element())).child(dynamic(move || (0..products.get()).map(head).collect::<Vec<_>>()));
-        let body = view().w(whole).child(heads).child(dynamic(move || (0..features.get()).map(row).collect::<Vec<_>>()));
+        let heads = nsh_base::radio_group().accessibility_label(move || Some(props.label.get())).flex_row().child(side(view().into_element())).child(dynamic(move || products.get().into_iter().map(head).collect::<Vec<_>>()));
+        let body = view().w(whole).child(heads).child(dynamic(move || features.get().into_iter().map(row).collect::<Vec<_>>()));
         frame(view()).w_full().child(scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(body)).into_element()
     };
     let cards = move || {
@@ -158,9 +161,9 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
                     .child(typeset(text(move || feature(f)), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))
                     .child(cell(f, p))
             };
-            let title = view().flex_row().items_center().gap(space::S2).min_h(space::S6).child(ring(p)).child(typeset(text(move || name(p)).number_of_lines(1), text::TITLE).flex_1()).child(tag(p));
+            let title = view().flex_row().items_center().gap(space::S2).min_h(space::S6).child(ring(p)).child(typeset(text(move || name(p)).number_of_lines(1), text::TITLE).flex_grow(1.0).flex_shrink(1.0)).child(view().flex_shrink(1.0).child(tag(p)));
             // The card is one radio button, which hides what it holds from screen readers.
-            let heard = move || (0..features.get()).map(|f| spoken([feature(f), value(f, p)])).collect::<Vec<_>>().join(", ");
+            let heard = move || features.get().into_iter().map(|f| spoken([feature(f), value(f, p)])).collect::<Vec<_>>().join(", ");
             let radio = choice(p)
                 .accessibility_description(heard)
                 .flex_1()
@@ -174,7 +177,7 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
                 .shadow(shadow::SM)
                 .focus_visible(ringed)
                 .child(title)
-                .child(view().gap(space::S2_5).child(dynamic(move || (0..features.get()).map(row).collect::<Vec<_>>())));
+                .child(view().gap(space::S2_5).child(dynamic(move || features.get().into_iter().map(row).collect::<Vec<_>>())));
             state_transition(radio)
         };
         nsh_base::radio_group()
@@ -182,7 +185,7 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
             .flex_row()
             .flex_wrap()
             .gap(space::S4)
-            .child(dynamic(move || (0..products.get()).map(card).collect::<Vec<_>>()))
+            .child(dynamic(move || products.get().into_iter().map(card).collect::<Vec<_>>()))
             .into_element()
     };
     view().w_full().child(dynamic(move || if props.variant.get() == ComparisonVariant::Table { table() } else { cards() }))

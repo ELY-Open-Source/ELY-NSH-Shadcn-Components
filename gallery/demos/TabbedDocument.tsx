@@ -18,7 +18,7 @@ export function Demo() {
         </View>
       </Section>
       <Section title={copy.sections.states}>
-        <TabbedDocument label={copy.documents.label} names={[]} labels={LABELS} />
+        <TabbedDocument label={copy.documents.label} names={[]} labels={["", "", "", copy.documents.empty]} />
       </Section>
     </View>
   );

@@ -53,3 +53,13 @@ fn newer_posts_take_the_place_of_their_button_even_with_the_same_words() {
     assert_eq!(app.screen().texts().iter().filter(|t| **t == "same words").count(), 2, "{:?}", app.screen().texts());
     assert!(!app.shows("0 new") && !app.shows("1 new"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    feed().label("posts").posts(vec!["one".into()]).unread(3)
+}
+
+#[test]
+fn a_feed_without_words_for_newer_posts_has_no_button() {
+    assert!(start::<Wordless>().0.shows("one"));
+}

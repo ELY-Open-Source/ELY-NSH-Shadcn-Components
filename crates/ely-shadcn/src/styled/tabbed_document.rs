@@ -4,12 +4,12 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     IconButtonVariant, IconGlyph, Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     icon, icon_button,
     motion::{animate, control_transition, spring, state_transition},
     styled::{
         data_table::{frame, ringed_inside},
-        look::{appear, named},
+        look::{appear, named, says, told},
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -104,20 +104,25 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
     let name = move |i: usize| props.names.with(|n| n.get(i).cloned().unwrap_or_default());
     let line = move || props.variant.get() == TabbedDocumentVariant::Line;
     let count = computed(move || props.names.with(Vec::len));
+    let told = told(props.names);
     let known = signal(count.get_untracked());
     let open = signal((0..count.get_untracked()).collect::<Vec<usize>>());
     let closed = signal(Vec::<usize>::new());
     let shown = signal(0_usize);
+    let tabs = computed(move || told.with(|t| open.with(|o| o.iter().copied().filter(|i| t.contains(i)).collect::<Vec<_>>())));
     // Files the app adds open at the end; those it takes away close.
     effect(move || {
         let (n, before) = (count.get(), known.get_untracked());
         known.set(n);
+        // A closed file that lost its name is over: what comes in its place opens.
+        let over = told.with(|t| closed.with_untracked(|c| c.iter().copied().filter(|i| !t.contains(i)).collect::<Vec<_>>()));
+        closed.update(|c| c.retain(|i| !over.contains(i)));
         open.update(|o| {
-            o.retain(|i| *i < n);
+            o.extend(over);
             o.extend(before..n.max(before));
+            o.retain(|i| *i < n);
         });
-        closed.update(|c| c.retain(|i| *i < n));
-        if let Some(first) = open.with_untracked(|o| (!o.contains(&shown.get_untracked())).then(|| o.first().copied()).flatten()) {
+        if let Some(first) = tabs.with(|o| (!o.contains(&shown.get_untracked())).then(|| o.first().copied()).flatten()) {
             shown.set(first);
         }
     });
@@ -131,7 +136,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         cx.emit(TabbedDocumentEvent::Select(i as u32));
     };
     let close = move |i: usize| {
-        let list = open.get_untracked();
+        let list = tabs.get_untracked();
         let at = list.iter().position(|d| *d == i).unwrap_or(0);
         let rest: Vec<usize> = list.into_iter().filter(|d| *d != i).collect();
         if shown.get_untracked() == i
@@ -139,15 +144,13 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         {
             show(*next);
         }
-        open.set(rest);
+        open.update(|o| o.retain(|d| *d != i));
         closed.update(|c| c.push(i));
         cx.emit(TabbedDocumentEvent::Close(i as u32));
     };
     let reopen = move || {
-        if let Some(i) = closed.with_untracked(|c| c.last().copied()) {
-            closed.update(|c| {
-                c.pop();
-            });
+        if let Some(i) = closed.with_untracked(|c| c.iter().copied().rfind(|i| told.with_untracked(|t| t.contains(i)))) {
+            closed.update(|c| c.retain(|d| *d != i));
             open.update(|o| o.push(i));
             show(i);
         }
@@ -160,7 +163,7 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         let dirty = move || props.edited.with(|e| e.contains(&(i as u32)));
         let hovered = signal(false);
         // The dot gives way to the cross under a pointer; without one it stands before the name.
-        let closes = computed(move || (hovered.get() || here()) && !word(0).is_empty());
+        let closes = computed(move || (hovered.get() || here()) && says(&word(0)));
         let end = dynamic(move || {
             if closes.get() {
                 close_button(move || word(0).replace("{name}", &name(i)).into(), move || dirty() && is_desktop() && !hovered.get(), move || close(i)).into_element()
@@ -170,9 +173,10 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
         });
         let press = nsh_base::tab()
             .selected(here)
-            .accessibility_label(move || Some(if dirty() { word(2).replace("{name}", &name(i)).into() } else { name(i) }))
+            .accessibility_label(move || Some(if dirty() && says(&word(2)) { word(2).replace("{name}", &name(i)).into() } else { name(i) }))
             .on_press(move || show(i))
             .h(height)
+            .min_w(touch_min())
             .flex_row()
             .items_center()
             .gap(space::S2)
@@ -207,15 +211,16 @@ pub fn TabbedDocument(props: TabbedDocumentProps, cx: Scope<TabbedDocumentEvent>
                 nsh_base::tabs()
                     .accessibility_label(move || Some(props.label.get()))
                     .flex_row()
-                    .child(each(open, |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| tab(i.get_untracked()))),
+                    .child(each(tabs, |i: &usize| *i, move |i: ReadSignal<usize>, _: ReadSignal<usize>| tab(i.get_untracked()))),
             ),
         )
-        .child(view().px(space::S1).child(named(move || word(1), move || icon_button().glyph(IconGlyph::Plus).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(reopen))));
+        .child(named(move || word(1), move || view().flex_shrink(0.0).px(space::S1_5).child(icon_button().glyph(IconGlyph::Plus).label(move || word(1)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(reopen))));
     let body = dynamic(move || {
-        if open.with(Vec::is_empty) {
-            return view().min_h(PAGE).items_center().justify_center().child(typeset(text(move || word(3)), text::BODY).text_color(color::muted_foreground)).into_element();
+        if tabs.with(Vec::is_empty) {
+            return view().min_h(PAGE).items_center().justify_center().child(named(move || word(3), move || typeset(text(move || word(3)), text::BODY).text_color(color::muted_foreground))).into_element();
         }
-        let words = typeset(text(move || props.bodies.with(|b| b.get(shown.get()).cloned().unwrap_or_default())), text::BODY).text_color(color::card_foreground);
+        let body = move || props.bodies.with(|b| b.get(shown.get()).cloned().unwrap_or_default());
+        let words = named(body, move || typeset(text(body), text::BODY).text_color(color::card_foreground));
         view().role(AccessibilityRole::TabPanel).label(move || name(shown.get())).min_h(PAGE).p(space::S6).bind_opacity(&page).child(words).into_element()
     });
     frame(view()).w_full().child(strip).child(view().h(stroke::BORDER).bg(color::border)).child(body)

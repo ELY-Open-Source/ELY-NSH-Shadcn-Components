@@ -13,6 +13,7 @@ use crate::{
     styled::{
         data_table::{frame, ringed_inside},
         diff_viewer::uncaptioned,
+        look::{named, says, told},
         text::typeset,
     },
     switch,
@@ -84,8 +85,11 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
     let framed = move || props.variant.get() == PreferencesWindowVariant::Window;
     let values = signal(props.values.get_untracked());
     effect(move || values.set(props.values.get()));
-    let category = signal(0_usize);
+    let picked = signal(0_usize);
+    let categories = told(props.categories);
+    let category = computed(move || categories.with(|c| if c.contains(&picked.get()) { Some(picked.get()) } else { c.first().copied() }));
     let restored = signal(Vec::<usize>::new());
+    let clearing = stored(None::<Spawned<()>>);
     let value = move |r: usize| values.with(|v| v.get(r).copied().unwrap_or(0));
     let set = move |r: usize, next: u32| {
         values.update(|v| {
@@ -115,7 +119,7 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
                 .basis(WORDS)
                 .gap(space::S0_5)
                 .child(typeset(text(name), text::LABEL).text_color(color::foreground))
-                .child(typeset(text(hint), text::BODY).text_color(color::muted_foreground).style_when(move || hint().is_empty(), |s| s.hidden()));
+                .child(typeset(text(hint), text::BODY).text_color(color::muted_foreground).style_when(move || !says(&hint()), |s| s.hidden()));
             let choice = segmented_control().label(name).items(options).value(move || value(r)).size(Size::Small).on_change(move |at: &u32| set(r, *at));
             view().flex_row().flex_wrap().items_center().gap_x(space::S6).gap_y(space::S3).child(words).child(uncaptioned(choice)).into_element()
         });
@@ -132,19 +136,21 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
         let changed = (0..start.len()).filter(|r| values.with_untracked(|v| v.get(*r) != start.get(*r))).collect();
         values.set(start);
         restored.set(changed);
-        set_timeout(Duration::from_millis(motion::EMPHASIS as u64), move || restored.set(Vec::new()));
+        if let Some(clock) = clearing.replace(Some(set_timeout(Duration::from_millis(motion::EMPHASIS as u64), move || restored.set(Vec::new())))) {
+            clock.cancel();
+        }
         cx.emit(PreferencesWindowEvent::Reset);
     };
     let shown = animated_value(1.0);
     let go = move |c: usize| {
-        if category.get_untracked() != c {
+        if category.get_untracked() != Some(c) {
             shown.set(0.0);
             animate(&shown, 1.0, motion::BASE, motion::OUT);
         }
-        category.set(c);
+        picked.set(c);
     };
     let tab = move |c: usize| {
-        let here = move || category.get() == c;
+        let here = move || category.get() == Some(c);
         let button = nsh_base::tab()
             .selected(here)
             .accessibility_label(move || Some(of(props.categories, c)))
@@ -162,33 +168,34 @@ pub fn PreferencesWindow(props: PreferencesWindowProps, cx: Scope<PreferencesWin
         state_transition(button)
     };
     let wide = is_desktop();
-    let tabs = nsh_base::tabs().accessibility_label(move || Some(word(0))).gap(space::S1).p(space::S2).style_when(!wide, |s| s.flex_row()).child(dynamic(move || (0..props.categories.with(Vec::len)).map(tab).collect::<Vec<_>>()));
+    let tabs = nsh_base::tabs().accessibility_label(move || Some(word(0))).gap(space::S1).p(space::S2).style_when(!wide, |s| s.flex_row()).child(dynamic(move || categories.get().into_iter().map(tab).collect::<Vec<_>>()));
     let sidebar = if wide {
         view().w(SIDEBAR).flex_shrink(0.0).border_r(stroke::BORDER).border_color(color::border).child(tabs).into_element()
     } else {
         view().border_b(stroke::BORDER).border_color(color::border).child(scroll().horizontal().child(tabs)).into_element()
     };
+    let listed = told(props.rows);
     let settings = dynamic(move || {
-        let here = category.get() as u32;
-        let rows: Vec<usize> = (0..props.rows.with(Vec::len)).filter(|r| props.members.with(|m| m.get(*r).copied()) == Some(here)).collect();
+        let here = category.get().map(|c| c as u32);
+        let rows: Vec<usize> = listed.get().into_iter().filter(|r| here.is_some() && props.members.with(|m| m.get(*r).copied()) == here).collect();
         view().children(rows.into_iter().enumerate().map(row))
     });
     let page = view()
         .role(AccessibilityRole::TabPanel)
-        .label(move || of(props.categories, category.get()))
+        .label(move || category.get().map(|c| of(props.categories, c)).unwrap_or_default())
         .flex_1()
         .px(space::S6)
         .pb(space::S4)
         .child(view().bind_opacity(&shown).child(settings))
-        .child(view().flex_row().justify_end().pt(space::S2).child(button().label(move || word(1)).variant(ButtonVariant::Outline).size(Size::Small).on_press(restore)));
+        .child(named(move || word(1), move || view().flex_row().justify_end().pt(space::S2).child(button().label(move || word(1)).variant(ButtonVariant::Outline).size(Size::Small).on_press(restore))));
     let strip = move || {
-        let title = typeset(text(move || word(0)), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground);
-        let close = icon_button().label(move || word(2)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(PreferencesWindowEvent::Close));
-        view().flex_row().items_center().gap(space::S2).h(touch_height(size::HEADER)).pl(space::S4).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(title).child(close)
+        let title = view().flex_1().child(named(move || word(0), move || typeset(text(move || word(0)), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground)));
+        let close = move || icon_button().label(move || word(2)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(PreferencesWindowEvent::Close));
+        view().flex_row().items_center().gap(space::S2).h(touch_height(size::HEADER)).pl(space::S4).pr(space::S2).border_b(stroke::BORDER).border_color(color::border).child(title).child(named(move || word(2), close))
     };
     frame(view())
         .w_full()
         .style_when(move || !framed(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
-        .child(when(framed, strip))
+        .child(when(move || framed() && (says(&word(0)) || says(&word(2))), strip))
         .child(view().style_when(wide, |s| s.flex_row()).child(sidebar).child(page))
 }

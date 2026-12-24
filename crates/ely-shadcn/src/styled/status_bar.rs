@@ -5,7 +5,7 @@ use nsh_core::{LiveRegion, TransformKind, prelude::*};
 use crate::{
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{data_table::ringed_inside, stat_card::spoken, text::typeset},
+    styled::{data_table::ringed_inside, look::{named, says, told}, stat_card::spoken, text::typeset},
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
 
@@ -59,7 +59,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
     let (rise, fresh) = (animated_value(1.0), animated_value(0.0));
     let first = signal(true);
     effect(move || {
-        let lit = if props.message.with(|m| m.is_empty()) { 0.0 } else { 1.0 };
+        let lit = if props.message.with(|m| !says(m)) { 0.0 } else { 1.0 };
         if first.get_untracked() {
             first.set(false);
         } else {
@@ -96,7 +96,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
             .hover(move |s| s.bg(shade))
             .focus_visible(ringed_inside)
             .child(view().absolute().inset(space::S0).bg(shade).bind_opacity(&glow))
-            .child(when(move || is_desktop() && !name().is_empty(), move || typeset(text(name).number_of_lines(1), text::CAPTION).text_color(quiet)))
+            .child(when(move || is_desktop() && says(&name()), move || typeset(text(name).number_of_lines(1), text::CAPTION).text_color(quiet)))
             .child(typeset(text(value).number_of_lines(1), text::CAPTION).tabular_nums().text_color(strong));
         state_transition(button)
     };
@@ -109,9 +109,9 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .accessibility_live_region(|| LiveRegion::Polite)
         .bind_opacity(&rise)
         .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S1.0, 0.0]))
-        .child(typeset(text(props.message).number_of_lines(1), text::CAPTION).flex_shrink(1.0).text_color(strong))
+        .child(view().flex_shrink(1.0).child(named(move || props.message.get(), move || typeset(text(props.message).number_of_lines(1), text::CAPTION).text_color(strong))))
         .child(view().size(space::S1_5).flex_shrink(0.0).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::success() }).bind_opacity(&fresh));
-    let count = computed(move || props.values.with(Vec::len));
+    let shown = told(props.values);
     view()
         .role(AccessibilityRole::Toolbar)
         .label(props.label)
@@ -124,5 +124,5 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .bg(move || if filled() { color::primary() } else { color::background() })
         .overflow_hidden()
         .child(message)
-        .child(scroll().horizontal().flex_1().min_w(space::S0).h_full().child(view().flex_row().min_w(relative(1.0)).justify_end().h_full().px(space::S1).child(dynamic(move || (0..count.get()).map(readout).collect::<Vec<_>>()))))
+        .child(scroll().horizontal().flex_1().min_w(space::S0).h_full().child(view().flex_row().min_w(relative(1.0)).justify_end().h_full().px(space::S1).child(dynamic(move || shown.get().into_iter().map(readout).collect::<Vec<_>>()))))
 }

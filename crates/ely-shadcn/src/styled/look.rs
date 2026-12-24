@@ -145,9 +145,14 @@ pub(crate) fn says(words: &str) -> bool {
     !words.trim().is_empty()
 }
 
+/// The places of the `names` that say something.
+pub(crate) fn told(names: Prop<Vec<SharedString>>) -> Memo<Vec<usize>> {
+    computed(move || names.with(|n| (0..n.len()).filter(|i| says(&n[*i])).collect()))
+}
+
 /// The `names` that say something, each with its place among all.
-pub(crate) fn choices(names: Prop<Vec<SharedString>>) -> impl Fn() -> Vec<(usize, SharedString)> + Copy + 'static {
-    move || names.with(|n| n.iter().cloned().enumerate().filter(|(_, name)| says(name)).collect())
+pub(crate) fn choices(names: Prop<Vec<SharedString>>) -> Memo<Vec<(usize, SharedString)>> {
+    computed(move || names.with(|n| n.iter().cloned().enumerate().filter(|(_, name)| says(name)).collect()))
 }
 
 /// `control` while `name` says something: a control without a name is not there.

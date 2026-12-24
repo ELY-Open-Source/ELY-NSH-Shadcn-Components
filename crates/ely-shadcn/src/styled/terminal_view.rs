@@ -8,7 +8,6 @@ use crate::{
     styled::{
         badge::{BadgeVariant, badge},
         copy_button::{CopyButtonVariant, copy_button},
-        formula_input::syntax,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
         look::ringed,
@@ -67,7 +66,7 @@ const RUB: &str = "\x08 \x08";
 
 /// The console's colors: the theme's for states and code, which read on its surfaces, the bright ones the same.
 fn palette() -> nsh_base::TerminalPalette {
-    let normal = [color::muted_foreground(), color::destructive(), color::success(), color::warning(), syntax("syntax-number"), syntax("syntax-keyword"), syntax("syntax-type"), color::card_foreground()];
+    let normal = [color::muted_foreground(), color::destructive(), color::success(), color::warning(), color::syntax_number(), color::syntax_keyword(), color::syntax_type(), color::card_foreground()];
     let mut palette = nsh_base::TerminalPalette::default();
     palette.ansi = Some(std::array::from_fn(|i| nsh_core::prelude::color(normal[i % normal.len()])).into());
     palette

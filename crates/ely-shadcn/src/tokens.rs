@@ -425,4 +425,39 @@ pub mod color {
     pub fn chart_5() -> AdaptiveColor {
         role("chart-5")
     }
+
+    /// The comment color of code.
+    pub fn syntax_comment() -> AdaptiveColor {
+        role("syntax-comment")
+    }
+
+    /// The keyword color of code.
+    pub fn syntax_keyword() -> AdaptiveColor {
+        role("syntax-keyword")
+    }
+
+    /// The string color of code.
+    pub fn syntax_string() -> AdaptiveColor {
+        role("syntax-string")
+    }
+
+    /// The number color of code.
+    pub fn syntax_number() -> AdaptiveColor {
+        role("syntax-number")
+    }
+
+    /// The title color of code.
+    pub fn syntax_title() -> AdaptiveColor {
+        role("syntax-title")
+    }
+
+    /// The attribute color of code.
+    pub fn syntax_attribute() -> AdaptiveColor {
+        role("syntax-attribute")
+    }
+
+    /// The type color of code.
+    pub fn syntax_type() -> AdaptiveColor {
+        role("syntax-type")
+    }
 }

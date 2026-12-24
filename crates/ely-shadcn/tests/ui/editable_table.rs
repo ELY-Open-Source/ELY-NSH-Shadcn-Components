@@ -107,3 +107,13 @@ fn a_line_stands_under_the_titles_only_over_rows() {
     assert_eq!(crate::data_table::line_under(&start::<Empty>().0, "gain"), 0.0, "it doubles the frame's own line");
     assert_eq!(crate::data_table::line_under(&start::<Probe>().0, "gain"), 1.0);
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    editable_table().label("channels").columns(vec!["ch".into(), "gain".into()]).rows(vec![vec!["CH01".into(), "12".into()]])
+}
+
+#[test]
+fn a_cell_without_words_is_named_by_its_row_and_column() {
+    assert_eq!(field(&start::<Wordless>().0, "label:CH01 gain"), "12");
+}

@@ -73,3 +73,25 @@ fn it_opens_with_today_in_view_and_no_day_cut_at_the_left() {
         }
     }
 }
+
+#[component]
+fn Braces() -> impl IntoElement {
+    gantt_chart().label("plan").tasks(vec!["{start} {end}".into()]).starts(vec![2]).durations(vec![3]).bar("{task}: {start}-{end}")
+}
+
+#[test]
+fn a_task_named_like_a_placeholder_keeps_its_name() {
+    let (app, _) = start::<Braces>();
+    assert!(app.screen().matches("label:{start} {end}: 2-4").unwrap(), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Endless() -> impl IntoElement {
+    gantt_chart().label("late").tasks(vec!["a".into()]).starts(vec![3]).durations(vec![4]).today(2).bar("{task}")
+}
+
+#[test]
+fn a_today_without_a_word_has_no_empty_pill() {
+    let (app, _) = start::<Endless>();
+    assert!(!app.screen().layout_nodes().iter().any(|n| n.text.as_ref().is_some_and(|t| t.text.text.is_empty() && n.bounds.size.width.0 > 0.0)));
+}

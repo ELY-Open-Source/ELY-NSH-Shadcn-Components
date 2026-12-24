@@ -77,3 +77,15 @@ fn marks_are_drawn_and_heard_and_a_missing_cell_is_left_out() {
     let heard = |name: &str| app.screen().accessibility_description(&format!("label:{name} >> nth=1")).unwrap().unwrap_or_default();
     assert_eq!((heard("rack"), heard("hall")), ("sync yes, racks 4".to_string(), "sync, racks 9".to_string()));
 }
+
+#[component]
+fn Snug() -> impl IntoElement {
+    let cards = comparison().label("plans").products(vec!["Pro".into()]).recommended("Recommended").pick(0_u32).variant(ComparisonVariant::Columns);
+    view().w(px(200.0)).child(cards)
+}
+
+#[test]
+fn a_recommendation_that_fits_beside_its_name_is_whole() {
+    let (app, _) = start::<Snug>();
+    assert!(app.shows("Recommended"), "{:?}", app.screen().texts());
+}

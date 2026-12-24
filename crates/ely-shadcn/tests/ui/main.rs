@@ -23,6 +23,7 @@ mod barcode;
 mod bare;
 mod battery_gauge;
 mod blank;
+mod blank_data;
 mod blank_forms;
 mod blank_media;
 mod blockquote;
@@ -44,6 +45,7 @@ mod cascader;
 mod chart_legend;
 mod chart_tooltip;
 mod chat_thread;
+mod changing_data;
 mod checkbox;
 mod checkbox_group;
 mod chip_select;
@@ -120,6 +122,7 @@ mod grid_label_strip;
 mod hamburger_menu;
 mod heading;
 mod heatmap;
+mod held_data;
 mod hidden_forms;
 mod highlight;
 mod hold_button;
@@ -343,23 +346,15 @@ const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) 
 /// The modules whose small press targets without a hit slop wait for their restyling batch, T11 to T20.
 const UNSIZED: &[&str] = &[
     "code_editor",
-    "data_table",
-    "dock_layout",
-    "editable_table",
     "emoji_picker",
     "find_replace",
-    "gantt_chart",
     "markdown_editor",
     "node_editor",
     "presence_avatars",
-    "property_grid",
     "reaction_bar",
-    "status_bar",
     "stepped_knob",
-    "tabbed_document",
     "toggle_lever",
     "touch_strip",
-    "window_title_bar",
 ];
 
 /// The mount items an app sent.

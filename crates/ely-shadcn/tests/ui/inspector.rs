@@ -38,3 +38,14 @@ fn commits_folds_and_shows_empty() {
     assert!(app.settle());
     assert!(!app.shows("source"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Overcounted() -> impl IntoElement {
+    inspector().label("odd").sections(vec!["one".into(), "two".into(), "three".into()]).counts(vec![1, u32::MAX, u32::MAX]).fields(vec!["a".into(), "b".into()])
+}
+
+#[test]
+fn counts_past_the_fields_take_those_there_are() {
+    let (app, _) = start::<Overcounted>();
+    assert!(app.shows("a") && app.shows("b") && app.shows("three"), "{:?}", app.screen().texts());
+}

@@ -8,7 +8,7 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
-        look::{raised, ringed},
+        look::{raised, ringed, says, told},
         stat_card::spoken,
         text::{measure, typeset},
     },
@@ -78,7 +78,7 @@ fn pack(heights: &[f32], columns: usize) -> Vec<Vec<usize>> {
 pub fn CardGrid(props: CardGridProps, cx: Scope<CardGridEvent>) -> impl IntoElement {
     let selected = signal(None::<usize>);
     let wide = signal(0.0_f32);
-    let count = computed(move || props.titles.with(Vec::len));
+    let shown = told(props.titles);
     let columns = computed(move || ((wide.get() + GAP.0) / (COLUMN + GAP.0)).floor().max(1.0) as usize);
     let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
     let card = move |i: usize| {
@@ -104,13 +104,13 @@ pub fn CardGrid(props: CardGridProps, cx: Scope<CardGridEvent>) -> impl IntoElem
             .shadow(shadow::XS)
             .hover(move |s| s.bg(move || if on() { color::primary().opacity(opacity::CHOSEN) } else { color::accent() }))
             .focus_visible(ringed)
-            .child(view().flex_row().gap(space::S2).text_color(color::foreground).child(typeset(text(title), text::BODY).style_when(move || !meta().is_empty(), |s| s.font_weight(FontWeight(text::LABEL.weight))).flex_1()).child(check))
-            .child(dynamic(move || (!meta().is_empty()).then(|| typeset(text(meta), text::BODY).text_color(color::muted_foreground))));
+            .child(view().flex_row().gap(space::S2).text_color(color::foreground).child(typeset(text(title), text::BODY).style_when(move || says(&meta()), |s| s.font_weight(FontWeight(text::LABEL.weight))).flex_1()).child(check))
+            .child(dynamic(move || says(&meta()).then(|| typeset(text(meta), text::BODY).text_color(color::muted_foreground))));
         state_transition(button)
     };
     // The height a card's text needs in a column, by the words it wraps.
     let height = move |i: usize| {
-        let type_of = if of(props.meta, i).is_empty() { text::BODY } else { text::LABEL };
+        let type_of = if !says(&of(props.meta, i)) { text::BODY } else { text::LABEL };
         let room = (wide.get() - GAP.0 * (columns.get() - 1) as f32) / columns.get() as f32 - (PAD + stroke::BORDER).0 * 2.0;
         let lines = |words: SharedString, style, room: f32| (measure(&words, style) / room.max(1.0)).ceil();
         let title = lines(of(props.titles, i), type_of, room - (space::S2 + size::ICON_SMALL).0);
@@ -119,9 +119,13 @@ pub fn CardGrid(props: CardGridProps, cx: Scope<CardGridEvent>) -> impl IntoElem
     let cards = dynamic(move || {
         if props.variant.get() == CardGridVariant::Grid {
             let tracks = SharedString::from(format!("repeat(auto-fill, minmax({COLUMN}px, 1fr))"));
-            return view().grid().grid_template_columns(tracks).gap(GAP).children((0..count.get()).map(card)).into_element();
+            return view().grid().grid_template_columns(tracks).gap(GAP).children(shown.get().into_iter().map(card)).into_element();
         }
-        let packed = computed(move || pack(&(0..count.get()).map(height).collect::<Vec<_>>(), columns.get()));
+        let packed = computed(move || {
+            let cards = shown.get();
+            let columns = pack(&cards.iter().map(|i| height(*i)).collect::<Vec<_>>(), columns.get());
+            columns.into_iter().map(|column| column.into_iter().map(|at| cards[at]).collect::<Vec<_>>()).collect::<Vec<_>>()
+        });
         view()
             .flex_row()
             .items_start()

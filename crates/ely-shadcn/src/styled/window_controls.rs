@@ -12,7 +12,7 @@ use crate::{
     adaptive::touch_height,
     icon,
     motion::{animate, state_transition},
-    styled::{data_table::ringed_inside, look::ringed},
+    styled::{data_table::ringed_inside, look::{named, ringed, says}},
     tokens::{color, motion, radius, size, space},
 };
 
@@ -102,7 +102,11 @@ pub fn WindowControls(props: WindowControlsProps, cx: Scope<WindowControlsEvent>
     let name = move |control: WindowControl| match control {
         WindowControl::Minimize => word(0),
         WindowControl::Close => word(3),
-        _ => word(if maxed.get() { 2 } else { 1 }),
+        // One word alone names the button in both states.
+        _ => {
+            let (now, other) = if maxed.get() { (word(2), word(1)) } else { (word(1), word(2)) };
+            if says(&now) { now } else { other }
+        }
     };
     let press = move |control: WindowControl| match control {
         WindowControl::Minimize => cx.emit(WindowControlsEvent::Minimize),
@@ -154,6 +158,6 @@ pub fn WindowControls(props: WindowControlsProps, cx: Scope<WindowControlsEvent>
                 .flex_row()
                 .items_stretch()
                 .style_when(mac, |s| s.items_center())
-                .children(order.map(|control| if mac { lamp(control).into_element() } else { caption(control).into_element() }))
+                .children(order.map(|control| named(move || name(control), move || if mac { lamp(control).into_element() } else { caption(control).into_element() })))
         }))
 }

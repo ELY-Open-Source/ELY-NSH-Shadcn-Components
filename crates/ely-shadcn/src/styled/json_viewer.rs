@@ -18,7 +18,7 @@ use crate::{
         data_table::{frame, ringed_inside},
         icon::{IconGlyph, IconVariant, icon, side},
         stat_card::spoken,
-        look::named,
+        look::{named, says},
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -90,19 +90,17 @@ enum Kind {
 /// How far each level stands from the one above it.
 const INDENT: Points = size::ICON_SMALL;
 
+/// The most of a row's width its key takes.
+const KEY: f32 = 0.5;
+
 /// The turn of an open row's chevron, in degrees.
 const OPEN: f32 = 90.0;
-
-/// A code color of the theme.
-fn syntax(name: &str) -> AdaptiveColor {
-    nsh_base::theme().color(name).unwrap_or_else(|| panic!("theme lacks color token `{name}`"))
-}
 
 /// The color of a value of `kind`.
 fn tone(kind: Kind) -> AdaptiveColor {
     match kind {
-        Kind::Text => syntax("syntax-string"),
-        Kind::Literal => syntax("syntax-number"),
+        Kind::Text => color::syntax_string(),
+        Kind::Literal => color::syntax_number(),
         Kind::Group => color::muted_foreground(),
     }
 }
@@ -135,6 +133,7 @@ fn flatten(value: &Value, path: String, depth: usize, key: String, shut: &HashSe
 pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let shut = signal(HashSet::<String>::new());
     let copied = signal(false);
+    let clearing = stored(None::<Spawned<()>>);
     let parsed = computed(move || {
         props.source.with(|s| serde_json::from_str::<Value>(s)).map_err(|e| {
             log::warn!("json viewer: the source is not JSON: {e}");
@@ -159,7 +158,7 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
             .flex_1()
             .gap(space::S1)
             .child(chevron.h(text::CODE.line_height).justify_center())
-            .child(dynamic(move || (!key().is_empty()).then(|| code(text(move || format!("{}:", key()))).flex_shrink(0.0).text_color(|| syntax("syntax-attribute")))))
+            .child(dynamic(move || (!key().is_empty()).then(|| code(text(move || format!("{}:", key()))).max_w(relative(KEY)).text_color(color::syntax_attribute))))
             .child(code(text(move || node.with(|n| n.shown.clone()))).flex_1().text_color(move || tone(node.with(|n| n.kind))));
         let guides = (0..depth).map(|level| view().absolute().top(space::S0).bottom(space::S0).left(space::S3 + INDENT * (level as f32 + 0.5)).w(stroke::BORDER).bg(color::border));
         let place = |element: View| element.relative().flex_row().items_center().pl(space::S3 + INDENT * depth as f32).pr(space::S3).py(space::S0_5).children(guides.collect::<Vec<_>>()).child(content);
@@ -167,7 +166,10 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
             return place(view()).into_element();
         }
         let button = nsh_base::button()
-            .accessibility_label(move || Some(spoken([if open.get() { props.collapse.get() } else { props.expand.get() }, key().into()]).into()))
+            .accessibility_label(move || {
+                let act = if open.get() { props.collapse.get() } else { props.expand.get() };
+                Some(if says(&act) { spoken([act, key().into()]) } else { spoken([key().into(), node.with(|n| n.shown.clone()).into()]) }.into())
+            })
             .expanded(move || Some(open.get()))
             .on_press(move || {
                 shut.update(|s| {
@@ -215,7 +217,9 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let copier = move || {
         copy_button().value(props.source).label(props.copy).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(move || {
             copied.set(true);
-            set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false));
+            if let Some(clock) = clearing.replace(Some(set_timeout(Duration::from_millis(motion::HOLD as u64), move || copied.set(false)))) {
+                clock.cancel();
+            }
         })
     };
     let header = view()
@@ -229,7 +233,7 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
         .border_color(color::border)
         .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
         .child(typeset(text(props.label).number_of_lines(1), text::CODE).flex_1())
-        .child(dynamic(move || copied.get().then(|| typeset(text(props.copied), text::CAPTION).accessibility_live_region(|| nsh_core::LiveRegion::Polite).text_color(color::muted_foreground))))
+        .child(dynamic(move || (copied.get() && props.copied.with(|c| says(c))).then(|| typeset(text(props.copied), text::CAPTION).accessibility_live_region(|| nsh_core::LiveRegion::Polite).text_color(color::muted_foreground))))
         .child(named(move || props.copy.get(), copier));
     frame(view()).role(AccessibilityRole::Group).label(props.label).w_full().child(header).child(view().py(space::S2).child(body))
 }

@@ -1,15 +1,15 @@
 //! 0287 DockLayout: panels in groups of tabs that are dragged between groups, onto an edge to split one, or into the dock at the bottom.
 
-use nsh_base::dock::{DockAreaApi, DockAreaEvent, DockAreaLayout, DockDropIndicator, DockLayout as Layout, DockPanel, DockPlacement, DockRegion, DockTab, PanelId, dock_area};
+use nsh_base::dock::{DockAreaApi, DockAreaEvent, DockAreaLayout, DockDropIndicator, DockLayout as Layout, DockNode, DockPanel, DockPlacement, DockRegion, DockTab, PanelId, dock_area};
 use nsh_core::{element::StyleRefinement, prelude::*};
 
 use crate::{
     IconButtonVariant, IconGlyph, Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     icon_button,
     styled::{
         kanban::ground,
-        look::{card, scrim_style},
+        look::{card, named, scrim_style, told},
         split_pane::{grip_states, grip_target, line_states},
         tabbed_document::{close_button, underline},
         text::typeset,
@@ -70,10 +70,18 @@ fn index(panel: &PanelId) -> usize {
     panel.to_string().parse().unwrap_or(usize::MAX)
 }
 
-fn start(count: usize) -> DockAreaLayout {
-    let tabs = |range: std::ops::Range<usize>| range.filter(|i| *i < count).fold(Layout::tabs(), |t, i| t.panel(i.to_string()));
+/// The panels under `node`.
+fn under(node: &DockNode) -> Vec<usize> {
+    match node {
+        DockNode::Tabs { panels, .. } => panels.iter().map(index).collect(),
+        DockNode::Split { children, .. } => children.iter().flat_map(under).collect(),
+    }
+}
+
+fn start(panels: &[usize]) -> DockAreaLayout {
+    let tabs = |range: std::ops::Range<usize>| panels.iter().filter(|i| range.contains(i)).fold(Layout::tabs(), |t, i| t.panel(i.to_string()));
     let center = Layout::h_split().child(tabs(0..2), None).child(tabs(2..3), None);
-    if count > CENTER { DockAreaLayout::new(center).with_dock(DockPlacement::Bottom, DockRegion::new(tabs(CENTER..count))) } else { DockAreaLayout::new(center) }
+    if panels.iter().any(|i| *i >= CENTER) { DockAreaLayout::new(center).with_dock(DockPlacement::Bottom, DockRegion::new(tabs(CENTER..usize::MAX))) } else { DockAreaLayout::new(center) }
 }
 
 /// Groups split and close up as their panels move; where it is narrow one group shows, and a button brings the dock up as a sheet.
@@ -87,12 +95,31 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     let wide = signal(0.0_f32);
     let narrow = computed(move || (wide.get() > 0.0).then(|| wide.get() < COMPACT));
     let closed = signal(Vec::<usize>::new());
+    // Panels the app adds go to the center or the dock by their place; those it takes away leave.
+    let shown = told(props.panels);
+    let known = stored(shown.get_untracked());
+    effect(move || {
+        let now = shown.get();
+        let Some(api) = area.api::<DockAreaApi>() else { return };
+        let before = known.replace(now.clone());
+        let shut = closed.get_untracked();
+        // A closed panel that lost its name is over: what comes in its place opens.
+        closed.update(|c| c.retain(|i| now.contains(i)));
+        for i in now.iter().copied().filter(|i| !before.contains(i)) {
+            api.add_panel(PanelId::from(i.to_string()), Some(if i < CENTER { DockPlacement::Center } else { DockPlacement::Bottom }), None);
+        }
+        for i in before.into_iter().filter(|i| !now.contains(i) && !shut.contains(i)) {
+            api.remove_panel(PanelId::from(i.to_string()));
+        }
+    });
+    // Where the user's drags left the panels.
+    let laid = signal(start(&shown.get_untracked()));
     // The panels of the dock, which name the button that brings it up.
     let docked = move || {
-        let open = (CENTER..props.panels.with(Vec::len)).filter(|i| !closed.with(|c| c.contains(i)));
-        open.map(|i| name(i).to_string()).collect::<Vec<_>>().join(", ")
+        let dock = laid.with(|l| l.bottom.as_ref().map(|d| under(&d.layout)).unwrap_or_default());
+        dock.into_iter().filter(|i| shown.with(|s| s.contains(i))).map(|i| name(i).to_string()).collect::<Vec<_>>().join(", ")
     };
-    let more = move |_: &DockTab| {
+    let bring = move || {
         when(
             move || narrow.get() == Some(true) && !docked().is_empty(),
             move || {
@@ -108,15 +135,18 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     let tab = move |t: &DockTab| {
         let (panel, on, i) = (t.panel.clone(), t.active, index(&t.panel));
         let close = t.closable.then(|| {
-            close_button(
-                move || word(0).replace("{panel}", &name(i)).into(),
-                || false,
-                move || {
-                    if let Some(api) = area.api::<DockAreaApi>() {
-                        api.close_panel(panel.clone());
-                    }
-                },
-            )
+            named(move || word(0), move || {
+                let panel = panel.clone();
+                close_button(
+                    move || word(0).replace("{panel}", &name(i)).into(),
+                    || false,
+                    move || {
+                        if let Some(api) = area.api::<DockAreaApi>() {
+                            api.close_panel(panel.clone());
+                        }
+                    },
+                )
+            })
         });
         view()
             .relative()
@@ -124,6 +154,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .items_center()
             .gap(space::S1)
             .h(touch_height(size::CONTROL))
+            .min_w(touch_min())
             .pl(space::S3)
             .pr(space::S1_5)
             .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL).text_color(if on { color::foreground } else { color::muted_foreground }))
@@ -132,7 +163,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     };
     let panel = move |p: &DockPanel| {
         let i = index(&p.id);
-        view().size_full().p(space::S4).child(typeset(text(move || body(i)), text::BODY).text_color(color::muted_foreground))
+        view().size_full().p(space::S4).child(named(move || body(i), move || typeset(text(move || body(i)), text::BODY).text_color(color::muted_foreground)))
     };
     let target = move |_: &DockDropIndicator| {
         view()
@@ -143,7 +174,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .border(stroke::LINE)
             .border_color(color::primary)
             .bg(|| color::primary().opacity(opacity::TINT))
-            .child(typeset(text(move || word(1)).number_of_lines(1), text::LABEL).text_color(color::foreground))
+            .child(named(move || word(1), move || typeset(text(move || word(1)).number_of_lines(1), text::LABEL).text_color(color::foreground)))
     };
     let preview = move |t: &DockTab| {
         let i = index(&t.panel);
@@ -158,10 +189,11 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .m(move || if framed() { space::S1 } else { space::S0 })
     };
     let dock = dock_area()
-        .default_layout(Some(start(props.panels.with_untracked(Vec::len))))
+        .default_layout(Some(laid.get_untracked()))
+        .on_layout_change(move |l: &DockAreaLayout| laid.set(l.clone()))
         .compact(narrow)
         .render_tab(tab)
-        .render_toolbar(more)
+        .render_toolbar(move |_: &DockTab| bring())
         .render_panel(panel)
         .render_drop_indicator(target)
         .render_drag_preview(preview)
@@ -182,6 +214,9 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             }
         })
         .on_panel_remove(move |p: &PanelId| {
+            if !shown.with_untracked(|s| s.contains(&index(p))) {
+                return;
+            }
             closed.update(|c| c.push(index(p)));
             cx.emit(DockLayoutEvent::Close(index(p) as u32));
         })
@@ -200,4 +235,6 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
         .overflow_hidden()
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(dock)
+        // With no tab over the dock there is no bar to hold its button.
+        .child(when(move || laid.with(|l| under(&l.center).is_empty()), move || view().absolute().top(space::S0).right(space::S0).child(bring())))
 }

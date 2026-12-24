@@ -10,6 +10,8 @@ use crate::{
     search_field,
     styled::{
         data_table::{TITLE, frame},
+        look::{named, says},
+        search_field::forget,
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, text},
@@ -63,7 +65,10 @@ const LIST: Points = px(space::S16.0 * 5.0);
 
 /// The keys of `combo` (`Ctrl+Shift+K`).
 fn parts(combo: &str) -> impl Iterator<Item = &str> {
-    combo.split('+').map(str::trim)
+    let combo = combo.trim();
+    // A plus at the end is the plus key.
+    let (held, plus) = combo.strip_suffix('+').map_or((combo, None), |held| (held, Some("+")));
+    held.split('+').map(str::trim).filter(|key| !key.is_empty()).chain(plus)
 }
 
 /// Whether `combo` is the press `e`, holding a modifier.
@@ -81,21 +86,24 @@ fn matches(combo: &str, e: &KeyEvent) -> bool {
 pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<KeyboardShortcutHelpEvent>) -> impl IntoElement {
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let query = signal(String::new());
+    forget(query, move || word(1));
     let lit = signal(None::<usize>);
+    let clearing = stored(None::<Spawned<()>>);
     let of = move |list: Prop<Vec<SharedString>>, i: usize| list.with(|l| l.get(i).cloned().unwrap_or_default());
     let count = move || props.actions.with(Vec::len);
-    let hit = move |i: usize| {
-        let sought = query.with(|q| q.trim().to_lowercase());
-        of(props.actions, i).to_lowercase().contains(&sought) || of(props.keys, i).to_lowercase().contains(&sought)
-    };
+    // The actions that show, each with its group.
+    let shown = computed(move || {
+        let (sought, groups) = (query.with(|q| q.trim().to_lowercase()), props.groups.with(Vec::len));
+        let hit = |i: usize| says(&of(props.actions, i)) && (of(props.actions, i).to_lowercase().contains(&sought) || of(props.keys, i).to_lowercase().contains(&sought));
+        let group = |i: usize| props.members.with(|m| m.get(i).map(|g| *g as usize)).filter(|g| *g < groups);
+        (0..count()).filter(|i| hit(*i)).filter_map(|i| Some((i, group(i)?))).collect::<Vec<_>>()
+    });
     let press = move |e: &KeyEvent| {
-        if let Some(i) = props.keys.with_untracked(|k| k.iter().position(|c| matches(c, e))) {
+        if let Some(i) = shown.with_untracked(|s| s.iter().map(|(i, _)| *i).filter(|i| matches(&untracked(|| of(props.keys, *i)), e)).min()) {
             lit.set(Some(i));
-            set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
-                if lit.get_untracked() == Some(i) {
-                    lit.set(None);
-                }
-            });
+            if let Some(clock) = clearing.replace(Some(set_timeout(Duration::from_millis(motion::HOLD as u64), move || lit.set(None)))) {
+                clock.cancel();
+            }
         }
     };
     let row = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
@@ -122,32 +130,33 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
             .child(kbd().keys(keys).flex_shrink(0.0))
     };
     let group = move |g: usize| {
-        let rows = computed(move || (0..count()).filter(|i| props.members.with(|m| m.get(*i).copied() == Some(g as u32)) && hit(*i)).collect::<Vec<_>>());
+        let rows = computed(move || shown.with(|s| s.iter().filter(|(_, of)| *of == g).map(|(i, _)| *i).collect::<Vec<_>>()));
         let heading = move || of(props.groups, g);
         view()
             .role(AccessibilityRole::Group)
             .label(heading)
             .style_when(move || rows.with(Vec::is_empty), |s| s.hidden())
-            .child(typeset(text(heading), TITLE).px(space::S2).py(space::S1_5).role(AccessibilityRole::Header).text_color(color::muted_foreground))
+            .child(named(heading, move || typeset(text(heading), TITLE).px(space::S2).py(space::S1_5).role(AccessibilityRole::Header).text_color(color::muted_foreground)))
             .child(each(rows, |i: &usize| *i, row))
     };
     let body = move || {
-        let none = move || (0..count()).all(|i| !hit(i));
-        let search = search_field().label(move || word(1)).placeholder(move || word(1)).clear(move || word(4)).on_change(move |t: &String| query.set(t.clone()));
+        let none = move || shown.with(Vec::is_empty);
+        let search = move || search_field().label(move || word(1)).placeholder(move || word(1)).clear(move || word(4)).value(move || SharedString::from(query.get())).on_change(move |t: &String| query.set(t.clone()));
         let groups = view().gap(space::S3).child(dynamic(move || (0..props.groups.with(Vec::len)).map(group).collect::<Vec<_>>()));
         view()
             .gap(space::S3)
             .on_key_down(press)
-            .child(search)
+            .child(named(move || word(1), search))
             .child(scroll().max_h(LIST).mx(-space::S2).child(groups))
-            .child(when(none, move || typeset(text(move || word(2).replace("{query}", query.get().trim())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground)))
+            .child(when(move || none() && says(&word(2)), move || typeset(text(move || word(2).replace("{query}", query.get().trim())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground)))
     };
     dynamic(move || {
         if props.variant.get() == KeyboardShortcutHelpVariant::Dialog {
-            return dialog().open(props.open).title(move || word(0)).on_close(move || cx.emit(KeyboardShortcutHelpEvent::Close)).child(body()).into_element();
+            return dialog().open(props.open).title(move || word(0)).close(move || word(3)).on_close(move || cx.emit(KeyboardShortcutHelpEvent::Close)).child(body()).into_element();
         }
-        let close = icon_button().label(move || word(3)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(KeyboardShortcutHelpEvent::Close));
-        let title = typeset(text(move || word(0)), text::TITLE).flex_1().role(AccessibilityRole::Header).text_color(color::card_foreground);
-        frame(view()).w_full().gap(space::S4).p(space::S4).child(view().flex_row().items_center().gap(space::S2).child(title).child(close)).child(body()).into_element()
+        let close = move || icon_button().label(move || word(3)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(KeyboardShortcutHelpEvent::Close));
+        let title = move || typeset(text(move || word(0)), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground);
+        let head = move || view().flex_row().items_center().gap(space::S2).child(view().flex_1().child(named(move || word(0), title))).child(named(move || word(3), close));
+        frame(view()).w_full().gap(space::S4).p(space::S4).child(when(move || says(&word(0)) || says(&word(3)), head)).child(body()).into_element()
     })
 }

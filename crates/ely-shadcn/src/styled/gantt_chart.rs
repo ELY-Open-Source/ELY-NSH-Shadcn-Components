@@ -7,8 +7,8 @@ use crate::{
     motion::state_transition,
     styled::{
         data_table::{PAD, TITLE, frame, rail},
-        look::ringed,
-        text::{measure, typeset},
+        look::{named, ringed, says, told},
+        text::{fill, measure, typeset},
     },
     tokens::{color, opacity, radius, shadow, size, space, stroke, text},
 };
@@ -74,11 +74,11 @@ const FAINT: f32 = opacity::DISABLED;
 #[component]
 pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl IntoElement {
     let selected = signal(None::<usize>);
-    let count = computed(move || props.tasks.with(Vec::len));
+    let shown = told(props.tasks);
     let name = move |i: usize| props.tasks.with(|t| t.get(i).cloned().unwrap_or_default());
     let start = move |i: usize| props.starts.with(|s| s.get(i).copied().unwrap_or(1)).max(1);
-    let end = move |i: usize| start(i) + props.durations.with(|d| d.get(i).copied().unwrap_or(1)).max(1) - 1;
-    let days = computed(move || (0..count.get()).map(end).max().unwrap_or(1).max(props.today.get()));
+    let end = move |i: usize| start(i).saturating_add(props.durations.with(|d| d.get(i).copied().unwrap_or(1)).max(1) - 1);
+    let days = computed(move || shown.get().into_iter().map(end).max().unwrap_or(1).max(props.today.get()));
     let mark = move |at: usize| props.marks.with(|m| m.get(at).cloned().unwrap_or_default());
     let row = touch_height(size::CONTROL_LARGE) + stroke::BORDER;
     let shade = move |i: usize| if selected.get() == Some(i) { color::muted() } else { AdaptiveColor::TRANSPARENT };
@@ -90,7 +90,7 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         .border_color(color::border)
         .child(view().h(size::HEADER))
         .child(dynamic(move || {
-            let rows = (0..count.get()).map(|i| {
+            let rows = shown.get().into_iter().map(|i| {
                 let words = typeset(text(move || name(i)).number_of_lines(1), text::BODY).text_color(color::foreground).style_when(move || selected.get() == Some(i), |s| s.font_weight(FontWeight(text::LABEL.weight)));
                 line(i).justify_center().pl(PAD + space::S1).pr(space::S2).child(rail(move || selected.get() == Some(i))).child(words.min_w(move || px(measure(&name(i), text::LABEL)).min(size::TOUCH_MIN)))
             });
@@ -111,8 +111,8 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
             .group_focus_visible(ringed);
         nsh_base::button()
             .accessibility_label(move || {
-                let words = props.bar.with(|b| b.replace("{task}", &name(i)).replace("{start}", &start(i).to_string()).replace("{end}", &end(i).to_string()));
-                Some(if words.is_empty() { name(i) } else { words.into() })
+                let words = props.bar.with(|b| fill(b, &[("task", &name(i)), ("start", &start(i).to_string()), ("end", &end(i).to_string())]));
+                Some(if !says(&words) { name(i) } else { words })
             })
             .selected(move || selected.get() == Some(i))
             .on_press(move || {
@@ -132,7 +132,7 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         let ticks = (1..=days.get()).map(|d| {
             let numbered = d % EVERY == 1;
             // Today's own column has its word in place of a number.
-            let words = (numbered && d != props.today.get()).then(|| typeset(text(move || mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1_5).top(size::HEADER - space::S1 - text::CAPTION.line_height).whitespace_nowrap().tabular_nums().text_color(color::muted_foreground));
+            let words = (numbered && d != props.today.get() && says(&mark(1))).then(|| typeset(text(move || mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1_5).top(size::HEADER - space::S1 - text::CAPTION.line_height).whitespace_nowrap().tabular_nums().text_color(color::muted_foreground));
             view().w(DAY).flex_shrink(0.0).border_l(if d == 1 { space::S0 } else { stroke::BORDER }).border_color(move || if numbered { color::border() } else { color::border().opacity(FAINT) }).children(words)
         });
         view().absolute().inset(space::S0).flex_row().children(ticks.collect::<Vec<_>>())
@@ -140,7 +140,7 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
     let today = dynamic(move || {
         (props.today.get() > 0).then(|| {
             let middle = move || DAY * (props.today.get() as f32 - 0.5);
-            let word = typeset(text(move || mark(0)), TITLE).px(space::S1_5).py(space::S0_5).rounded(radius::FULL).bg(color::info).text_color(color::background);
+            let word = move || typeset(text(move || mark(0)), TITLE).px(space::S1_5).py(space::S0_5).rounded(radius::FULL).bg(color::info).text_color(color::background).whitespace_nowrap();
             view()
                 .absolute()
                 .top(space::S0)
@@ -150,15 +150,15 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
                 .items_center()
                 .pointer_events(nsh_core::PointerEvents::None)
                 .pt(space::S1)
-                .child(word.whitespace_nowrap())
+                .child(named(move || mark(0), word))
                 .child(view().flex_1().w(stroke::LINE).bg(color::info))
         })
     });
-    let schedule = view().relative().w(move || DAY * days.get() as f32).min_w(relative(1.0)).child(scale).child(view().h(size::HEADER)).child(dynamic(move || (0..count.get()).map(|i| line(i).child(bar(i))).collect::<Vec<_>>())).child(today);
+    let schedule = view().relative().w(move || DAY * days.get() as f32).min_w(relative(1.0)).child(scale).child(view().h(size::HEADER)).child(dynamic(move || shown.get().into_iter().map(|i| line(i).child(bar(i))).collect::<Vec<_>>())).child(today);
     // A today past the right edge is brought into view once, two days after it too.
     let (me, placed) = (element_ref(), signal(false));
     let place = move |b: &Bounds<Points>| {
-        let over = DAY * (props.today.get_untracked() + 2) as f32 - b.size.width;
+        let over = DAY * (props.today.get_untracked().saturating_add(2)) as f32 - b.size.width;
         if !placed.get_untracked() && over.0 > 0.0 {
             let past = (over / DAY).ceil();
             // A number reaches into the next day, so it goes with its own.

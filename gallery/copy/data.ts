@@ -54,6 +54,7 @@ export const copy = {
     properties: "Framework | Build command | Output directory | Node.js version | Region | Memory",
     search_placeholder: "Filter settings…",
     reset_a11y: "Restore default",
+    clear_a11y: "Clear filter",
   },
   treeview: {
     label: "Project files",

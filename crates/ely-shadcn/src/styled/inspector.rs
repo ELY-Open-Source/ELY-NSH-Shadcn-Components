@@ -10,7 +10,7 @@ use crate::{
     styled::{
         data_table::{TITLE, frame, ringed_inside},
         editable_table::cell_field,
-        look::{appear, raised, turn},
+        look::{appear, named, raised, says, told, turn},
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -71,6 +71,7 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
     let panel = move || props.variant.get() == InspectorVariant::Panel;
     let values = signal(props.values.get_untracked());
     effect(move || values.set(props.values.get()));
+    let shown = told(props.fields);
     let field = move |i: usize| {
         let name = move || props.fields.with(|f| f.get(i).cloned().unwrap_or_default());
         let value = move || values.with(|v| v.get(i).cloned().unwrap_or_default());
@@ -94,12 +95,11 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
         let open = signal(true);
         let heading = move || props.sections.with(|s| s.get(g).cloned().unwrap_or_default());
         let range = computed(move || {
-            let start: u32 = props.counts.with(|c| c.iter().take(g).sum());
-            let count = props.counts.with(|c| c.get(g).copied().unwrap_or(0));
-            let end = (start + count).min(props.fields.with(Vec::len) as u32);
-            (start.min(end) as usize, end as usize)
+            let most = props.fields.with(Vec::len);
+            let until = |sections: usize| props.counts.with(|c| c.iter().take(sections).fold(0_usize, |sum, n| sum.saturating_add(*n as usize))).min(most);
+            (until(g), until(g + 1))
         });
-        let button = nsh_base::button()
+        let button = move || state_transition(nsh_base::button()
             .accessibility_label(move || Some(heading()))
             .expanded(move || Some(open.get()))
             .on_press(move || open.update(|o| *o = !*o))
@@ -111,22 +111,23 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
             .hover(|s| s.bg(color::accent))
             .focus_visible(ringed_inside)
             .child(typeset(text(heading).number_of_lines(1), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(color::foreground))
-            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
+            .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))));
         let fields = move || {
             let tracks = SharedString::from(format!("repeat(auto-fill, minmax({FIELD}px, 1fr))"));
             appear(view()).origin_top().px(space::S4).pt(space::S1).pb(space::S4).child(view().grid().grid_template_columns(tracks).gap(space::S3).child(dynamic(move || {
                 let (start, end) = range.get();
-                (start..end).map(field).collect::<Vec<_>>()
+                shown.get().into_iter().filter(|i| (start..end).contains(i)).map(field).collect::<Vec<_>>()
             })))
         };
         view()
             .border_t(if g == 0 { space::S0 } else { stroke::BORDER })
             .border_color(color::border)
-            .child(state_transition(button))
-            .child(when(open, fields))
+            .child(named(heading, button))
+            // Without a name to fold them under, the fields stay.
+            .child(when(move || open.get() || !says(&heading()), fields))
     };
     let count = computed(move || props.sections.with(Vec::len));
-    let nothing = computed(move || props.fields.with(Vec::is_empty));
+    let nothing = computed(move || shown.with(Vec::is_empty));
     frame(view())
         .role(AccessibilityRole::Group)
         .label(props.label)
@@ -134,7 +135,7 @@ pub fn Inspector(props: InspectorProps, cx: Scope<InspectorEvent>) -> impl IntoE
         .style_when(move || !panel(), |s| s.border(space::S0).rounded(radius::NONE).bg(|| AdaptiveColor::TRANSPARENT))
         .child(dynamic(move || {
             if nothing.get() {
-                return vec![view().min_h(EMPTY).items_center().justify_center().p(space::S6).child(typeset(text(props.empty), text::BODY).text_center().text_color(color::muted_foreground))];
+                return vec![view().min_h(EMPTY).items_center().justify_center().p(space::S6).child(named(move || props.empty.get(), move || typeset(text(props.empty), text::BODY).text_center().text_color(color::muted_foreground)))];
             }
             (0..count.get()).map(section).collect()
         }))
