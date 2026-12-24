@@ -97,7 +97,7 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
             .justify_center()
             .rounded(radius::FULL)
             .border(stroke::BORDER)
-            .border_color(move || if on() { color::primary() } else { color::input() })
+            .border_color(color::input)
             .bg(raised)
             .shadow(shadow::XS)
             .style_when(move || !card(), |s| s.group_focus_visible(ringed))

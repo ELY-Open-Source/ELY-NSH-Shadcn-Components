@@ -76,15 +76,15 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(space::S2)
-        .pl(space::S6)
-        .pr(space::S4)
+        .pl(space::S4)
+        .pr(space::S2)
         .py(space::S3)
         .child(typeset(text(props.title), text::TITLE).flex_1().role(AccessibilityRole::Header))
         .child(named(
             move || props.close.get(),
             move || icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(DrawerEvent::Close)),
         ));
-    let body = scroll().flex_1().child(column().min_h(relative(1.0)).gap(space::S4).px(space::S6).pt(space::S1).pb(space::S6).child(props.children));
+    let body = scroll().flex_1().child(column().min_h(relative(1.0)).gap(space::S4).px(space::S4).pt(space::S1).pb(space::S4).child(props.children));
     let ring = format!("rounded-full focus-visible:ring-[{}px] focus-visible:ring-ring/{}", stroke::RING.0, opacity::RING * 100.0);
     nsh_base::sheet()
         .open(move || Some(props.open.get()))
@@ -109,7 +109,7 @@ pub fn Drawer(props: DrawerProps, cx: Scope<DrawerEvent>) -> impl IntoElement {
         .grabber_content(view().w(space::S10).h(space::S1).rounded(radius::FULL).bg(color::input))
         .backdrop_style(scrim_style)
         .popup_style(move |s| {
-            let s = s.bg(color::popover).text_color(color::popover_foreground).border_color(color::border).shadow(shadow::LG);
+            let s = s.bg(color::background).text_color(color::foreground).border_color(color::border).shadow(shadow::LG);
             let beside = |s: StyleRefinement| s.w(relative(SHARE)).max_w(px(WIDTH)).h_full().py_safe_area();
             match props.variant.get() {
                 DrawerVariant::Right => beside(s).border_l(stroke::BORDER),

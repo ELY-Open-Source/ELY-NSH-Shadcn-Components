@@ -8,6 +8,7 @@ use crate::{
     motion::state_transition,
     styled::{
         avatar::{avatar, metrics},
+        avatar_group::OVERLAP,
         look::{named, ringed, says, told},
         message_bubble::joined,
         status_dot::{mark, status_dot},
@@ -47,7 +48,7 @@ pub struct PresenceAvatarsProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<PresenceAvatarsVariant>,
-    /// The side of an avatar: 32, 24 or 48 pt.
+    /// The side of an avatar: 32, 24 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -69,9 +70,6 @@ pub(crate) fn status(at: u32) -> StatusDotVariant {
         _ => StatusDotVariant::Offline,
     }
 }
-
-/// The share of its side an avatar lies under the next one.
-const OVERLAP: f32 = 0.25;
 
 /// How many come out one after another; the ones after them come with the last.
 const STAGGER: usize = 8;
@@ -140,7 +138,10 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
                 state_transition(nsh_base::button())
                     .accessibility_label(move || Some(fill(&word(5), &[("n", &rest().to_string())])))
                     .on_press(move || opened.set(true))
-                    .size(move || side().max(touch_min()))
+                    .h(move || side().max(touch_min()))
+                    .min_w(move || side().max(touch_min()))
+                    .max_w(relative(1.0))
+                    .style_when(list, |s| s.self_start())
                     .ml(move || if list() { space::S2 - (side().max(touch_min()) - side()) / 2.0 } else { -overlap() })
                     .items_center()
                     .justify_center()
@@ -148,7 +149,7 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
                     .text_color(color::muted_foreground)
                     .hover(|s| s.text_color(color::foreground))
                     .focus_visible(ringed)
-                    .child(view().size(side).items_center().justify_center().rounded(radius::FULL).ring(stroke::LINE).ring_color(color::background).bg(color::muted).child(dynamic(move || typeset(text(move || if says(&word(4)) { fill(&word(4), &[("n", &rest().to_string())]) } else { rest().to_string().into() }).number_of_lines(1), metrics(props.size.get()).1).tabular_nums())))
+                    .child(view().h(side).min_w(side).max_w(relative(1.0)).px(space::S0_5).items_center().justify_center().rounded(radius::FULL).ring(stroke::LINE).ring_color(color::background).bg(color::muted).child(dynamic(move || typeset(text(move || if says(&word(4)) { fill(&word(4), &[("n", &rest().to_string())]) } else { rest().to_string().into() }).number_of_lines(1), metrics(props.size.get()).1).tabular_nums())))
             },
         )
     };
@@ -157,6 +158,7 @@ pub fn PresenceAvatars(props: PresenceAvatarsProps, cx: Scope<PresenceAvatarsEve
         .role(AccessibilityRole::Group)
         .label(props.label)
         .self_start()
+        .max_w(relative(1.0))
         .style_when(list, |s| s.w_full())
         .child(dynamic(move || {
             let column = list();

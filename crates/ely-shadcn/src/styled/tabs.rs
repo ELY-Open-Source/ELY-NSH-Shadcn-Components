@@ -177,7 +177,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
     };
     view()
         .w_full()
-        .gap(space::S4)
+        .gap(space::S2)
         .child(
             view()
                 .flex_row()

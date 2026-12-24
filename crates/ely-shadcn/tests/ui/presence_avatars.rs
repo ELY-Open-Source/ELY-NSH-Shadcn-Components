@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::presence_avatars;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -49,4 +49,33 @@ fn a_crowd_wraps_and_no_target_lies_under_the_next() {
     let step = at(1).origin.x - at(0).origin.x;
     assert!(step >= ely_nsh_shadcn::tokens::size::TOUCH_MIN, "{step:?}");
     assert!(at(11).origin.y > at(0).origin.y, "twelve wrap on a phone");
+}
+
+#[component]
+fn Crowd() -> impl IntoElement {
+    let crowd = |n: usize| (0..n).map(|i| SharedString::from(format!("p{i}"))).collect::<Vec<_>>();
+    let labels = |more: &str| vec!["".into(), "".into(), "".into(), "".into(), "+{n}".into(), SharedString::from(more.to_string())];
+    view().items_start().children([(12, "{n} beside"), (101, "{n} besides")].map(|(n, more)| presence_avatars().label("crowd").names(crowd(n)).labels(labels(more)).max(1u32)))
+}
+
+#[test]
+fn the_count_is_a_circle_that_widens_for_three_digits() {
+    let app = start_desktop::<Crowd>();
+    let wide = |name: &str| app.screen().layout(name).unwrap().unwrap().bounds.size;
+    let (two, three) = (wide("label:11 beside"), wide("label:100 besides"));
+    assert_eq!(two.width, two.height, "two digits stand in a circle");
+    assert!(three.width > three.height, "three digits need more than the circle: {three:?}");
+}
+
+#[component]
+fn Column() -> impl IntoElement {
+    let words = ["", "", "", "", "+{n}", "{n} more"].map(SharedString::from).to_vec();
+    view().w(px(300.0)).child(presence_avatars().label("crowd").names(vec!["Mira".into(), "Jonas".into(), "Devon".into()]).labels(words).max(1u32).variant(ely_nsh_shadcn::PresenceAvatarsVariant::List))
+}
+
+#[test]
+fn the_count_in_a_list_stands_under_the_avatars() {
+    let app = start_desktop::<Column>();
+    let size = app.screen().layout("label:2 more").unwrap().unwrap().bounds.size;
+    assert_eq!(size.width, size.height, "a column does not stretch the count");
 }

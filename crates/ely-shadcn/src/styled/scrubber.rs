@@ -117,7 +117,7 @@ pub(crate) fn played(style: StyleRefinement) -> StyleRefinement {
 
 /// The round thumb of a media track.
 pub(crate) fn thumb(style: StyleRefinement) -> StyleRefinement {
-    style.size(THUMB).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bg(color::primary_foreground).shadow(shadow::SM)
+    style.size(THUMB).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bg(color::thumb).shadow(shadow::SM)
 }
 
 /// The soft ring around that thumb under a pointer, dragged or with the keyboard focus.

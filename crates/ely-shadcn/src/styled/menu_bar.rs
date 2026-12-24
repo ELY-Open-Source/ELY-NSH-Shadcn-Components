@@ -8,7 +8,7 @@ use crate::{
     adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
-        look::{popup_away, raised, ringed, says, scrim_style, told},
+        look::{popup_away, ringed, says, scrim_style, told},
         menu::{DROP, hugged, rows, surface},
         menu_item::menu_item,
         text::typeset,
@@ -157,7 +157,7 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
     let bar = view()
         .max_w(relative(1.0))
         .rounded(radius::MD)
-        .style_when(move || !ghost(), |s| s.p(INSET - stroke::BORDER).border(stroke::BORDER).border_color(color::border).bg(raised).shadow(shadow::XS))
+        .style_when(move || !ghost(), |s| s.p(INSET - stroke::BORDER).border(stroke::BORDER).border_color(color::border).bg(color::background).shadow(shadow::XS))
         .child(scroll().horizontal().child(view().flex_row().items_center().gap(space::S1).child(each(move || menus.get(), |m: &usize| *m, menu))));
     hugged(bar).role(AccessibilityRole::Menubar).label(props.label).style_when(move || menus.with(Vec::is_empty), |s| s.hidden())
 }

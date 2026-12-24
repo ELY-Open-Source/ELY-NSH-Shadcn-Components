@@ -63,8 +63,8 @@ pub enum SideBarEvent {
     Navigate(u32),
 }
 
-/// The width of the open bar: 240 pt.
-const WIDTH: f32 = space::S16.0 * 3.75;
+/// The width of the open bar: 256 pt.
+const WIDTH: f32 = space::S16.0 * 4.0;
 
 /// The first two letters of a name, for a mark without an icon.
 pub(crate) fn code(name: &str) -> SharedString {
@@ -127,7 +127,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
         view()
             .role(AccessibilityRole::Group)
             .label(title)
-            .gap(space::S0_5)
+            .gap(space::S1)
             .child(dynamic(move || (!narrow && says(&title())).then(|| text(title).number_of_lines(1).style_with(heading))))
             .child(dynamic(move || (narrow && place.get() > 0).then(|| view().h(stroke::BORDER).mx(space::S1).mb(space::S1_5).bg(color::border))))
             .child(each(move || members(g), |i: &usize| *i, move |i, _| {

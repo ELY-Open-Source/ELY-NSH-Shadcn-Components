@@ -9,11 +9,11 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{heading, popup, popup_away, row, row_states, says, scrim_style, turn},
+        look::{heading, popup, popup_away, raised, row, row_states, says, scrim_style, turn},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
     },
-    tokens::{color, space, text},
+    tokens::{color, opacity, space, text},
 };
 
 /// The look of a [`Select`]; `default` is the zero value.
@@ -98,6 +98,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
         let trigger = field_box(view(), size, Prop::from(false), props.disabled)
             .h(touch_height(field_height(at)))
             .when(ghost, |v| v.border_color(|| AdaptiveColor::TRANSPARENT).bg(|| AdaptiveColor::TRANSPARENT).shadow_none().hover(|s| s.bg(color::accent)))
+            .when(!ghost, |v| v.hover(|s| s.bg(|| AdaptiveColor { light: raised().light, dark: color::input().opacity(opacity::VEIL).dark })))
             .child(
                 typeset(text(move || title.get().unwrap_or_else(|| props.placeholder.get())).number_of_lines(1), entry_type(at))
                     .flex_grow(1.0)

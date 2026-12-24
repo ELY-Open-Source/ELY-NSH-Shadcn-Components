@@ -10,7 +10,7 @@ use crate::{
         avatar::{avatar, metrics},
         icon::{IconGlyph, icon},
         look::{ringed, says},
-        text::typeset,
+        text::{measure, typeset},
     },
     tokens::{color, motion, radius, space, stroke},
 };
@@ -45,7 +45,7 @@ pub struct AvatarGroupProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<AvatarGroupVariant>,
-    /// The avatar side: 24, 32 or 48 pt.
+    /// The avatar side: 24, 32 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
@@ -58,10 +58,13 @@ pub enum AvatarGroupEvent {
 }
 
 /// The part of an avatar that lies under the next, small enough to keep its initials clear.
-const OVERLAP: f32 = 0.125;
+pub(crate) const OVERLAP: f32 = 0.125;
 
 /// The room between avatars that do not overlap.
 const GAP: Points = space::S1;
+
+/// The room beside a count that is wider than its circle.
+const PAD: Points = space::S0_5;
 
 /// A group, one button to screen readers; its avatars spring apart over what stands beside it, to the side that has the room.
 #[component]
@@ -73,12 +76,19 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
     let step = move || if stacked() { side() - overlap() } else { side() + GAP };
     let count = move || props.names.with(Vec::len);
     let most = move || count().min(props.max.get() as usize);
-    let width = move |circles: usize| if circles == 0 { space::S0 } else { step() * (circles - 1) as f32 + side() };
-    let wanted = move || most() + usize::from(count() > most());
+    let counted = move |n: usize| SharedString::from(props.overflow.with(|t| t.replace("{n}", &n.to_string())));
+    // The circle of a count widens for its words, to twice its height at most.
+    let tail = move |n: usize| (px(measure(&counted(n), metrics(size.get()).1).ceil()) + PAD * 2.0).max(side()).min(side() * 2.0);
+    let taken = move |faces: usize| match count() - faces {
+        0 if faces == 0 => space::S0,
+        0 => step() * (faces - 1) as f32 + side(),
+        left => step() * faces as f32 + tail(left),
+    };
+    let wanted = move || taken(most());
     let room = signal(None::<Points>);
     let shown = computed(move || match room.get() {
         // Layout rounds to pixels, so a point less is still the width asked for.
-        Some(room) if room + stroke::BORDER < width(wanted()) => most().min(((room.0 - side().0) / step().0).max(0.0) as usize),
+        Some(room) => (0..=most()).rev().find(|faces| taken(*faces) <= room + stroke::BORDER).unwrap_or(0),
         _ => most(),
     });
     let rest = move || count() - shown.get();
@@ -107,7 +117,10 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                 avatar().name(move || props.names.with(|names| names.get(i).cloned().unwrap_or_default())).size(size).into_element()
             } else {
                 view()
-                    .size(side)
+                    .h(side)
+                    .min_w(side)
+                    .max_w(move || side() * 2.0)
+                    .px(PAD)
                     .items_center()
                     .justify_center()
                     .rounded(radius::FULL)
@@ -115,7 +128,7 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
                     .text_color(color::muted_foreground)
                     .child(
                         when(move || props.overflow.with(|o| says(o)), move || {
-                            typeset(text(move || SharedString::from(numbered(props.overflow))).number_of_lines(1), metrics(size.get()).1).tabular_nums()
+                            typeset(text(move || counted(rest())).number_of_lines(1), metrics(size.get()).1)
                         })
                         .otherwise(|| icon().glyph(IconGlyph::Users).size(Size::Small)),
                     )
@@ -155,12 +168,12 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
         })
         .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
         .on_layout(move |frame: &Bounds<Points>| {
-            room.set((frame.size.width + stroke::BORDER < width(wanted())).then_some(frame.size.width));
+            room.set((frame.size.width + stroke::BORDER < wanted()).then_some(frame.size.width));
             look_around();
         })
         .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
         .self_start()
-        .w(move || width(wanted()))
+        .w(wanted)
         .min_w(touch_min())
         .max_w(relative(1.0))
         .flex_shrink(1.0)

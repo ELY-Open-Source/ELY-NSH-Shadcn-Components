@@ -151,7 +151,7 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
         .align(Align::Start)
         .offset(space::S1)
         .margin(space::S4)
-        .popup_style(move |s| side.popup(s).w(space::S16 * 5.0).max_w(relative(1.0)))
+        .popup_style(move |s| side.popup(s).w(space::S16 * 4.5).max_w(relative(1.0)))
         .popup_starting_style(move |s| side.away(s))
         .popup_ending_style(move |s| side.away(s))
         .trigger(trigger)

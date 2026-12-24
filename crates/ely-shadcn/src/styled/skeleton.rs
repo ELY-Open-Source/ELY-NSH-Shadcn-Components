@@ -34,7 +34,7 @@ const LINES: u32 = 100;
 
 /// A bar of text, `share` of the width long.
 fn line(share: f32) -> View {
-    view().w(relative(share)).h(space::S4).rounded(radius::MD).bg(color::muted)
+    view().w(relative(share)).h(space::S4).rounded(radius::MD).bg(color::accent)
 }
 
 /// A placeholder as wide as its parent; all of it pulses together over `PULSE`, and not while motion is reduced.
@@ -55,13 +55,13 @@ pub fn Skeleton(props: SkeletonProps) -> impl IntoElement {
         }
         SkeletonVariant::Card => view()
             .gap(space::S3)
-            .child(view().h(space::S16 * 2.0).rounded(radius::XL).bg(color::muted))
+            .child(view().h(space::S16 * 2.0).rounded(radius::XL).bg(color::accent))
             .child(view().gap(space::S2).child(line(0.8)).child(line(0.5))),
         SkeletonVariant::Row => view()
             .flex_row()
             .items_center()
             .gap(space::S4)
-            .child(view().size(space::S12).flex_shrink(0.0).rounded(radius::FULL).bg(color::muted))
+            .child(view().size(space::S12).flex_shrink(0.0).rounded(radius::FULL).bg(color::accent))
             .child(view().flex_1().gap(space::S2).child(line(0.7)).child(line(0.5))),
     });
     view()

@@ -57,6 +57,7 @@ pub fn Breadcrumb(props: BreadcrumbProps, cx: Scope<BreadcrumbEvent>) -> impl In
     let wide = signal(f32::MAX);
     let open = signal(false);
     let count = move || props.items.with(Vec::len);
+    let gap = if is_desktop() { space::S2_5 } else { space::S1_5 };
     let folded = move || !open.get() && count() > 3 && wide.get() < FOLD;
     let divider = move || {
         dynamic(move || match props.variant.get() {
@@ -97,7 +98,7 @@ pub fn Breadcrumb(props: BreadcrumbProps, cx: Scope<BreadcrumbEvent>) -> impl In
                 view()
                     .flex_row()
                     .items_center()
-                    .gap(space::S1_5)
+                    .gap(gap)
                     .child((at > 0).then(divider))
                     .child(target),
             )
@@ -110,5 +111,5 @@ pub fn Breadcrumb(props: BreadcrumbProps, cx: Scope<BreadcrumbEvent>) -> impl In
         .min_h(size::CONTROL_SMALL)
         .justify_center()
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
-        .child(view().flex_row().flex_wrap().items_center().gap(space::S1_5).child(each(props.items, SharedString::clone, level)))
+        .child(view().flex_row().flex_wrap().items_center().gap(gap).child(each(props.items, SharedString::clone, level)))
 }

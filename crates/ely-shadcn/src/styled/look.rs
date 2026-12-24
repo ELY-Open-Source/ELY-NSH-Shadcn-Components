@@ -34,7 +34,7 @@ pub(crate) fn ringed(style: StyleRefinement) -> StyleRefinement {
 
 /// A control whose value is wrong.
 pub(crate) fn wrong(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(color::destructive).ring(stroke::RING).ring_color(|| color::destructive().opacity(opacity::ERROR_RING))
+    style.border_color(color::destructive).ring(stroke::RING).ring_color(|| AdaptiveColor { light: color::destructive().opacity(opacity::ERROR_RING).light, dark: color::destructive().opacity(opacity::ERROR_RING_DARK).dark })
 }
 
 /// A control that takes no input.

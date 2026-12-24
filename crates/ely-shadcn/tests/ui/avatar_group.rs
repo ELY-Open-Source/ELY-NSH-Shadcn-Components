@@ -172,3 +172,63 @@ fn without_a_text_for_the_rest_every_name_is_heard() {
         assert_eq!(app.screen().count(&format!("role:button[{heard}]")), Ok(1), "{heard}");
     }
 }
+
+#[component]
+fn Hundred() -> impl IntoElement {
+    let people = |n: usize| (0..n).map(|i| SharedString::from(format!("p{i}"))).collect::<Vec<_>>();
+    let group = |n: usize, label: &'static str| avatar_group().names(people(n)).max(4).label(label).overflow("+{n}").more("{n} more");
+    view().items_start().child(group(14, "ten")).child(group(104, "hundred")).child(view().w(px(100.0)).child(group(104, "tight")))
+}
+
+#[test]
+fn a_count_of_three_digits_has_the_room_it_needs() {
+    let (app, _) = start::<Hundred>();
+    let nodes = app.screen().layout_nodes();
+    let circle = |words: &str| {
+        let text = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == words)).unwrap();
+        nodes.iter().find(|n| n.id == text.parent).unwrap().bounds.size
+    };
+    let (two, three) = (circle("+10"), circle("+100"));
+    assert_eq!(two.width, two.height, "two digits stand in a circle");
+    assert!(three.width > three.height, "three digits need more than the circle: {three:?}");
+    let tight = app.screen().layout("label:/^tight/").unwrap().unwrap().bounds;
+    assert!(tight.size.width <= px(100.0), "{tight:?}");
+}
+
+const COUNTS: [usize; 4] = [100, 103, 111, 1111];
+const WIDTHS: [f32; 6] = [44.0, 60.0, 100.0, 142.0, 144.0, 200.0];
+
+#[component]
+fn Rooms() -> impl IntoElement {
+    let group = |n: usize, wide: f32| {
+        let names = (0..n).map(|i| SharedString::from(format!("p{i}"))).collect::<Vec<_>>();
+        view().w(px(wide)).child(avatar_group().names(names).max(4).label(format!("of {n} in {wide}")).overflow("+{n}").more("{n} more"))
+    };
+    view().items_start().children(COUNTS.iter().flat_map(|n| WIDTHS.map(|wide| group(*n, wide))).collect::<Vec<_>>())
+}
+
+#[test]
+fn the_count_is_of_who_is_left_and_stays_in_its_circle() {
+    let (app, _) = start::<Rooms>();
+    let nodes = app.screen().layout_nodes();
+    let mut wrong = Vec::new();
+    for n in COUNTS {
+        for wide in WIDTHS {
+            let name = format!("of {n} in {wide}");
+            let group = app.screen().layout(&format!("label:/^{name}:/")).unwrap().unwrap();
+            let (top, bottom) = (group.bounds.origin.y.0, group.bounds.origin.y.0 + group.bounds.size.height.0);
+            let count = nodes.iter().find(|t| t.text.as_ref().is_some_and(|w| w.text.text.starts_with('+')) && (top..bottom).contains(&t.bounds.origin.y.0)).unwrap();
+            let words = &count.text.as_ref().unwrap().text.text;
+            let circle = nodes.iter().find(|n| n.id == count.parent).unwrap();
+            let ends = |b: &Bounds<Points>| (b.origin.x.0, b.origin.x.0 + b.size.width.0);
+            let (text, round, all) = (ends(&count.bounds), ends(&circle.bounds), ends(&group.bounds));
+            if text.0 < round.0 - 0.5 || text.1 > round.1 + 0.5 || round.1 > all.1 + 1.0 {
+                wrong.push(format!("{name}: {words} at {text:?} in {round:?} of {all:?}"));
+            }
+            if (n, wide) == (100, 144.0) && words != "+96" {
+                wrong.push(format!("{name}: {words}, though four faces and +96 fit"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

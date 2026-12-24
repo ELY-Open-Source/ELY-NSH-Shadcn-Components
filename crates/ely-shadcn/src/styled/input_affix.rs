@@ -69,7 +69,7 @@ pub fn InputAffix(props: InputAffixProps, cx: Scope<InputAffixEvent>) -> impl In
         .on_submit(move |text: &str| cx.emit(InputAffixEvent::Submit(text.to_string())));
     let affix = move |words: Prop<SharedString>| {
         dynamic(move || {
-            (!words.with(|w| w.is_empty())).then(|| typeset(text(words).number_of_lines(1), entry_type(size.get())).text_color(color::muted_foreground))
+            words.with(|w| says(w)).then(|| typeset(text(words).number_of_lines(1), entry_type(size.get())).text_color(color::muted_foreground))
         })
     };
     view()
@@ -78,7 +78,6 @@ pub fn InputAffix(props: InputAffixProps, cx: Scope<InputAffixEvent>) -> impl In
         .child(
             field_box(view(), size, Prop::from(false), props.disabled)
                 .h(move || touch_height(field_height(size.get())))
-                .gap(space::S1)
                 .child(affix(props.prefix))
                 .child(entry(field, size, Prop::from(false)))
                 .child(affix(props.suffix)),

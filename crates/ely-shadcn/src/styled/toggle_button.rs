@@ -60,7 +60,7 @@ pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> i
         .disabled(props.disabled)
         .accessibility_label(move || Some(props.label.get()))
         .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
-        .min_w(touch_min())
+        .min_w(move || touch_min().max(height(size.get())))
         .max_w(relative(1.0))
         .on_change(move |next: &bool| cx.emit(ToggleButtonEvent::Change(*next)))
         .flex_row()
@@ -69,9 +69,9 @@ pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> i
         .gap(space::S2)
         .h(move || height(size.get()))
         .px(move || match size.get() {
-            Size::Small => space::S2_5,
-            Size::Default => space::S3,
-            Size::Large => space::S4,
+            Size::Small => space::S1_5,
+            Size::Default => space::S2,
+            Size::Large => space::S2_5,
         });
     face(toggle, move || match props.variant.get() {
         ToggleButtonVariant::Default => ButtonVariant::Ghost,

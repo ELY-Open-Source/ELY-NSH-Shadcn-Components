@@ -111,7 +111,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
         .thumb_style(move |s| {
             s.size(side)
                 .rounded(radius::FULL)
-                .bg(move || if on.get() { color::primary_foreground() } else { AdaptiveColor { light: color::background().light, dark: color::foreground().dark } })
+                .bg(move || AdaptiveColor { light: color::background().light, dark: if on.get() { color::primary_foreground().dark } else { color::foreground().dark } })
                 .translate_x(move || if on.get() { travel } else { space::S0 })
                 .transition_transform()
                 .ease_spring(motion::SNAP)

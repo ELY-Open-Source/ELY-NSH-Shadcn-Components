@@ -80,7 +80,7 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
         .flex_row()
         .items_center()
         .max_w(relative(1.0))
-        .gap(space::S1_5)
+        .gap(space::S1)
         .py(move || metrics(size.get()).0)
         .px(move || metrics(size.get()).1)
         .rounded(radius::FULL)

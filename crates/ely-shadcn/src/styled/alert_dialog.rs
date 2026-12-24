@@ -131,9 +131,9 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
                 })
             });
             let words = view()
-                .gap(space::S2)
+                .gap(space::S1_5)
                 .style_when(|| !compact(), |s| s.flex_1())
-                .child(typeset(text(props.title), text::H3).role(AccessibilityRole::Header).text_color(color::popover_foreground).style_when(compact, |s| s.text_center()))
+                .child(typeset(text(props.title), text::H3).role(AccessibilityRole::Header).text_color(color::foreground).style_when(compact, |s| s.text_center()))
                 .child(dynamic(move || {
                     props.body.with(|b| says(b)).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground).style_when(compact, |s| s.text_center()))
                 }));
@@ -150,14 +150,14 @@ pub fn AlertDialog(props: AlertDialogProps, cx: Scope<AlertDialogEvent>) -> impl
             let panel = view()
                 .w_full()
                 .max_w(px(WIDTH))
-                .gap(space::S6)
+                .gap(space::S4)
                 .p(space::S6)
                 .rounded(radius::LG)
                 .border(stroke::BORDER)
                 .border_color(color::border)
-                .bg(color::popover)
+                .bg(color::background)
                 .shadow(shadow::LG)
-                .child(view().gap(space::S4).style_with(move |s| if compact() { s.items_center() } else { s.flex_row() }).child(mark).child(words))
+                .child(view().style_with(move |s| if compact() { s.gap(space::S4).items_center() } else { s.gap(space::S6).flex_row() }).child(mark).child(words))
                 .child(answers);
             nsh_base::dialog()
                 .role(AccessibilityRole::AlertDialog)

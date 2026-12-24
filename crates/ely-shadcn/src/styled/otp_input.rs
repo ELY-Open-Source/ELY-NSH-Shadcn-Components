@@ -69,12 +69,13 @@ const SPLIT: u32 = 6;
 
 /// The classes of a slot by its place and state: neighbors share a border, the next one to fill stands over them in a ring.
 fn slot(invalid: bool) -> SharedString {
-    let (border, tone, ring, strength) = if invalid { ("destructive", "destructive", "destructive", opacity::ERROR_RING) } else { ("input", "ring", "ring", opacity::RING) };
+    let (border, tone, light, dark) = if invalid { ("destructive", "destructive", opacity::ERROR_RING, opacity::ERROR_RING_DARK) } else { ("input", "ring", opacity::RING, opacity::RING) };
     let (line, round) = (stroke::BORDER.0, radius::MD.0);
     format!(
-        "border-{border} text-foreground -ml-[{line}px] first:ml-0 first:rounded-l-[{round}px] last:rounded-r-[{round}px] focus:z-10 focus:border-{tone} focus:ring-[{}px] focus:ring-{ring}/{} {}",
+        "border-{border} text-foreground -ml-[{line}px] first:ml-0 first:rounded-l-[{round}px] last:rounded-r-[{round}px] focus:z-10 focus:border-{tone} focus:ring-[{}px] focus:ring-{tone}/{} dark:focus:ring-{tone}/{} {}",
         stroke::RING.0,
-        strength * 100.0,
+        light * 100.0,
+        dark * 100.0,
         faded()
     )
     .into()

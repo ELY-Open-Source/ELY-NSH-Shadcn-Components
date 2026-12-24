@@ -207,6 +207,8 @@ pub mod opacity {
     pub const RING: f32 = 0.5;
     /// The ring around a wrong value.
     pub const ERROR_RING: f32 = 0.2;
+    /// The ring around a wrong value in dark.
+    pub const ERROR_RING_DARK: f32 = 0.4;
     /// A status color behind its mark or words.
     pub const TINT: f32 = 0.1;
     /// The primary color behind a chosen card.
@@ -399,6 +401,11 @@ pub mod color {
     /// What is drawn on a picture or on its ground.
     pub fn stage_foreground() -> AdaptiveColor {
         role("stage-foreground")
+    }
+
+    /// The thumb of a slider.
+    pub fn thumb() -> AdaptiveColor {
+        role("thumb")
     }
 
     /// Series 1.

@@ -80,7 +80,7 @@ pub(crate) fn place_of(id: &str) -> Option<(usize, usize)> {
 
 /// The bar a search field stands in, over its results.
 pub(crate) fn search_bar(style: StyleRefinement) -> StyleRefinement {
-    style.flex_row().items_center().gap(space::S2).min_h(size::TOUCH_MIN).px(space::S3).border_b(stroke::BORDER).border_color(color::border)
+    style.flex_row().items_center().gap(space::S2).min_h(size::HEADER).px(space::S3).border_b(stroke::BORDER).border_color(color::border)
 }
 
 /// The search field in a [`search_bar`].

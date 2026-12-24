@@ -21,3 +21,16 @@ fn the_affixes_show_around_the_text() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("typed:42.50 sent:42.50"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Blank() -> impl IntoElement {
+    input_affix().label("price").prefix(" ").suffix(" ")
+}
+
+#[test]
+fn a_blank_affix_takes_no_room() {
+    let (app, _) = start::<Blank>();
+    let nodes = app.screen().layout_nodes();
+    let blank = nodes.iter().filter(|n| n.text.as_ref().is_some_and(|t| t.text.text == " ")).count();
+    assert_eq!(blank, 0, "a blank affix still stands in the box");
+}

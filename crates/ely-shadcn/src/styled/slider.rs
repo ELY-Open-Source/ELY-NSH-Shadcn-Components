@@ -77,18 +77,18 @@ fn weight(size: Size) -> (Points, Points) {
     }
 }
 
-/// The length of an upright slider at `size`: 128, 160 or 224 pt.
+/// The length of an upright slider at `size`: 128, 176 or 224 pt.
 fn length(size: Size) -> Points {
     match size {
         Size::Small => space::S16 * 2.0,
-        Size::Default => space::S16 * 2.0 + space::S8,
+        Size::Default => space::S16 * 2.0 + space::S12,
         Size::Large => space::S16 * 3.0 + space::S8,
     }
 }
 
 /// The soft ring around a thumb under a pointer, dragged or with the keyboard focus.
 fn thumb_states() -> String {
-    let ring = format!("ring-[{}px]", stroke::RING.0);
+    let ring = format!("ring-[{}px]", space::S1.0);
     format!("ring-ring/{} hover:{ring} data-dragging:{ring} focus-visible:{ring}", opacity::RING * 100.0)
 }
 
@@ -145,7 +145,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
                 _ => s.ml(-end).rounded_l(radius::FULL),
             }
             .bg(color::primary))
-            .thumb_style(move |s| s.size(thumb).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bg(color::primary_foreground).shadow(shadow::SM))
+            .thumb_style(move |s| s.size(thumb).rounded(radius::FULL).border(stroke::BORDER).border_color(color::primary).bg(color::thumb).shadow(shadow::SM))
             .thumb_class(Some(SharedString::from(thumb_states())));
         let ground = view().absolute().rounded(radius::FULL).bg(color::muted);
         let ground = if upright { ground.top(space::S0).bottom(space::S0).w(rail) } else { ground.left(space::S0).right(space::S0).h(rail) };

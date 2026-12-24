@@ -36,18 +36,17 @@ pub struct AvatarProps {
     /// The look.
     #[prop(default)]
     pub variant: Prop<AvatarVariant>,
-    /// The side: 24 (one initial), 32 or 48 pt.
+    /// The side: 24 (one initial), 32 or 40 pt.
     #[prop(default)]
     pub size: Prop<Size>,
 }
 
 /// The side and the type of the initials at `size`.
 pub(crate) fn metrics(size: Size) -> (Points, TypeStyle) {
-    let caption = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
     match size {
-        Size::Small => (space::S6, caption),
-        Size::Default => (space::S8, caption),
-        Size::Large => (space::S12, TypeStyle { weight: text::LABEL.weight, ..text::TITLE }),
+        Size::Small => (space::S6, text::CAPTION),
+        Size::Default => (space::S8, text::BODY),
+        Size::Large => (space::S10, text::BODY),
     }
 }
 
@@ -82,7 +81,7 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
             _ => radius::FULL,
         })
         .bg(move || if solid() { color::primary() } else { color::muted() })
-        .text_color(move || if solid() { color::primary_foreground() } else { color::foreground() })
+        .text_color(move || if solid() { color::primary_foreground() } else { color::muted_foreground() })
         .overflow_hidden()
         .child(dynamic(move || {
             if letters.with(|l| l.is_empty()) {
