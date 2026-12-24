@@ -170,6 +170,21 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   });
 }
 
+test("a link within the page rolls there without a jump, and takes the address and the focus along", async ({ page }) => {
+  await openUnlit(page);
+  await page.evaluate(() => {
+    let last = scrollY;
+    addEventListener("scroll", () => {
+      if (scrollY < last - 5) document.documentElement.dataset.back = `${last} to ${scrollY}`;
+      last = scrollY;
+    });
+  });
+  await page.locator('.bar a[href="#themes"]').click();
+  await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector("#themes")!.getBoundingClientRect().top / innerHeight + 0.1))).toBeLessThan(0.002);
+  expect(await page.evaluate(() => document.documentElement.dataset.back)).toBeUndefined();
+  expect(await page.evaluate(() => [location.hash, document.activeElement?.id])).toEqual(["#themes", "themes"]);
+});
+
 test("less motion asked for while the page is open is heeded", async ({ page }) => {
   await open(page);
   await expect(page.locator("html.lenis")).toBeAttached();

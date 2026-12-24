@@ -1,7 +1,7 @@
 import Lenis from "lenis";
 
 const less = matchMedia("(prefers-reduced-motion: reduce)");
-const smooth = () => (less.matches ? null : new Lenis({ autoRaf: false, lerp: 0.11, anchors: { offset: 0 } }));
+const smooth = () => (less.matches ? null : new Lenis({ autoRaf: false, lerp: 0.11 }));
 
 /** Whether the visitor asks for less motion. */
 export let calm = less.matches;
@@ -11,6 +11,17 @@ export let lenis = smooth();
 less.addEventListener("change", () => {
   lenis?.destroy();
   [calm, lenis] = [less.matches, smooth()];
+});
+
+/** Rolls to a link's place in the page, where the browser would jump there first. */
+addEventListener("click", (event) => {
+  const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+  if (!lenis || !link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const place = document.querySelector<HTMLElement>(link.hash)!;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+  place.focus({ preventScroll: true });
+  lenis.scrollTo(place);
 });
 
 type Tick = (now: number, delta: number) => void;
