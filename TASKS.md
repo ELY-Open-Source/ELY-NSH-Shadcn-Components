@@ -82,7 +82,7 @@
   - `tag`：`label` 为空白、`remove` 为 `{label}` 时，替换后的名字为空白，仍有无名删除按钮。
   - `tooltip`、`indicator`：`label` 为空白时按钮无名；`tight.rs` 用 `start_desktop`，不查无名控件。
 - [x] T13 媒体与图像、布局、文件与上传（0087–0110、0245–0254）
-- [ ] T14 表单、移动端（0121–0140、0293–0300）
+- [x] T14 表单、移动端（0121–0140、0293–0300）
 - [ ] T15 数据展示、桌面与窗口（0141–0162、0283–0292）
 - [ ] T16 导航、通信与协作（0163–0180、0269–0282）
 - [ ] T17 浮层与对话、媒体播放（0181–0198、0231–0244）。含 Carousel 与 ImageGallery 的宽度反馈崩溃，附回归测试。
@@ -92,6 +92,7 @@
   - `gantt_chart` 每天一个视图，跨度大时卡死；`diff_viewer` 的比较表按行数乘积增长；`json_viewer` 配色绕过 `tokens.rs`。
   - `node_editor` 的 Delete 与 Escape 未限定焦点；`code_editor` 手机上复制按钮盖住长行；`lcd_readout` 大号在 320pt 未测。
   - A29：`search_field`、`find_replace`、`spotlight` 外框的 `Search` 角色在网页上读成无名搜索框。
+  - `sort_menu`、`search_bar`、`survey_question` 的选中项消失时只改显示、不上报；`picker_wheel` 已改为上报一次，规则要统一。
   - `nsh test` 的日志里有“在组件体里写信号”的警告，来源未查。
 
 ## §3 网站

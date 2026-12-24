@@ -11,6 +11,7 @@ use crate::{
         dynamic_field_list::Arrivals,
         icon::{IconGlyph, IconVariant, icon},
         pull_to_refresh::focus_frame,
+        look::{named as shown_if, says},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
@@ -88,9 +89,11 @@ enum Side {
 #[component]
 pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
-    let named = move |i: usize| !word(i).is_empty();
+    let named = move |i: usize| says(&word(i));
     let title = move |i: usize| props.titles.with(|t| t.get(i).cloned()).unwrap_or_default();
     let detail = move |i: usize| props.details.with(|d| d.get(i).cloned()).unwrap_or_default();
+    // What a row goes by: its title, else its second line.
+    let name = move |i: usize| Some(title(i)).filter(|t| says(t)).unwrap_or_else(|| detail(i));
     let rounded = move || props.variant.get() == SwipeActionsVariant::Rounded;
     // How far a row slides to show the actions on a side.
     let room = move |side: Side| {
@@ -99,7 +102,9 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
     };
     let (gone, pinned) = (signal(Vec::<usize>::new()), signal(Vec::<usize>::new()));
     let (open, last) = (signal(None::<(usize, Side)>), signal(None::<usize>));
-    let shown = move || (0..props.titles.with(Vec::len)).filter(|i| !gone.with(|g| g.contains(i))).collect::<Vec<_>>();
+    let shown = move || (0..props.titles.with(Vec::len)).filter(|i| says(&name(*i)) && !gone.with(|g| g.contains(i))).collect::<Vec<_>>();
+    // How far a row travels is set as it is made: one whose actions come or go is made again.
+    let rows = move || shown().into_iter().map(|i| (i, [PIN, EXPORT, DELETE].map(named))).collect::<Vec<_>>();
     let arrivals = Arrivals::new();
     // Each row's stop of the keyboard, the row the focus is in, and the one that takes it as undo brings it back.
     let (stops, within, back) = (stored(Vec::<(usize, ElementRef)>::new()), stored(None::<usize>), stored(None::<usize>));
@@ -137,12 +142,16 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         open.set(None);
         cx.emit(SwipeActionsEvent::Export(i as u32));
     };
-    let row = move |at: ReadSignal<usize>, index: ReadSignal<usize>| {
-        let i = at.get_untracked();
+    let row = move |at: ReadSignal<(usize, [bool; 3])>, index: ReadSignal<usize>| {
+        let i = at.get_untracked().0;
         let (whole, stop) = (element_ref(), element_ref());
         stops.with(|s| s.push((i, stop)));
         cleanup(move || {
-            stops.try_with(|s| s.retain(|(at, _)| *at != i));
+            stops.try_with(|s| s.retain(|(_, of)| *of != stop));
+            // A row made again lies over its actions.
+            if open.try_get().flatten().is_some_and(|(row, _)| row == i) {
+                open.try_set(None);
+            }
         });
         if back.get() == Some(i) {
             back.replace(None);
@@ -203,7 +212,7 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         // What the row covers is out of reach of the keyboard and of screen readers as well.
         let action = move |which: usize, on: Side, glyph: IconGlyph, (fill, front): (fn() -> AdaptiveColor, fn() -> AdaptiveColor), press: Rc<dyn Fn()>| {
             nsh_base::button()
-                .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(which), title(i)))))
+                .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(which), name(i)))))
                 .focusable(move || side() == Some(on))
                 .on_press(move || {
                     press();
@@ -265,7 +274,7 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
         let face = view()
             .element_ref(&stop)
             .accessible(true).role(AccessibilityRole::Group)
-            .label(move || SharedString::from(format!("{} {}", title(i), detail(i))))
+            .label(move || SharedString::from(format!("{} {}", title(i), detail(i)).trim().to_string()))
             .accessibility_actions(move || {
                 let offered = (0..ACTIONS.len()).filter(|at| named(*at));
                 offered.map(|at| AccessibilityActionDef { name: ACTIONS[at].into(), label: Some(word(at).to_string().into()) }).collect::<Vec<_>>()
@@ -306,15 +315,16 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
                     .flex_1()
                     .min_w(space::S0)
                     .gap(space::S0_5)
-                    .child(typeset(text(move || title(i)).number_of_lines(1), text::LABEL).text_color(color::foreground))
-                    .child(typeset(text(move || detail(i)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)),
+                    .child(shown_if(move || title(i), move || typeset(text(move || title(i)).number_of_lines(1), text::LABEL).text_color(color::foreground)))
+                    .child(shown_if(move || detail(i), move || typeset(text(move || detail(i)).number_of_lines(1), text::BODY).text_color(color::muted_foreground))),
             )
             .child(when(move || pinned.with(|p| p.contains(&i)), || icon().glyph(IconGlyph::Pin).variant(IconVariant::Muted).size(Size::Small)))
             .child(focus_frame());
         let row = view().element_ref(&whole).h(ROW).overflow_hidden().border_b(stroke::BORDER).border_color(color::border).child(under).child(face);
         arrivals.place(row, index)
     };
-    let note = when(move || last.get().is_some() && (named(REMOVED) || named(UNDO)), move || {
+    let removed = move || SharedString::from(last.get().map(|i| word(REMOVED).replace("{title}", &name(i))).unwrap_or_default());
+    let note = when(move || last.get().is_some() && (says(&removed()) || named(UNDO)), move || {
         let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         spring(&rise, 1.0, motion::GENTLE);
         view()
@@ -333,9 +343,9 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
             .accessibility_live_region(|| LiveRegion::Polite)
             .bind_opacity(&rise)
             .bind_transform(TransformKind::TranslateY, &rise.interpolate(&[0.0, 1.0], &[space::S4.0, 0.0]))
-            .child(typeset(text(move || last.get().map(|i| word(REMOVED).replace("{title}", &title(i))).unwrap_or_default()), text::BODY).flex_1().text_color(color::popover_foreground))
+            .child(view().flex_1().min_w(space::S0).child(shown_if(removed, move || typeset(text(removed), text::BODY).text_color(color::popover_foreground))))
             .child(when(move || named(UNDO), move || {
-                button().label(Prop::bind(move || word(UNDO))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+                button().label(Prop::bind(move || word(UNDO))).max_w(relative(0.5)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
                     if let Some(i) = last.get_untracked() {
                         back.replace(Some(i));
                         gone.update(|g| g.retain(|n| *n != i));
@@ -348,6 +358,6 @@ pub fn SwipeActions(props: SwipeActionsProps, cx: Scope<SwipeActionsEvent>) -> i
     view()
         .w_full()
         .max_h(relative(1.0))
-        .child(scroll().flex_shrink(1.0).min_h(space::S0).child(view().role(AccessibilityRole::List).label(props.label).child(each(shown, |i: &usize| *i, row))))
+        .child(scroll().flex_shrink(1.0).min_h(space::S0).child(view().role(AccessibilityRole::List).label(props.label).child(each(rows, |row: &(usize, [bool; 3])| *row, row))))
         .child(note)
 }

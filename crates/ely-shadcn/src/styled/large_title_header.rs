@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     IconButtonVariant, icon_button, search_field,
-    styled::{icon::IconGlyph, text::typeset},
+    styled::{icon::IconGlyph, look::says, text::typeset},
     tokens::{color, size, space, stroke, text},
 };
 
@@ -67,7 +67,7 @@ pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeader
     let gone = space::S2.0 + text::H1.line_height.0;
     let over = [gone / 2.0, gone];
     let small = y.interpolate(&over, &[0.0, 1.0]);
-    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| says(l)));
     let action = move |i: u32, glyph: IconGlyph| {
         when(move || named(i as usize), move || {
             icon_button().glyph(glyph).label(label(i as usize)).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(LargeTitleHeaderEvent::Action(i)))
@@ -110,8 +110,8 @@ pub fn LargeTitleHeader(props: LargeTitleHeaderProps, cx: Scope<LargeTitleHeader
         .pt(space::S2)
         .pb(space::S4)
         .child(large)
-        .child(when(move || !props.subtitle.with(|s| s.is_empty()), move || typeset(text(props.subtitle), text::BODY).text_color(color::muted_foreground)))
-        .child(when(move || !props.placeholder.with(|p| p.is_empty()), move || {
+        .child(when(move || props.subtitle.with(|s| says(s)), move || typeset(text(props.subtitle), text::BODY).text_color(color::muted_foreground)))
+        .child(when(move || props.placeholder.with(|p| says(p)), move || {
             view().pt(space::S3).child(
                 search_field()
                     .label(props.placeholder)

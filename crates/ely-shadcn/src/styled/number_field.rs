@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{faded, ringed},
+        look::{faded, ringed, says},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height, hint_line},
     },
@@ -233,5 +233,5 @@ pub fn NumberField(props: NumberFieldProps, cx: Scope<NumberFieldEvent>) -> impl
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
         .child(field_box(view(), size, Prop::from(false), disabled).h(move || touch_height(field_height(size.get())) + rim()).px(|| space::S0).overflow_hidden().child(field))
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), Prop::from(false)))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), Prop::from(false)))))
 }

@@ -37,7 +37,7 @@ pub struct PasswordFieldProps {
     /// The line under the box: the rule, or the error while `invalid`.
     #[prop(default)]
     pub hint: Prop<SharedString>,
-    /// What screen readers call the button that shows the password, then the words beside the meter: weak, fair, good, strong; without those it is the segments alone.
+    /// What screen readers call the button that shows the password, which is left out without a name, then the words beside the meter: weak, fair, good, strong; without those it is the segments alone.
     pub words: Prop<Vec<SharedString>>,
     /// The use.
     #[prop(default)]
@@ -172,7 +172,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
                 .child(named(move || word(0), eye)),
         )
         .child(dynamic(move || (variant.get() == PasswordFieldVariant::New).then(meter)))
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), invalid))))
 }
 
 #[cfg(test)]

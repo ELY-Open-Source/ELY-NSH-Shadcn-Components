@@ -9,8 +9,8 @@ use crate::{
     styled::{
         form::{frame, head},
         icon::{IconGlyph, icon},
-        look::ringed,
-        text::typeset,
+        look::{named as shown, ringed, says},
+        text::{measure, typeset},
     },
     text_field,
     tokens::{color, opacity, radius, space, stroke, text},
@@ -36,7 +36,7 @@ pub struct LoginFormProps {
     pub description: Prop<SharedString>,
     /// The labels: email, password, stay signed in, forgotten password, and what screen readers say for the button that shows the password; what has none is left out.
     pub labels: Prop<Vec<SharedString>>,
-    /// The button's label.
+    /// The button's label; empty shows no button.
     pub submit: Prop<SharedString>,
     /// Why the last attempt failed; empty means it did not. Both fields are marked while it is set.
     #[prop(default)]
@@ -71,9 +71,13 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
     let loading = props.loading;
     let words = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let label = move |i: usize| Prop::bind(move || words(i));
-    let named = move |i: usize| !words(i).is_empty();
+    let named = move |i: usize| says(&words(i));
     let (user, password, remember) = (signal(String::new()), signal(String::new()), signal(false));
-    let failed = move || !props.error.with(|e| e.is_empty());
+    // A field that goes takes what was typed with it.
+    effect(move || if !named(USER) { user.set(String::new()) });
+    effect(move || if !named(PASSWORD) { password.set(String::new()) });
+    effect(move || if !named(REMEMBER) { remember.set(false) });
+    let failed = move || props.error.with(|e| says(e));
     let submit = move || {
         if !loading.get_untracked() {
             cx.emit(LoginFormEvent::Submit(user.get_untracked(), password.get_untracked(), remember.get_untracked()));
@@ -94,18 +98,20 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
                 .child(typeset(text(props.error), text::BODY).flex_1())
         })
     });
-    // The link stands at the end of the password's label, grown upwards on touch screens to stay clear of the box.
+    // The link stands at the end of the password's label, grown upwards on touch screens to stay clear of the box, or under the box without room for both.
     let line = text::LABEL.line_height;
+    let wide = signal(f32::INFINITY);
+    let beside = move || measure(&words(PASSWORD), text::LABEL) + space::S4.0 + (measure(&words(FORGOT), text::BODY) + stroke::BORDER.0 * 2.0).max(touch_min().0) <= wide.get();
     let forgot = move || {
         let link = nsh_base::link()
             .accessibility_label(move || Some(words(FORGOT)))
             .on_press(move || cx.emit(LoginFormEvent::Forgot))
             .group()
-            .absolute()
-            .top(line - touch_height(line))
-            .right(space::S0)
+            .self_end()
+            .style_when(beside, |s| s.absolute().top(line - touch_height(line)).right(space::S0))
             .h(touch_height(line))
             .min_w(touch_min())
+            .max_w(relative(1.0))
             .justify_end()
             .rounded(radius::SM)
             .border(stroke::BORDER)
@@ -140,7 +146,7 @@ pub fn LoginForm(props: LoginFormProps, cx: Scope<LoginFormEvent>) -> impl IntoE
                 .on_change(move |t: &String| user.set(t.clone()))
                 .on_submit(move |_: &String| submit())
         }))
-        .child(when(move || named(PASSWORD), move || view().child(secret()).child(when(move || named(FORGOT), forgot))))
+        .child(when(move || named(PASSWORD), move || view().on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0)).child(secret()).child(when(move || named(FORGOT), forgot))))
         .child(when(move || named(REMEMBER), move || checkbox().label(label(REMEMBER)).disabled(loading).checked(remember).on_change(move |on: &bool| remember.set(*on))))
-        .child(loading_button().label(props.submit).loading(loading).on_press(submit))
+        .child(shown(move || props.submit.get(), move || loading_button().label(props.submit).loading(loading).on_press(submit)))
 }

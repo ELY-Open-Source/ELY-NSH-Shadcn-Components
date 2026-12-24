@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     BadgeVariant, ButtonVariant, badge, button, chip_select,
-    styled::{form::frame, text::typeset},
+    styled::{form::frame, look::{self, says}, text::typeset},
     tokens::{color, space, text},
 };
 
@@ -29,7 +29,7 @@ pub struct FilterPanelProps {
     /// Each group's options in one string, separated by ` / `, in the order of `groups`.
     #[prop(default)]
     pub options: Prop<Vec<SharedString>>,
-    /// The label of the button that applies the filters; `{n}` is `results`.
+    /// The label of the button that applies the filters; `{n}` is `results`, and empty shows no button.
     pub apply: Prop<SharedString>,
     /// The label of the button that turns every chip off; empty shows no button.
     pub reset: Prop<SharedString>,
@@ -62,14 +62,14 @@ const LEAD: f32 = 999.0;
 #[component]
 pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl IntoElement {
     let picked = signal(Vec::<Vec<String>>::new());
-    let offered = move |group: usize| props.options.with(|o| o.get(group).map(|g| g.split(SPLIT).filter(|o| !o.is_empty()).map(|o| SharedString::from(o.to_string())).collect::<Vec<_>>())).unwrap_or_default();
+    let offered = move |group: usize| props.options.with(|o| o.get(group).filter(|_| props.groups.with(|g| g.get(group).is_some_and(|g| says(g)))).map(|g| g.split(SPLIT).filter(|o| says(o)).map(|o| SharedString::from(o.to_string())).collect::<Vec<_>>())).unwrap_or_default();
     let chosen = move |group: usize| {
         let on = picked.with(|p| p.get(group).cloned()).unwrap_or_default();
         offered(group).into_iter().filter(|o| on.iter().any(|p| **p == **o)).collect::<Vec<_>>()
     };
     let all = move || (0..props.groups.with(Vec::len)).flat_map(chosen).map(|o| o.to_string()).collect::<Vec<_>>();
     let count = computed(move || all().len());
-    let named = move || props.groups.with(|g| (0..g.len()).filter(|at| !g[*at].is_empty() && !offered(*at).is_empty()).collect::<Vec<_>>());
+    let named = move || props.groups.with(|g| (0..g.len()).filter(|at| !offered(*at).is_empty()).collect::<Vec<_>>());
     let group = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
         let at = at.get_untracked();
         chip_select()
@@ -85,11 +85,13 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
             })
     };
     let tally = when(move || count.get() > 0, move || badge().label(Prop::bind(move || SharedString::from(count.get().to_string()))).variant(BadgeVariant::Secondary));
-    let apply = button()
-        .label(Prop::bind(move || SharedString::from(props.apply.with(|a| a.replace("{n}", &props.results.get().to_string())))))
-        .on_press(move || cx.emit(FilterPanelEvent::Apply(untracked(all))));
-    let reset = when(move || !props.reset.with(|r| r.is_empty()), move || {
-        view().flex_grow(1.0).child(button().label(props.reset).variant(ButtonVariant::Outline).on_press(move || {
+    let apply = look::named(move || props.apply.get(), move || {
+        button()
+            .label(Prop::bind(move || SharedString::from(props.apply.with(|a| a.replace("{n}", &props.results.get().to_string())))))
+            .on_press(move || cx.emit(FilterPanelEvent::Apply(untracked(all))))
+    });
+    let reset = when(move || props.reset.with(|r| says(r)), move || {
+        view().flex_grow(1.0).max_w(relative(1.0)).child(button().label(props.reset).variant(ButtonVariant::Outline).on_press(move || {
             picked.set(Vec::new());
             cx.emit(FilterPanelEvent::Reset);
         }))
@@ -106,5 +108,5 @@ pub fn FilterPanel(props: FilterPanelProps, cx: Scope<FilterPanelEvent>) -> impl
                 .child(view().h(text::TITLE.line_height).justify_center().child(tally)),
         )
         .child(each(named, |at: &usize| *at, group))
-        .child(view().flex_row().flex_wrap().gap(space::S2).child(reset).child(view().flex_grow(LEAD).child(apply)))
+        .child(view().flex_row().flex_wrap().gap(space::S2).child(reset).child(view().flex_grow(LEAD).max_w(relative(1.0)).child(apply)))
 }

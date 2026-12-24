@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     SelectItem, select,
-    styled::form::head,
+    styled::{form::head, look::says},
     text_field,
     tokens::space,
 };
@@ -70,7 +70,7 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
     effect(move || parts.set(props.value.with(filled)));
     let wide = signal(0.0_f32);
     let paired = move || props.variant.get() == AddressFormVariant::Grid && wide.get() >= FOLD;
-    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| says(l)));
     let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
     let part = move |i: usize| move || SharedString::from(parts.with(|p| p[i].clone()));
     let set = move |i: usize, text: &String| {
@@ -85,8 +85,8 @@ pub fn AddressForm(props: AddressFormProps, cx: Scope<AddressFormEvent>) -> impl
     let country = move || {
         select()
             .label(label(COUNTRY))
-            .items(Prop::bind(move || props.countries.with(|c| c.iter().filter(|n| !n.is_empty()).map(|n| SelectItem::new(n.clone(), n.clone())).collect())))
-            .value(Prop::bind(move || Some(part(COUNTRY)()).filter(|c| !c.is_empty())))
+            .items(Prop::bind(move || props.countries.with(|c| c.iter().filter(|n| says(n)).map(|n| SelectItem::new(n.clone(), n.clone())).collect())))
+            .value(Prop::bind(move || Some(part(COUNTRY)()).filter(|c| says(c))))
             .on_change(move |c: &String| set(COUNTRY, c))
     };
     view()

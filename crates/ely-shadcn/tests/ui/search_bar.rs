@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{SearchBarEvent, search_bar};
 use nsh_core::{platform::Os, prelude::*};
 
-use crate::start;
+use crate::{blanks, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -71,4 +71,23 @@ fn the_arrow_keys_choose_a_scope_and_a_lost_scope_is_the_last() {
     app.press("go").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:0:"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    let sent = signal(String::new());
+    view()
+        .child(search_bar().placeholder("find").scopes(vec![SharedString::default(), "logs".into()]).recent(vec!["slot 04".into()]).on_search(move |SearchBarEvent::Search(s, q): &SearchBarEvent| sent.set(format!("{s}:{q}"))))
+        .child(text(move || format!("sent:{}", sent.get())))
+}
+
+#[test]
+fn a_scope_without_a_name_is_never_searched_and_no_control_is_nameless() {
+    let (mut app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (1, 0), "only the search before is a button: {:?}", app.screen().texts());
+    assert!(app.screen().selected("label:logs").unwrap());
+    app.type_text("label:find", "rail").unwrap();
+    app.submit("label:find").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("sent:1:rail"), "{:?}", app.screen().texts());
 }

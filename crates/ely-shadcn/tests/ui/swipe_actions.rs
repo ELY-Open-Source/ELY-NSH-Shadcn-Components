@@ -72,3 +72,21 @@ fn a_new_list_hides_none_of_its_rows() {
     assert!(app.settle());
     assert!(app.shows("take 2") && !app.shows("deleted take 2"), "the app took the row out as well, and the next one went with it: {:?}", app.screen().texts());
 }
+
+#[component]
+fn Relabeled() -> impl IntoElement {
+    let labels = signal(vec![SharedString::from("pin")]);
+    view()
+        .child(swipe_actions().label("takes").titles(vec!["take 1".into()]).details(vec!["drums".into()]).labels(labels))
+        .child(text("all").on_press(move || labels.set(["pin", "export", "delete", "deleted {title}", "undo"].map(SharedString::from).to_vec())).p(px(16.0)))
+}
+
+#[test]
+fn a_row_travels_as_far_as_the_actions_it_has_now() {
+    let (mut app, seen) = start::<Relabeled>();
+    let bound = |seen: &crate::Seen| seen.lock().unwrap().iter().filter(|item| matches!(item, nsh_core::MountItem::AnimationBindings { bindings, .. } if bindings.iter().any(|(prop, _)| matches!(prop, nsh_core::animation::AnimationProp::Transform(_))))).count();
+    let before = bound(&seen);
+    app.press("text:all").unwrap();
+    assert!(app.settle());
+    assert!(bound(&seen) > before, "the row still stops where it had no actions on that side");
+}

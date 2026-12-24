@@ -5,7 +5,7 @@ use nsh_core::{LiveRegion, prelude::*};
 use crate::{
     ButtonVariant, Size, button, tag,
     adaptive::touch_min,
-    styled::{icon::IconGlyph, look::appear, text::typeset},
+    styled::{icon::IconGlyph, look::{appear, named, says}, text::typeset},
     tokens::{color, radius, space, stroke, text},
 };
 
@@ -33,7 +33,7 @@ pub struct FilterBarProps {
     pub clear: Prop<SharedString>,
     /// What screen readers say for a chip's remove button, `{name}` the filter; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The count at the end; `{n}` is `results`. Screen readers hear it change.
+    /// The count at the end; `{n}` is `results`. Screen readers hear it change; empty shows none.
     pub count: Prop<SharedString>,
     /// How many results the filters leave.
     #[prop(default)]
@@ -63,9 +63,9 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
         drawn.replace(true);
     });
     let adder = element_ref();
-    let used = move || props.filters.with(|f| f.iter().cloned().enumerate().filter(|(_, name)| !name.is_empty()).collect::<Vec<_>>());
+    let used = move || props.filters.with(|f| f.iter().cloned().enumerate().filter(|(_, name)| says(name)).collect::<Vec<_>>());
     // On touch screens each part stands in a line of its own touch height, clear of those over and under it.
-    let cell = || view().min_h(touch_min()).justify_center();
+    let cell = || view().max_w(relative(1.0)).min_h(touch_min()).justify_center();
     let chip = move |filter: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
         let name = move || filter.get().1;
         let chip = tag()
@@ -91,20 +91,21 @@ pub fn FilterBar(props: FilterBarProps, cx: Scope<FilterBarEvent>) -> impl IntoE
             |s| s.px(space::S3).py(if is_desktop() { space::S3 } else { space::S1 }).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(color::card),
         )
         .child(each(used, |(_, name): &(usize, SharedString)| name.clone(), chip))
-        .child(when(move || !props.add.with(|a| a.is_empty()), move || {
+        .child(when(move || props.add.with(|a| says(a)), move || {
             cell().child(button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(FilterBarEvent::Add)))
         }))
-        .child(when(move || !used().is_empty() && !props.clear.with(|c| c.is_empty()), move || {
+        .child(when(move || !used().is_empty() && props.clear.with(|c| says(c)), move || {
             cell().child(button().label(props.clear).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
                 cx.emit(FilterBarEvent::Clear);
                 adder.focus();
             }))
         }))
-        .child(
+        .child(named(move || props.count.get(), move || {
             typeset(text(move || props.count.with(|c| c.replace("{n}", &props.results.get().to_string()))).number_of_lines(1), text::BODY)
+                .max_w(relative(1.0))
                 .ml(auto())
                 .tabular_nums()
                 .text_color(color::muted_foreground)
-                .accessibility_live_region(|| LiveRegion::Polite),
-        )
+                .accessibility_live_region(|| LiveRegion::Polite)
+        }))
 }

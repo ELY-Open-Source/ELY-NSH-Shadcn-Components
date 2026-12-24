@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{SurveyQuestionVariant, survey_question};
 use nsh_core::{Checked, platform::Os, prelude::*};
 
-use crate::{start, start_desktop};
+use crate::{blanks, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -77,4 +77,15 @@ fn a_chosen_step_keeps_its_fill_under_the_pointer() {
     app.hover("label:3").unwrap();
     assert!(app.settle());
     assert_eq!(app.screen().view_style(&step).unwrap().unwrap().background_color, resting, "a gray fill covers the chosen step's under the pointer, under its light text");
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(survey_question().question("feel").required("required").variant(SurveyQuestionVariant::Scale).invalid(true))
+}
+
+#[test]
+fn a_scale_without_words_leaves_no_lines() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (0, 0), "{:?}", app.screen().texts());
 }

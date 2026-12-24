@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{self, ringed, turn},
+        look::{self, ringed, says, turn},
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -82,7 +82,7 @@ pub fn FormSection(props: FormSectionProps, cx: Scope<FormSectionEvent>) -> impl
         .expanded(move || Some(open.get()))
         .accessibility_label(move || {
             let (words, title) = (if open.get() { props.collapse.get() } else { props.expand.get() }, props.title.get());
-            Some(if words.is_empty() { title } else { SharedString::from(words.replace("{name}", &title)) })
+            Some(if says(&words) { SharedString::from(words.replace("{name}", &title)) } else { title })
         })
         .on_press(move || {
             let next = !open.get_untracked();
@@ -100,14 +100,14 @@ pub fn FormSection(props: FormSectionProps, cx: Scope<FormSectionEvent>) -> impl
         .border_color(AdaptiveColor::TRANSPARENT)
         .style_when(card, |s| s.px(space::S6).rounded(radius::XL))
         .focus_visible(ringed)
-        .child(dynamic(move || (!props.index.with(|i| i.is_empty())).then(|| typeset(text(props.index), text::LABEL).tabular_nums().text_color(color::muted_foreground))))
+        .child(dynamic(move || props.index.with(|i| says(i)).then(|| typeset(text(props.index).number_of_lines(1), text::LABEL).max_w(relative(0.5)).tabular_nums().text_color(color::muted_foreground))))
         .child(
             view()
                 .flex_1()
                 .min_w(space::S0)
                 .gap(space::S0_5)
                 .child(title)
-                .child(dynamic(move || (!props.description.with(|d| d.is_empty())).then(|| typeset(text(props.description), text::BODY).text_color(color::muted_foreground)))),
+                .child(dynamic(move || props.description.with(|d| says(d)).then(|| typeset(text(props.description), text::BODY).text_color(color::muted_foreground)))),
         )
         .child(view().h(line).justify_center().child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small))));
     let body = view()

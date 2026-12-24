@@ -10,7 +10,7 @@ use crate::{
         checkbox::{check_box, option_label},
         checkbox_group::mark,
         icon::IconGlyph,
-        look::{raised, ringed},
+        look::{named, raised, ringed, says},
         radio_group::ring,
         text::typeset,
         text_field::{hint_line, shake},
@@ -44,7 +44,7 @@ pub struct SurveyQuestionProps {
     /// The badge of a question that must be answered; empty shows none.
     #[prop(default)]
     pub required: Prop<SharedString>,
-    /// The line under the answers while `invalid`.
+    /// The line under the answers while `invalid`; empty shows none.
     #[prop(default)]
     pub error: Prop<SharedString>,
     /// An answer is missing: `error` shows and the answers shake once.
@@ -97,13 +97,14 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
     effect(move || chosen.set(props.value.get()));
     let several = move || variant.get() == SurveyQuestionVariant::Multi;
     let has = move |i: u32| chosen.with(|c| if several() { c.contains(&i) } else { c.first() == Some(&i) });
-    let end = move || if variant.get() == SurveyQuestionVariant::Scale { STEPS } else { props.options.with(Vec::len) as u32 };
+    let option = move |i: u32| props.options.with(|o| o.get(i as usize).cloned()).unwrap_or_default();
+    let offered = move |i: u32| if variant.get() == SurveyQuestionVariant::Scale { i < STEPS } else { says(&option(i)) };
     let pick = move |i: u32| {
-        let (several, end) = (untracked(several), untracked(end));
+        let several = untracked(several);
         chosen.update(|c| {
             let on = several && c.contains(&i);
-            // An index with no answer behind it goes, whether the app set it or the list got shorter.
-            c.retain(|x| several && *x != i && *x < end);
+            // An index with no answer behind it goes, whether the app set it or the answer went.
+            c.retain(|x| several && *x != i && untracked(|| offered(*x)));
             if !on {
                 c.push(i);
             }
@@ -112,7 +113,6 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
         });
         cx.emit(SurveyQuestionEvent::Change(chosen.get_untracked()));
     };
-    let option = move |i: u32| props.options.with(|o| o.get(i as usize).cloned()).unwrap_or_default();
     let offset = animated_value(0.0);
     effect(move || {
         if invalid.get() {
@@ -169,7 +169,7 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
         state_transition(radio)
     };
     let set = move || nsh_base::radio_group().accessibility_label(move || Some(props.question.get()));
-    let count = move || props.options.with(|o| (0..o.len() as u32).filter(|i| !o[*i as usize].is_empty()).collect::<Vec<_>>());
+    let count = move || props.options.with(|o| (0..o.len() as u32).filter(|i| says(&o[*i as usize])).collect::<Vec<_>>());
     let answers = dynamic(move || match variant.get() {
         SurveyQuestionVariant::Single => set().gap(space::S2).child(each(count, |i: &u32| *i, move |i: ReadSignal<u32>, _: ReadSignal<usize>| one(i.get_untracked()))).into_element(),
         SurveyQuestionVariant::Multi => view()
@@ -179,15 +179,15 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
             .child(each(count, |i: &u32| *i, move |i: ReadSignal<u32>, _: ReadSignal<usize>| any(i.get_untracked())))
             .into_element(),
         SurveyQuestionVariant::Scale => {
-            let end = move |i: u32| typeset(text(move || option(i)), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground);
+            let end = move |i: u32| view().flex_shrink(1.0).child(named(move || option(i), move || typeset(text(move || option(i)), text::BODY).text_color(color::muted_foreground)));
             view()
                 .gap(space::S2)
                 .child(set().flex_row().rounded(radius::MD).border(stroke::BORDER).border_color(color::input).bg(raised).shadow(shadow::XS).children((0..STEPS).map(step)))
-                .child(view().flex_row().justify_between().gap(space::S4).child(end(0)).child(end(1)))
+                .child(when(move || says(&option(0)) || says(&option(1)), move || view().flex_row().justify_between().gap(space::S4).child(end(0)).child(end(1))))
                 .into_element()
         }
     });
-    let over = move || !props.progress.with(|p| p.is_empty()) || !props.required.with(|r| r.is_empty());
+    let over = move || props.progress.with(|p| says(p)) || props.required.with(|r| says(r));
     view()
         .w_full()
         .gap(space::S4)
@@ -197,13 +197,14 @@ pub fn SurveyQuestion(props: SurveyQuestionProps, cx: Scope<SurveyQuestionEvent>
                 .child(when(over, move || {
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .gap(space::S2)
-                        .child(typeset(text(props.progress), text::BODY).text_color(color::muted_foreground))
-                        .child(when(move || !props.required.with(|r| r.is_empty()), move || badge().label(props.required).variant(BadgeVariant::Secondary).size(Size::Small)))
+                        .child(named(move || props.progress.get(), move || typeset(text(props.progress), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground)))
+                        .child(when(move || props.required.with(|r| says(r)), move || badge().label(props.required).variant(BadgeVariant::Secondary).size(Size::Small)))
                 }))
                 .child(typeset(text(props.question), text::TITLE).text_color(color::foreground)),
         )
         .child(view().bind_transform(TransformKind::TranslateX, &offset).child(answers))
-        .child(when(invalid, move || hint_line(text(props.error), Prop::from(true)).role(AccessibilityRole::Alert)))
+        .child(when(move || invalid.get() && props.error.with(|e| says(e)), move || hint_line(text(props.error), Prop::from(true)).role(AccessibilityRole::Alert)))
 }

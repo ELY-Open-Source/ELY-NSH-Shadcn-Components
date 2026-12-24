@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::query_builder;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blanks, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -60,4 +60,18 @@ fn a_field_that_goes_gives_way_to_the_last_one() {
     app.press("text:fewer").unwrap();
     assert!(app.settle());
     assert!(app.shows("channel is") && app.shows("channel") && !app.shows("level"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(query_builder().title("query").fields(vec!["channel".into()]).operators(vec!["is".into()]).add("add rule"))
+}
+
+#[test]
+fn without_joining_words_the_query_has_no_gap_and_no_line_is_blank() {
+    let (mut app, _) = start::<Bare>();
+    app.press("add rule").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("channel is channel is"), "{:?}", app.screen().texts());
+    assert_eq!(blanks(&app), 0, "{:?}", app.screen().texts());
 }

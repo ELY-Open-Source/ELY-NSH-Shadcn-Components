@@ -9,6 +9,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         icon::IconGlyph,
+        look::says,
         text::typeset,
         text_field::{caption, entry, field_box, field_height},
     },
@@ -69,8 +70,8 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEvent>) -> impl IntoElement {
     let id = SharedString::from(format!("ely-keyboard-toolbar-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
     let word = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned()).unwrap_or_default());
-    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
-    let shown = move || props.fields.with(|f| (0..f.len()).filter(|i| !f[*i].is_empty()).collect::<Vec<_>>());
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| says(l)));
+    let shown = move || props.fields.with(|f| (0..f.len()).filter(|i| says(&f[*i])).collect::<Vec<_>>());
     let typed = signal(props.values.get_untracked());
     effect(move || typed.set(props.values.get()));
     let focused = signal(None::<usize>);
@@ -126,9 +127,9 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
                 icon_button().glyph(glyph).label(word(which)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(end)).on_press(move || step(by))
             })
         };
-        let place = typeset(text(move || place().map(|at| format!("{}/{}", at + 1, shown().len())).unwrap_or_default()), text::BODY).flex_1().tabular_nums().text_color(color::muted_foreground);
+        let place = view().flex_1().min_w(space::S10).child(dynamic(move || place().map(|at| typeset(text(move || format!("{}/{}", at + 1, shown().len())), text::BODY).tabular_nums().text_color(color::muted_foreground))));
         let done = when(move || named(DONE), move || {
-            button().label(word(DONE)).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || focused.get().is_none())).on_press(move || {
+            button().label(word(DONE)).flex_shrink(1.0).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || focused.get().is_none())).on_press(move || {
                 dismiss_keyboard();
                 focused.set(None);
                 cx.emit(KeyboardToolbarEvent::Done);

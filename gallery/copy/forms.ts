@@ -82,6 +82,7 @@ export const copy = {
     error: "That email and password do not match.",
     show_a11y: "Show password",
     body: "Log in to manage your projects and deployments.",
+    reset_sent: "We sent a password reset link to your email.",
   },
   signup: {
     title: "Create an account",

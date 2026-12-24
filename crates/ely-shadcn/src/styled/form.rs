@@ -6,7 +6,8 @@ use crate::{
     ButtonVariant, Size, button, loading_button,
     styled::{
         icon::{IconGlyph, icon},
-        look,
+        loading_button::growth,
+        look::{self, says},
         text::typeset,
         text_field::shake,
     },
@@ -28,7 +29,7 @@ pub enum FormVariant {
 pub struct FormProps {
     /// The title over the fields; screen readers name the form by it.
     pub title: Prop<SharedString>,
-    /// The submit button's label.
+    /// The submit button's label; empty shows no button.
     pub submit: Prop<SharedString>,
     /// The reset button's label; empty shows no button.
     #[prop(default)]
@@ -70,11 +71,8 @@ pub(crate) fn head(title: Prop<SharedString>, body: Prop<SharedString>) -> View 
     view()
         .gap(space::S1_5)
         .child(typeset(text(title), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground))
-        .child(dynamic(move || (!body.with(|b| b.is_empty())).then(|| typeset(text(body), text::BODY).text_color(color::muted_foreground))))
+        .child(dynamic(move || body.with(|b| says(b)).then(|| typeset(text(body), text::BODY).text_color(color::muted_foreground))))
 }
-
-/// What its spinner and the gap after it add to the submit button.
-const SPINNER: Points = space::S6;
 
 /// The fields over the bar; on narrow screens the buttons go under the status.
 #[component]
@@ -88,27 +86,32 @@ pub fn Form(props: FormProps, cx: Scope<FormEvent>) -> impl IntoElement {
         }
     });
     let size = Prop::bind(move || if card() { Size::Small } else { Size::Default });
-    // The status gives the spinner its room, so that sending never moves the buttons to another line.
-    let least = move || space::S16 * 2.0 - if props.loading.get() { SPINNER } else { space::S0 };
+    // The buttons keep the spinner's room, so that sending never moves one to another line.
+    let spare = move || if props.loading.get() || !props.submit.with(|s| says(s)) { space::S0 } else { props.submit.with(|s| growth(s, size.get())) };
     let status = view()
         .flex_1()
-        .min_w(least)
+        .min_w(space::S16 + space::S10)
         .flex_row()
         .gap(space::S2)
         .accessibility_live_region(|| LiveRegion::Polite)
         .text_color(move || if invalid.get() { color::destructive() } else { color::muted_foreground() })
-        .style_when(move || message.with(|m| m.is_empty()), |s| s.hidden())
+        .style_when(move || !message.with(|m| says(m)), |s| s.hidden())
         .bind_transform(TransformKind::TranslateX, &offset)
         .child(dynamic(move || invalid.get().then(|| view().h(text::BODY.line_height).justify_center().child(icon().glyph(IconGlyph::Alert).size(Size::Small)))))
         .child(typeset(text(message), text::BODY).flex_shrink(1.0));
     let buttons = view()
         .flex_row()
-        .gap(space::S2)
+        .flex_wrap()
+        .justify_end()
+        .max_w(relative(1.0))
+        .gap_x(space::S2)
+        .gap_y(if is_desktop() { space::S2 } else { space::S3 })
         .ml(auto())
+        .pl(spare)
         .child(dynamic(move || {
-            (!props.reset.with(|r| r.is_empty())).then(|| button().label(props.reset).variant(ButtonVariant::Outline).size(size).on_press(move || cx.emit(FormEvent::Reset)))
+            props.reset.with(|r| says(r)).then(|| button().label(props.reset).variant(ButtonVariant::Outline).size(size).on_press(move || cx.emit(FormEvent::Reset)))
         }))
-        .child(loading_button().label(props.submit).loading(props.loading).size(size).on_press(move || cx.emit(FormEvent::Submit)));
+        .child(look::named(move || props.submit.get(), move || loading_button().label(props.submit).loading(props.loading).size(size).on_press(move || cx.emit(FormEvent::Submit))));
     frame(view(), move || !card())
         .role(AccessibilityRole::Region)
         .label(props.title)

@@ -8,8 +8,9 @@ use crate::{
     styled::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
+        text::measure,
     },
-    tokens::{size, space},
+    tokens::{size, space, stroke, text},
 };
 
 /// The look of a [`LoadingButton`]; `default` is the zero value.
@@ -47,6 +48,22 @@ pub enum LoadingButtonEvent {
     Press,
 }
 
+/// The room at either side of the label.
+fn side(size: Size) -> Points {
+    match size {
+        Size::Small => space::S3,
+        Size::Default => space::S4,
+        Size::Large => space::S6,
+    }
+}
+
+/// How much wider a button of `size` that says `label` gets as it loads.
+pub(crate) fn growth(label: &str, size: Size) -> Points {
+    let idle = measure(label, text::LABEL) + (side(size) + stroke::BORDER).0 * 2.0;
+    let least = touch_min().0;
+    px((idle + (size::ICON_SMALL + space::S2).0).max(least) - idle.max(least))
+}
+
 /// A press target that, while `loading`, turns a spinner where its icon stands (still under reduce motion).
 #[component]
 pub fn LoadingButton(props: LoadingButtonProps, cx: Scope<LoadingButtonEvent>) -> impl IntoElement {
@@ -57,17 +74,14 @@ pub fn LoadingButton(props: LoadingButtonProps, cx: Scope<LoadingButtonEvent>) -
         .accessibility_label(move || Some(props.label.get()))
         .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
+        .max_w(relative(1.0))
         .on_press(move || cx.emit(LoadingButtonEvent::Press))
         .flex_row()
         .items_center()
         .justify_center()
         .gap(space::S2)
         .h(move || height(size.get()))
-        .px(move || match size.get() {
-            Size::Small => space::S3,
-            Size::Default => space::S4,
-            Size::Large => space::S6,
-        });
+        .px(move || side(size.get()));
     face(button, move || match props.variant.get() {
         LoadingButtonVariant::Default => ButtonVariant::Default,
         LoadingButtonVariant::Outline => ButtonVariant::Outline,
@@ -76,5 +90,5 @@ pub fn LoadingButton(props: LoadingButtonProps, cx: Scope<LoadingButtonEvent>) -
         let glyph = if loading.get() { Some(IconGlyph::Loader) } else { props.icon.get() };
         glyph.map(|glyph| view().style_when(move || loading.get() && !reduce_motion(), |s| s.animate_spin()).child(icon().glyph(glyph).size(Size::Small)))
     }))
-    .child(text(props.label).number_of_lines(1))
+    .child(nsh_core::prelude::text(props.label).number_of_lines(1).flex_shrink(1.0))
 }

@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::{dimmed, raised, ringed},
+        look::{dimmed, raised, ringed, says},
         number_field::NumberRange,
         text::typeset,
         text_field::{caption, hint_line},
@@ -168,5 +168,5 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
         .child(state_transition(dial.control(scrub, props.label, disabled, move |_| props.range.with(|r| r.show(held(number.get()))), move |v| take(v as f64))))
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), Prop::from(false)))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), Prop::from(false)))))
 }

@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{dimmed, raised, ringed, wrong},
+        look::{dimmed, raised, ringed, says, wrong},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -182,5 +182,5 @@ pub fn TextField(props: TextFieldProps, cx: Scope<TextFieldEvent>) -> impl IntoE
                 .child(entry(field, props.size, invalid))
                 .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))),
         )
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), invalid))))
 }

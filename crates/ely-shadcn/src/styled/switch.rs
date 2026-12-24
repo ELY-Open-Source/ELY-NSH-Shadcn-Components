@@ -8,7 +8,7 @@ use crate::{
     motion::state_transition,
     styled::{
         checkbox::option_label,
-        look::{dimmed, ringed},
+        look::{dimmed, ringed, says},
         radio_group::hint,
         text::typeset,
     },
@@ -83,7 +83,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
         .checked(move || on.get())
         .disabled(disabled)
         .accessibility_label(move || Some(props.label.get()))
-        .accessibility_hint(move || props.hint.with(|h| (!h.is_empty()).then(|| h.clone())))
+        .accessibility_hint(move || props.hint.with(|h| says(h).then(|| h.clone())))
         .hit_slop(touch_slop(nsh_core::Size::new(wide, high)))
         .on_change(move |next: &bool| {
             on.set(*next);
@@ -121,7 +121,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
         .flex_shrink(1.0)
         .gap(space::S0_5)
         .child(option_label(text(props.label), props.size, disabled))
-        .child(dynamic(move || props.hint.with(|h| (!h.is_empty()).then(|| hint(text(h.clone()))))));
+        .child(dynamic(move || props.hint.with(|h| says(h).then(|| hint(text(h.clone()))))));
     view()
         .flex_row()
         .items_center()

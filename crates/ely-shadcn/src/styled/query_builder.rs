@@ -9,7 +9,7 @@ use crate::{
     styled::{
         dynamic_field_list::Arrivals,
         icon::IconGlyph,
-        look::{raised, ringed},
+        look::{named, raised, ringed, says},
         text::typeset,
         text_field::{caption, entry, field_box},
     },
@@ -37,7 +37,7 @@ pub struct QueryBuilderProps {
     pub add: Prop<SharedString>,
     /// What screen readers say for a condition's remove button, `{n}` its place from 1; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The caption over the query read back.
+    /// The caption over the query read back; empty shows none.
     pub preview: Prop<SharedString>,
 }
 
@@ -83,18 +83,19 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
     let arrivals = Arrivals::new();
     let list = move |part: Part| {
         let all = if part == Part::Field { props.fields } else { props.operators };
-        all.with(|l| l.iter().filter(|name| !name.is_empty()).cloned().collect::<Vec<_>>())
+        all.with(|l| l.iter().filter(|name| says(name)).cloned().collect::<Vec<_>>())
     };
     // An index past the end of a list that got shorter means its last entry.
     let held = move |part: Part, index: usize| index.min(list(part).len().saturating_sub(1));
     let word = move |part: Part, index: usize| list(part).get(held(part, index)).cloned().unwrap_or_default();
     let joint = move |any: bool| props.combinators.with(|c| c.get(usize::from(any)).cloned()).unwrap_or_default();
     let several = computed(move || rules.with(Vec::len) > 1);
-    let removable = move || !props.remove.with(|r| r.is_empty());
+    let removable = move || props.remove.with(|r| says(r));
     let adder = element_ref();
     let query = move || {
         let parts = rules.with(|r| r.iter().map(|r| format!("{} {} {}", word(Part::Field, r.field), word(Part::Op, r.op), r.value).trim_end().to_string()).collect::<Vec<_>>());
-        parts.join(&format!(" {} ", joint(any.get())))
+        let word = joint(any.get());
+        if says(&word) { parts.join(&format!(" {word} ")) } else { parts.join(" ") }
     };
     let changed = move || cx.emit(QueryBuilderEvent::Change(untracked(query)));
     let edit = move |id: u32, set: &dyn Fn(&mut Rule)| {
@@ -127,7 +128,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
         // What screen readers call the value: the field and the operator it goes with.
         let tested = move || {
             let words = format!("{} {}", word(Part::Field, at(Part::Field)), word(Part::Op, at(Part::Op))).trim().to_string();
-            if words.is_empty() { props.title.get().to_string() } else { words }
+            if says(&words) { words } else { props.title.get().to_string() }
         };
         let value = nsh_base::input()
             .value(move || rule.get().value)
@@ -188,8 +189,8 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .style_when(move || !several.get(), |s| s.hidden())
             .child(dynamic(move || stretch(index.get() > 0)))
             .child(dynamic(move || {
-                if index.get() > 0 {
-                    typeset(text(move || joint(any.get())), text::CAPTION).py(space::S0_5).text_color(color::muted_foreground).into_element()
+                if index.get() > 0 && says(&joint(any.get())) {
+                    typeset(text(move || joint(any.get())).number_of_lines(1), text::CAPTION).max_w(relative(1.0)).py(space::S0_5).text_color(color::muted_foreground).into_element()
                 } else {
                     view().size(space::S1_5).rounded(radius::FULL).bg(color::input).into_element()
                 }
@@ -208,6 +209,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             })
             .h(touch_height(size::CONTROL_SMALL - (space::S1 + stroke::BORDER) * 2.0))
             .min_w(touch_min())
+            .flex_shrink(1.0)
             .items_center()
             .justify_center()
             .px(space::S2_5)
@@ -218,12 +220,13 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .style_when(on, |s| s.bg(raised).shadow(shadow::SM))
             .hover(|s| s.text_color(color::foreground))
             .focus_visible(ringed)
-            .child(typeset(text(move || joint(which)), text::LABEL));
+            .child(typeset(text(move || joint(which)).number_of_lines(1), text::LABEL));
         state_transition(radio)
     };
-    let join = when(move || !joint(false).is_empty() && !joint(true).is_empty(), move || {
+    let join = when(move || says(&joint(false)) && says(&joint(true)), move || {
         nsh_base::radio_group()
             .accessibility_label(move || Some(props.title.get()))
+            .flex_shrink(1.0)
             .flex_row()
             .p(space::S1)
             .rounded(radius::LG)
@@ -231,8 +234,8 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .child(joining(false))
             .child(joining(true))
     });
-    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
-        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+    let add = when(move || props.add.with(|a| says(a)), move || {
+        button().label(props.add).element_ref(&adder).flex_shrink(1.0).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
             let id = next.get();
             next.replace(id + 1);
             rules.update(|r| r.push(Rule { id, field: 0, op: 0, value: String::new() }));
@@ -254,7 +257,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
                 .p(space::S3)
                 .rounded(radius::LG)
                 .bg(color::muted)
-                .child(typeset(text(props.preview), text::CAPTION).text_color(color::muted_foreground))
+                .child(named(move || props.preview.get(), move || typeset(text(props.preview), text::CAPTION).text_color(color::muted_foreground)))
                 .child(typeset(text(query), text::CODE).text_color(color::foreground)),
         )
 }

@@ -4,11 +4,11 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::ringed,
+        look::{named, ringed, says},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -27,7 +27,7 @@ pub enum ValidationSummaryVariant {
 /// The props of [`ValidationSummary`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ValidationSummaryProps {
-    /// The heading; `{n}` is the number of errors.
+    /// The heading; `{n}` is the number of errors, and empty shows none.
     pub heading: Prop<SharedString>,
     /// The errors, a line each; an empty text stands for a field without one, and without any error nothing shows.
     #[prop(default)]
@@ -55,19 +55,20 @@ pub enum ValidationSummaryEvent {
 /// An alert that fades in with the first error and reads itself out.
 #[component]
 pub fn ValidationSummary(props: ValidationSummaryProps, cx: Scope<ValidationSummaryEvent>) -> impl IntoElement {
-    let errors = computed(move || props.items.with(|items| (0..items.len()).filter(|at| !items[*at].is_empty()).collect::<Vec<_>>()));
+    let errors = computed(move || props.items.with(|items| (0..items.len()).filter(|at| says(&items[*at])).collect::<Vec<_>>()));
     let count = move || errors.with(Vec::len);
     let banner = move || props.variant.get() == ValidationSummaryVariant::Banner;
     // The room around a line that makes it a touch target, taken back from the box under the last one.
     let pad = ((touch_height(text::BODY.line_height) - text::BODY.line_height) / 2.0).max(space::S0_5);
     let line = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
         let error = move || props.items.with(|items| items.get(at.get()).cloned().unwrap_or_default());
-        let field = move || props.fields.with(|f| f.get(at.get()).cloned()).filter(|f| !f.is_empty()).unwrap_or_else(error);
+        let field = move || props.fields.with(|f| f.get(at.get()).cloned()).filter(|f| says(f)).unwrap_or_else(error);
         let link = nsh_base::link()
-            .accessibility_label(move || Some(SharedString::from(props.jump.with(|j| j.replace("{field}", &field())))).filter(|l| !l.is_empty()))
+            .accessibility_label(move || Some(SharedString::from(props.jump.with(|j| j.replace("{field}", &field())))).filter(|l| says(l)))
             .on_press(move || cx.emit(ValidationSummaryEvent::Jump(at.get_untracked() as u32)))
             .group()
             .py(pad)
+            .min_w(touch_min())
             .rounded(radius::SM)
             .focus_visible(ringed)
             .child(
@@ -105,7 +106,7 @@ pub fn ValidationSummary(props: ValidationSummaryProps, cx: Scope<ValidationSumm
                     .min_w(space::S0)
                     .items_start()
                     .mb(-pad)
-                    .child(typeset(text(move || props.heading.with(|h| h.replace("{n}", &count().to_string()))), text::LABEL))
+                    .child(named(move || props.heading.get(), move || typeset(text(move || props.heading.with(|h| h.replace("{n}", &count().to_string()))), text::LABEL)))
                     .child(each(errors, |at: &usize| *at, line)),
             )
     })

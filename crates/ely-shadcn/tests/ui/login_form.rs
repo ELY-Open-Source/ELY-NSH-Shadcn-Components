@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{LoginFormEvent, login_form};
 use nsh_core::prelude::*;
 
-use crate::{frame, start};
+use crate::{LONG_LABEL, blanks, frame, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -73,4 +73,30 @@ fn signing_in_takes_no_input() {
         assert!(!app.screen().enabled(control).unwrap(), "{control} takes presses while signing in");
     }
     assert!(app.screen().accessibility_state("label:enter").unwrap().busy);
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(login_form().title("sign in").labels(vec!["user".into()]))
+}
+
+#[test]
+fn without_a_label_there_is_no_submit_button() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (0, 0), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Crowded() -> impl IntoElement {
+    view().child(login_form().title("sign in").labels(vec!["user".into(), LONG_LABEL.into(), "keep".into(), "forgot".into(), "show".into()]).submit("enter"))
+}
+
+#[test]
+fn the_link_keeps_clear_of_a_long_label() {
+    let (app, _) = start::<Crowded>();
+    let nodes = app.screen().layout_nodes();
+    let at = |words: &str| nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == words)).unwrap().bounds;
+    let (label, link) = (at(LONG_LABEL), at("forgot"));
+    let apart = label.origin.x + label.size.width <= link.origin.x || label.origin.y + label.size.height <= link.origin.y;
+    assert!(apart, "{label:?} {link:?}");
 }

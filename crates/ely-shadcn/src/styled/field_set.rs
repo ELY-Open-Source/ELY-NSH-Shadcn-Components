@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::{look::dimmed, text::typeset},
+    styled::{look::{dimmed, says}, text::typeset},
     tokens::{TypeStyle, color, radius, space, stroke, text},
 };
 
@@ -58,7 +58,7 @@ pub fn FieldSet(props: FieldSetProps) -> impl IntoElement {
             view()
                 .gap(space::S1_5)
                 .child(typeset(text(props.legend), heading).text_color(color::foreground))
-                .child(dynamic(move || (!props.note.with(|n| n.is_empty())).then(|| typeset(text(props.note), text::BODY).text_color(color::muted_foreground)))),
+                .child(dynamic(move || props.note.with(|n| says(n)).then(|| typeset(text(props.note), text::BODY).text_color(color::muted_foreground)))),
         )
         .child(
             view()

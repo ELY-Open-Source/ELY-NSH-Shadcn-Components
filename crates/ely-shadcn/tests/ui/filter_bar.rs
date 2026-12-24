@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::filter_bar;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blanks, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -46,4 +46,15 @@ fn reports_each_button() {
     app.press("clear").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:clear") && !app.shows("clear"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(filter_bar().label("filters").filters(vec!["rate".into()]))
+}
+
+#[test]
+fn without_words_only_the_filters_show() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (0, 0), "{:?}", app.screen().texts());
 }

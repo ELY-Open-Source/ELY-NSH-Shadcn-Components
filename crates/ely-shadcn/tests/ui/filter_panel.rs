@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::filter_panel;
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blanks, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -65,4 +65,15 @@ fn a_label_too_long_to_stand_beside_reset_keeps_in_its_button() {
     let (reset, apply, words) = (at("role:button[reset]"), at("role:button[show 240 deployments]"), at("text:show 240 deployments"));
     assert!(words.origin.x >= apply.origin.x && words.origin.x + words.size.width <= apply.origin.x + apply.size.width, "{words:?} {apply:?}");
     assert!(reset.origin.y + reset.size.height <= apply.origin.y && reset.size.width == apply.size.width, "{reset:?} {apply:?}");
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(filter_panel().title("filter").groups(vec!["bus".into()]))
+}
+
+#[test]
+fn without_labels_there_are_no_buttons() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (0, 0), "{:?}", app.screen().texts());
 }

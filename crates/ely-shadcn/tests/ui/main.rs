@@ -23,6 +23,7 @@ mod barcode;
 mod bare;
 mod battery_gauge;
 mod blank;
+mod blank_forms;
 mod blank_media;
 mod blockquote;
 mod box_plot;
@@ -86,6 +87,7 @@ mod dual_knob;
 mod dynamic_field_list;
 mod editable_table;
 mod emoji_picker;
+mod emptied_forms;
 mod empty_state;
 mod endless_encoder;
 mod envelope_editor;
@@ -118,6 +120,7 @@ mod grid_label_strip;
 mod hamburger_menu;
 mod heading;
 mod heatmap;
+mod hidden_forms;
 mod highlight;
 mod hold_button;
 mod hover_card;
@@ -344,16 +347,12 @@ const UNSIZED: &[&str] = &[
     "dock_layout",
     "editable_table",
     "emoji_picker",
-    "filter_panel",
     "find_replace",
     "gantt_chart",
-    "keyboard_toolbar",
     "markdown_editor",
     "node_editor",
-    "onboarding_pager",
     "presence_avatars",
     "property_grid",
-    "query_builder",
     "reaction_bar",
     "status_bar",
     "stepped_knob",
@@ -485,6 +484,11 @@ fn parent_of(items: &[MountItem], id: NodeId) -> Option<NodeId> {
 
 /// Views reaching over `S2` past the screen's left or right edge, a scroller or clipper standing for its content, a canvas only with its view, one a bound transform places (layout leaves transforms aside) left out with its content.
 fn past_edges(app: &Headless, items: &[MountItem]) -> Vec<String> {
+    past_width(app, items, SCREEN.width)
+}
+
+/// [`past_edges`] for content `wide` at the left of the screen, without the bar over the keyboard, which keeps to the screen.
+fn past_width(app: &Headless, items: &[MountItem], wide: Points) -> Vec<String> {
     let slack = ely_nsh_shadcn::tokens::space::S2.0;
     let (mut held, mut over, mut moved) = (std::collections::HashSet::new(), std::collections::HashSet::new(), std::collections::HashSet::new());
     for item in items {
@@ -502,10 +506,14 @@ fn past_edges(app: &Headless, items: &[MountItem]) -> Vec<String> {
             held.insert(node.id);
             continue;
         }
+        if node.kind == ViewKind::InputAccessory && wide < SCREEN.width {
+            held.insert(node.id);
+            continue;
+        }
         if node.scroll.is_some() || node.clips {
             held.insert(node.id);
         }
-        let beyond = !node.hidden && (node.bounds.origin.x.0 < -slack || node.bounds.origin.x.0 + node.bounds.size.width.0 > SCREEN.width.0 + slack);
+        let beyond = !node.hidden && (node.bounds.origin.x.0 < -slack || node.bounds.origin.x.0 + node.bounds.size.width.0 > wide.0 + slack);
         if beyond && (node.kind != ViewKind::Canvas || over.contains(&node.parent)) {
             over.insert(node.id);
             past.push(format!("{:?} {:?} {:?}", node.kind, node.text.map(|t| t.text.text.clone()), node.bounds));
@@ -551,7 +559,7 @@ fn past_column(app: &Headless) -> Vec<String> {
 
 /// How many texts on screen say nothing yet take a line.
 fn blanks(app: &Headless) -> usize {
-    app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.is_empty())).count()
+    app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.trim().is_empty())).count()
 }
 
 /// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.

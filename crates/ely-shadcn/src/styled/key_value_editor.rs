@@ -8,6 +8,7 @@ use crate::{
     styled::{
         dynamic_field_list::{Arrivals, boxless, table_frame},
         icon::{IconGlyph, IconVariant, icon},
+        look::says,
         text::typeset,
         text_field::{caption, entry, field_box, field_height, hint_line, shake},
     },
@@ -40,7 +41,7 @@ pub struct KeyValueEditorProps {
     pub add: Prop<SharedString>,
     /// What screen readers say for a row's remove button, `{name}` its key or, while it has none, `key_label`; empty shows no button.
     pub remove: Prop<SharedString>,
-    /// The error under the rows while two of them have the same key.
+    /// The error under the rows while two of them have the same key; empty shows none.
     #[prop(default)]
     pub duplicate: Prop<SharedString>,
     /// The look.
@@ -113,7 +114,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
     let beside = move || wide.get() >= FOLD;
     let size = Prop::from(Size::Default);
     let tall = touch_height(field_height(Size::Default));
-    let removable = move || !props.remove.with(|r| r.is_empty());
+    let removable = move || props.remove.with(|r| says(r));
     let adder = element_ref();
     let hint = move |words: Prop<SharedString>| move || if beside() { String::new() } else { words.get().to_string() };
     let row = move |pair: ReadSignal<Pair>, index: ReadSignal<usize>| {
@@ -132,7 +133,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             .on_change(move |t: &str| edit(id, &|p: &mut Pair| p.key = t.replace(JOIN, "")));
         let value = nsh_base::input()
             .value(move || pair.get().value)
-            .label(move || Some(pair.get().key).filter(|k| !k.is_empty()).unwrap_or_else(|| props.value_label.get().to_string()))
+            .label(move || Some(pair.get().key).filter(|k| says(k)).unwrap_or_else(|| props.value_label.get().to_string()))
             .placeholder(hint(props.value_label))
             .auto_capitalize(AutoCapitalize::None)
             .auto_correct(false)
@@ -140,7 +141,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
         let cell = move |input: nsh_base::Input, wrong: Prop<bool>| field_box(view(), size, wrong, Prop::from(false)).h(tall).child(mono(entry(input, size, wrong)));
         let key = boxless(cell(key, wrong), table, bad).child(when(bad, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)));
         let value = boxless(cell(value, Prop::from(false)), table, || false);
-        let named = move || Some(SharedString::from(pair.get().key)).filter(|k| !k.is_empty()).unwrap_or_else(|| props.key_label.get());
+        let named = move || Some(SharedString::from(pair.get().key)).filter(|k| says(k)).unwrap_or_else(|| props.key_label.get());
         let remove = move || {
             let button = icon_button()
                 .glyph(IconGlyph::Close)
@@ -185,7 +186,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             .child(view().flex_1().min_w(space::S0).child(heading(props.key_label)))
             .child(wider(view()).child(heading(props.value_label)))
     });
-    let add = when(move || !props.add.with(|a| a.is_empty()), move || {
+    let add = when(move || props.add.with(|a| says(a)), move || {
         button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
             let id = next.get();
             next.replace(id + 1);
@@ -202,6 +203,6 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(caption(text(props.title)))
         .child(table_frame(view().role(AccessibilityRole::Table), table).child(headings).child(each(rows, |p: &Pair| p.id, row)))
-        .child(when(any_repeated, move || hint_line(text(props.duplicate), Prop::from(true)).role(AccessibilityRole::Alert).bind_transform(TransformKind::TranslateX, &offset)))
+        .child(when(move || any_repeated.get() && props.duplicate.with(|d| says(d)), move || hint_line(text(props.duplicate), Prop::from(true)).role(AccessibilityRole::Alert).bind_transform(TransformKind::TranslateX, &offset)))
         .child(view().flex_row().child(add))
 }

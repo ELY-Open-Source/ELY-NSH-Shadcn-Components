@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     ButtonVariant, StepIndicatorVariant, button, step_indicator,
-    styled::text::typeset,
+    styled::{look::{self, says}, text::typeset},
     tokens::{color, motion, space, text},
 };
 
@@ -27,11 +27,11 @@ pub struct FormWizardProps {
     /// The current step's index; the wizard keeps where its buttons went until the app sets another.
     #[prop(default)]
     pub value: Prop<u32>,
-    /// The label of the button to the next step.
+    /// The label of the button to the next step; empty shows no button.
     pub next: Prop<SharedString>,
     /// The label of the button to the step before, which takes no presses on the first step; empty shows no button.
     pub back: Prop<SharedString>,
-    /// The last step's label in place of `next`.
+    /// The last step's label in place of `next`; empty shows no button.
     pub finish: Prop<SharedString>,
     /// What screen readers say for a step: `{n}`, `{total}` and `{name}`.
     pub step_label: Prop<SharedString>,
@@ -60,6 +60,7 @@ const AWAY: f32 = space::S4.0;
 pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl IntoElement {
     let asked = signal(props.value.get_untracked());
     effect(move || asked.set(props.value.get()));
+    let any = move || props.steps.with(|s| !s.is_empty());
     let last = move || props.steps.with(Vec::len).saturating_sub(1) as u32;
     let at = computed(move || asked.get().min(last()));
     let slide = animated_value(0.0);
@@ -89,18 +90,19 @@ pub fn FormWizard(props: FormWizardProps, cx: Scope<FormWizardEvent>) -> impl In
         .gap(space::S6)
         .bind_opacity(&slide.interpolate(&[-AWAY, 0.0, AWAY], &[0.0, 1.0, 0.0]))
         .bind_transform(TransformKind::TranslateX, &slide)
-        .child(dynamic(move || numbered().then(|| typeset(text(name), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground))))
+        .child(when(move || numbered() && says(&name()), move || typeset(text(name), text::TITLE).role(AccessibilityRole::Header).text_color(color::foreground)))
         .child(props.children);
-    let back = when(move || !props.back.with(|b| b.is_empty()), move || {
+    let back = when(move || any() && props.back.with(|b| says(b)), move || {
         button().label(props.back).variant(ButtonVariant::Outline).disabled(Prop::bind(move || at.get() == 0)).on_press(move || go(at.get_untracked().saturating_sub(1)))
     });
-    let next = button()
-        .label(Prop::bind(move || if at.get() == last() { props.finish.get() } else { props.next.get() }))
-        .on_press(move || if untracked(|| at.get() == last()) { cx.emit(FormWizardEvent::Finish) } else { go(at.get_untracked() + 1) });
+    let onward = move || if !any() { SharedString::default() } else if at.get() == last() { props.finish.get() } else { props.next.get() };
+    let next = look::named(onward, move || button()
+        .label(Prop::bind(onward))
+        .on_press(move || if untracked(|| at.get() == last()) { cx.emit(FormWizardEvent::Finish) } else { go(at.get_untracked() + 1) }));
     view()
         .w_full()
         .gap(space::S8)
         .child(steps)
         .child(fields)
-        .child(view().flex_row().gap(space::S3).child(back).child(view().ml(auto()).child(next)))
+        .child(view().flex_row().flex_wrap().gap(space::S3).child(back).child(view().ml(auto()).max_w(relative(1.0)).child(next)))
 }

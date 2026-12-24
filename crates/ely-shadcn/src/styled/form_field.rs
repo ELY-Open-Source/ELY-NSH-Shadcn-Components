@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     adaptive::touch_height,
-    styled::{text::typeset, text_field::hint_line},
+    styled::{look::says, text::typeset, text_field::hint_line},
     tokens::{color, size, space, text},
 };
 
@@ -48,7 +48,7 @@ const FOLD: f32 = space::S16.0 * 7.0;
 /// Label, control and help 8 pt apart; an error colors the label and is read out as it comes.
 #[component]
 pub fn FormField(props: FormFieldProps) -> impl IntoElement {
-    let failed = move || !props.error.with(|e| e.is_empty());
+    let failed = move || props.error.with(|e| says(e));
     let wide = signal(0.0_f32);
     let beside = move || props.variant.get() == FormFieldVariant::Inline && wide.get() >= FOLD;
     let label = view()
@@ -60,12 +60,12 @@ pub fn FormField(props: FormFieldProps) -> impl IntoElement {
         .style_when(beside, |s| s.self_start().w(space::S16 * 2.5).min_h(touch_height(size::CONTROL)))
         .child(typeset(text(props.label), text::LABEL).flex_shrink(1.0).text_color(move || if failed() { color::destructive() } else { color::foreground() }))
         .child(dynamic(move || props.required.get().then(|| typeset(text("*"), text::LABEL).text_color(color::destructive))))
-        .child(dynamic(move || (!props.marker.with(|m| m.is_empty())).then(|| typeset(text(props.marker), text::BODY).ml(space::S1).text_color(color::muted_foreground))));
+        .child(dynamic(move || props.marker.with(|m| says(m)).then(|| typeset(text(props.marker), text::BODY).flex_shrink(1.0).ml(space::S1).text_color(color::muted_foreground))));
     let help = dynamic(move || {
         if failed() {
             return Some(hint_line(text(props.error), Prop::from(true)).role(AccessibilityRole::Alert));
         }
-        (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), Prop::from(false)))
+        props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), Prop::from(false)))
     });
     view()
         .role(AccessibilityRole::Group)

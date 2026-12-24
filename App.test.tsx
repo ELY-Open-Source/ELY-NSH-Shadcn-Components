@@ -100,6 +100,12 @@ test("on a phone the list is behind a button and closes on a choice", async () =
   await app.waitUntil(() => !app.shows("id:components"));
 });
 
+test("the sign-in demo answers its link", async () => {
+  const app = await open("./App.tsx", { host: host({ bare: true, page: "0128" }) });
+  await app.press("label:Forgot password? >> nth=0");
+  await app.waitFor("We sent a password reset link to your email.");
+});
+
 test("alone, a component has nothing around it", async () => {
   const app = await open("./App.tsx", { host: host({ bare: true, page: "0113" }) });
   await app.waitFor("id:stage");

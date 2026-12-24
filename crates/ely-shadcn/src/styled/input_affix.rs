@@ -6,6 +6,7 @@ use crate::{
     Size,
     adaptive::touch_height,
     styled::{
+        look::says,
         text::typeset,
         text_field::{caption, entry, entry_type, field_box, field_height, hint_line},
     },
@@ -82,5 +83,5 @@ pub fn InputAffix(props: InputAffixProps, cx: Scope<InputAffixEvent>) -> impl In
                 .child(entry(field, size, Prop::from(false)))
                 .child(affix(props.suffix)),
         )
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), Prop::from(false)))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), Prop::from(false)))))
 }

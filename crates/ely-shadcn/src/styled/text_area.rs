@@ -7,6 +7,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
+        look::says,
         text::typeset,
         text_field::{caption, field_box, hint_line, shake},
     },
@@ -135,7 +136,7 @@ pub fn TextArea(props: TextAreaProps, cx: Scope<TextAreaEvent>) -> impl IntoElem
             .style_when(near, |s| s.font_weight(FontWeight(text::LABEL.weight)))
     };
     view().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(frame).child(dynamic(move || {
-        let hinted = !props.hint.with(|h| h.is_empty());
+        let hinted = props.hint.with(|h| says(h));
         (hinted || limited.get()).then(|| {
             view()
                 .flex_row()

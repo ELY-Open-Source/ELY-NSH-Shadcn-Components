@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    styled::text::typeset,
+    styled::{look::says, text::typeset},
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
@@ -76,7 +76,7 @@ pub fn Badge(props: BadgeProps) -> impl IntoElement {
     });
     let pill = view()
         .accessible(true)
-        .label(move || if props.announce.with(|a| a.is_empty()) { props.label.get() } else { props.announce.get() })
+        .label(move || if props.announce.with(|a| says(a)) { props.announce.get() } else { props.label.get() })
         .flex_row()
         .items_center()
         .max_w(relative(1.0))

@@ -36,11 +36,18 @@ export function Demo() {
       </View>
     );
   };
-  const foot = (state: { loading?: boolean; done?: boolean; error?: string }) => (
-    <View class="h-90 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background">
-      <InfiniteScroll label={copy.infinite.label} rows={paths(3)} details={answers(3)} labels={LABELS} {...state} />
-    </View>
-  );
+  const foot = (state: { loading?: boolean; done?: boolean; error?: string }) => {
+    const trying = signal(state.loading ?? false);
+    const retry = () => {
+      trying.set(true);
+      setTimeout(() => trying.set(false), 900);
+    };
+    return (
+      <View class="h-90 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-background" accessibilityState={{ busy: trying() }}>
+        <InfiniteScroll label={copy.infinite.label} rows={paths(3)} details={answers(3)} labels={LABELS} loading={trying()} done={state.done} error={trying() ? "" : state.error} onRetry={retry} />
+      </View>
+    );
+  };
   return (
     <View class="gap-8">
       <Section title={copy.sections.variants}>

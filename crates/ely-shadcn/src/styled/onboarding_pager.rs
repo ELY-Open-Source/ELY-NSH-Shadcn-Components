@@ -8,7 +8,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::ringed,
+        look::{named as shown, ringed, says},
         pull_to_refresh::focus_frame,
         text::{fill, typeset},
     },
@@ -77,17 +77,18 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
     let at = computed(move || turned.get().min(total().saturating_sub(1) as u32));
     let last = move || at.get() as usize + 1 >= total();
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
-    let named = move |i: usize| !word(i).is_empty();
+    let named = move |i: usize| says(&word(i));
     let title = move |i: usize| props.titles.with(|t| t.get(i).cloned()).unwrap_or_default();
+    let body = move |i: usize| props.bodies.with(|b| b.get(i).cloned()).unwrap_or_default();
     let place = move |i: usize| {
-        if named(PAGE) { SharedString::from(fill(&word(PAGE), &[("n", &(i + 1).to_string()), ("total", &total().to_string())])) } else { title(i) }
+        if named(PAGE) { SharedString::from(fill(&word(PAGE), &[("n", &(i + 1).to_string()), ("total", &total().to_string())])) } else if says(&title(i)) { title(i) } else { SharedString::from(format!("{}/{}", i + 1, total())) }
     };
     let go = move |i: u32| {
         turned.set(i);
         cx.emit(OnboardingPagerEvent::Change(i));
     };
     let (wide, side) = (signal(0.0_f32), signal(0.0_f32));
-    let page =move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
+    let page = move |i: ReadSignal<usize>, _: ReadSignal<usize>| {
         let i = i.get_untracked();
         let tile = dynamic(move || {
             props.glyphs.with(|g| g.get(i).copied()).map(|glyph| {
@@ -105,7 +106,7 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
             })
         });
         nsh_base::carousel_item()
-            .accessibility_label(move || Some(if named(PAGE) { SharedString::from(format!("{}: {}", place(i), title(i))) } else { title(i) }))
+            .accessibility_label(move || Some(if named(PAGE) && says(&title(i)) { SharedString::from(format!("{}: {}", place(i), title(i))) } else { place(i) }))
             .w(move || px(wide.get()))
             .items_center()
             .justify_center()
@@ -116,8 +117,8 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
                 view()
                     .max_w(space::S16 * 5.0)
                     .gap(space::S2)
-                    .child(typeset(text(move || title(i)), text::H2).role(AccessibilityRole::Header).text_center().text_color(color::foreground))
-                    .child(typeset(text(move || props.bodies.with(|b| b.get(i).cloned()).unwrap_or_default()), text::BODY).text_center().text_pretty().text_color(color::muted_foreground)),
+                    .child(shown(move || title(i), move || typeset(text(move || title(i)), text::H2).role(AccessibilityRole::Header).text_center().text_color(color::foreground)))
+                    .child(shown(move || body(i), move || typeset(text(move || body(i)), text::BODY).text_center().text_pretty().text_color(color::muted_foreground))),
             )
     };
     let cell = touch_height(DOT + space::S3);
@@ -179,6 +180,7 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
     });
     nsh_base::carousel()
         .element_ref(&pager)
+        .style_when(move || total() == 0, |s| s.hidden())
         .index(move || Some(at.get()))
         .accessibility_label(move || Some(place(at.get() as usize)))
         .on_change(move |i: &u32| go(*i))
@@ -206,8 +208,8 @@ pub fn OnboardingPager(props: OnboardingPagerProps, cx: Scope<OnboardingPagerEve
                 .child(view().style_when(inline, |s| s.flex_1().items_start()).child(when(move || inline() && !last() && named(SKIP), skip)))
                 // Without room between the buttons the dots stand over them.
                 .child(view().style_when(move || folded.get(), |s| s.absolute().top(space::S1_5).left(space::S0).right(space::S0).items_center()).child(marks))
-                .child(view().style_when(inline, |s| s.flex_1().items_end()).style_when(move || !inline(), |s| s.w_full()).child(when(move || named(if last() { START } else { NEXT }), next))),
+                .child(view().style_when(inline, |s| s.flex_1().items_end()).style_when(move || !inline(), |s| s.w_full()).child(when(move || total() > 0 && named(if last() { START } else { NEXT }), next))),
         )
-        .child(when(move || !inline() && !last() && named(SKIP), move || view().absolute().top(space::S3).right(space::S3).child(skip())))
+        .child(when(move || !inline() && !last() && named(SKIP), move || view().absolute().top(space::S3).right(space::S3).max_w(relative(0.5)).child(skip())))
         .child(focus_frame())
 }

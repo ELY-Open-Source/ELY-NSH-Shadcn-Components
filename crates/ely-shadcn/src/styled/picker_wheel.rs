@@ -5,7 +5,7 @@ use nsh_core::{AccessibilityActionDef, AccessibilityValue, FadingEdge, Scrollbar
 use crate::{
     Size,
     adaptive::touch_min,
-    styled::text::typeset,
+    styled::{look::{named, says}, text::typeset},
     tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
@@ -75,24 +75,34 @@ pub fn PickerWheel(props: PickerWheelProps, cx: Scope<PickerWheelEvent>) -> impl
         Size::Default => size::CONTROL,
         Size::Large => size::CONTROL_LARGE,
     };
-    let columns = move || props.columns.with(Vec::len);
+    // The columns with an option that says something.
+    let columns = computed(move || props.columns.with(|o| (0..o.len()).filter(|c| o[*c].iter().any(|o| says(o))).collect::<Vec<_>>()));
+    let headed = computed(move || columns.with(|all| props.names.with(|n| all.iter().any(|c| n.get(*c).is_some_and(|n| says(n))))));
     let column = move |at: ReadSignal<usize>, _: ReadSignal<usize>| {
         let c = at.get_untracked();
-        let last = move || props.columns.with(|o| o.get(c).map_or(0, |o| o.len().saturating_sub(1))) as u32;
-        let option = move |i: usize| props.columns.with(|o| o.get(c).and_then(|o| o.get(i)).cloned()).unwrap_or_default();
+        // The wheel holds the options that say something, each by its index among all.
+        let kept = computed(move || props.columns.with(|o| o.get(c).map(|o| (0..o.len()).filter(|i| says(&o[*i])).collect::<Vec<_>>())).unwrap_or_default());
+        let last = move || kept.with(|k| k.len().saturating_sub(1)) as u32;
+        let index = move |at: u32| kept.with(|k| k.get(at as usize).map(|i| *i as u32));
+        let place = move |index: u32| kept.with(|k| k.iter().rposition(|i| *i <= index as usize)).unwrap_or_default() as u32;
+        let nearest = move |of: u32| index(place(of)).unwrap_or(of);
+        let option = move |at: usize| kept.with(|k| k.get(at).copied()).and_then(|i| props.columns.with(|o| o.get(c).and_then(|o| o.get(i)).cloned())).unwrap_or_default();
         let name = move || props.names.with(|n| n.get(c).cloned()).unwrap_or_default();
         let asked = computed(move || props.values.with(|v| v.get(c).copied().unwrap_or_default()));
-        let chosen = signal(untracked(move || asked.get().min(last())));
+        // The index of the option the wheel shows, and the one the app knows of: what it asked for or was told last.
+        let (shown, known) = (signal(untracked(|| nearest(asked.get()))), stored(asked.get_untracked()));
+        let chosen = computed(move || place(shown.get()));
         let (y, wheel) = (animated_value(0.0), element_ref());
         let turn = move |i: u32, animated: bool| wheel.scroll_to_offset(pitch() * i as f32, animated && !reduce_motion());
-        // What the wheel was turned to since the app last set this column.
-        let own = stored(None::<u32>);
-        let land = move |i: u32| {
-            let i = i.min(untracked(last));
-            if i != chosen.get_untracked() {
-                own.replace(Some(i));
-                chosen.set(i);
-                cx.emit(PickerWheelEvent::Change(c as u32, i));
+        let show = move |index: u32| {
+            shown.set(index);
+            if known.replace(index) != index {
+                cx.emit(PickerWheelEvent::Change(c as u32, index));
+            }
+        };
+        let land = move |at: u32| {
+            if let Some(index) = untracked(|| index(at.min(last()))).filter(|index| *index != shown.get_untracked()) {
+                show(index);
             }
         };
         let step = move |by: i32| {
@@ -100,16 +110,24 @@ pub fn PickerWheel(props: PickerWheelProps, cx: Scope<PickerWheelEvent>) -> impl
             untracked(|| turn(i, true));
             land(i);
         };
-        let (tall, set) = (stored(untracked(pitch)), stored(asked.get_untracked()));
+        let (tall, set, stood) = (stored(untracked(pitch)), stored(asked.get_untracked()), stored(chosen.get_untracked()));
         effect(move || {
-            let (new, end, resized) = (asked.get(), last(), tall.replace(pitch()) != pitch());
-            if set.replace(new) != new {
-                own.replace(None);
+            let resized = tall.replace(pitch()) != pitch();
+            let at = chosen.get();
+            if stood.replace(at) != at || resized {
+                turn(at, !resized);
             }
-            let i = own.get().unwrap_or(new).min(end);
-            if resized || i != chosen.get_untracked() {
-                turn(i, !resized);
-                if own.get().is_some() { land(i) } else { chosen.set(i) }
+        });
+        // An option that goes hands over to the one before it, which the app hears of; what the app asks for it knows.
+        effect(move || {
+            let new = asked.get();
+            let told = set.replace(new) != new;
+            if told {
+                known.replace(new);
+            }
+            let to = nearest(known.get());
+            if to != shown.get_untracked() {
+                if told { shown.set(to) } else { show(to) }
             }
         });
         let focused = signal(false);
@@ -144,14 +162,14 @@ pub fn PickerWheel(props: PickerWheelProps, cx: Scope<PickerWheelEvent>) -> impl
                 let (shift, tilt): (Vec<f32>, Vec<f32>) = away.map(|n| (lean(n).0 * h.0, lean(n).1)).unzip();
                 row.bind_transform(TransformKind::TranslateY, &y.interpolate(&near, &shift)).bind_transform(TransformKind::RotateX, &y.interpolate(&near, &tilt))
             };
-            view().py(h * AROUND).child(each(move || (0..props.columns.with(|o| o.get(c).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, row))
+            view().py(h * AROUND).child(each(move || (0..kept.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, row))
         });
         let middle = move || view().absolute().left(space::S0).right(space::S0).top(move || pitch() * AROUND).h(pitch);
         // The bands of the columns join into one, rounded at its ends.
         let band = middle()
             .bg(color::accent)
-            .when(c == 0, |s| s.rounded_l(radius::LG))
-            .style_when(move || c + 1 == columns(), |s| s.rounded_r(radius::LG));
+            .style_when(move || columns.with(|all| all.first() == Some(&c)), |s| s.rounded_l(radius::LG))
+            .style_when(move || columns.with(|all| all.last() == Some(&c)), |s| s.rounded_r(radius::LG));
         let ring = middle().rounded(radius::LG).pointer_events(PointerEvents::None).group_focus_visible(|s| s.border(stroke::LINE).border_color(color::ring));
         let turning = scroll()
             .element_ref(&wheel)
@@ -166,7 +184,7 @@ pub fn PickerWheel(props: PickerWheelProps, cx: Scope<PickerWheelEvent>) -> impl
         view()
             .accessible(true)
             .role(AccessibilityRole::Adjustable)
-            .label(move || Some(name()).filter(|n| !n.is_empty()).unwrap_or_else(|| props.label.get()))
+            .label(move || Some(name()).filter(|n| says(n)).unwrap_or_else(|| props.label.get()))
             .accessibility_value(move || {
                 let now = chosen.get();
                 Some(AccessibilityValue { min: Some(0.0), max: Some(last() as f32), now: Some(now as f32), text: Some(option(now as usize).to_string().into()), ..AccessibilityValue::default() })
@@ -184,15 +202,17 @@ pub fn PickerWheel(props: PickerWheelProps, cx: Scope<PickerWheelEvent>) -> impl
             .flex_1()
             .min_w(touch_min())
             .gap(space::S1)
-            .child(when(move || !props.names.with(Vec::is_empty), move || typeset(text(name).number_of_lines(1), text::CAPTION).text_center().text_color(color::muted_foreground)))
+            .child(when(move || headed.get(), move || {
+                view().h(text::CAPTION.line_height).child(named(name, move || typeset(text(name).number_of_lines(1), text::CAPTION).text_center().text_color(color::muted_foreground)))
+            }))
             .child(view().child(band).child(turning).child(ring))
     };
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
-        .flex_row()
-        .child(each(move || (0..columns()).collect::<Vec<_>>(), |c: &usize| *c, column))
+        .style_when(move || columns.with(Vec::is_empty), |s| s.hidden())
+        .child(scroll().horizontal().scrollbar(ScrollbarSetting::Hidden).child(view().flex_row().min_w(relative(1.0)).child(each(columns, |c: &usize| *c, column))))
 }
 
 #[cfg(test)]

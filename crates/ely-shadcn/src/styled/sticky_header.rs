@@ -5,7 +5,7 @@ use nsh_core::{ScrollbarSetting, prelude::*};
 use crate::{
     adaptive::{touch_height, touch_min},
     motion::state_transition,
-    styled::{pull_to_refresh::focus_frame, text::typeset},
+    styled::{look::says, pull_to_refresh::focus_frame, text::typeset},
     tokens::{TypeStyle, color, radius, size, space, stroke, text},
 };
 
@@ -46,11 +46,11 @@ pub enum StickyHeaderEvent {
     Select(u32),
 }
 
-/// A line of the list: a section's head or a row, by its index.
+/// A line of the list: a section's head, or a row with its section, by their indexes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Line {
     Head(usize),
-    Row(usize),
+    Row(usize, usize),
 }
 
 /// The height of a head.
@@ -67,14 +67,14 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
     let held = move |s: usize| props.counts.with(|c| c.get(s).copied()).unwrap_or_default();
     let lines = computed(move || {
         let mut rows = 0..props.rows.with(Vec::len);
-        let head = |s: usize| (!name(s).is_empty()).then_some(Line::Head(s));
-        let written = |r: &usize| props.rows.with(|rows| !rows[*r].is_empty());
-        (0..props.sections.with(Vec::len)).flat_map(|s| head(s).into_iter().chain(rows.by_ref().take(held(s) as usize).filter(written).map(Line::Row)).collect::<Vec<_>>()).collect::<Vec<_>>()
+        let head = |s: usize| says(&name(s)).then_some(Line::Head(s));
+        let written = |r: &usize| props.rows.with(|rows| says(&rows[*r]));
+        (0..props.sections.with(Vec::len)).flat_map(|s| head(s).into_iter().chain(rows.by_ref().take(held(s) as usize).filter(written).map(move |r| Line::Row(r, s))).collect::<Vec<_>>()).collect::<Vec<_>>()
     });
     // The sections with a head, which are those of the index.
     let heads = computed(move || lines.with(|l| l.iter().filter_map(|i| if let Line::Head(s) = i { Some(*s) } else { None }).collect::<Vec<_>>()));
     let line_of = move |s: usize| lines.with(|l| l.iter().position(|i| *i == Line::Head(s))).unwrap_or_default();
-    let under = move |s: usize| lines.with(|l| l[line_of(s)..].iter().skip(1).take_while(|i| matches!(i, Line::Row(_))).count());
+    let under = move |s: usize| lines.with(|l| l.iter().filter(|i| matches!(i, Line::Row(_, of) if *of == s)).count());
     let length = move |until: usize| lines.with(|l| l[..until].iter().map(|i| if matches!(i, Line::Head(_)) { HEAD.0 } else { row_height.0 }).sum::<f32>());
     let (y, list_ref) = (animated_value(0.0), element_ref());
     let small = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
@@ -121,7 +121,7 @@ pub fn StickyHeader(props: StickyHeaderProps, cx: Scope<StickyHeaderEvent>) -> i
         list(move || lines.with(Vec::len), move |at: Position| {
             dynamic(move || match lines.with(|l| l.get(at.index()).copied()) {
                 Some(Line::Head(s)) => Some(head(s).into_element()),
-                Some(Line::Row(r)) => Some(row(r)),
+                Some(Line::Row(r, _)) => Some(row(r)),
                 None => None,
             })
         })

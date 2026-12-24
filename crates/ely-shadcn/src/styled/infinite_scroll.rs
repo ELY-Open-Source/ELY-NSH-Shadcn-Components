@@ -8,6 +8,7 @@ use crate::{
     styled::{
         icon::{IconGlyph, icon},
         pull_to_refresh::{focus_frame, spinner},
+        look::{named, says},
         text::typeset,
     },
     tokens::{color, size, space, stroke, text},
@@ -71,11 +72,13 @@ const ROW: Points = space::S16;
 #[component]
 pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>) -> impl IntoElement {
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned()).unwrap_or_default();
-    let failed = move || !props.error.with(|e| e.is_empty());
-    let quiet = move |i: usize| typeset(text(move || word(i)), text::BODY).text_color(color::muted_foreground);
+    let failed = move || props.error.with(|e| says(e));
+    let quiet = move |i: usize| named(move || word(i), move || typeset(text(move || word(i)), text::BODY).flex_shrink(1.0).text_center().text_color(color::muted_foreground));
+    let written = computed(move || props.rows.with(|r| (0..r.len()).filter(|i| says(&r[*i])).collect::<Vec<_>>()));
     let foot = view()
         .min_h(touch_height(size::HEADER))
         .flex_row()
+        .flex_wrap()
         .items_center()
         .justify_center()
         .gap(space::S2)
@@ -85,10 +88,16 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
         .child(dynamic(move || {
             if failed() {
                 vec![
-                    view().text_color(color::destructive).child(icon().glyph(IconGlyph::Alert).size(Size::Small)).into_element(),
-                    typeset(text(props.error), text::BODY).flex_shrink(1.0).text_color(color::destructive).into_element(),
-                    when(move || !word(RETRY).is_empty(), move || {
-                        button().label(Prop::bind(move || word(RETRY))).variant(ButtonVariant::Outline).size(Size::Small).ml(space::S1).on_press(move || cx.emit(InfiniteScrollEvent::Retry))
+                    view()
+                        .max_w(relative(1.0))
+                        .flex_row()
+                        .gap(space::S2)
+                        .text_color(color::destructive)
+                        .child(view().h(text::BODY.line_height).justify_center().child(icon().glyph(IconGlyph::Alert).size(Size::Small)))
+                        .child(typeset(text(props.error), text::BODY).flex_shrink(1.0))
+                        .into_element(),
+                    when(move || says(&word(RETRY)), move || {
+                        button().label(Prop::bind(move || word(RETRY))).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || cx.emit(InfiniteScrollEvent::Retry))
                     })
                     .into_element(),
                 ]
@@ -101,8 +110,8 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
             }
         }));
     let row = move |at: Position| {
-        let line = move || props.rows.with(|r| r.get(at.index()).cloned()).unwrap_or_default();
-        let note = move || props.details.with(|d| d.get(at.index()).cloned()).unwrap_or_default();
+        let of = move |list: Prop<Vec<SharedString>>| written.with(|w| w.get(at.index()).copied()).and_then(|i| list.with(|l| l.get(i).cloned())).unwrap_or_default();
+        let (line, note) = (move || of(props.rows), move || of(props.details));
         view()
             .accessible(true)
             .label(move || SharedString::from(format!("{} {}", line(), note()).trim_end().to_string()))
@@ -122,7 +131,7 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
                     .min_w(space::S0)
                     .gap(space::S0_5)
                     .child(typeset(text(line).number_of_lines(1), text::LABEL).text_color(color::foreground))
-                    .child(when(move || !note().is_empty(), move || typeset(text(note).number_of_lines(1), text::BODY).text_color(color::muted_foreground))),
+                    .child(when(move || says(&note()), move || typeset(text(note).number_of_lines(1), text::BODY).text_color(color::muted_foreground))),
             )
     };
     let (rows, focused) = (element_ref(), signal(false));
@@ -134,7 +143,7 @@ pub fn InfiniteScroll(props: InfiniteScrollProps, cx: Scope<InfiniteScrollEvent>
         on_key_with("end", keys.clone(), move |_| rows.scroll_to_end(!reduce_motion()));
         on_key_with("home", keys, move |_| rows.scroll_to_offset(space::S0, !reduce_motion()));
     });
-    let list = list(move || props.rows.with(Vec::len), row)
+    let list = list(move || written.with(Vec::len), row)
         .estimated_item_size(ROW)
         .footer(foot)
         .on_load_more(move || {

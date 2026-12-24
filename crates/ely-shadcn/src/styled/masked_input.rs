@@ -9,6 +9,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
+        look::says,
         text_field::{caption, entry, entry_type, field_box, field_height, hint_line, shake},
     },
     tokens::{color, space},
@@ -195,7 +196,7 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
                 .child(view().flex_1().h_full().justify_center().child(entry(field, size, invalid).w_full().tabular_nums().text_color(|| AdaptiveColor::TRANSPARENT)).child(pattern))
                 .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))),
         )
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), invalid))))
 }
 
 #[cfg(test)]

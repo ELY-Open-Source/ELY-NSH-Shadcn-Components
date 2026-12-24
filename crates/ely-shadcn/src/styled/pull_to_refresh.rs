@@ -7,6 +7,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         icon::{IconGlyph, icon},
+        look::says,
         text::typeset,
     },
     tokens::{color, size, space, stroke, text},
@@ -95,7 +96,7 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         }
     });
     let mark = MARK.0;
-    let call = move |i: usize| typeset(text(move || word(i)), text::CAPTION).absolute().left(space::S0).right(space::S0).text_center();
+    let call = move |i: usize| typeset(text(move || word(i)), text::CAPTION).absolute().left(space::S0).right(space::S0).text_center().style_when(move || !says(&word(i)), |s| s.hidden());
     let near = [mark * NEAR, mark];
     let calls = when(move || props.variant.get() == PullToRefreshVariant::Default, move || {
         view()
@@ -123,8 +124,9 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         .bind_transform(TransformKind::TranslateY, &pull.interpolate(&[mark, mark * 3.0], &[0.0, mark]))
         .child(view().bind_transform(TransformKind::Rotate, &pull.interpolate(&[0.0, mark], &[0.0, TURN])).child(spinner(move || loading.get())))
         .child(calls);
-    let updated = when(move || !props.updated.with(|t| t.is_empty()), move || {
-        typeset(text(move || word(UPDATED).replace("{time}", &props.updated.get())), text::CAPTION)
+    let when_updated = move || if props.updated.with(|t| says(t)) { word(UPDATED).replace("{time}", &props.updated.get()) } else { String::new() };
+    let updated = when(move || says(&when_updated()), move || {
+        typeset(text(when_updated), text::CAPTION)
             .py(space::S2)
             .text_center()
             .tabular_nums()
@@ -147,7 +149,7 @@ pub fn PullToRefresh(props: PullToRefreshProps, cx: Scope<PullToRefreshEvent>) -
         .refresh_indicator(Some(MARK))
         .refreshing(loading)
         .on_refresh(move || cx.emit(PullToRefreshEvent::Refresh))
-        .child(view().bg(color::background).child(updated).child(each(props.items, SharedString::clone, row)));
+        .child(view().bg(color::background).child(updated).child(each(move || props.items.with(|i| i.iter().filter(|i| says(i)).cloned().collect::<Vec<_>>()), SharedString::clone, row)));
     view()
         .role(AccessibilityRole::Group)
         .label(props.label)

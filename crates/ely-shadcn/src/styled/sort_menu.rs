@@ -9,7 +9,7 @@ use crate::{
     styled::{
         button::face,
         icon::{IconGlyph, IconVariant, icon},
-        look::{popup, popup_away, scrim_style},
+        look::{popup, popup_away, says, scrim_style},
         text::{fill, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -85,9 +85,11 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
     let turn = move |down: bool| if down { 90.0 } else { -90.0 };
     let angle = animated_value(turn(down.get_untracked()));
     effect(move || animate(&angle, turn(down.get()), motion::BASE, motion::OUT));
-    let at = move || key.get().min(props.keys.with(Vec::len).saturating_sub(1) as u32);
+    let fields = computed(move || props.keys.with(|keys| (0..keys.len() as u32).filter(|k| says(&keys[*k as usize])).collect::<Vec<_>>()));
+    // A field that went, or has no name, gives way to the named one before it, else to the first.
+    let at = computed(move || fields.with(|f| f.iter().rfind(|k| **k <= key.get()).or(f.first()).copied()));
     let on = move |pick: Pick| match pick {
-        Pick::Key(k) => at() == k,
+        Pick::Key(k) => at.get() == Some(k),
         Pick::Down(d) => down.get() == d,
     };
     let named = move |pick: Pick| match pick {
@@ -95,6 +97,7 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
         Pick::Down(true) => props.descending.get(),
         Pick::Down(false) => props.ascending.get(),
     };
+    let field = move || at.get().map(|k| named(Pick::Key(k))).unwrap_or_default();
     let row = move |pick: Pick| {
         let row = nsh_base::menu_item()
             .checked(move || Some(on(pick)))
@@ -105,7 +108,9 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
                     Pick::Key(k) => key.set(k),
                     Pick::Down(d) => down.set(d),
                 }
-                cx.emit(SortMenuEvent::Change(untracked(at), down.get_untracked()));
+                if let Some(key) = at.get_untracked() {
+                    cx.emit(SortMenuEvent::Change(key, down.get_untracked()));
+                }
             })
             .flex_row()
             .items_center()
@@ -122,23 +127,24 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
     };
     let trigger = nsh_base::button()
         .accessibility_label(move || {
-            let (field, direction) = (named(Pick::Key(at())), named(Pick::Down(down.get())));
-            Some(SharedString::from(props.trigger.with(|t| fill(t, &[("name", &field), ("field", &direction)])))).filter(|words| !words.is_empty())
+            let (field, direction) = (field(), named(Pick::Down(down.get())));
+            Some(SharedString::from(props.trigger.with(|t| fill(t, &[("name", &field), ("field", &direction)])))).filter(|words| says(words))
         })
         .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL_SMALL)))
         .flex_row()
         .items_center()
         .gap(space::S2)
+        .max_w(relative(1.0))
         .h(size::CONTROL_SMALL)
         .px(space::S3);
     let trigger = face(trigger, move || if props.variant.get() == SortMenuVariant::Ghost { ButtonVariant::Ghost } else { ButtonVariant::Outline })
         .style_when(move || open.get(), |s| s.bg(color::accent))
-        .child(typeset(text(props.label).number_of_lines(1), text::BODY).text_color(color::muted_foreground))
-        .child(typeset(text(move || named(Pick::Key(at()))).number_of_lines(1), text::LABEL).flex_shrink(1.0))
+        .child(typeset(text(props.label).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))
+        .child(typeset(text(field).number_of_lines(1), text::LABEL).flex_shrink(1.0))
         .child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ArrowRight).variant(IconVariant::Muted).size(Size::Small)));
-    let fields = move || props.keys.with(|keys| (0..keys.len() as u32).filter(|k| !keys[*k as usize].is_empty()).collect::<Vec<_>>());
-    let directed = move |down: bool| !named(Pick::Down(down)).is_empty();
+    let directed = move |down: bool| says(&named(Pick::Down(down)));
     nsh_base::menu()
+        .style_when(move || at.get().is_none(), |s| s.hidden())
         .on_open_change(move |e: &nsh_base::MenuEvent| {
             if let nsh_base::MenuEvent::OpenChange(next, _) = e {
                 open.set(*next);
@@ -154,7 +160,7 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
             view()
                 .min_w(space::S16 * 3.0)
                 .child(each(fields, |k: &u32| *k, move |k: ReadSignal<u32>, _: ReadSignal<usize>| row(Pick::Key(k.get_untracked()))))
-                .child(when(move || !fields().is_empty() && (directed(false) || directed(true)), || nsh_base::menu_separator().h(stroke::BORDER).my(space::S1).mx(-space::S1).bg(color::border)))
+                .child(when(move || directed(false) || directed(true), || nsh_base::menu_separator().h(stroke::BORDER).my(space::S1).mx(-space::S1).bg(color::border)))
                 .child(when(move || directed(false), move || row(Pick::Down(false))))
                 .child(when(move || directed(true), move || row(Pick::Down(true)))),
         )

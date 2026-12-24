@@ -7,6 +7,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         form::{frame, head},
+        look::{named as shown_if, says},
         text_field::field_height,
     },
     text_field,
@@ -36,7 +37,7 @@ pub struct PaymentCardFormProps {
     /// What screen readers say for the card network found from the number; `{name}` is its name.
     #[prop(default)]
     pub network: Prop<SharedString>,
-    /// The button's label.
+    /// The button's label; empty shows no button.
     pub submit: Prop<SharedString>,
     /// The look.
     #[prop(default)]
@@ -121,10 +122,15 @@ fn expiry_ok(mmyy: &str) -> bool {
 /// A number or a date is checked once it is all there; pressing the button checks everything and marks what is missing.
 #[component]
 pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEvent>) -> impl IntoElement {
-    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| !l.is_empty()));
+    let named = move |i: usize| props.labels.with(|l| l.get(i).is_some_and(|l| says(l)));
     let label = move |i: usize| Prop::bind(move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default()));
     let error = move |i: usize, wrong: bool| if wrong { props.errors.with(|e| e.get(i).cloned().unwrap_or_default()) } else { SharedString::default() };
     let (number, expiry, cvc, holder) = (signal(String::new()), signal(String::new()), signal(String::new()), signal(String::new()));
+    // A field that goes takes what was typed with it.
+    effect(move || if !named(NUMBER) { number.set(String::new()) });
+    effect(move || if !named(EXPIRY) { expiry.set(String::new()) });
+    effect(move || if !named(CVC) { cvc.set(String::new()) });
+    effect(move || if !named(HOLDER) { holder.set(String::new()) });
     let tried = signal(false);
     let found = computed(move || number.with(|n| network(n)));
     // What the boxes show: another network may cut the end off what was typed.
@@ -198,7 +204,7 @@ pub fn PaymentCardForm(props: PaymentCardFormProps, cx: Scope<PaymentCardFormEve
                 .on_change(move |t: &String| holder.set(t.clone()))
                 .on_submit(move |_: &String| pay())
         }))
-        .child(button().label(props.submit).on_press(pay))
+        .child(shown_if(move || props.submit.get(), move || button().label(props.submit).on_press(pay)))
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ use crate::{
     motion::animate,
     styled::{
         icon::{IconGlyph, icon},
-        look,
+        look::{self, says},
         text::typeset,
     },
     tokens::{color, motion, space, stroke, text},
@@ -136,7 +136,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
         .on_responder_release(move |_: &ResponderEvent| finish())
         .on_responder_terminate(move |_: &ResponderEvent| finish());
     let line = view().absolute().left(space::S6).right(space::S6).bottom(space::S10).h(stroke::BORDER).bg(color::input);
-    let caption = typeset(text(props.baseline), text::CAPTION).absolute().left(space::S6).bottom(space::S4).text_color(color::muted_foreground);
+    let caption = look::named(move || props.baseline.get(), move || typeset(text(props.baseline).number_of_lines(1), text::CAPTION).absolute().left(space::S6).right(space::S6).bottom(space::S4).text_color(color::muted_foreground));
     let prompt = view()
         .absolute()
         .inset(space::S0)
@@ -145,16 +145,16 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
         .justify_center()
         .bind_opacity(&shown.interpolate(&[0.0, 1.0], &[1.0, 0.0]))
         .accessibility_elements_hidden(move || signed.get())
-        .child(typeset(text(props.prompt), text::BODY).text_color(color::muted_foreground));
+        .child(look::named(move || props.prompt.get(), move || typeset(text(props.prompt), text::BODY).max_w(relative(1.0)).text_center().text_color(color::muted_foreground)));
     let status = view()
         .flex_1()
-        .min_w(space::S0)
+        .min_w(space::S16 * 1.5)
         .flex_row()
         .items_center()
         .gap(space::S2)
         .accessibility_live_region(|| LiveRegion::Polite)
         .bind_opacity(&shown)
-        .child(when(move || signed.get() && !props.signed.with(|s| s.is_empty()), move || {
+        .child(when(move || signed.get() && props.signed.with(|s| says(s)), move || {
             view()
                 .flex_row()
                 .items_center()
@@ -163,7 +163,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
                 .child(typeset(text(props.signed).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))
         }));
     let quiet = move |label: Prop<SharedString>| button().label(label).variant(ButtonVariant::Ghost).size(Size::Small).disabled(Prop::bind(move || strokes.with(Vec::is_empty)));
-    let undo = when(move || !props.undo.with(|u| u.is_empty()), move || {
+    let undo = when(move || props.undo.with(|u| says(u)), move || {
         quiet(props.undo).on_press(move || {
             strokes.update(|s| {
                 s.pop();
@@ -171,7 +171,7 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
             report();
         })
     });
-    let clear = when(move || !props.clear.with(|c| c.is_empty()), move || {
+    let clear = when(move || props.clear.with(|c| says(c)), move || {
         quiet(props.clear).on_press(move || {
             strokes.set(Vec::new());
             report();
@@ -185,8 +185,10 @@ pub fn SignaturePad(props: SignaturePadProps, cx: Scope<SignaturePadEvent>) -> i
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
-                .gap(space::S1)
+                .gap_x(space::S1)
+                .gap_y(if is_desktop() { space::S2 } else { space::S3 })
                 .pl(space::S6)
                 .pr(space::S3)
                 .py(space::S2)

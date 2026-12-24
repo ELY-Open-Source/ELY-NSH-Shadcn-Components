@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::{faded, raised},
+        look::{faded, raised, says},
         text_field::{caption, field_height, hint_line, shake},
     },
     tokens::{opacity, radius, shadow, size, space, stroke, text},
@@ -150,5 +150,5 @@ pub fn OtpInput(props: OtpInputProps, cx: Scope<OtpInputEvent>) -> impl IntoElem
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
         .child(view().relative().self_start().max_w(relative(1.0)).bind_transform(TransformKind::TranslateX, &offset).child(slots).child(dash))
-        .child(dynamic(move || (!props.hint.with(|h| h.is_empty())).then(|| hint_line(text(props.hint), invalid))))
+        .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), invalid))))
 }

@@ -3,7 +3,7 @@
 use ely_nsh_shadcn::{PaymentCardFormEvent, payment_card_form};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blanks, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -62,4 +62,15 @@ fn a_shorter_number_is_whole_for_its_network() {
     app.press("pay now").unwrap();
     assert!(app.settle());
     assert!(app.shows("sent:378282246310005/1299/1234/ANN"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(payment_card_form().title("pay").labels(vec!["number".into()]))
+}
+
+#[test]
+fn without_a_label_there_is_no_submit_button() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (0, 0), "{:?}", app.screen().texts());
 }

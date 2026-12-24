@@ -8,7 +8,7 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
-        look::{dimmed, raised, ringed, wrong},
+        look::{dimmed, raised, ringed, says, wrong},
         radio_group::{hint, ring},
         text_field::{hint_line, shake},
     },
@@ -95,7 +95,7 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
                 .disabled(disabled)
                 .invalid(move || invalid.get())
                 .accessibility_label(move || Some(props.label.get()))
-                .accessibility_hint(move || props.hint.with(|h| (!h.is_empty()).then(|| h.clone())))
+                .accessibility_hint(move || props.hint.with(|h| says(h).then(|| h.clone())))
                 .on_change(move |next: &bool| {
                     on.set(*next);
                     cx.emit(CheckboxEvent::Change(*next));
@@ -118,7 +118,7 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
                         .flex_shrink(1.0)
                         .gap(space::S0_5)
                         .child(option_label(text(props.label), size, disabled))
-                        .child(dynamic(move || props.hint.with(|h| (!h.is_empty()).then(|| hint(text(h.clone())))))),
+                        .child(dynamic(move || props.hint.with(|h| says(h).then(|| hint(text(h.clone())))))),
                 ),
         )
         .child(dynamic(move || invalid.get().then(|| hint_line(text(props.error), Prop::from(true)))))

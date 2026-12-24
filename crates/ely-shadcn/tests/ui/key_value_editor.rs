@@ -6,7 +6,7 @@ use ely_nsh_shadcn::{
 };
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{blanks, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -89,4 +89,15 @@ fn a_new_row_takes_a_key_without_a_join_and_a_value() {
     app.press("text:clear").unwrap();
     assert!(app.settle());
     assert!(app.shows("said:") && !app.screen().matches("label:drop A").unwrap(), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Bare() -> impl IntoElement {
+    view().child(key_value_editor().title("env").key_label("key").value_label("value").pairs(vec!["A=1".into(), "A=2".into()]))
+}
+
+#[test]
+fn a_repeated_key_without_a_note_leaves_no_line() {
+    let (app, _) = start::<Bare>();
+    assert_eq!((app.screen().count("role:button").unwrap(), blanks(&app)), (0, 0), "{:?}", app.screen().texts());
 }

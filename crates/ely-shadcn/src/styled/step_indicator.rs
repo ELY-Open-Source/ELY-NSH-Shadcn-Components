@@ -5,7 +5,7 @@ use nsh_core::{AccessibilityCurrent, AccessibilityState, TransformKind, prelude:
 use crate::{
     Size,
     motion::{animate, spring, state_transition},
-    styled::{checkbox_group::mark, icon::IconGlyph, text::typeset},
+    styled::{checkbox_group::mark, icon::IconGlyph, look::says, text::typeset},
     tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
@@ -117,7 +117,7 @@ pub fn StepIndicator(props: StepIndicatorProps) -> impl IntoElement {
             .child(line)
             .child(ring)
             .child(dynamic(move || {
-                (!numbered()).then(|| typeset(text(name).number_of_lines(1), words()).text_color(move || if done() || here() { color::foreground() } else { color::muted_foreground() }))
+                (!numbered() && says(&name.get())).then(|| typeset(text(name).number_of_lines(1), words()).text_color(move || if done() || here() { color::foreground() } else { color::muted_foreground() }))
             }))
     };
     view()
