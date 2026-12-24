@@ -1,10 +1,17 @@
 import Lenis from "lenis";
 
-/** Whether the visitor asked for less motion. */
-export const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const less = matchMedia("(prefers-reduced-motion: reduce)");
+const smooth = () => (less.matches ? null : new Lenis({ autoRaf: false, lerp: 0.11, anchors: { offset: 0 } }));
 
-/** Smooth scrolling; the browser's own when less motion is asked for. */
-export const lenis = calm ? null : new Lenis({ autoRaf: false, lerp: 0.11, anchors: { offset: 0 } });
+/** Whether the visitor asks for less motion. */
+export let calm = less.matches;
+/** Smooth scrolling; the browser's own while less motion is asked for. */
+export let lenis = smooth();
+
+less.addEventListener("change", () => {
+  lenis?.destroy();
+  [calm, lenis] = [less.matches, smooth()];
+});
 
 type Tick = (now: number, delta: number) => void;
 const ticks = new Set<Tick>();
@@ -44,7 +51,7 @@ export class Spring {
   step(delta: number) {
     if (calm) {
       const moved = this.value !== this.target;
-      this.value = this.target;
+      [this.value, this.speed] = [this.target, 0];
       return moved;
     }
     for (let left = delta / 1000; left > 0; left -= 1 / 240) {

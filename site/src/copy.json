@@ -12,8 +12,6 @@
  "hero_primary": "Browse components",
  "hero_secondary": "View on GitHub",
  "hero_physics": "Light traced live in Rust and WebAssembly using Snell's law, Fresnel equations, and measured glass dispersion.",
- "hero_lens": "Move the pointer to bend the beam.",
- "hero_lens_touch": "Drag across the page to bend the beam.",
  "spectrum_title": "One nanometer per component.",
  "spectrum_body": "Visible light spans 360 nanometers, from 380 to 740 nm. Each nanometer carries a live WebAssembly component you can inspect and interact with.",
  "spectrum_hint": "Drag, scroll, or use the arrow keys to scrub.",

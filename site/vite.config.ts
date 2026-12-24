@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 
 const HERE = import.meta.dirname;
 const GALLERY = join(HERE, "../.nsh/out/ELY NSH Shadcn");
-const TYPES: Record<string, string> = { ".html": "text/html", ".css": "text/css", ".webmanifest": "application/manifest+json", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".mp4": "video/mp4", ".wav": "audio/wav" };
+const TYPES: Record<string, string> = { ".html": "text/html", ".css": "text/css", ".webmanifest": "application/manifest+json", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".webp": "image/webp" };
 
 type Theme = { cssVars: Record<"light" | "dark", Record<string, unknown>> };
 
@@ -28,7 +28,13 @@ function page(): Plugin {
         if (!(key in copy)) throw new Error(`no copy for ${key}`);
         return copy[key].replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
       });
-      return { html: filled, tags: [{ tag: "style", children: `:root{${variables(cssVars.light)}}:root[data-scheme=dark]{${variables(cssVars.dark)}}`, injectTo: "head-prepend" }] };
+      return {
+        html: filled,
+        tags: [
+          { tag: "style", children: `:root{${variables(cssVars.light)}}:root[data-scheme=dark]{${variables(cssVars.dark)}}`, injectTo: "head-prepend" },
+          { tag: "script", children: readFileSync(join(HERE, "src/side.js"), "utf8"), injectTo: "head-prepend" },
+        ],
+      };
     },
   };
 }
@@ -53,7 +59,10 @@ function gallery(): Plugin {
     name: "gallery",
     configureServer(server) {
       server.middlewares.use("/gallery", (request, response, next) => {
-        const path = new URL(request.url ?? "/", "http://localhost").pathname;
+        const asked = new URL(request.originalUrl ?? "/", "http://localhost");
+        // Its files are named from the folder, so the folder's slash has to be there.
+        if (asked.pathname === "/gallery") return void response.writeHead(307, { Location: `/gallery/${asked.search}` }).end();
+        const path = asked.pathname.slice("/gallery".length);
         const file = join(GALLERY, path === "/" ? "index.html" : path);
         if (!existsSync(file) || !statSync(file).isFile()) return next();
         response.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");

@@ -80,6 +80,131 @@ test("with less motion the page stands still and is whole", async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test("the page changes sides and keeps the side chosen", async ({ page }) => {
+  const errors = await open(page);
+  const worn = () => page.evaluate(() => [document.documentElement.dataset.scheme, getComputedStyle(document.documentElement).backgroundColor]);
+  const [side, ground] = await worn();
+  expect(side).toBe("dark");
+  await page.locator("#scheme").click();
+  await expect.poll(async () => (await worn())[0]).toBe("light");
+  const chosen = await worn();
+  expect(chosen[1]).not.toBe(ground);
+  await page.reload();
+  expect(await worn()).toEqual(chosen);
+  expect(errors).toEqual([]);
+});
+
+test("the side changes at once, though the script is still on its way", async ({ page }) => {
+  let arrive = () => {};
+  const late = new Promise<void>((done) => (arrive = done));
+  await page.route(/\/main-.*\.js/, async (route) => (await late, route.continue()));
+  const errors: string[] = [];
+  page.on("pageerror", ({ message }) => errors.push(message));
+  // WebKit counts the page as loaded only with the script.
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.locator("#scheme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-scheme", "light");
+  arrive();
+  await expect(page.locator("#space[data-engine]")).toBeAttached();
+  await expect(page.locator("html")).toHaveAttribute("data-scheme", "light");
+  expect(errors).toEqual([]);
+});
+
+for (const path of ["/", "/404.html"]) {
+  test(`where nothing can be stored, ${path} still wears the side asked for`, async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("denied", "SecurityError"); } }));
+    const errors: string[] = [];
+    page.on("pageerror", ({ message }) => errors.push(message));
+    await page.goto(path);
+    await expect(page.locator("html")).toHaveAttribute("data-scheme", "dark");
+    if (path === "/") {
+      await page.locator("#scheme").click();
+      await expect(page.locator("html")).toHaveAttribute("data-scheme", "light");
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const path of ["/", "/404.html"]) {
+  for (const kept of ["blue", ""]) {
+    test(`a side that is none, "${kept}", is not worn on ${path}`, async ({ page }) => {
+      await page.addInitScript((kept) => sessionStorage.length || (localStorage.setItem("scheme", kept), sessionStorage.setItem("set", "1")), kept);
+      const errors: string[] = [];
+      page.on("pageerror", ({ message }) => errors.push(message));
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("data-scheme", "dark");
+      if (path === "/") {
+        await page.locator("#scheme").click();
+        await expect(page.locator("html")).toHaveAttribute("data-scheme", "light");
+        expect(await page.evaluate(() => localStorage.getItem("scheme"))).toBe("light");
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+for (const width of [320, 341, 390, 1440]) {
+  test(`everything in the bar has room for a finger at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page);
+    const boxes = await page.locator(".bar a:visible, .bar button").evaluateAll((all) => all.map((each) => each.getBoundingClientRect()).map(({ left, right }) => [left, right]));
+    for (const [i, [left, right]] of boxes.entries()) {
+      expect(left + 0.01, `${boxes}`).toBeGreaterThanOrEqual(i ? boxes[i - 1][1] : 0);
+      expect(right, `${boxes}`).toBeLessThanOrEqual(width);
+      expect(right - left + 0.01, `${boxes}`).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`the link to the themes lands where the wheel stands whole, motion: ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto("/");
+    await expect(page.locator("#space[data-engine]")).toBeAttached();
+    await page.locator('.bar a[href="#themes"]').click();
+    const top = () => page.evaluate(() => document.querySelector("#themes")!.getBoundingClientRect().top / innerHeight);
+    await expect.poll(async () => Math.abs((await top()) + 0.1)).toBeLessThan(0.01);
+    await page.waitForTimeout(500);
+    expect(await top()).toBeCloseTo(-0.1, 2);
+  });
+}
+
+test("less motion asked for while the page is open is heeded", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("html.lenis")).toBeAttached();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("html.lenis")).not.toBeAttached();
+  await page.locator('.bar a[href="#themes"]').click();
+  await page.waitForTimeout(3000);
+  await expect(page.locator(".wheel")).toHaveAttribute("aria-valuenow", "1");
+});
+
+test("the ring stays where it stopped when motion is allowed again", async ({ page }) => {
+  await openUnlit(page);
+  const go = (index: number) => page.evaluate((past) => scrollTo({ top: document.querySelector("#spectrum")!.getBoundingClientRect().top + scrollY + past, behavior: "instant" }), index * STEP);
+  const nm = page.locator("#spectrum [data-reading=nm]");
+  await go(100);
+  await expect(page.locator("#spectrum [role=slider]")).toHaveAttribute("aria-valuenow", "101");
+  await go(180);
+  await page.waitForFunction(() => document.querySelector("#spectrum [data-reading=nm]")!.textContent !== "480");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(nm).toHaveText("560");
+  const seen = page.evaluate(
+    () =>
+      new Promise<string[]>((done) => {
+        const seen = new Set<string>();
+        const start = performance.now();
+        requestAnimationFrame(function look() {
+          seen.add(document.querySelector("#spectrum [data-reading=nm]")!.textContent!);
+          if (performance.now() - start < 2000) requestAnimationFrame(look);
+          else done([...seen]);
+        });
+      }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await seen).toEqual(["560"]);
+});
+
 test("the wheel moves the page smoothly", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "wheel events differ between engines");
   await openUnlit(page);

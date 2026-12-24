@@ -24,7 +24,6 @@ export function onTheme(watch: (theme: string, scheme: Scheme) => void) {
 
 function wear() {
   const roles = themes.get(theme)!.cssVars[scheme];
-  root.dataset.scheme = scheme;
   for (const [name, value] of Object.entries(roles)) if (typeof value === "string") root.style.setProperty(`--${name}`, value);
   for (const watch of watchers) watch(theme, scheme);
 }
@@ -37,12 +36,11 @@ export function setTheme(id: string) {
   wear();
 }
 
-/** Shows the other side from now on. */
-export function toggleScheme() {
-  scheme = scheme === "dark" ? "light" : "dark";
-  localStorage.setItem("scheme", scheme);
+// The page's head turns the side; everything drawn follows.
+new MutationObserver(() => {
+  scheme = root.dataset.scheme as Scheme;
   wear();
-}
+}).observe(root, { attributeFilter: ["data-scheme"] });
 
 /** A color of the theme worn, as linear red, green and blue. */
 export function linear(name: string): [number, number, number] {

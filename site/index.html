@@ -17,11 +17,6 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <script>
-      // The side to show, before anything is drawn.
-      const kept = localStorage.getItem("scheme");
-      document.documentElement.dataset.scheme = kept ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    </script>
     <link rel="stylesheet" href="/src/styles/base.css" />
     <link rel="stylesheet" href="/src/styles/hero.css" />
     <link rel="stylesheet" href="/src/styles/spectrum.css" />

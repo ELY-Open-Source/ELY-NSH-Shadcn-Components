@@ -3,7 +3,8 @@
 .bench > * { grid-area: 1 / 1; min-width: 0; }
 .bench > .still { align-self: start; }
 #anatomy { height: 460svh; }
-#themes { height: 220svh; }
+/* A link to it lands where the wheel stands whole. */
+#themes { height: 220svh; scroll-margin-top: -10vh; }
 #anatomy .still > .wrap { height: 100%; display: grid; grid-template: "words slot" auto "layers slot" 1fr / minmax(280px, 430px) minmax(0, 1fr); gap: 24px 48px; padding-block: calc(var(--bar) + clamp(16px, 6vh, 64px)) clamp(24px, 7vh, 72px); }
 #themes .still > .wrap { height: 100%; display: grid; grid-template: "words wheel" auto "reading wheel" 1fr / minmax(280px, 430px) minmax(0, 1fr); gap: 24px 48px; padding-block: calc(var(--bar) + clamp(16px, 6vh, 64px)) clamp(24px, 7vh, 72px); }
 .bench .words { grid-area: words; display: grid; gap: 16px; align-content: start; }

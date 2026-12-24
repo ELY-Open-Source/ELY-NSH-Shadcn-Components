@@ -25,7 +25,6 @@ body { overflow-x: clip; }
 
 #light { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
 /* Scenes lie over the light and under the words; only the live surfaces in them take the pointer. */
-/* Under the words of the page, over its light. */
 #space, #over { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 #over { overflow: clip; }
 #space > iframe, #over > iframe { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
@@ -63,19 +62,21 @@ a { color: inherit; text-decoration: none; }
 
 .bar { position: fixed; inset: 0 0 auto; z-index: 20; height: var(--bar); display: flex; align-items: center; gap: 28px; padding-inline: max(var(--edge), (100vw - 1280px) / 2 + var(--edge)); font-size: 14px; border-bottom: 1px solid transparent; transition: background-color 0.3s, border-color 0.3s; }
 .bar.over { background: color-mix(in oklab, var(--background) 72%, transparent); border-color: var(--border); backdrop-filter: blur(14px) saturate(1.4); }
-.bar .home { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; letter-spacing: -0.01em; }
-.bar svg { fill: currentColor; }
+.bar .home { display: flex; align-items: center; gap: 10px; min-width: 44px; min-height: 44px; font-weight: 600; letter-spacing: -0.01em; }
+.bar svg { flex: none; fill: currentColor; }
 .bar nav { display: flex; gap: 4px; margin-left: auto; }
 .bar nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--muted-foreground); transition: color 0.15s; }
 .bar nav a:hover { color: var(--foreground); }
-.bar button { display: grid; place-items: center; width: 44px; height: 44px; margin-inline: -16px -12px; border: 0; background: none; color: inherit; cursor: pointer; }
+.bar button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-inline: -16px -12px; border: 0; background: none; color: inherit; cursor: pointer; }
 .bar button circle { fill: none; stroke: currentColor; stroke-width: 1.8; }
 
 @media (max-width: 640px) {
   .bar { gap: 12px; }
   .bar nav a:nth-child(2) { display: none; }
   .bar nav a { padding: 0 8px; }
+  .bar button { margin-left: -12px; }
 }
+@media (max-width: 340px) { .bar .home span { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }

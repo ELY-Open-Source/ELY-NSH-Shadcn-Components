@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, Scene, Vector3 } from "three";
-import { calm, clamp, lenis, mix, onFrame, Spring } from "../clock.ts";
+import { calm, clamp, mix, onFrame, Spring } from "../clock.ts";
 import copy from "../copy.json";
 import { grip } from "../grip.ts";
 import { rgb } from "../space/glass.ts";
@@ -238,11 +238,3 @@ if (renderer) {
     });
   });
 }
-
-// The bar's link lands where the wheel stands whole.
-document.querySelector('a[href="#themes"]')!.addEventListener("click", (event) => {
-  event.preventDefault();
-  const top = themes.getBoundingClientRect().top + scrollY + innerHeight * 0.1;
-  if (lenis) lenis.scrollTo(top, { duration: 1.6 });
-  else scrollTo(0, top);
-});
