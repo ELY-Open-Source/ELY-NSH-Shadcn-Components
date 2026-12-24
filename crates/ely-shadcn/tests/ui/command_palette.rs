@@ -79,3 +79,17 @@ fn commands_without_headings_show_and_nothing_found_is_said() {
     assert!(app.settle());
     assert!(app.shows("nothing") && !app.shows("one"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Unnamed() -> impl IntoElement {
+    view().child(command_palette().label("hidden")).child(command_palette().label("palette").commands(vec![vec!["one".into()]]).variant(CommandPaletteVariant::Inline))
+}
+
+#[test]
+fn a_button_without_a_name_is_not_there_and_a_field_without_a_hint_has_the_name_of_the_palette() {
+    let (mut app, _) = start::<Unnamed>();
+    assert_eq!(app.screen().count("role:button"), Ok(0));
+    app.type_text("label:palette", "zz").unwrap();
+    assert!(app.settle());
+    assert!(!app.shows("one"), "{:?}", app.screen().texts());
+}

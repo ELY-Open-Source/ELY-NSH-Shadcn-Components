@@ -38,3 +38,26 @@ fn filters_keep_their_kind() {
     assert!(app.settle());
     assert!(app.shows("said:earlier"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Gaps() -> impl IntoElement {
+    let said = signal(-1_i64);
+    view().child(text(move || format!("said:{}", said.get()))).child(
+        activity_log()
+            .label("log")
+            .actors(vec!["ada".into(), "sys".into()])
+            .actions(vec!["trimmed".into(), "locked".into()])
+            .kinds(vec!["".into(), "system".into()])
+            .labels(vec!["all".into(), "edits".into(), "".into(), "system".into(), "".into(), "nothing".into()])
+            .on_filter(move |f: &u32| said.set(*f as i64)),
+    )
+}
+
+#[test]
+fn a_filter_left_out_does_not_move_the_others_and_an_entry_needs_no_kind() {
+    let (mut app, _) = start::<Gaps>();
+    assert!(app.screen().matches("label:ada trimmed").unwrap(), "{:?}", app.screen().texts());
+    app.press("role:radio[system]").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:3") && app.shows("locked") && !app.shows("trimmed"), "{:?}", app.screen().texts());
+}

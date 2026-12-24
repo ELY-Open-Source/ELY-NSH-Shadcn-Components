@@ -44,3 +44,15 @@ fn no_match_says_so() {
     assert!(app.settle());
     assert!(app.shows("nothing"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    conversation_list().label("inbox").names(vec!["rack".into()])
+}
+
+#[test]
+fn a_search_field_without_a_name_is_not_there() {
+    let (app, _) = start::<Bare>();
+    assert!(app.shows("rack"));
+    assert!(!app.screen().layout_nodes().iter().any(|n| n.kind == nsh_core::ViewKind::Input));
+}

@@ -7,7 +7,7 @@ use crate::{
     motion::animate,
     styled::{
         button::{ButtonVariant, face},
-        look::scrim_style,
+        look::{choices, says, scrim_style},
         menu::hugged,
         nav_item::nav_item,
         text::typeset,
@@ -30,7 +30,7 @@ pub enum HamburgerMenuVariant {
 pub struct HamburgerMenuProps {
     /// What screen readers call the button while the menu is closed, and the menu.
     pub open: Prop<SharedString>,
-    /// What screen readers call the button while the menu is open.
+    /// What screen readers call the button while the menu is open; empty keeps `open`.
     #[prop(default)]
     pub close: Prop<SharedString>,
     /// The destinations.
@@ -81,7 +81,7 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
                 .bind_transform(TransformKind::Rotate, &crossed.interpolate(&[0.0, 1.0], &[0.0, -CROSS * side]))
         };
         let button = nsh_base::button()
-            .accessibility_label(move || Some(if shown.get() { props.close.get() } else { props.open.get() }))
+            .accessibility_label(move || Some(if shown.get() && props.close.with(|c| says(c)) { props.close.get() } else { props.open.get() }))
             .on_press(move || shown.update(|s| *s = !*s))
             .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
             .size(size::CONTROL)
@@ -89,17 +89,25 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
             .justify_center();
         face(button, || ButtonVariant::Ghost).child(outer(-1.0)).child(bar().bind_opacity(&crossed.interpolate(&[0.0, 1.0], &[1.0, 0.0]))).child(outer(1.0))
     };
-    let item = move |name: ReadSignal<SharedString>, index: ReadSignal<usize>| {
-        nav_item().label(name).current(move || current.get() as usize == index.get()).on_press(move || {
-            let at = index.get_untracked() as u32;
+    let places = choices(props.items);
+    let any = move || !places.with(Vec::is_empty);
+    let item = move |place: ReadSignal<(usize, SharedString)>, _: ReadSignal<usize>| {
+        nav_item().label(move || place.with(|p| p.1.clone())).current(move || current.get() as usize == place.with(|p| p.0)).on_press(move || {
+            let at = place.with_untracked(|p| p.0) as u32;
             current.set(at);
             shown.set(false);
             cx.emit(HamburgerMenuEvent::Navigate(at));
         })
     };
-    let list = move || view().role(AccessibilityRole::Navigation).label(props.open).gap(space::S1).child(each(props.items, SharedString::clone, item));
-    let foot = move || dynamic(move || (!props.footer.with(|f| f.is_empty())).then(|| typeset(text(props.footer), text::BODY).px(space::S2).py(space::S2).text_color(color::muted_foreground)));
-    dynamic(move || {
+    let list = move || view().role(AccessibilityRole::Navigation).label(props.open).gap(space::S1).child(each(move || places.get(), |p: &(usize, SharedString)| p.0, item));
+    let foot = move || dynamic(move || props.footer.with(|f| says(f)).then(|| typeset(text(props.footer), text::BODY).px(space::S2).py(space::S2).text_color(color::muted_foreground)));
+    // Without a destination there is nothing to open.
+    effect(move || {
+        if !any() {
+            shown.set(false);
+        }
+    });
+    when(any, move || dynamic(move || {
         if props.variant.get() == HamburgerMenuVariant::Panel {
             let panel = move || {
                 let unfold = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
@@ -143,5 +151,5 @@ pub fn HamburgerMenu(props: HamburgerMenuProps, cx: Scope<HamburgerMenuEvent>) -
             .child(scroll().flex_1().child(list()))
             .child(foot());
         hugged(button()).child(drawer).into_element()
-    })
+    }))
 }

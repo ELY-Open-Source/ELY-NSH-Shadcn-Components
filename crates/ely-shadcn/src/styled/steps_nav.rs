@@ -8,10 +8,10 @@ use crate::{
     motion::{animate, spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
-        look::ringed,
+        look::{ringed, says, told},
         text::{measure, typeset},
     },
-    tokens::{TypeStyle, color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, space, stroke, text},
 };
 
 /// The look of a [`StepsNav`]; `column` is the zero value.
@@ -68,20 +68,23 @@ const GAP: Points = space::S1;
 pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElement {
     let row = move || props.variant.get() == StepsNavVariant::Row;
     let current = linked_signal(move || props.current.get() as usize);
-    let total = move || props.steps.with(Vec::len);
+    let steps = told(props.steps);
+    let total = move || steps.with(Vec::len);
+    // Where step `i` stands among those with a name, from 1.
+    let place = move |i: usize| steps.with(|s| s.partition_point(|x| *x < i)) + 1;
     let name = move |i: usize| props.steps.with(|t| t.get(i).cloned().unwrap_or_default());
     let about = move |i: usize| props.descriptions.with(|t| t.get(i).cloned().unwrap_or_default());
     let said = move |i: usize| {
-        let place = props.step.with(|s| if s.is_empty() { name(i).to_string() } else { s.replace("{n}", &(i + 1).to_string()).replace("{total}", &total().to_string()).replace("{step}", &name(i)) });
-        SharedString::from(if i < current.get() && !props.done.with(|d| d.is_empty()) { props.done.with(|d| d.replace("{step}", &place)) } else { place })
+        let line = props.step.with(|s| if !says(s) { name(i).to_string() } else { s.replace("{n}", &place(i).to_string()).replace("{total}", &total().to_string()).replace("{step}", &name(i)) });
+        SharedString::from(if i < current.get() && props.done.with(|d| says(d)) { props.done.with(|d| d.replace("{step}", &line)) } else { line })
     };
     let level = |on: bool| if on { 1.0 } else { 0.0 };
     // The least width of a step in a row: its longest name on one line.
-    let column = computed(move || props.steps.with(|t| t.iter().map(|s| measure(s, text::LABEL)).fold(touch_min().0, f32::max)).ceil() + space::S4.0);
+    let column = computed(move || props.steps.with(|t| t.iter().filter(|s| says(s)).map(|s| measure(s, text::LABEL)).fold(touch_min().0, f32::max)).ceil() + space::S4.0);
     let step = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
         let i = index.get_untracked();
         let (done, here) = (move || i < current.get(), move || i == current.get());
-        let last = move || i + 1 == total();
+        let last = move || place(i) == total();
         let (check, filled) = (animated_value(level(untracked(done))), animated_value(level(untracked(done))));
         effect(move || spring(&check, level(done()), motion::SNAP));
         effect(move || animate(&filled, level(done()), motion::SLOW, motion::OUT));
@@ -97,7 +100,7 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
                 .bg(move || if done() { color::primary() } else { AdaptiveColor::TRANSPARENT })
                 .group_focus_visible(ringed)
                 .child(
-                    typeset(text((i + 1).to_string()), text::CAPTION)
+                    typeset(text(move || SharedString::from(place(i).to_string())), text::CAPTION)
                         .tabular_nums()
                         .opacity(move || if done() { 0.0_f32 } else { 1.0 })
                         .style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight)))
@@ -128,7 +131,7 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
                 view().gap(space::S2).child(view().flex_row().items_center().gap(GAP).pr(GAP).child(ring()).child((!last()).then(line))).child(title())
             } else {
                 let words = view().flex_1().pt((RING - text::BODY.line_height) / 2.0).pb(if last() { space::S0 } else { space::S5 }).child(title()).child(dynamic(move || {
-                    (!about(i).is_empty()).then(|| typeset(text(move || about(i)), text::BODY).text_color(color::muted_foreground))
+                    says(&about(i)).then(|| typeset(text(move || about(i)), text::BODY).text_color(color::muted_foreground))
                 }));
                 view().flex_row().gap(space::S3).child(view().items_center().gap(GAP).pb(GAP).child(ring()).child((!last()).then(line))).child(words)
             }
@@ -149,10 +152,10 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
     let note = move || {
         dynamic(move || {
             let at = current.get();
-            (row() && !about(at).is_empty()).then(|| typeset(text(move || about(at)), TypeStyle { ..text::BODY }).text_color(color::muted_foreground))
+            (row() && says(&name(at)) && says(&about(at))).then(|| typeset(text(move || about(at)), text::BODY).text_color(color::muted_foreground))
         })
     };
-    let steps = move || each(move || (0..total()).collect::<Vec<_>>(), |i: &usize| *i, step);
+    let all = move || each(move || steps.get(), |i: &usize| *i, step);
     view()
         .role(AccessibilityRole::List)
         .label(props.label)
@@ -160,9 +163,9 @@ pub fn StepsNav(props: StepsNavProps, cx: Scope<StepsNavEvent>) -> impl IntoElem
         .gap(space::S4)
         .child(dynamic(move || {
             if row() {
-                scroll().horizontal().scrollbar(ScrollbarSetting::Hidden).child(view().flex_row().min_w(relative(1.0)).child(steps())).into_element()
+                scroll().horizontal().scrollbar(ScrollbarSetting::Hidden).child(view().flex_row().min_w(relative(1.0)).child(all())).into_element()
             } else {
-                view().child(steps()).into_element()
+                view().child(all()).into_element()
             }
         }))
         .child(note())

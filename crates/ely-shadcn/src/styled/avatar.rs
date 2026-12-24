@@ -7,6 +7,7 @@ use crate::{
     motion::duration,
     styled::{
         icon::{IconGlyph, icon},
+        look::says,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, space, text},
@@ -91,7 +92,7 @@ pub fn Avatar(props: AvatarProps) -> impl IntoElement {
             }
         }))
         .child(when(
-            move || !failed.get() && props.src.with(|s| !s.is_empty()),
+            move || !failed.get() && props.src.with(|s| says(s)),
             move || {
                 nsh_core::element::image(move || nsh_core::element::ImageSrc::from(props.src.get()))
                     .absolute()

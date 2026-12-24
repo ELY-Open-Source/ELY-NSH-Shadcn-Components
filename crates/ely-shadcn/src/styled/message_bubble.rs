@@ -5,7 +5,10 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     IconGlyph, Size, icon,
     motion::animate,
-    styled::text::{resized, typeset},
+    styled::{
+        look::says,
+        text::{resized, typeset},
+    },
     tokens::{TypeStyle, color, motion, radius, space, stroke, text},
 };
 
@@ -57,6 +60,11 @@ pub(crate) fn aside<E: Styled>(element: E) -> E {
     typeset(element, TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).text_color(color::muted_foreground)
 }
 
+/// The `parts` that say something, `between` them.
+pub(crate) fn joined(parts: &[SharedString], between: &str) -> SharedString {
+    parts.iter().filter(|p| says(p)).map(|p| p.as_ref()).collect::<Vec<&str>>().join(between).into()
+}
+
 /// `words` between two rules.
 pub(crate) fn marker(words: Prop<SharedString>) -> View {
     let rule = || view().flex_1().min_w(space::S4).h(stroke::BORDER).bg(color::border);
@@ -74,10 +82,7 @@ pub fn MessageBubble(props: MessageBubbleProps) -> impl IntoElement {
         Size::Default => text::BODY,
         Size::Large => TypeStyle { weight: text::BODY.weight, ..text::TITLE },
     };
-    let said = move || {
-        let head = [props.author.get(), props.time.get()].into_iter().filter(|p| !p.is_empty()).map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-        [head, props.text.get().to_string(), word().to_string()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(": ")
-    };
+    let said = move || joined(&[joined(&[props.author.get(), props.time.get()], ", "), props.text.get(), word()], ": ");
     let grow = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
     animate(&grow, 1.0, motion::BASE, motion::OUT);
     let delivery = move || {
@@ -89,6 +94,7 @@ pub fn MessageBubble(props: MessageBubbleProps) -> impl IntoElement {
             _ => Some(view().child(check(IconGlyph::Success))),
         }
     };
+    let timed = move || props.time.with(|t| says(t));
     let bubble = move || {
         let body = view()
             .flex_shrink(1.0)
@@ -98,7 +104,7 @@ pub fn MessageBubble(props: MessageBubbleProps) -> impl IntoElement {
             .rounded(radius::XL)
             .bg(move || if outgoing() { color::primary() } else { color::secondary() })
             .child(resized(text(props.text), style).text_color(move || if outgoing() { color::primary_foreground() } else { color::secondary_foreground() }));
-        let about = view().flex_shrink_0().flex_row().items_center().gap(space::S1).pb(space::S0_5).text_color(color::muted_foreground).child(aside(text(props.time).number_of_lines(1)).tabular_nums()).child(dynamic(delivery));
+        let about = move || view().flex_shrink_0().max_w(relative(0.5)).flex_row().items_center().gap(space::S1).pb(space::S0_5).text_color(color::muted_foreground).child(when(timed, move || aside(text(props.time).number_of_lines(1)).flex_shrink(1.0).tabular_nums())).child(dynamic(delivery));
         view()
             .max_w(relative(SHARE))
             .gap(space::S1)
@@ -106,8 +112,8 @@ pub fn MessageBubble(props: MessageBubbleProps) -> impl IntoElement {
             .style_when(move || !outgoing(), |s| s.origin_top_left())
             .bind_opacity(&grow)
             .bind_transform(TransformKind::Scale, &grow.interpolate(&[0.0, 1.0], &[AWAY, 1.0]))
-            .child(when(move || props.author.with(|a| !a.is_empty()), move || aside(text(props.author).number_of_lines(1)).px(space::S3)))
-            .child(view().items_end().gap(space::S2).style_with(move |s| if outgoing() { s.flex_row_reverse() } else { s.flex_row() }).child(body).child(about))
+            .child(when(move || props.author.with(|a| says(a)), move || aside(text(props.author).number_of_lines(1)).px(space::S3)))
+            .child(view().items_end().gap(space::S2).style_with(move |s| if outgoing() { s.flex_row_reverse() } else { s.flex_row() }).child(body).child(when(move || timed() || status() > 0, about)))
     };
     view()
         .w_full()

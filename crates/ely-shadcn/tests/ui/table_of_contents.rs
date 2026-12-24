@@ -37,3 +37,14 @@ fn numbers_count_each_depth_again_and_a_heading_needs_no_words_of_its_own() {
     }
     assert!(app.screen().matches("label:start").unwrap(), "without `label` the current heading says its words");
 }
+
+#[component]
+fn Deep() -> impl IntoElement {
+    table_of_contents().title("contents").headings(vec!["start".into(), "abyss".into()]).levels(vec![0, 4000]).variant(TableOfContentsVariant::Numbered)
+}
+
+#[test]
+fn a_level_past_the_sixth_stands_as_the_sixth() {
+    let (app, _) = start::<Deep>();
+    assert!(app.shows("1.1.1.1.1.1"), "{:?}", app.screen().texts().iter().map(|t| t.len()).collect::<Vec<_>>());
+}

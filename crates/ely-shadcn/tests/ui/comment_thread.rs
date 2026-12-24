@@ -46,3 +46,17 @@ fn reply_and_resolve_report() {
     assert!(app.shows("said:resolve"), "{:?}", app.screen().texts());
     assert!(app.shows("resolved"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view()
+        .child(comment_thread().label("empty"))
+        .child(comment_thread().label("long").authors(vec!["ada".into(); 5]).comments(["c0", "c1", "c2", "c3", "c4"].map(SharedString::from).to_vec()))
+}
+
+#[test]
+fn without_a_word_to_unfold_them_every_reply_shows_and_no_comment_draws_nothing() {
+    let (app, _) = start::<Wordless>();
+    assert!(app.screen().matches("label:ada: c1").unwrap(), "{:?}", app.screen().texts());
+    assert_eq!(app.screen().count("role:image"), Ok(5));
+}

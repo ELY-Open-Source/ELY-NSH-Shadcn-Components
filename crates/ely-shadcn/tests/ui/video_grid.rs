@@ -36,3 +36,22 @@ fn tiles_say_who_speaks_and_pins_report() {
     assert!(app.settle());
     assert!(app.shows("said:Pin(2, false)"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Leaving() -> impl IntoElement {
+    let names = signal(["ada", "bo", "cy"].map(SharedString::from).to_vec());
+    view()
+        .child(video_grid().label("call").names(names).speaker(0u32).labels(vec!["".into(), "".into(), "pin".into(), "unpin".into()]).variant(ely_nsh_shadcn::VideoGridVariant::Spotlight))
+        .child(ely_nsh_shadcn::button().label("cy leaves").on_press(move || names.set(["ada", "bo"].map(SharedString::from).to_vec())))
+}
+
+#[test]
+fn once_the_pinned_one_leaves_the_speaker_is_large_again() {
+    let (mut app, _) = start::<Leaving>();
+    app.press("label:pin cy").unwrap();
+    assert!(app.settle());
+    app.press("label:cy leaves").unwrap();
+    assert!(app.settle());
+    let top = |name: &str| app.screen().layout(&format!("label:pin {name}")).unwrap().unwrap().bounds.origin.y;
+    assert!(top("ada") < top("bo"), "{:?} {:?}", top("ada"), top("bo"));
+}

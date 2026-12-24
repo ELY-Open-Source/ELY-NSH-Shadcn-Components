@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    styled::text::typeset,
+    styled::{look::says, text::typeset},
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
 
@@ -79,8 +79,10 @@ pub fn StatusDot(props: StatusDotProps) -> impl IntoElement {
         .min_h(auto())
         .child(mark)
         .child(dynamic(move || {
-            typeset(text(props.label).number_of_lines(1), metrics(size.get()).1)
-                .flex_shrink(1.0)
-                .text_color(move || if variant.get() == StatusDotVariant::Offline { color::muted_foreground() } else { color::foreground() })
+            props.label.with(|l| says(l)).then(|| {
+                typeset(text(props.label).number_of_lines(1), metrics(size.get()).1)
+                    .flex_shrink(1.0)
+                    .text_color(move || if variant.get() == StatusDotVariant::Offline { color::muted_foreground() } else { color::foreground() })
+            })
         }))
 }

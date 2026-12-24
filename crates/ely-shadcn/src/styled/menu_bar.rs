@@ -1,12 +1,14 @@
 //! 0168 MenuBar: an app's menus side by side, each dropping its actions with their shortcuts.
 
+use std::collections::HashMap;
+
 use nsh_core::{KeyEvent, prelude::*};
 
 use crate::{
     adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
-        look::{popup_away, raised, ringed, scrim_style},
+        look::{popup_away, raised, ringed, says, scrim_style, told},
         menu::{DROP, hugged, rows, surface},
         menu_item::menu_item,
         text::typeset,
@@ -60,14 +62,22 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
     let ghost = move || props.variant.get() == MenuBarVariant::Ghost;
     let open = signal(None::<usize>);
     // The names, and the menu the arrow keys opened: the focus follows to its name.
-    let (names, keyed) = (stored(Vec::<ElementRef>::new()), stored(None::<usize>));
-    let count = move || props.menus.with(Vec::len);
+    let (names, keyed) = (stored(HashMap::<usize, ElementRef>::new()), stored(None::<usize>));
+    let acts = move |m: usize| props.items.with(|t| t.get(m).map_or_else(Vec::new, |row| (0..row.len()).filter(|i| says(&row[*i])).collect::<Vec<_>>()));
+    let named = told(props.menus);
+    let menus = computed(move || named.get().into_iter().filter(|m| !acts(*m).is_empty()).collect::<Vec<_>>());
+    effect(move || {
+        if open.get().is_some_and(|m| !menus.with(|t| t.contains(&m))) {
+            open.set(None);
+        }
+    });
     // The menu `e` leads to from menu `at`, around the ends.
     let beside = move |at: usize, e: &KeyEvent| {
-        let n = untracked(count);
+        let all = menus.get_untracked();
+        let place = all.iter().position(|m| *m == at)?;
         match e.key.as_ref() {
-            "ArrowRight" if n > 0 => Some((at + 1) % n),
-            "ArrowLeft" if n > 0 => Some((at + n - 1) % n),
+            "ArrowRight" => Some(all[(place + 1) % all.len()]),
+            "ArrowLeft" => Some(all[(place + all.len() - 1) % all.len()]),
             _ => None,
         }
     };
@@ -76,10 +86,7 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
         let on = move || open.get() == Some(m);
         let name = move || props.menus.with(|t| t.get(m).cloned().unwrap_or_default());
         let node = element_ref();
-        names.with(|n| {
-            n.truncate(m);
-            n.push(node);
-        });
+        names.with(|n| n.insert(m, node));
         let button = nsh_base::button()
             .element_ref(&node)
             .accessibility_label(move || Some(name()))
@@ -105,7 +112,7 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
             let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|t| t.get(m).and_then(|row| row.get(i)).cloned().unwrap_or_default());
             menu_item().label(move || of(props.items)).shortcut(move || of(props.shortcuts)).on_select(move || cx.emit(MenuBarEvent::Select(m as u32, i as u32)))
         };
-        let actions = move || each(move || (0..props.items.with(|t| t.get(m).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, action);
+        let actions = move || each(move || acts(m), |i: &usize| *i, action);
         let drop = nsh_base::menu()
             .open(move || Some(on()))
             .on_open_change(move |e: &nsh_base::MenuEvent| {
@@ -141,7 +148,7 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
             );
         view()
             .on_key_down(move |e: &KeyEvent| {
-                if open.get_untracked().is_none() && let Some(node) = beside(m, e).and_then(|next| names.with(|n| n.get(next).copied())) {
+                if open.get_untracked().is_none() && let Some(node) = beside(m, e).and_then(|next| names.with(|n| n.get(&next).copied())) {
                     node.focus();
                 }
             })
@@ -151,6 +158,6 @@ pub fn MenuBar(props: MenuBarProps, cx: Scope<MenuBarEvent>) -> impl IntoElement
         .max_w(relative(1.0))
         .rounded(radius::MD)
         .style_when(move || !ghost(), |s| s.p(INSET - stroke::BORDER).border(stroke::BORDER).border_color(color::border).bg(raised).shadow(shadow::XS))
-        .child(scroll().horizontal().child(view().flex_row().items_center().gap(space::S1).child(each(move || (0..count()).collect::<Vec<_>>(), |m: &usize| *m, menu))));
-    hugged(bar).role(AccessibilityRole::Menubar).label(props.label)
+        .child(scroll().horizontal().child(view().flex_row().items_center().gap(space::S1).child(each(move || menus.get(), |m: &usize| *m, menu))));
+    hugged(bar).role(AccessibilityRole::Menubar).label(props.label).style_when(move || menus.with(Vec::is_empty), |s| s.hidden())
 }

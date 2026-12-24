@@ -10,7 +10,7 @@ use crate::{
     motion::state_transition,
     styled::{
         button::{ButtonVariant, face, height},
-        look::{card, named, ringed},
+        look::{card, named, ringed, says},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, shadow, space, text},
@@ -22,7 +22,7 @@ pub enum CallControlsVariant {
     /// A bar as wide as its container: the time, the buttons in the middle, and the one that leaves.
     #[default]
     Default,
-    /// A pill that floats over the video.
+    /// A pill that floats over the video; short of room its buttons wrap.
     Floating,
 }
 
@@ -90,11 +90,13 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
     let round = move |element: nsh_base::ButtonElement| state_transition(element).size(side).items_center().justify_center().rounded(radius::FULL).focus_visible(ringed);
     let (muted, dark, sharing) = (signal(false), signal(false), signal(false));
     let toggle = move |state: Signal<bool>, Toggle { glyphs, words, alarms, event }: Toggle| {
+        // Without the word for being on it keeps the one for off: what was turned on can be turned off again.
+        let name = move || Some(word(words[usize::from(state.get())])).filter(|w| says(w)).unwrap_or_else(|| word(words[0]));
         named(
-            move || word(words[0]),
+            name,
             move || {
                 round(nsh_base::button())
-                    .accessibility_label(move || Some(word(words[usize::from(state.get())])))
+                    .accessibility_label(move || Some(name()))
                     .selected(move || state.get())
                     .on_press(move || {
                         let next = !state.get_untracked();
@@ -133,23 +135,24 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
         named(
             move || word(6),
             move || {
-                let leave = nsh_base::button().accessibility_label(move || Some(word(6))).on_press(move || cx.emit(CallControlsEvent::End)).flex_row().items_center().justify_center().gap(space::S2).h(side).min_w(side);
+                let leave = nsh_base::button().accessibility_label(move || Some(word(6))).on_press(move || cx.emit(CallControlsEvent::End)).flex_row().items_center().justify_center().gap(space::S2).h(side).min_w(side).max_w(relative(1.0));
                 face(leave, || ButtonVariant::Destructive)
                     .rounded(|| radius::FULL)
                     .px(move || if floating() { space::S0 } else { space::S4 })
                     .child(icon().glyph(IconGlyph::Hangup).size(Size::Small))
-                    .child(when(move || !floating(), move || text(move || word(6)).number_of_lines(1)))
+                    .child(when(move || !floating(), move || text(move || word(6)).number_of_lines(1).flex_shrink(1.0)))
             },
         )
     };
     let live = move || {
         view()
+            .max_w(relative(1.0))
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(view().size(space::S2).rounded(radius::FULL).bg(color::destructive).bind_opacity(&beat))
-            .child(when(move || !word(8).is_empty(), move || typeset(text(move || word(8)).number_of_lines(1), text::LABEL).text_color(color::foreground)))
-            .child(typeset(text(move || SharedString::from(clock(elapsed.get()))).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground))
+            .child(view().size(space::S2).flex_shrink_0().rounded(radius::FULL).bg(color::destructive).bind_opacity(&beat))
+            .child(when(move || says(&word(8)), move || typeset(text(move || word(8)).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground)))
+            .child(typeset(text(move || SharedString::from(clock(elapsed.get()))).number_of_lines(1), text::BODY).flex_shrink_0().tabular_nums().text_color(color::muted_foreground))
     };
     let (room, parts) = (signal(0.0_f32), signal([0.0_f32; 3]));
     let fold = move || {
@@ -175,7 +178,7 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
     };
     view().accessible(true).role(AccessibilityRole::Toolbar).label(props.label).child(dynamic(move || {
         if floating() {
-            card(view()).flex_row().items_center().gap(space::S3).self_center().pl(space::S4).pr(space::S2).py(space::S2).rounded(|| radius::FULL).shadow(shadow::LG).child(live()).child(buttons()).child(end()).into_element()
+            card(view()).flex_row().flex_wrap().items_center().justify_center().gap(space::S3).max_w(relative(1.0)).self_center().pl(space::S4).pr(space::S2).py(space::S2).rounded(|| radius::FULL).shadow(shadow::LG).child(live()).child(buttons()).child(end()).into_element()
         } else {
             card(view())
                 .flex_row()
@@ -189,7 +192,7 @@ pub fn CallControls(props: CallControlsProps, cx: Scope<CallControlsEvent>) -> i
                 .style_when(fold, |s| s.flex_wrap())
                 .child(live().on_layout(measure(0)).style_when(fold, |s| s.w_full()))
                 .child(buttons().on_layout(measure(1)))
-                .child(view().on_layout(measure(2)).child(end()))
+                .child(view().max_w(relative(1.0)).on_layout(measure(2)).child(end()))
                 .into_element()
         }
     }))

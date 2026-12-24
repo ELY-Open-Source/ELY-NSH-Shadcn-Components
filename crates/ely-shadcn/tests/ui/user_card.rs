@@ -34,3 +34,15 @@ fn figures_read_and_keys_report() {
     assert!(app.settle());
     assert!(app.shows("said:call"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Uneven() -> impl IntoElement {
+    user_card().name("ada").stats(vec!["channels".into()]).values(vec!["64".into(), "a figure nobody sees because it has no name of its own at all".into()])
+}
+
+#[test]
+fn a_figure_without_a_name_does_not_shrink_the_others() {
+    let (app, _) = start::<Uneven>();
+    let shown = app.screen().layout("text:64").unwrap().unwrap().bounds.size.height;
+    assert_eq!(shown, ely_nsh_shadcn::tokens::text::H2.line_height);
+}

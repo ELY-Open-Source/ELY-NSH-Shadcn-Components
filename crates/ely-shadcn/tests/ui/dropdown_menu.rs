@@ -40,3 +40,14 @@ fn a_choice_that_is_gone_leaves_the_name_of_the_setting() {
     assert!(app.settle());
     assert!(app.shows("letter") && app.screen().matches("label:letter").unwrap(), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    dropdown_menu().label("letters").items(vec!["a".into()]).value(7)
+}
+
+#[test]
+fn without_a_setting_or_a_choice_the_button_has_the_name_of_the_menu() {
+    let (app, _) = start::<Nameless>();
+    assert!(app.screen().matches("role:button[letters]").unwrap());
+}

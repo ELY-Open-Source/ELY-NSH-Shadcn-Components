@@ -8,8 +8,9 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         icon_button::icon_button,
-        look::{named, ringed},
+        look::{named, ringed, says, told},
         text::{fill, typeset},
+        toolbar::apart,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
 };
@@ -74,6 +75,7 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
         Size::Default => size::CONTROL_SMALL - space::S1,
         Size::Large => size::CONTROL_SMALL,
     };
+    let emojis = told(props.emojis);
     let pill = move |i: usize| {
         let at = i as u32;
         let on = move || mine.with(|m| m.contains(&at));
@@ -82,8 +84,8 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
         let emoji = move || props.emojis.with(|e| e.get(i).cloned().unwrap_or_default());
         let (bump, roll) = (animated_value(1.0), animated_value(0.0));
         let said = move || {
-            let line = fill(&word(1), &[("emoji", &emoji()), ("n", &count().to_string())]);
-            if on() && !word(2).is_empty() { SharedString::from(format!("{line}, {}", word(2))) } else { line }
+            let line = if says(&word(1)) { fill(&word(1), &[("emoji", &emoji()), ("n", &count().to_string())]) } else { SharedString::from(format!("{} {}", emoji(), count())) };
+            if on() && says(&word(2)) { SharedString::from(format!("{line}, {}", word(2))) } else { line }
         };
         let line = text::CAPTION.line_height;
         let number = dynamic(move || {
@@ -138,7 +140,7 @@ pub fn ReactionBar(props: ReactionBarProps, cx: Scope<ReactionBarEvent>) -> impl
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap(space::S1)
-        .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S1).children((0..props.emojis.with(Vec::len)).map(pill).collect::<Vec<_>>())))
+        .gap(apart(size::CONTROL_SMALL))
+        .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S1).children(emojis.get().into_iter().map(pill).collect::<Vec<_>>())))
         .child(named(move || word(0), move || icon_button().glyph(IconGlyph::Smile).label(move || word(0)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(ReactionBarEvent::Add))))
 }

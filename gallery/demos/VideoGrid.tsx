@@ -6,7 +6,7 @@ import { Section } from "../section";
 const c = copy.call;
 const LABELS = [c.muted_a11y, c.speaking_a11y, c.pin, c.unpin, c.more];
 const NAMES = ["Mira Tanaka", "Jonas Lind", "Devon Chen", "Ravi Patel", "Claire Vogel", "Sora Kato"];
-const CONTROLS = [c.mute_a11y, c.unmute_a11y, c.camera_off_a11y, c.camera_on_a11y, c.share_a11y, c.stop_share_a11y];
+const CONTROLS = [c.mute_a11y, c.unmute_a11y];
 
 /** 0281 VideoGrid: pin someone to put them first; mute yourself below. */
 export function Demo() {

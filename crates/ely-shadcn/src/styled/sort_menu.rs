@@ -88,6 +88,12 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
     let fields = computed(move || props.keys.with(|keys| (0..keys.len() as u32).filter(|k| says(&keys[*k as usize])).collect::<Vec<_>>()));
     // A field that went, or has no name, gives way to the named one before it, else to the first.
     let at = computed(move || fields.with(|f| f.iter().rfind(|k| **k <= key.get()).or(f.first()).copied()));
+    // Without a field there is nothing to open.
+    effect(move || {
+        if at.get().is_none() {
+            open.set(false);
+        }
+    });
     let on = move |pick: Pick| match pick {
         Pick::Key(k) => at.get() == Some(k),
         Pick::Down(d) => down.get() == d,
@@ -145,6 +151,7 @@ pub fn SortMenu(props: SortMenuProps, cx: Scope<SortMenuEvent>) -> impl IntoElem
     let directed = move |down: bool| says(&named(Pick::Down(down)));
     nsh_base::menu()
         .style_when(move || at.get().is_none(), |s| s.hidden())
+        .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::MenuEvent| {
             if let nsh_base::MenuEvent::OpenChange(next, _) = e {
                 open.set(*next);

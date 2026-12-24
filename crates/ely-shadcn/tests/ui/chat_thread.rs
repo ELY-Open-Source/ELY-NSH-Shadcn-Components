@@ -36,3 +36,39 @@ fn the_log_reads_time_author_and_text() {
     assert!(app.settle());
     assert!(app.screen().matches("label:09:00 bo: one").unwrap());
 }
+
+#[component]
+fn Anonymous() -> impl IntoElement {
+    view()
+        .child(chat_thread().label("thread").authors(vec!["".into()]).messages(vec!["renamed".into()]).times(vec!["09:00".into()]).variant(ChatThreadVariant::Compact))
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    let all = |i: usize| SharedString::from(format!("line {i}"));
+    chat_thread().label("long").authors(vec!["bo".into(); 60]).messages((0..60).map(all).collect::<Vec<_>>())
+}
+
+#[component]
+fn Worded() -> impl IntoElement {
+    let all = |i: usize| SharedString::from(format!("line {i}"));
+    chat_thread().label("long").authors(vec!["bo".into(); 60]).messages((0..60).map(all).collect::<Vec<_>>()).labels(vec!["".into(), "".into(), "".into(), "".into(), "".into(), "jump".into()])
+}
+
+#[test]
+fn a_notice_reads_without_an_author() {
+    let (app, _) = start::<Anonymous>();
+    assert!(app.screen().matches("label:09:00: renamed").unwrap());
+}
+
+#[test]
+fn read_back_a_thread_without_a_word_for_the_button_down_has_none() {
+    let (mut app, _) = start::<Wordless>();
+    app.wheel("text:line 59", nsh_core::Point::new(px(0.0), px(-900.0))).unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("role:button"), Ok(0));
+    let (mut app, _) = start::<Worded>();
+    app.wheel("text:line 59", nsh_core::Point::new(px(0.0), px(-900.0))).unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("role:button[jump]"), Ok(1));
+}

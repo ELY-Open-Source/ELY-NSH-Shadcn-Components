@@ -9,7 +9,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{heading, popup, popup_away, raised, ringed, row, scrim_style, turn},
+        look::{heading, popup, popup_away, raised, ringed, row, says, scrim_style, turn},
         menu_item::{MenuItemVariant, menu_item},
         text::typeset,
     },
@@ -131,8 +131,14 @@ pub(crate) fn choice(name: impl Fn() -> SharedString + Copy + 'static, on: impl 
 #[component]
 pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
     let open = signal(false);
-    let count = move |g: usize| props.items.with(|t| t.get(g).map_or(0, Vec::len));
-    let filled = move || (0..props.items.with(Vec::len)).filter(|g| count(*g) > 0).collect::<Vec<_>>();
+    let actions = move |g: usize| props.items.with(|t| t.get(g).map_or_else(Vec::new, |row| (0..row.len()).filter(|i| says(&row[*i])).collect::<Vec<_>>()));
+    let filled = computed(move || (0..props.items.with(Vec::len)).filter(|g| !actions(*g).is_empty()).collect::<Vec<_>>());
+    // Without an action there is nothing to open.
+    effect(move || {
+        if filled.with(Vec::is_empty) {
+            open.set(false);
+        }
+    });
     let group = move |index: ReadSignal<usize>, place: ReadSignal<usize>| {
         let g = index.get_untracked();
         let title = move || props.groups.with(|t| t.get(g).cloned().unwrap_or_default());
@@ -150,10 +156,11 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
             .role(AccessibilityRole::Group)
             .label(title)
             .child(dynamic(move || (place.get() > 0).then(divider)))
-            .child(dynamic(move || (!title().is_empty()).then(|| text(title).number_of_lines(1).style_with(heading))))
-            .child(each(move || (0..count(g)).collect::<Vec<_>>(), |i: &usize| *i, action))
+            .child(dynamic(move || says(&title()).then(|| text(title).number_of_lines(1).style_with(heading))))
+            .child(each(move || actions(g), |i: &usize| *i, action))
     };
-    let list = move || rows().child(each(filled, |g: &usize| *g, group));
+    let list = move || rows().child(each(move || filled.get(), |g: &usize| *g, group));
+    let hinted = move || props.trigger.with(|t| says(t));
     let button = move || {
         opener(nsh_base::button(), || ButtonVariant::Outline)
             .accessibility_label(move || Some(props.label.get()))
@@ -161,7 +168,8 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
             .h(size::CONTROL)
             .pl(space::S4)
             .pr(space::S3)
-            .child(text(props.trigger).number_of_lines(1))
+            .max_w(relative(1.0))
+            .child(when(hinted, move || text(props.trigger).number_of_lines(1).flex_shrink(1.0)))
             .child(chevron(open))
     };
     let area = move || {
@@ -179,9 +187,9 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
             .border_color(move || if open.get() { color::ring() } else { color::border() })
             .bg(raised)
             .focus_visible(ringed)
-            .child(typeset(text(props.trigger), text::BODY).text_center().text_color(color::muted_foreground))
+            .child(when(hinted, move || typeset(text(props.trigger), text::BODY).text_center().text_color(color::muted_foreground)))
     };
-    dynamic(move || {
+    when(move || !filled.with(Vec::is_empty), move || dynamic(move || {
         if props.variant.get() == MenuVariant::Context {
             nsh_base::context_menu()
                 .offset(DROP)
@@ -200,6 +208,7 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
                 .into_element()
         } else {
             let menu = nsh_base::menu()
+                .max_w(relative(1.0))
                 .offset(DROP)
                 .margin(space::S2)
                 .popup_style(surface)
@@ -215,5 +224,5 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
                 .child(list());
             hugged(menu).into_element()
         }
-    })
+    }))
 }

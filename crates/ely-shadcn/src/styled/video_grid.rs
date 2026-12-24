@@ -8,7 +8,8 @@ use crate::{
     styled::{
         avatar::avatar,
         icon_button::icon_button,
-        look::named,
+        look::{named, says},
+        message_bubble::joined,
         text::{fill, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
@@ -20,7 +21,7 @@ pub enum VideoGridVariant {
     /// Tiles of one size, two in a row on phones and three on desktops, a pinned one first.
     #[default]
     Default,
-    /// The pinned one, or who speaks, large, with the others in a row under it.
+    /// The pinned one, or who speaks, large, with the others in a row under it that scrolls where it is short of room.
     Spotlight,
 }
 
@@ -63,6 +64,9 @@ pub enum VideoGridEvent {
 /// The width of a tile over its height.
 const RATIO: f32 = 16.0 / 9.0;
 
+/// The least width of a tile under the large one: a name, a face and a button side by side.
+const SMALL: Points = Points(space::S16.0 * 2.5);
+
 /// How small a tile is as it comes in.
 const AWAY: f32 = 0.96;
 
@@ -78,7 +82,7 @@ fn tag(words: impl Fn() -> SharedString + Copy + 'static) -> View {
         .rounded(radius::SM)
         .bg(|| color::background().opacity(opacity::QUIET))
         .text_color(color::foreground)
-        .child(typeset(text(words).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).flex_shrink(1.0))
+        .child(named(words, move || typeset(text(words).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }).flex_shrink(1.0)))
 }
 
 /// Who speaks has a ring around their tile and a sign beside their name.
@@ -91,8 +95,9 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
     let source = move |i: usize| props.sources.with(|s| s.get(i).cloned().unwrap_or_default());
     let muted = move |i: usize| props.muted.with(|m| m.contains(&(i as u32)));
     let order = move || {
-        let mut all = (0..props.names.with(Vec::len)).collect::<Vec<_>>();
-        if let Some(p) = pinned.get().filter(|p| *p < all.len()) {
+        // Someone with a video but no name is still in the call.
+        let mut all = (0..props.names.with(Vec::len).max(props.sources.with(Vec::len))).filter(|i| says(&name(*i)) || says(&source(*i))).collect::<Vec<_>>();
+        if let Some(p) = pinned.get().filter(|p| all.contains(p)) {
             all.retain(|&i| i != p);
             all.insert(0, p);
         }
@@ -108,10 +113,12 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             let mut parts = vec![name(i)];
             parts.extend(speaks().then(|| of(1)));
             parts.extend(muted(i).then(|| of(0)));
-            parts.iter().filter(|p| !p.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", ")
+            joined(&parts, ", ")
         };
+        // Without the word for letting go it keeps the one for pinning: what was pinned can be let go again.
+        let act = move || word(if held() && says(&word(3)) { 3 } else { 2 });
         let pin = move || {
-            let label = move || SharedString::from(format!("{} {}", word(if held() { 3 } else { 2 }), name(i)));
+            let label = move || joined(&[act(), name(i)], " ");
             view().absolute().top(space::S2).right(space::S2).rounded(radius::MD).bg(|| color::background().opacity(opacity::QUIET)).child(
                 icon_button()
                     .glyph(move || if held() { IconGlyph::Close } else { IconGlyph::Pin })
@@ -140,7 +147,7 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             .bind_opacity(&enter)
             .bind_transform(TransformKind::Scale, &enter.interpolate(&[0.0, 1.0], &[AWAY, 1.0]))
             .child(dynamic(move || {
-                if source(i).is_empty() {
+                if !says(&source(i)) {
                     view().rounded(radius::FULL).ring(stroke::RING).ring_color(color::background).child(avatar().name(move || name(i)).size(if large { Size::Large } else { Size::Default })).into_element()
                 } else {
                     video(move || source(i).to_string()).absolute().inset(space::S0).muted(true).repeat(true).into_element()
@@ -148,11 +155,11 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             }))
             .child(when(speaks, || view().absolute().inset(space::S0).rounded(radius::XL).border(stroke::LINE).border_color(color::primary)))
             .child(
-                view().absolute().left(space::S2).right(space::S2).bottom(space::S2).flex_row().child(
+                view().absolute().left(space::S2).right(space::S2).bottom(space::S2).flex_row().style_when(move || !says(&name(i)) && !speaks() && !muted(i), |s| s.hidden()).child(
                     tag(move || name(i)).child(when(move || muted(i), move || sign(IconGlyph::MicOff))).child(when(move || speaks() && !muted(i), move || sign(IconGlyph::Activity))),
                 ),
             )
-            .child(named(move || word(2), pin))
+            .child(named(act, pin))
     };
     let others = move |hidden: usize| {
         view()
@@ -162,7 +169,7 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             .justify_center()
             .rounded(radius::XL)
             .bg(color::muted)
-            .child(typeset(text(move || fill(&word(4), &[("n", &hidden.to_string())])).number_of_lines(1), text::TITLE).text_color(color::muted_foreground))
+            .child(typeset(text(move || if says(&word(4)) { fill(&word(4), &[("n", &hidden.to_string())]) } else { hidden.to_string().into() }).number_of_lines(1), text::TITLE).text_color(color::muted_foreground))
     };
     view().accessible(true).role(AccessibilityRole::Group).label(props.label).w_full().child(dynamic(move || {
         let all = order();
@@ -171,15 +178,16 @@ pub fn VideoGrid(props: VideoGridProps, cx: Scope<VideoGridEvent>) -> impl IntoE
             return view().into_element();
         }
         if spotlight() {
-            let lead = pinned.get().unwrap_or(props.speaker.get() as usize).min(all.len() - 1);
+            let lead = pinned.get().into_iter().chain([props.speaker.get() as usize]).find(|i| all.contains(i)).unwrap_or(all[0]);
             let rest = all.into_iter().filter(|&i| i != lead).collect::<Vec<_>>();
             let hidden = rest.len().saturating_sub(max - 1);
             let row = view()
                 .flex_row()
+                .min_w(relative(1.0))
                 .gap(space::S2)
-                .children(rest.into_iter().take(max - 1).map(|i| view().flex_1().child(tile(i, false))).collect::<Vec<_>>())
-                .child((hidden > 0).then(|| view().flex_1().child(others(hidden))));
-            view().gap(space::S2).child(tile(lead, true)).child(row).into_element()
+                .children(rest.into_iter().take(max - 1).map(|i| view().flex_1().min_w(SMALL).child(tile(i, false))).collect::<Vec<_>>())
+                .child((hidden > 0).then(|| view().flex_1().min_w(SMALL).child(others(hidden))));
+            view().gap(space::S2).child(tile(lead, true)).child(scroll().horizontal().child(row)).into_element()
         } else {
             let hidden = all.len().saturating_sub(max);
             let share = relative(1.0 / if is_desktop() { 3.0 } else { 2.0 });

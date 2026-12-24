@@ -10,9 +10,10 @@ use crate::{
         button::height,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{popup_away, ringed, scrim_style},
+        look::{named, popup_away, ringed, says, scrim_style, told},
         menu::{DROP, choice, rows, surface},
         text::{measure, typeset},
+        toolbar::apart,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
@@ -41,7 +42,7 @@ pub struct NavBarProps {
     /// The index of the section the user is in.
     #[prop(default)]
     pub current: Prop<u32>,
-    /// What screen readers call the button of the menu the sections fold into.
+    /// What screen readers call the button of the menu the sections fold into; without it that button is left out.
     #[prop(default)]
     pub menu: Prop<SharedString>,
     /// What screen readers call the search button; empty shows none.
@@ -141,24 +142,26 @@ impl Glide {
 pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
     let line = move || props.variant.get() == NavBarVariant::Line;
     let current = linked_signal(move || props.current.get() as usize);
-    let shown = |words: Prop<SharedString>| move || !words.with(|w| w.is_empty());
+    let shown = |words: Prop<SharedString>| move || words.with(|w| says(w));
+    let listed = told(props.items);
     let wide = signal(f32::MAX);
+    let gap = || apart(size::CONTROL_SMALL).max(space::S2);
     // What the bar needs to show every section.
     let need = computed(move || {
-        let button = (height(Size::Small) + space::S2).0;
-        let sections: f32 = props.items.with(|t| t.iter().map(|name| measure(name, text::LABEL) + (space::S3 + stroke::BORDER).0 * 2.0 + space::S1.0).sum());
+        let button = (height(Size::Small) + gap()).0;
+        let sections: f32 = props.items.with(|t| t.iter().filter(|name| says(name)).map(|name| (measure(name, text::LABEL) + (space::S3 + stroke::BORDER).0 * 2.0).max(touch_min().0) + space::S1.0).sum());
         let buttons = [props.back, props.search].into_iter().filter(|words| shown(*words)()).count() as f32 * button;
-        props.title.with(|t| measure(t, text::TITLE)) + sections + buttons + (space::S4 * 4.0).0
+        props.title.with(|t| if says(t) { measure(t, text::TITLE) } else { 0.0 }) + sections + buttons + (space::S4 * 4.0).0
     });
-    let folded = computed(move || !fits(need.get(), wide));
+    let folded = computed(move || !listed.with(Vec::is_empty) && !fits(need.get(), wide));
     let go = move |i: usize| {
         current.set(i);
         cx.emit(NavBarEvent::Navigate(i as u32));
     };
     let name = move |i: usize| props.items.with(|t| t.get(i).cloned().unwrap_or_default());
-    let every = move || (0..props.items.with(Vec::len)).collect::<Vec<_>>();
+    let every = move || listed.get();
     let sections = move || {
-        let mark = Glide::new(move || Some(current.get()).filter(|at| *at < props.items.with(Vec::len)));
+        let mark = Glide::new(move || Some(current.get()).filter(|at| listed.with(|s| s.contains(at))));
         let section = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
             let i = index.get_untracked();
             let on = move || current.get() == i;
@@ -233,12 +236,12 @@ pub fn NavBar(props: NavBarProps, cx: Scope<NavBarEvent>) -> impl IntoElement {
             view()
                 .flex_row()
                 .items_center()
-                .gap(space::S2)
+                .gap(gap)
                 .h(px(HEIGHT))
                 .px(space::S4)
                 .child(button(IconGlyph::ArrowLeft, props.back, NavBarEvent::Back))
-                .child(when(folded, menu))
-                .child(typeset(text(props.title).number_of_lines(1), text::TITLE).flex_shrink(1.0).mr(space::S2).text_color(color::foreground))
+                .child(when(folded, move || named(move || props.menu.get(), menu)))
+                .child(when(shown(props.title), move || typeset(text(props.title).number_of_lines(1), text::TITLE).flex_shrink(1.0).mr(space::S2).text_color(color::foreground)))
                 .child(when(move || !folded.get(), sections))
                 .child(view().flex_1())
                 .child(button(IconGlyph::Search, props.search, NavBarEvent::Search)),

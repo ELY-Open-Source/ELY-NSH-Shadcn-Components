@@ -4,9 +4,10 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
+    adaptive::touch_height,
     styled::{
         command_palette::{id_of, list_height, place_of, rule, search_bar, search_entry, search_mark},
-        look::{self, heading, row, row_states},
+        look::{self, heading, named, row, row_states, says, told},
         nav_bar::{fits, strut},
         text::typeset,
         toggle_button::{ToggleButtonVariant, toggle_button},
@@ -74,11 +75,23 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
     let list = move || props.variant.get() == SpotlightVariant::List;
     let (query, only, highlighted, wide) = (signal(SharedString::default()), signal(None::<usize>), signal(None::<(usize, usize)>), signal(f32::MAX));
     let pick = move |from: Prop<Vec<Vec<SharedString>>>, (c, i): (usize, usize)| from.with(|r| r.get(c).and_then(|row| row.get(i)).cloned().unwrap_or_default());
+    let named_kinds = told(props.categories);
+    let chosen = computed(move || only.get().filter(|c| named_kinds.with(|k| k.contains(c))));
+    // A kind that lost its button narrows nothing, nor when its name comes back.
+    effect(move || {
+        if only.get().is_some_and(|c| !named_kinds.with(|k| k.contains(&c))) {
+            only.set(None);
+        }
+    });
+    let kind = move |c: usize| props.categories.with(|t| t.get(c).cloned().unwrap_or_default());
     let items = computed(move || {
-        let kind = move |c: usize| props.categories.with(|t| t.get(c).cloned().unwrap_or_default());
+        let item = move |c: usize, i: usize, name: &SharedString| {
+            let item = nsh_base::CommandItem::new(id_of(c, i), name.clone());
+            if says(&kind(c)) { item.group(kind(c)) } else { item }
+        };
         props.results.with(|r| {
-            let shown = r.iter().enumerate().filter(|(c, _)| only.get().is_none_or(|o| o == *c));
-            shown.flat_map(|(c, row)| row.iter().enumerate().map(move |(i, name)| nsh_base::CommandItem::new(id_of(c, i), name.clone()).group(kind(c)))).collect::<Vec<_>>()
+            let shown = r.iter().enumerate().filter(|(c, _)| chosen.get().is_none_or(|o| o == *c));
+            shown.flat_map(|(c, row)| row.iter().enumerate().filter(|(_, name)| says(name)).map(move |(i, name)| item(c, i, name))).collect::<Vec<_>>()
         })
     });
     let none = computed(move || {
@@ -88,19 +101,19 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
     let roomy = computed(move || fits(FOLD, wide));
     let split = computed(move || !list() && !none.get() && roomy.get());
     let kinds = move || {
-        let kind = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
+        let toggle = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
             let c = index.get_untracked();
             toggle_button()
-                .label(move || props.categories.with(|t| t.get(c).cloned().unwrap_or_default()))
-                .pressed(move || only.get() == Some(c))
+                .label(move || kind(c))
+                .pressed(move || chosen.get() == Some(c))
                 .variant(ToggleButtonVariant::Outline)
                 .size(Size::Small)
                 .on_change(move |on: &bool| only.set(on.then_some(c)))
         };
-        scroll().horizontal().max_w(relative(1.0)).child(view().flex_row().gap(space::S1).py(space::S1_5).child(each(move || (0..props.categories.with(Vec::len)).collect::<Vec<_>>(), |c: &usize| *c, kind)))
+        scroll().horizontal().max_w(relative(1.0)).child(view().flex_row().gap(space::S1).py(space::S1_5).child(each(move || named_kinds.get(), |c: &usize| *c, toggle)))
     };
     let pane = move || {
-        let shown = move || highlighted.get().filter(|_| !list() && !none.get());
+        let shown = move || highlighted.get().filter(|at| !list() && !none.get() && says(&pick(props.results, *at)));
         dynamic(move || {
             shown().map(|at| {
                 view()
@@ -108,9 +121,9 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
                     .p(space::S4)
                     .border_color(color::border)
                     .style_with(move |s| if split.get() { s.border_l(stroke::BORDER) } else { s.border_t(stroke::BORDER) })
-                    .child(typeset(text(move || props.categories.with(|t| t.get(at.0).cloned().unwrap_or_default())), text::CAPTION).text_color(color::muted_foreground))
+                    .child(named(move || kind(at.0), move || typeset(text(move || kind(at.0)), text::CAPTION).text_color(color::muted_foreground)))
                     .child(typeset(text(move || pick(props.results, at)), text::TITLE))
-                    .child(typeset(text(move || pick(props.details, at)), text::BODY).text_color(color::muted_foreground))
+                    .child(named(move || pick(props.details, at), move || typeset(text(move || pick(props.details, at)), text::BODY).text_color(color::muted_foreground)))
             })
         })
     };
@@ -127,12 +140,12 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
         })
         .on_cancel(move || cx.emit(SpotlightEvent::Close))
         .search_prefix(search_mark())
-        .search_suffix(view().max_w(relative(1.0)).child(dynamic(move || (!props.categories.with(Vec::is_empty)).then(kinds))))
+        .search_suffix(view().max_w(relative(1.0)).child(dynamic(move || (!named_kinds.with(Vec::is_empty)).then(kinds))))
         .search_bar_style(move |s| search_bar(s).col_span_full().style_when(move || !roomy.get(), |s| s.flex_wrap().gap_y(space::S0)))
         .search_style(move |s| search_entry(s).style_when(move || !roomy.get(), |s| s.basis(relative(0.8))))
         .list_style(move |s| s.p(space::S1).max_h(move || list_height(if list() { ROWS.0 } else { ROWS.1 })).style_when(move || split.get(), |s| s.h(list_height(ROWS.1))).style_when(move || none.get(), |s| s.hidden()))
         .item_class(Some(row_states()))
-        .item_style(move |s| row(s, Size::Default).style_when(list, |s| s.h(auto()).py(space::S1_5)))
+        .item_style(move |s| row(s, Size::Default).style_when(list, |s| s.h(auto()).min_h(touch_height(size::CONTROL_SMALL)).py(space::S1_5)))
         .group_style(heading)
         .separator_style(rule)
         .render_item(move |e: &nsh_base::CommandEntry| {
@@ -140,21 +153,21 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
             view()
                 .gap(space::S0_5)
                 .child(text(e.label.clone()).number_of_lines(1))
-                .child(dynamic(move || list().then(|| typeset(text(move || pick(props.details, at)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
+                .child(dynamic(move || (list() && says(&pick(props.details, at))).then(|| typeset(text(move || pick(props.details, at)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
         })
-        .empty(
+        .empty(named(move || props.empty.get(), move || {
             typeset(text(move || props.empty.with(|e| SharedString::from(e.replace("{query}", query.get().trim())))), text::BODY)
                 .col_span_full()
                 .px(space::S4)
                 .py(space::S8)
                 .text_center()
-                .text_color(color::muted_foreground),
-        )
+                .text_color(color::muted_foreground)
+        }))
         .footer(pane())
         .grid()
         .grid_template_columns(move || SharedString::from(if split.get() { "minmax(0, 1fr) minmax(0, 1fr)" } else { "minmax(0, 1fr)" }));
     let hint = dynamic(move || {
-        (is_desktop() && !props.hint.with(|h| h.is_empty())).then(|| {
+        (is_desktop() && props.hint.with(|h| says(h))).then(|| {
             view()
                 .min_h(size::CONTROL)
                 .justify_center()

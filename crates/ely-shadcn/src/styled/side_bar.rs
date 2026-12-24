@@ -9,10 +9,10 @@ use crate::{
     styled::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
-        look::{heading, ringed},
+        look::{heading, ringed, says},
         nav_item::nav_item,
         text::typeset,
-        toolbar::tip,
+        tooltip::bubble,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
 };
@@ -66,8 +66,8 @@ pub enum SideBarEvent {
 /// The width of the open bar: 240 pt.
 const WIDTH: f32 = space::S16.0 * 3.75;
 
-/// The first two letters of a destination, for one without an icon in the folded bar.
-fn code(name: &str) -> SharedString {
+/// The first two letters of a name, for a mark without an icon.
+pub(crate) fn code(name: &str) -> SharedString {
     name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().into()
 }
 
@@ -98,7 +98,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
     };
     // The group of destination `i`: 0 without one, else the place of its heading from 1.
     let group_of = move |i: usize| props.members.with(|m| m.get(i).map(|g| *g as usize)).filter(|g| *g < props.sections.with(Vec::len)).map_or(0, |g| g + 1);
-    let members = move |g: usize| (0..props.items.with(Vec::len)).filter(|i| group_of(*i) == g).collect::<Vec<_>>();
+    let members = move |g: usize| (0..props.items.with(Vec::len)).filter(|i| group_of(*i) == g && says(&name(*i))).collect::<Vec<_>>();
     let groups = move || (0..=props.sections.with(Vec::len)).filter(|g| !members(*g).is_empty()).collect::<Vec<_>>();
     let mark = move |i: usize| {
         let on = move || current.get() == i;
@@ -106,7 +106,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
             .current(on)
             .accessibility_label(move || Some(name(i)))
             .on_press(move || go(i))
-            .tooltip(tip(move || name(i)).placement(Placement::Right))
+            .tooltip(bubble(Prop::bind(move || name(i)), || false).placement(Placement::Right))
             .size(touch_height(size::CONTROL_SMALL))
             .items_center()
             .justify_center()
@@ -128,7 +128,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
             .role(AccessibilityRole::Group)
             .label(title)
             .gap(space::S0_5)
-            .child(dynamic(move || (!narrow && !title().is_empty()).then(|| text(title).number_of_lines(1).style_with(heading))))
+            .child(dynamic(move || (!narrow && says(&title())).then(|| text(title).number_of_lines(1).style_with(heading))))
             .child(dynamic(move || (narrow && place.get() > 0).then(|| view().h(stroke::BORDER).mx(space::S1).mb(space::S1_5).bg(color::border))))
             .child(each(move || members(g), |i: &usize| *i, move |i, _| {
                 let i = i.get_untracked();
@@ -137,7 +137,7 @@ pub fn SideBar(props: SideBarProps, cx: Scope<SideBarEvent>) -> impl IntoElement
     };
     let foot = move || {
         dynamic(move || {
-            (!folded.get() && !props.footer.with(|f| f.is_empty())).then(|| {
+            (!folded.get() && props.footer.with(|f| says(f))).then(|| {
                 view().px(space::S4).py(space::S3).border_t(stroke::BORDER).border_color(color::border).child(typeset(text(props.footer).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))
             })
         })

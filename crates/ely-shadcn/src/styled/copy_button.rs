@@ -43,7 +43,7 @@ pub struct CopyButtonProps {
 /// What a [`CopyButton`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum CopyButtonEvent {
-    /// The value went on the clipboard.
+    /// The value went on the clipboard, and is still the one shown.
     Copy,
 }
 
@@ -57,6 +57,11 @@ pub fn CopyButton(props: CopyButtonProps, cx: Scope<CopyButtonEvent>) -> impl In
     let copies = signal(0_u32);
     let done = animated_value(0.0);
     effect(move || spring(&done, if copied.get() { 1.0 } else { 0.0 }, motion::SNAP));
+    // The check is for the value copied: another one has not been.
+    effect(move || {
+        props.value.with(|_| ());
+        copied.set(false);
+    });
     let side = move || height(props.size.get());
     let mark = |glyph: IconGlyph, shown: AnimatedNode| {
         view()
@@ -69,10 +74,14 @@ pub fn CopyButton(props: CopyButtonProps, cx: Scope<CopyButtonEvent>) -> impl In
         .accessibility_label(move || Some(props.label.get()))
         .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
         .on_press(move || {
-            let written = set_clipboard_text(props.value.get_untracked().to_string());
+            let value = props.value.get_untracked();
+            let written = set_clipboard_text(value.to_string());
             spawn(async move {
                 if written.await == ClipboardWrite::Failed {
                     log::warn!(target: "ely::copy", "the system clipboard refused the value");
+                    return;
+                }
+                if props.value.get_untracked() != value {
                     return;
                 }
                 copied.set(true);

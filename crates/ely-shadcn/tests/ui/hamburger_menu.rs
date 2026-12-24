@@ -43,3 +43,18 @@ fn the_panel_opens_in_the_page_and_closes_on_the_button_or_a_choice() {
     assert!(app.settle());
     assert!(app.shows("got:0") && !app.shows("console"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Twins() -> impl IntoElement {
+    let got = signal(-1_i64);
+    view().child(hamburger_menu().open("open nav").items(vec!["logs".into(), "logs".into()]).variant(HamburgerMenuVariant::Panel).on_navigate(move |i: &u32| got.set(*i as i64))).child(text(move || format!("got:{}", got.get())))
+}
+
+#[test]
+fn two_destinations_of_one_name_both_show_and_the_open_button_keeps_a_name() {
+    let (mut app, _) = start::<Twins>();
+    app.press("label:open nav").unwrap();
+    assert!(app.settle());
+    assert_eq!(app.screen().count("role:link"), Ok(2));
+    assert!(app.screen().matches("role:button[open nav]").unwrap());
+}

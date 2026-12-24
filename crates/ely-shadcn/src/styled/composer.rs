@@ -8,8 +8,9 @@ use crate::{
     motion::state_transition,
     styled::{
         icon_button::icon_button,
-        look::{named, raised, ringed, wrong},
+        look::{named, raised, ringed, says, wrong},
         text::{fill, typeset},
+        toolbar::apart,
     },
     tokens::{color, radius, shadow, size, space, stroke, text},
 };
@@ -108,17 +109,17 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
     };
     let count = move || {
         when(
-            move || props.max.get() > 0,
+            move || props.max.get() > 0 && says(&word(3)),
             move || {
                 let words = move || fill(&word(3), &[("n", &length().to_string()), ("max", &props.max.get().to_string())]);
-                typeset(text(words).number_of_lines(1), text::CAPTION).tabular_nums().text_color(move || if over() { color::destructive() } else { color::muted_foreground() })
+                typeset(text(words).number_of_lines(1), text::CAPTION).flex_shrink(1.0).tabular_nums().text_color(move || if over() { color::destructive() } else { color::muted_foreground() })
             },
         )
     };
     let tool = move |glyph: IconGlyph, at: usize, event: fn() -> ComposerEvent| {
         named(move || word(at), move || icon_button().glyph(glyph).label(move || word(at)).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cx.emit(event())))
     };
-    let row = || view().flex_row().items_center().gap(space::S1);
+    let row = || view().flex_row().items_center().gap(apart(size::CONTROL_SMALL));
     let frame = view()
         .w_full()
         .rounded(radius::XL)
@@ -130,7 +131,7 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
         .style_when(over, wrong)
         .child(dynamic(move || {
             if card() {
-                let go = named(move || word(4), move || button().label(move || word(4)).size(Size::Small).disabled(Prop::bind(move || !ready())).on_press(send));
+                let go = named(move || word(4), move || button().label(move || word(4)).size(Size::Small).flex_shrink(1.0).disabled(Prop::bind(move || !ready())).on_press(send));
                 view()
                     .child(view().px(space::S4).pt(space::S2).child(field()))
                     .child(
@@ -141,7 +142,7 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
                             .gap(space::S2)
                             .p(space::S2)
                             .child(row().child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach)).child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji)))
-                            .child(row().gap(space::S3).child(count()).child(go)),
+                            .child(row().gap(space::S3).flex_shrink(1.0).min_w(space::S0).child(count()).child(go)),
                     )
                     .into_element()
             } else {
@@ -149,11 +150,11 @@ pub fn Composer(props: ComposerProps, cx: Scope<ComposerEvent>) -> impl IntoElem
                 view()
                     .flex_row()
                     .items_end()
-                    .gap(space::S1)
+                    .gap(apart(size::CONTROL_SMALL))
                     .p(space::S1_5)
-                    .child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach))
-                    .child(view().flex_1().min_w(space::S0).pl(move || if word(1).is_empty() { space::S2 } else { space::S0 }).child(field()))
-                    .child(row().h(line).child(count()).child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji)).child(go))
+                    .child(when(move || says(&word(1)), move || row().h(line).child(tool(IconGlyph::Attach, 1, || ComposerEvent::Attach))))
+                    .child(view().flex_1().min_w(space::S0).pl(move || if !says(&word(1)) { space::S2 } else { space::S0 }).child(field()))
+                    .child(row().h(line).max_w(relative(0.6)).child(count()).child(tool(IconGlyph::Smile, 2, || ComposerEvent::Emoji)).child(go))
                     .into_element()
             }
         }));

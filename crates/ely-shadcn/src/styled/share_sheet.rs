@@ -9,7 +9,7 @@ use crate::{
     adaptive::touch_height,
     motion::state_transition,
     styled::{
-        look::{card, raised, ringed},
+        look::{card, raised, ringed, says},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -39,7 +39,7 @@ pub struct ShareSheetProps {
     /// The link.
     #[prop(default)]
     pub link: Prop<SharedString>,
-    /// The words: shown once the link is copied, the heading of the access levels, the three levels, and what screen readers call the button that closes the sheet.
+    /// The words: shown once the link is copied, the heading of the access levels, the levels up to three, which show with their heading alone, and what screen readers call the button that closes the sheet.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -78,6 +78,13 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
     let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
     let name = move |at: usize| props.targets.with(|t| t.get(at).cloned().unwrap_or_default());
     let (access, copies, copied) = (signal(0u32), signal(0u32), signal(false));
+    effect(move || {
+        props.link.with(|_| ());
+        copied.set(false);
+    });
+    let levels = move || (2..5).map(word).collect::<Vec<_>>();
+    // The level in effect: one that lost its name gives way to the first with one, as the control shows.
+    let given = move || std::iter::once(access.get()).chain(0..3).find(|at| says(&word(2 + *at as usize)));
     let target = move |at: usize| {
         let rise = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         if !reduce_motion() {
@@ -114,7 +121,7 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
         copied.set(true);
         copies.update(|n| *n += 1);
         let this = copies.get_untracked();
-        set_timeout(Duration::from_millis(motion::PULSE as u64), move || {
+        set_timeout(Duration::from_millis(motion::HOLD as u64), move || {
             if copies.get_untracked() == this {
                 copied.set(false);
             }
@@ -122,7 +129,7 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
         cx.emit(ShareSheetEvent::Share(0));
     };
     let link = move || {
-        let says = move || copied.get() && !word(0).is_empty();
+        let done = move || copied.get() && says(&word(0));
         view()
             .flex_row()
             .items_center()
@@ -142,25 +149,28 @@ pub fn ShareSheet(props: ShareSheetProps, cx: Scope<ShareSheetEvent>) -> impl In
                     .bg(raised)
                     .shadow(shadow::XS)
                     .accessible(true)
-                    .label(move || if says() { word(0) } else { props.link.get() })
+                    .label(move || if done() { word(0) } else { props.link.get() })
                     .accessibility_live_region(|| LiveRegion::Polite)
-                    .child(icon().glyph(move || if says() { IconGlyph::Check } else { IconGlyph::Link }).variant(IconVariant::Muted).size(Size::Small))
-                    .child(typeset(text(move || if says() { word(0) } else { props.link.get() }).number_of_lines(1), text::INPUT).flex_shrink(1.0).text_color(color::foreground)),
+                    .child(icon().glyph(move || if done() { IconGlyph::Check } else { IconGlyph::Link }).variant(IconVariant::Muted).size(Size::Small))
+                    .child(typeset(text(move || if done() { word(0) } else { props.link.get() }).number_of_lines(1), text::INPUT).flex_shrink(1.0).text_color(color::foreground)),
             )
-            .child(when(move || !name(0).is_empty(), move || copy_button().value(props.link).label(move || name(0)).on_copy(copy)))
+            .child(when(move || says(&name(0)), move || copy_button().value(props.link).label(move || name(0)).on_copy(copy)))
     };
     let body = move || {
         view()
             .gap(space::S5)
-            .child(view().flex_row().flex_wrap().gap(space::S1).children((1..props.targets.with(Vec::len)).filter(|at| !name(*at).is_empty()).map(target).collect::<Vec<_>>()))
-            .child(link())
+            .child(dynamic(move || {
+                let shown = (1..props.targets.with(Vec::len)).filter(|at| says(&name(*at))).collect::<Vec<_>>();
+                (!shown.is_empty()).then(|| view().flex_row().flex_wrap().gap(space::S1).children(shown.into_iter().map(target).collect::<Vec<_>>()))
+            }))
+            .child(when(move || props.link.with(|l| says(l)), link))
             .child(when(
-                move || !word(1).is_empty(),
+                move || says(&word(1)) && given().is_some(),
                 move || {
                     segmented_control()
                         .label(Prop::bind(move || word(1)))
-                        .items(Prop::bind(move || vec![word(2), word(3), word(4)]))
-                        .value(Prop::bind(move || access.get()))
+                        .items(Prop::bind(levels))
+                        .value(Prop::bind(move || given().unwrap_or_default()))
                         .size(Size::Small)
                         .on_change(move |at: &u32| {
                             access.set(*at);

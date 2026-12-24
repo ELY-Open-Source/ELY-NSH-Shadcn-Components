@@ -11,9 +11,10 @@ use crate::{
     motion::state_transition,
     styled::{
         button::{ButtonVariant, button},
-        look::{heading, popup, popup_away, ringed},
+        look::{heading, named, popup, popup_away, ringed, says, told},
         menu::{chevron, opener},
         text::typeset,
+        toolbar::apart,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
@@ -96,13 +97,25 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
     let compact = || horizontal_size_class() == SizeClass::Compact;
     let first = move |t: usize| props.columns.with(|c| c.iter().take(t).map(Vec::len).sum::<usize>());
     let note = move |at: usize| props.feature.with(|f| f.get(at).cloned().unwrap_or_default());
-    let link = move |column: usize, i: usize| {
-        let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|l| l.get(column).and_then(|c| c.get(i)).cloned().unwrap_or_default());
+    // The links with a name in a column counted across all menus, and the columns of menu `t` that have some.
+    let linked = move |column: usize| props.links.with(|l| l.get(column).map_or_else(Vec::new, |row| (0..row.len()).filter(|i| says(&row[*i])).collect::<Vec<_>>()));
+    let filled = move |t: usize| (0..props.columns.with(|c| c.get(t).map_or(0, Vec::len))).filter(|c| !linked(first(t) + c).is_empty()).collect::<Vec<_>>();
+    let featured = move || props.variant.get() == MegaMenuVariant::Default && (says(&note(0)) || says(&note(1)) || says(&note(2)));
+    let names = told(props.triggers);
+    let menus = computed(move || names.get().into_iter().filter(|t| featured() || !filled(*t).is_empty()).collect::<Vec<_>>());
+    effect(move || {
+        if open.get().is_some_and(|t| !menus.with(|m| m.contains(&t))) {
+            open.set(None);
+        }
+    });
+    let link = move |t: usize, c: usize, i: usize| {
+        let column = move || first(t) + c;
+        let of = move |list: Prop<Vec<Vec<SharedString>>>| list.with(|l| l.get(column()).and_then(|c| c.get(i)).cloned().unwrap_or_default());
         let link = nsh_base::link()
             .accessibility_label(move || Some(of(props.links)))
             .on_press(move || {
                 open.set(None);
-                cx.emit(MegaMenuEvent::Open(column as u32, i as u32));
+                cx.emit(MegaMenuEvent::Open(untracked(column) as u32, i as u32));
             })
             .min_h(touch_height(size::CONTROL_SMALL))
             .justify_center()
@@ -114,18 +127,17 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
             .hover(|s| s.bg(color::accent))
             .focus_visible(ringed)
             .child(typeset(text(move || of(props.links)), text::LABEL))
-            .child(dynamic(move || (!of(props.notes).is_empty()).then(|| typeset(text(move || of(props.notes)), text::BODY).text_color(color::muted_foreground))));
+            .child(dynamic(move || says(&of(props.notes)).then(|| typeset(text(move || of(props.notes)), text::BODY).text_color(color::muted_foreground))));
         state_transition(link)
     };
     let column = move |t: usize, c: usize| {
         let title = move || props.columns.with(|cols| cols.get(t).and_then(|row| row.get(c)).cloned().unwrap_or_default());
-        let at = untracked(|| first(t)) + c;
         view()
             .role(AccessibilityRole::Group)
             .label(title)
             .style_when(move || !compact(), |s| s.w(px(COLUMN)).flex_shrink(1.0))
-            .child(text(title).style_with(heading))
-            .child(each(move || (0..props.links.with(|l| l.get(at).map_or(0, Vec::len))).collect::<Vec<_>>(), |i: &usize| *i, move |i, _| link(at, i.get_untracked())))
+            .child(dynamic(move || says(&title()).then(|| text(title).style_with(heading))))
+            .child(each(move || linked(first(t) + c), |i: &usize| *i, move |i, _| link(t, c, i.get_untracked())))
     };
     let feature = move || {
         view()
@@ -135,10 +147,10 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
             .p(space::S4)
             .rounded(radius::MD)
             .bg(color::muted)
-            .child(typeset(text(move || note(0)), text::LABEL))
-            .child(typeset(text(move || note(1)), text::BODY).text_color(color::muted_foreground))
+            .child(named(move || note(0), move || typeset(text(move || note(0)), text::LABEL)))
+            .child(named(move || note(1), move || typeset(text(move || note(1)), text::BODY).text_color(color::muted_foreground)))
             .child(dynamic(move || {
-                (!note(2).is_empty()).then(|| {
+                says(&note(2)).then(|| {
                     button().label(move || note(2)).variant(ButtonVariant::Outline).size(Size::Small).mt(space::S3).on_press(move || {
                         open.set(None);
                         cx.emit(MegaMenuEvent::Feature);
@@ -150,7 +162,6 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
         let t = index.get_untracked();
         let name = move || props.triggers.with(|n| n.get(t).cloned().unwrap_or_default());
         let (shown, room) = (signal(false), signal(None::<Points>));
-        let featured = move || props.variant.get() == MegaMenuVariant::Default && !note(0).is_empty();
         let trigger = opener(nsh_base::button(), || ButtonVariant::Ghost)
             .accessibility_label(move || Some(name()))
             .on_mouse_enter(move |_: &MouseEvent| enter(t))
@@ -158,10 +169,11 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
             .min_w(touch_min())
             .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL)))
             .h(size::CONTROL)
+            .max_w(relative(1.0))
             .gap(space::S1)
             .pl(move || if compact() { space::S2 } else { space::S3 })
             .pr(move || if compact() { space::S1 } else { space::S2 })
-            .child(text(name).number_of_lines(1))
+            .child(text(name).number_of_lines(1).flex_shrink(1.0))
             .child(chevron(shown));
         let panel = move || {
             scroll().max_h(move || room.get().unwrap_or_else(|| window().height)).child(
@@ -171,11 +183,12 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
                     .p(space::S2)
                     .gap(space::S2)
                     .style_when(move || !compact(), |s| s.flex_row())
-                    .child(each(move || (0..props.columns.with(|c| c.get(t).map_or(0, Vec::len))).collect::<Vec<_>>(), |c: &usize| *c, move |c, _| column(t, c.get_untracked())))
+                    .child(each(move || filled(t), |c: &usize| *c, move |c, _| column(t, c.get_untracked())))
                     .child(dynamic(move || featured().then(feature))),
             )
         };
         nsh_base::popover()
+            .max_w(relative(1.0))
             .open(move || Some(open.get() == Some(t)))
             .on_open_change(move |e: &nsh_base::PopoverEvent| {
                 let nsh_base::PopoverEvent::OpenChange(next, reason) = e else { return };
@@ -209,6 +222,7 @@ pub fn MegaMenu(props: MegaMenuProps, cx: Scope<MegaMenuEvent>) -> impl IntoElem
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap(move || if compact() { space::S0 } else { space::S1 })
-        .child(each(move || (0..props.triggers.with(Vec::len)).collect::<Vec<_>>(), |t: &usize| *t, menu))
+        .gap_x(move || if compact() { space::S0 } else { space::S1 })
+        .gap_y(apart(size::CONTROL))
+        .child(each(move || menus.get(), |t: &usize| *t, menu))
 }

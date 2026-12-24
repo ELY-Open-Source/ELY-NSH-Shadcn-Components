@@ -8,7 +8,7 @@ use crate::{
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
-        look::dimmed,
+        look::{dimmed, says},
         text::typeset,
     },
     tokens::{color, opacity, radius, size, space, text},
@@ -65,16 +65,16 @@ pub fn MenuItem(props: MenuItemProps, cx: Scope<MenuItemEvent>) -> impl IntoElem
         })
     });
     let words = view().flex_1().gap(space::S0_5).child(typeset(text(props.label).number_of_lines(1), text::BODY)).child(dynamic(move || {
-        (!props.description.with(|d| d.is_empty())).then(|| typeset(text(props.description), text::CAPTION).text_color(color::muted_foreground))
+        props.description.with(|d| says(d)).then(|| typeset(text(props.description), text::CAPTION).text_color(color::muted_foreground))
     }));
     let shortcut = dynamic(move || {
-        (!props.shortcut.with(|k| k.is_empty())).then(|| typeset(text(props.shortcut).number_of_lines(1), text::CAPTION).line_height(line).text_color(color::muted_foreground))
+        props.shortcut.with(|k| says(k)).then(|| typeset(text(props.shortcut).number_of_lines(1), text::CAPTION).max_w(relative(0.5)).line_height(line).text_color(color::muted_foreground))
     });
     let row = nsh_base::menu_item()
         .disabled(props.disabled)
         .destructive(destructive)
         .accessibility_label(move || Some(props.label.get()))
-        .accessibility_description(move || props.description.with(|d| (!d.is_empty()).then(|| d.clone())))
+        .accessibility_description(move || props.description.with(|d| says(d).then(|| d.clone())))
         .on_select(move || cx.emit(MenuItemEvent::Select))
         .justify_center()
         .min_h(touch_height(size::CONTROL_SMALL))

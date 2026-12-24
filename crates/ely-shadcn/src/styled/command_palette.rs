@@ -8,7 +8,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{appear, heading, row, row_states, scrim},
+        look::{appear, heading, named, row, row_states, says, scrim},
         menu::hugged,
         text::typeset,
     },
@@ -30,10 +30,10 @@ pub enum CommandPaletteVariant {
 pub struct CommandPaletteProps {
     /// What screen readers call it.
     pub label: Prop<SharedString>,
-    /// The label of the button that opens it.
+    /// The label of the button that opens it; empty shows none.
     #[prop(default)]
     pub trigger: Prop<SharedString>,
-    /// The hint in the search field; screen readers name the field by it.
+    /// The hint in the search field; screen readers name the field by it, and by `label` without it.
     #[prop(default)]
     pub placeholder: Prop<SharedString>,
     /// The headings of the groups.
@@ -118,7 +118,7 @@ pub(crate) fn search_mark() -> impl IntoElement {
 pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>) -> impl IntoElement {
     let open = signal(false);
     let items = move || {
-        let heading = move |g: usize| props.groups.with(|t| t.get(g).filter(|h| !h.is_empty()).cloned());
+        let heading = move |g: usize| props.groups.with(|t| t.get(g).filter(|h| says(h)).cloned());
         let item = move |g: usize, i: usize, name: &SharedString| {
             let item = nsh_base::CommandItem::new(id_of(g, i), name.clone());
             match heading(g) {
@@ -126,7 +126,7 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
                 None => item,
             }
         };
-        props.commands.with(|c| c.iter().enumerate().flat_map(|(g, row)| row.iter().enumerate().map(move |(i, name)| item(g, i, name))).collect::<Vec<_>>())
+        props.commands.with(|c| c.iter().enumerate().flat_map(|(g, row)| row.iter().enumerate().filter(|(_, name)| says(name)).map(move |(i, name)| item(g, i, name))).collect::<Vec<_>>())
     };
     let keys = move |id: &str| place_of(id).and_then(|(g, i)| props.shortcuts.with(|s| s.get(g).and_then(|row| row.get(i)).cloned())).unwrap_or_default();
     let run = move |id: &SharedString| {
@@ -140,7 +140,7 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
             .items(items)
             .placeholder(move || Some(props.placeholder.get()))
             .accessibility_label(move || Some(props.label.get()))
-            .search_accessibility_label(move || Some(props.placeholder.get()))
+            .search_accessibility_label(move || Some(if props.placeholder.with(|p| says(p)) { props.placeholder.get() } else { props.label.get() }))
             .on_select(run)
             .on_cancel(move || open.set(false))
             .search_prefix(search_mark())
@@ -158,9 +158,9 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
                     .items_center()
                     .gap(space::S2)
                     .child(text(e.label.clone()).number_of_lines(1).flex_1())
-                    .child((!keys.is_empty()).then(|| typeset(text(keys).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground)))
+                    .child(says(&keys).then(|| typeset(text(keys).number_of_lines(1), text::CAPTION).max_w(relative(0.5)).text_color(color::muted_foreground)))
             })
-            .empty(typeset(text(props.empty), text::BODY).px(space::S4).py(space::S6).text_center().text_color(color::muted_foreground))
+            .empty(named(move || props.empty.get(), move || typeset(text(props.empty), text::BODY).px(space::S4).py(space::S6).text_center().text_color(color::muted_foreground)))
             .w_full()
             .rounded(radius::LG)
             .border(stroke::BORDER)
@@ -180,10 +180,11 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
             .gap(space::S2)
             .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL)))
             .h(size::CONTROL)
+            .max_w(relative(1.0))
             .px(space::S3);
         face(button, || ButtonVariant::Outline)
             .child(search_mark())
-            .child(typeset(text(props.trigger).number_of_lines(1), text::BODY).text_color(color::muted_foreground))
+            .child(typeset(text(props.trigger).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground))
             .child(is_desktop().then(|| typeset(text(key_label(OPEN)), text::CAPTION).pl(space::S6).text_color(color::muted_foreground)))
     };
     let modal = move || {
@@ -206,6 +207,6 @@ pub fn CommandPalette(props: CommandPaletteProps, cx: Scope<CommandPaletteEvent>
             return palette().shadow(shadow::SM).into_element();
         }
         on_key(OPEN, move |_| open.set(true));
-        hugged(button()).child(when(open, modal)).into_element()
+        hugged(named(move || props.trigger.get(), button)).child(when(open, modal)).into_element()
     })
 }

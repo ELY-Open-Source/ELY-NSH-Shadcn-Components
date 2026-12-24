@@ -21,3 +21,16 @@ fn reads_author_time_text_and_delivery() {
     assert!(app.screen().matches("label:09:42: on it: read").unwrap());
     assert!(app.shows("renamed"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Timeless() -> impl IntoElement {
+    message_bubble().text("hello ".repeat(100))
+}
+
+#[test]
+fn without_a_time_nothing_stands_beside_the_bubble() {
+    let (app, _) = start::<Timeless>();
+    let words = app.screen().layout_nodes().into_iter().find(|n| n.text.is_some()).unwrap().bounds;
+    let widest = crate::SCREEN.width.0 * 0.88 - ely_nsh_shadcn::tokens::space::S3.0 * 2.0;
+    assert!((words.size.width.0 - widest).abs() < 1.0, "{words:?} is not {widest} wide");
+}

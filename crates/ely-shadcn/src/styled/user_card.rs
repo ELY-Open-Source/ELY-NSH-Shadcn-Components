@@ -6,8 +6,8 @@ use crate::{
     ButtonVariant, IconGlyph, Size, button,
     styled::{
         avatar::avatar,
-        look::{card, named},
-        message_bubble::aside,
+        look::{card, named, says, told},
+        message_bubble::{aside, joined},
         presence_avatars::status,
         status_dot::status_dot,
         text::{measure, typeset},
@@ -45,7 +45,7 @@ pub struct UserCardProps {
     /// The words: role, status, place, and the buttons to write and to call. What has no word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
-    /// The dot of the status: 0 online, 1 away, 2 busy, 3 offline.
+    /// The dot of the status: 0 online, 1 away, 2 busy, 3 or more offline.
     #[prop(default)]
     pub presence: Prop<u32>,
     /// The look.
@@ -76,16 +76,16 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
                 .items_center()
                 .gap_x(space::S3)
                 .pt(space::S1)
-                .child(when(move || !word(1).is_empty(), move || status_dot().label(Prop::bind(move || word(1))).variant(Prop::bind(move || status(props.presence.get()))).size(Size::Small)))
-                .child(when(move || !word(2).is_empty(), move || aside(text(move || word(2)).number_of_lines(1)).flex_shrink(1.0)))
+                .child(when(move || says(&word(1)), move || status_dot().label(Prop::bind(move || word(1))).variant(Prop::bind(move || status(props.presence.get()))).size(Size::Small)))
+                .child(when(move || says(&word(2)), move || aside(text(move || word(2)).number_of_lines(1)).flex_shrink(1.0)))
         };
         view().flex_row().items_start().gap(space::S4).child(avatar().name(props.name).src(props.src).size(Size::Large)).child(
             view()
                 .flex_1()
                 .min_w(space::S0)
                 .child(typeset(text(props.name).number_of_lines(1), text::TITLE).role(AccessibilityRole::Header).text_color(color::card_foreground))
-                .child(when(move || !word(0).is_empty(), role))
-                .child(place()),
+                .child(when(move || says(&word(0)), role))
+                .child(when(move || says(&word(1)) || says(&word(2)), place)),
         )
     };
     let buttons = move || {
@@ -95,9 +95,9 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
             .child(named(move || word(3), move || view().flex_1().child(button().icon(Some(IconGlyph::Chat)).label(move || word(3)).on_press(move || cx.emit(UserCardEvent::Message)))))
             .child(named(move || word(4), move || view().flex_1().child(button().icon(Some(IconGlyph::Camera)).label(move || word(4)).variant(ButtonVariant::Outline).on_press(move || cx.emit(UserCardEvent::Call)))))
     };
-    let room = signal(f32::INFINITY);
+    let (stats, room) = (told(props.stats), signal(f32::INFINITY));
     let fit = computed(move || {
-        let need = props.values.with(|v| v.iter().map(|w| measure(w, text::H2)).fold(0.0, f32::max));
+        let need = props.values.with(|v| stats.with(|s| s.iter().filter_map(|i| v.get(*i)).map(|w| measure(w, text::H2)).fold(0.0, f32::max)));
         if need <= 0.0 || room.get() + 0.5 >= need { 1.0 } else { (room.get() / need).max(0.0) }
     });
     let figure = move |i: usize| {
@@ -107,16 +107,16 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
             .flex_1()
             .min_w(space::S0)
             .accessible(true)
-            .label(move || format!("{}: {}", name(), value()))
+            .label(move || joined(&[name(), value()], ": "))
             .on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0))
-            .child(
+            .child(named(value, move || {
                 typeset(text(value), text::H2)
                     .text_size(move || text::H2.size * fit.get())
                     .line_height(move || text::H2.line_height * fit.get())
                     .whitespace_nowrap()
                     .tabular_nums()
-                    .text_color(color::card_foreground),
-            )
+                    .text_color(color::card_foreground)
+            }))
             .child(aside(text(name).number_of_lines(1)))
     };
     card(view())
@@ -128,7 +128,7 @@ pub fn UserCard(props: UserCardProps, cx: Scope<UserCardEvent>) -> impl IntoElem
         .gap(space::S4)
         .p(move || if compact() { space::S4 } else { space::S6 })
         .child(who())
-        .child(when(move || !compact() && props.bio.with(|b| !b.is_empty()), move || typeset(text(props.bio), text::BODY).text_color(color::card_foreground)))
-        .child(when(move || !compact() && props.stats.with(|s| !s.is_empty()), move || view().flex_row().gap(space::S4).child(dynamic(move || (0..props.stats.with(Vec::len)).map(figure).collect::<Vec<_>>()))))
-        .child(when(move || !word(3).is_empty() || !word(4).is_empty(), buttons))
+        .child(when(move || !compact() && props.bio.with(|b| says(b)), move || typeset(text(props.bio), text::BODY).text_color(color::card_foreground)))
+        .child(when(move || !compact() && !stats.with(Vec::is_empty), move || view().flex_row().gap(space::S4).child(dynamic(move || stats.get().into_iter().map(figure).collect::<Vec<_>>()))))
+        .child(when(move || says(&word(3)) || says(&word(4)), buttons))
 }

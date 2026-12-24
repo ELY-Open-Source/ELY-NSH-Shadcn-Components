@@ -7,6 +7,7 @@ use crate::{
     motion::animate,
     styled::{
         avatar::avatar,
+        look::says,
         text::{fill, resized},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -58,7 +59,8 @@ fn sentence(names: &[SharedString], labels: &[SharedString]) -> SharedString {
 /// Fades in when someone starts and is gone when all stop; the dots stand still while motion is reduced.
 #[component]
 pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
-    let said = move || props.names.with(|n| props.labels.with(|l| sentence(n, l)));
+    let names = computed(move || props.names.with(|n| n.iter().filter(|name| says(name)).cloned().collect::<Vec<_>>()));
+    let said = move || names.with(|n| props.labels.with(|l| sentence(n, l)));
     let dot = move || match props.size.get() {
         Size::Small => space::S1,
         Size::Default => space::S1_5,
@@ -70,7 +72,7 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
         Size::Large => crate::tokens::TypeStyle { weight: text::BODY.weight, ..text::TITLE },
     };
     let shown = animated_value(0.0);
-    effect(move || animate(&shown, if props.names.with(Vec::is_empty) { 0.0 } else { 1.0 }, motion::BASE, motion::OUT));
+    effect(move || animate(&shown, if names.with(Vec::is_empty) { 0.0 } else { 1.0 }, motion::BASE, motion::OUT));
     let dots = move || {
         view().flex_row().items_center().gap(space::S1).children(
             (0..DOTS)
@@ -90,9 +92,9 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
         )
     };
     let faces = move || {
-        let names = props.names.with(|n| n.iter().take(FACES).cloned().collect::<Vec<_>>());
+        let faces = names.with(|n| n.iter().take(FACES).cloned().collect::<Vec<_>>());
         view().flex_row().accessibility_elements_hidden(true).children(
-            names
+            faces
                 .into_iter()
                 .enumerate()
                 .map(|(i, name)| view().ml(if i == 0 { space::S0 } else { -space::S1_5 }).rounded(radius::FULL).ring(stroke::LINE).ring_color(color::background).child(avatar().name(name).size(Size::Small)))
@@ -102,10 +104,10 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
     view()
         .accessible(true)
         .role(AccessibilityRole::Text)
-        .label(said)
+        .label(move || if says(&said()) { said() } else { names.with(|n| n.join(", ").into()) })
         .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
         .bind_opacity(&shown)
-        .style_when(move || props.names.with(Vec::is_empty), |s| s.hidden())
+        .style_when(move || names.with(Vec::is_empty), |s| s.hidden())
         .flex_row()
         .items_center()
         .gap(space::S2)
@@ -116,5 +118,5 @@ pub fn TypingIndicator(props: TypingIndicatorProps) -> impl IntoElement {
                 view().flex_row().items_center().gap(space::S2).child(faces()).child(view().px(space::S3).py(space::S2_5).rounded(radius::XL).bg(color::secondary).child(dots())).into_element()
             }
         }))
-        .child(resized(text(said).number_of_lines(1), style).flex_shrink(1.0).text_color(color::muted_foreground))
+        .child(when(move || says(&said()), move || resized(text(said), style).flex_shrink(1.0).text_color(color::muted_foreground)))
 }

@@ -8,12 +8,12 @@ use crate::{
     motion::state_transition,
     styled::{
         button::height,
-        look::{raised, ringed},
+        look::{raised, ringed, says, told},
         menu::hugged,
         nav_bar::Glide,
         text::typeset,
     },
-    tokens::{TypeStyle, color, radius, shadow, space, stroke, text},
+    tokens::{color, radius, shadow, space, stroke, text},
 };
 
 /// The look of a [`SegmentedNav`]; `default` is the zero value.
@@ -61,7 +61,8 @@ pub enum SegmentedNavEvent {
 pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> impl IntoElement {
     let ghost = move || props.variant.get() == SegmentedNavVariant::Ghost;
     let current = linked_signal(move || props.current.get() as usize);
-    let mark = Glide::new(move || Some(current.get()).filter(|at| *at < props.items.with(Vec::len)));
+    let views = told(props.items);
+    let mark = Glide::new(move || Some(current.get()).filter(|at| views.with(|v| v.contains(at))));
     let inset = move || if ghost() { space::S0 } else { space::S1 };
     let inner = move || touch_height(height(props.size.get()) - inset() * 2.0);
     let item = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
@@ -93,7 +94,7 @@ pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> i
             .focus_visible(ringed)
             .child(typeset(text(name).number_of_lines(1), text::LABEL))
             .child(dynamic(move || {
-                (!count().is_empty()).then(|| typeset(text(count).number_of_lines(1), TypeStyle { weight: text::BODY.weight, ..text::BODY }).tabular_nums().text_color(color::muted_foreground))
+                says(&count()).then(|| typeset(text(count).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground))
             }));
         state_transition(link)
     };
@@ -117,8 +118,8 @@ pub fn SegmentedNav(props: SegmentedNavProps, cx: Scope<SegmentedNavEvent>) -> i
                     .flex_row()
                     .gap(move || if ghost() { space::S1 } else { space::S0 })
                     .child(block)
-                    .child(each(move || (0..props.items.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, item)),
+                    .child(each(move || views.get(), |i: &usize| *i, item)),
             ),
         );
-    hugged(track).role(AccessibilityRole::Navigation).label(props.label)
+    hugged(track).role(AccessibilityRole::Navigation).label(props.label).style_when(move || views.with(Vec::is_empty), |s| s.hidden())
 }

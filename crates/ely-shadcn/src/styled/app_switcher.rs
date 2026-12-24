@@ -9,8 +9,9 @@ use crate::{
     styled::{
         button::ButtonVariant,
         icon::{IconGlyph, IconVariant, icon},
-        look::{heading, popup, popup_away, ringed},
+        look::{heading, popup, popup_away, ringed, says, told},
         menu::{DROP, hugged, opener},
+        side_bar::code,
         text::typeset,
     },
     tokens::{TypeStyle, color, radius, size, space, stroke, text},
@@ -65,11 +66,6 @@ const GRID: f32 = space::S16.0 * 8.0;
 /// The width of the list: 320 pt.
 const LIST: f32 = space::S16.0 * 5.0;
 
-/// The letters that stand for an app without an icon.
-fn code(name: &str) -> SharedString {
-    name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().into()
-}
-
 /// The app in use has a filled mark and a check; a press on it only closes the menu.
 #[component]
 pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl IntoElement {
@@ -99,12 +95,12 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
             view()
                 .style_when(list, |s| s.flex_1().min_w(space::S0))
                 .child(typeset(text(move || of(props.apps, i)).number_of_lines(1), text::LABEL))
-                .child(dynamic(move || (!of(props.descriptions, i).is_empty()).then(|| typeset(text(move || of(props.descriptions, i)), text::CAPTION).text_color(color::muted_foreground))))
+                .child(dynamic(move || says(&of(props.descriptions, i)).then(|| typeset(text(move || of(props.descriptions, i)), text::CAPTION).text_color(color::muted_foreground))))
         };
         let check = move || dynamic(move || here().then(|| icon().glyph(IconGlyph::Check).size(Size::Small)));
         let side = size::CONTROL_SMALL;
         let link = nsh_base::link()
-            .accessibility_label(move || Some(if props.open.with(|o| o.is_empty()) { of(props.apps, i) } else { SharedString::from(props.open.with(|o| o.replace("{app}", &of(props.apps, i)))) }))
+            .accessibility_label(move || Some(if !props.open.with(|o| says(o)) { of(props.apps, i) } else { SharedString::from(props.open.with(|o| o.replace("{app}", &of(props.apps, i)))) }))
             .current(here)
             .on_press(move || {
                 shown.set(false);
@@ -129,19 +125,28 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
             }));
         state_transition(link)
     };
+    let apps = told(props.apps);
+    // Without an app there is nothing to open.
+    effect(move || {
+        if apps.with(Vec::is_empty) {
+            shown.set(false);
+        }
+    });
     let button = opener(nsh_base::button(), || ButtonVariant::Outline)
         .accessibility_label(move || Some(props.label.get()))
         .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::CONTROL_LARGE)))
         .h(size::CONTROL_LARGE)
+        .max_w(relative(1.0))
         .pl(space::S2)
         .pr(space::S2_5)
         .child(dynamic(move || {
             let at = current.get();
-            (at < props.apps.with(Vec::len)).then(|| mark(at, space::S6, true))
+            says(&of(props.apps, at)).then(|| mark(at, space::S6, true))
         }))
-        .child(text(move || Some(of(props.apps, current.get())).filter(|name| !name.is_empty()).unwrap_or_else(|| props.label.get())).number_of_lines(1))
+        .child(text(move || Some(of(props.apps, current.get())).filter(|name| says(name)).unwrap_or_else(|| props.label.get())).number_of_lines(1).flex_shrink(1.0))
         .child(icon().glyph(IconGlyph::ChevronsUpDown).variant(IconVariant::Muted).size(Size::Small));
     let popover = nsh_base::popover()
+        .max_w(relative(1.0))
         .open(move || Some(shown.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
             if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
@@ -176,9 +181,9 @@ pub fn AppSwitcher(props: AppSwitcherProps, cx: Scope<AppSwitcherEvent>) -> impl
                                 (_, true) => 2,
                                 _ => 3,
                             })
-                            .child(each(move || (0..props.apps.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, tile)),
+                            .child(each(move || apps.get(), |i: &usize| *i, tile)),
                     ),
             ),
         );
-    hugged(popover)
+    hugged(popover).style_when(move || apps.with(Vec::is_empty), |s| s.hidden())
 }

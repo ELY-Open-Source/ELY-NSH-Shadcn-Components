@@ -5,6 +5,7 @@ use nsh_core::{element::linked_signal, prelude::*};
 use crate::{
     styled::{
         icon::IconGlyph,
+        look::told,
         nav_item::{NavItemVariant, nav_item},
     },
     tokens::{color, radius, shadow, space, stroke},
@@ -73,12 +74,13 @@ pub fn TabBar(props: TabBarProps, cx: Scope<TabBarEvent>) -> impl IntoElement {
             })
             .basis(space::S0)
     };
+    let sections = told(props.items);
     let bar = view()
         .flex_row()
         .px(space::S1)
         .bg(color::background)
         .border_color(color::border)
         .style_with(move |s| if floating() { s.border(stroke::BORDER).rounded(radius::XL).bg(color::card).shadow(shadow::MD) } else { s.border_t(stroke::BORDER) })
-        .child(each(move || (0..props.items.with(Vec::len)).collect::<Vec<_>>(), |i: &usize| *i, item));
-    view().role(AccessibilityRole::Navigation).label(props.label).w_full().style_when(floating, |s| s.p(space::S3)).child(bar)
+        .child(each(move || sections.get(), |i: &usize| *i, item));
+    view().role(AccessibilityRole::Navigation).label(props.label).w_full().style_when(floating, |s| s.p(space::S3)).style_when(move || sections.with(Vec::is_empty), |s| s.hidden()).child(bar)
 }

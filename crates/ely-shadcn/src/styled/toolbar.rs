@@ -5,18 +5,17 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     adaptive::touch_min,
-    motion::duration,
     styled::{
         button::height,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{popup_away, raised, scrim_style},
+        look::{named, popup_away, raised, says, scrim_style, told},
         menu::{DROP, rows, surface},
         menu_item::menu_item,
         nav_bar::{fits, strut},
-        text::typeset,
+        tooltip::bubble,
     },
-    tokens::{color, motion, radius, shadow, space, stroke, text},
+    tokens::{color, radius, shadow, space, stroke},
 };
 
 /// The look of a [`Toolbar`]; `default` is the zero value.
@@ -46,7 +45,7 @@ pub struct ToolbarProps {
     /// The group of each tool, an index in `groups`; those without one come last.
     #[prop(default)]
     pub members: Prop<Vec<u32>>,
-    /// What screen readers call the button of the menu the tools fold into.
+    /// What screen readers call the button of the menu the tools fold into; without it that button is left out.
     #[prop(default)]
     pub more: Prop<SharedString>,
     /// The look.
@@ -65,17 +64,6 @@ pub enum ToolbarEvent {
     Use(u32),
 }
 
-/// A hint with an icon's name, shown under a resting pointer or with the keyboard focus.
-pub(crate) fn tip(words: impl Fn() -> SharedString + 'static) -> nsh_base::TooltipElement {
-    let Easing::Bezier(x1, y1, x2, y2) = motion::OUT else {
-        unreachable!("motion::OUT is a cubic Bézier")
-    };
-    let away = || Some(SharedString::from("opacity-0 scale-95"));
-    nsh_base::tooltip().starting_class(away()).ending_class(away()).transition().duration(duration(motion::FAST)).ease_bezier(x1, y1, x2, y2).child(
-        typeset(text(words).number_of_lines(1), text::CAPTION).px(space::S3).py(space::S1_5).rounded(radius::MD).shadow(shadow::MD).bg(color::foreground).text_color(color::background),
-    )
-}
-
 /// The room between two buttons `side` wide: touches need 44 pt from one to the next.
 pub(crate) fn apart(side: Points) -> Points {
     (touch_min() - side).max(space::S1)
@@ -86,7 +74,8 @@ pub(crate) fn apart(side: Points) -> Points {
 pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement {
     let outline = move || props.variant.get() == ToolbarVariant::Outline;
     let wide = signal(f32::MAX);
-    let count = move || props.tools.with(Vec::len);
+    let tools = told(props.tools);
+    let count = move || tools.with(Vec::len);
     let side = move || height(props.size.get());
     let gap = move || apart(side());
     // Between two groups: a line in the bar, room between bordered buttons.
@@ -98,7 +87,7 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
         let named = props.groups.with(Vec::len);
         props.members.with(|m| m.get(i).map_or(named, |g| (*g as usize).min(named)))
     };
-    let members = move |g: usize, shown: usize| (0..shown.min(count())).filter(|i| group_of(*i) == g).collect::<Vec<_>>();
+    let members = move |g: usize, shown: usize| tools.with(|t| t.iter().copied().take(shown).filter(|i| group_of(*i) == g).collect::<Vec<_>>());
     let filled = move |shown: usize| (0..=props.groups.with(Vec::len)).filter(|g| !members(*g, shown).is_empty()).collect::<Vec<_>>();
     // The width of the bar with its first `shown` tools, and the menu's button when there are more.
     let width = move |shown: usize| {
@@ -116,7 +105,7 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
             .label(move || name(i))
             .variant(move || if outline() { IconButtonVariant::Outline } else { IconButtonVariant::Ghost })
             .size(props.size)
-            .tooltip(tip(move || name(i)))
+            .tooltip(bubble(Prop::bind(move || name(i)), || false))
             .on_press(move || cx.emit(ToolbarEvent::Use(i as u32)))
     };
     let group = move |index: ReadSignal<usize>, place: ReadSignal<usize>| {
@@ -124,7 +113,7 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
         view()
             .flex_row()
             .child(dynamic(move || (place.get() > 0).then(divider)))
-            .child(nsh_base::toolbar_group().accessibility_label(move || props.groups.with(|t| t.get(g).cloned())).flex_row().gap(gap).child(each(move || members(g, shown.get()), |i: &usize| *i, tool)))
+            .child(nsh_base::toolbar_group().accessibility_label(move || props.groups.with(|t| t.get(g).filter(|name| says(name)).cloned())).flex_row().gap(gap).child(each(move || members(g, shown.get()), |i: &usize| *i, tool)))
     };
     let more = move || {
         let item = move |index: ReadSignal<usize>, _: ReadSignal<usize>| {
@@ -140,13 +129,14 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
             .popup_ending_style(popup_away)
             .backdrop_style(scrim_style)
             .trigger(icon_button().glyph(IconGlyph::More).label(props.more).variant(move || if outline() { IconButtonVariant::Outline } else { IconButtonVariant::Ghost }).size(props.size))
-            .child(rows().child(each(move || (shown.get()..count()).collect::<Vec<_>>(), |i: &usize| *i, item)));
+            .child(rows().child(each(move || tools.with(|t| t[shown.get().min(t.len())..].to_vec()), |i: &usize| *i, item)));
         view().flex_row().child(dynamic(move || (shown.get() > 0).then(divider))).child(menu)
     };
     view()
         .w_full()
         .flex_shrink(1.0)
         .items_start()
+        .style_when(move || count() == 0, |s| s.hidden())
         .on_layout(move |b: &Bounds<Points>| wide.set(b.size.width.0))
         .child(strut(move || width(count())))
         .child(
@@ -156,6 +146,6 @@ pub fn Toolbar(props: ToolbarProps, cx: Scope<ToolbarEvent>) -> impl IntoElement
                 .items_center()
                 .style_when(move || !outline(), |s| s.p(space::S1).rounded(radius::LG).border(stroke::BORDER).border_color(color::border).bg(raised).shadow(shadow::XS))
                 .child(each(move || filled(shown.get()), |g: &usize| *g, group))
-                .child(when(move || shown.get() < count(), more)),
+                .child(when(move || shown.get() < count(), move || named(move || props.more.get(), more))),
         )
 }

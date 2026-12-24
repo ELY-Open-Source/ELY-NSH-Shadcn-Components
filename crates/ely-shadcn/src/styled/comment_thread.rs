@@ -7,12 +7,13 @@ use crate::{
     motion::animate,
     styled::{
         avatar::{avatar, metrics},
-        look::{card, named},
-        message_bubble::aside,
+        look::{card, named, says, told},
+        message_bubble::{aside, joined},
         text::{fill, typeset},
         text_area::text_area,
+        toolbar::apart,
     },
-    tokens::{color, motion, radius, space, stroke, text},
+    tokens::{color, motion, radius, size, space, stroke, text},
 };
 
 /// The look of a [`CommentThread`]; `default` is the zero value.
@@ -39,7 +40,7 @@ pub struct CommentThreadProps {
     /// Each comment's time.
     #[prop(default)]
     pub times: Prop<Vec<SharedString>>,
-    /// The words: reply, resolve, resolved, reopen, the reply field, and the button that shows the older replies (`{n}`). A button without its word is left out.
+    /// The words: reply, resolve, resolved, reopen, the reply field, and the button that shows the older replies (`{n}`), without which all show. A button without its word is left out.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -70,14 +71,15 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
     let author = move |i: usize| props.authors.with(|a| a.get(i).cloned().unwrap_or_default());
     let comment = move |i: usize| props.comments.with(|c| c.get(i).cloned().unwrap_or_default());
     let time = move |i: usize| props.times.with(|t| t.get(i).cloned().unwrap_or_default());
-    let folded = move || if whole.get() { 0 } else { props.comments.with(Vec::len).saturating_sub(1 + SHOWN) };
+    let told = told(props.comments);
+    let folded = move || if whole.get() || !says(&word(5)) { 0 } else { told.with(Vec::len).saturating_sub(1 + SHOWN) };
     let unfold = animated_value(1.0);
     let entry = move |i: usize| {
         view()
             .flex_row()
             .gap(space::S3)
             .accessible(true)
-            .label(move || format!("{}, {}: {}", author(i), time(i), comment(i)))
+            .label(move || joined(&[joined(&[author(i), time(i)], ", "), comment(i)], ": "))
             .child(when(move || !margin(), move || avatar().name(move || author(i))))
             .child(
                 view()
@@ -89,8 +91,8 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
                             .flex_row()
                             .items_center()
                             .gap(space::S2)
-                            .child(typeset(text(move || author(i)).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
-                            .child(aside(text(move || time(i)).number_of_lines(1)).flex_shrink_0()),
+                            .child(when(move || says(&author(i)), move || typeset(text(move || author(i)).number_of_lines(1), text::LABEL).flex_shrink(1.0).text_color(color::foreground)))
+                            .child(when(move || says(&time(i)), move || aside(text(move || time(i)).number_of_lines(1)).max_w(relative(0.5)))),
                     )
                     .child(typeset(text(move || comment(i)), text::BODY).text_color(color::foreground)),
             )
@@ -98,17 +100,12 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
     // What stands under the comments starts where their words do.
     let indent = move || if margin() { space::S0 } else { metrics(Size::Default).0 + space::S3 };
     let older = move || {
-        named(
-            move || word(5),
-            move || {
-                view().flex_row().pl(indent).ml(-space::S3).child(
-                    button().label(move || fill(&word(5), &[("n", &folded().to_string())])).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
-                        unfold.set(0.0);
-                        animate(&unfold, 1.0, motion::BASE, motion::OUT);
-                        whole.set(true);
-                    }),
-                )
-            },
+        view().flex_row().pl(indent).ml(-space::S3).child(
+            button().label(move || fill(&word(5), &[("n", &folded().to_string())])).variant(ButtonVariant::Ghost).size(Size::Small).on_press(move || {
+                unfold.set(0.0);
+                animate(&unfold, 1.0, motion::BASE, motion::OUT);
+                whole.set(true);
+            }),
         )
     };
     let comments = move || {
@@ -116,9 +113,9 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
             let hidden = folded();
             view()
                 .gap(space::S4)
-                .child(entry(0))
+                .child(told.with(|t| t.first().copied()).map(entry))
                 .child((hidden > 0).then(older))
-                .child(view().gap(space::S4).bind_opacity(&unfold).children((1..props.comments.with(Vec::len)).filter(|i| hidden == 0 || *i > hidden).map(entry).collect::<Vec<_>>()))
+                .child(view().gap(space::S4).bind_opacity(&unfold).children(told.with(|t| t.iter().copied().skip(1 + hidden).collect::<Vec<_>>()).into_iter().map(entry).collect::<Vec<_>>()))
         })
     };
     let send = move || {
@@ -134,14 +131,16 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
         view()
             .gap(space::S2)
             .pl(indent)
-            .child(text_area().label(Prop::bind(move || word(4))).value(Prop::bind(move || SharedString::from(draft.get()))).variant(TextAreaVariant::Grow).on_change(move |t: &String| draft.set(t.clone())))
+            .child(text_area().label(Prop::bind(move || if says(&word(4)) { word(4) } else { word(0) })).value(Prop::bind(move || SharedString::from(draft.get()))).variant(TextAreaVariant::Grow).on_change(move |t: &String| draft.set(t.clone())))
             .child(view().flex_row().justify_end().child(named(move || word(0), move || button().label(move || word(0)).size(Size::Small).disabled(Prop::bind(move || draft.with(|d| d.trim().is_empty()))).on_press(send))))
     };
     let actions = move || {
         view()
             .flex_row()
+            .flex_wrap()
             .items_center()
-            .gap(space::S2)
+            .gap_x(space::S2)
+            .gap_y(apart(size::CONTROL_SMALL).max(space::S2))
             .pl(indent)
             .child(when(move || !replying.get(), move || named(move || word(0), move || button().icon(Some(IconGlyph::Reply)).label(move || word(0)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || replying.set(true)))))
             .child(named(
@@ -157,10 +156,11 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
     let closed = move || {
         view()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .gap(space::S3)
-            .child(when(move || !word(2).is_empty(), move || badge().label(move || word(2)).variant(BadgeVariant::Secondary)))
-            .child(typeset(text(move || comment(0)).number_of_lines(1), text::BODY).flex_1().text_color(color::muted_foreground))
+            .child(when(move || says(&word(2)), move || badge().label(move || word(2)).variant(BadgeVariant::Secondary)))
+            .child(typeset(text(move || told.with(|t| t.first().copied()).map(comment).unwrap_or_default()).number_of_lines(1), text::BODY).flex_1().min_w(space::S16).text_color(color::muted_foreground))
             .child(named(
                 move || word(3),
                 move || {
@@ -182,7 +182,7 @@ pub fn CommentThread(props: CommentThreadProps, cx: Scope<CommentThreadEvent>) -
             if resolved.get() {
                 closed().into_element()
             } else {
-                view().gap(space::S4).child(comments()).child(when(move || replying.get(), reply)).child(actions()).into_element()
+                view().gap(space::S4).child(comments()).child(when(move || replying.get() && says(&word(0)), reply)).child(actions()).into_element()
             }
         }))
 }

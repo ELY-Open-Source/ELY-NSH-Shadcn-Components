@@ -8,8 +8,8 @@ use crate::{
     motion::state_transition,
     styled::{
         avatar::avatar,
-        look::{card, ringed},
-        message_bubble::aside,
+        look::{card, ringed, says, told},
+        message_bubble::{aside, joined},
         text::{fill, typeset},
         text_field::{entry, field_box},
     },
@@ -46,7 +46,7 @@ pub struct ConversationListProps {
     /// Each conversation's marks: 1 pinned, 2 muted, 3 both.
     #[prop(default)]
     pub marks: Prop<Vec<u32>>,
-    /// The words: the search field, the heading of the pinned ones, muted, how many are unread (`{n}`), and what shows when nothing matches.
+    /// The words: the search field, which is left out without them, the heading of the pinned ones, muted, how many are unread (`{n}`), and what shows when nothing matches.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -76,9 +76,16 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
     let time = move |i: usize| props.times.with(|t| t.get(i).cloned().unwrap_or_default());
     let mark = move |i: usize| props.marks.with(|m| m.get(i).copied().unwrap_or(0));
     let unread = move |i: usize| props.unread.with(|u| u.get(i).copied().unwrap_or(0));
+    let told = told(props.names);
+    // What was typed goes with the field.
+    effect(move || {
+        if !says(&word(0)) {
+            query.set(String::new());
+        }
+    });
     let shown = move |pinned: bool| {
         let q = query.get().to_lowercase();
-        (0..props.names.with(Vec::len)).filter(|&i| (mark(i) & 1 == 1) == pinned && (q.is_empty() || name(i).to_lowercase().contains(&q) || preview(i).to_lowercase().contains(&q))).collect::<Vec<_>>()
+        told.get().into_iter().filter(|&i| (mark(i) & 1 == 1) == pinned && (q.is_empty() || name(i).to_lowercase().contains(&q) || preview(i).to_lowercase().contains(&q))).collect::<Vec<_>>()
     };
     let row = move |i: usize| {
         let here = move || chosen.get() == Some(i);
@@ -97,7 +104,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
             if muted() {
                 parts.push(word(2));
             }
-            SharedString::from(parts.iter().filter(|p| !p.is_empty()).map(ToString::to_string).collect::<Vec<_>>().join(", "))
+            joined(&parts, ", ")
         };
         let title = dynamic(move || typeset(text(name(i)).number_of_lines(1), if unread(i) > 0 { UNREAD } else { text::LABEL }).flex_1().text_color(color::foreground));
         let count = move || {
@@ -110,7 +117,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(typeset(text(move || preview(i)).number_of_lines(1), text::BODY).flex_1().text_color(color::muted_foreground))
+                .child(view().flex_1().min_w(space::S0).child(when(move || says(&preview(i)), move || typeset(text(move || preview(i)).number_of_lines(1), text::BODY).text_color(color::muted_foreground))))
                 .child(when(move || unread(i) > 0, count))
         };
         let lines = view()
@@ -123,9 +130,9 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
                     .gap(space::S2)
                     .child(title)
                     .child(when(muted, || icon().glyph(IconGlyph::VolumeOff).variant(IconVariant::Muted).size(Size::Small)))
-                    .child(aside(text(move || time(i)).number_of_lines(1)).tabular_nums()),
+                    .child(when(move || says(&time(i)), move || aside(text(move || time(i)).number_of_lines(1)).max_w(relative(0.5)).tabular_nums())),
             )
-            .child(when(move || !compact(), last));
+            .child(when(move || !compact() && (says(&preview(i)) || unread(i) > 0), last));
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(said()))
             .selected(here)
@@ -159,22 +166,24 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
             (!rows.is_empty()).then(|| {
                 view()
                     .gap(space::S0_5)
-                    .child(when(move || pinned && !word(1).is_empty(), move || aside(text(move || word(1))).px(space::S2_5).py(space::S1)))
+                    .child(when(move || pinned && says(&word(1)), move || aside(text(move || word(1))).px(space::S2_5).py(space::S1)))
                     .children(rows.into_iter().map(row).collect::<Vec<_>>())
             })
         })
     };
     let plain = Prop::from(Size::Default);
-    let find = nsh_base::input().value(query).label(move || word(0).to_string()).placeholder(move || word(0).to_string()).on_change(move |t: &str| query.set(t.to_string()));
-    let search = field_box(view(), plain, Prop::from(false), Prop::from(false))
-        .h(touch_height(size::CONTROL))
-        .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
-        .child(entry(find, plain, Prop::from(false)));
+    let search = move || {
+        let find = nsh_base::input().value(query).label(move || word(0).to_string()).placeholder(move || word(0).to_string()).on_change(move |t: &str| query.set(t.to_string()));
+        field_box(view(), plain, Prop::from(false), Prop::from(false))
+            .h(touch_height(size::CONTROL))
+            .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
+            .child(entry(find, plain, Prop::from(false)))
+    };
     card(view())
         .w_full()
         .gap(space::S2)
         .p(space::S2)
-        .child(search)
+        .child(when(move || says(&word(0)), search))
         .child(
             view()
                 .accessible(true)
@@ -183,6 +192,6 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
                 .gap(space::S2)
                 .child(section(true))
                 .child(section(false))
-                .child(when(move || shown(true).is_empty() && shown(false).is_empty(), move || typeset(text(move || word(4)), text::BODY).px(space::S4).py(space::S6).text_center().text_color(color::muted_foreground))),
+                .child(when(move || says(&word(4)) && shown(true).is_empty() && shown(false).is_empty(), move || typeset(text(move || word(4)), text::BODY).px(space::S4).py(space::S6).text_center().text_color(color::muted_foreground))),
         )
 }

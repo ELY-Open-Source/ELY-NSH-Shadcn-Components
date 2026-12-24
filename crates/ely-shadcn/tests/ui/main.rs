@@ -26,6 +26,7 @@ mod blank;
 mod blank_data;
 mod blank_forms;
 mod blank_media;
+mod blank_nav;
 mod blockquote;
 mod box_plot;
 mod bpm_display;
@@ -46,6 +47,7 @@ mod chart_legend;
 mod chart_tooltip;
 mod chat_thread;
 mod changing_data;
+mod changing_nav;
 mod checkbox;
 mod checkbox_group;
 mod chip_select;
@@ -350,8 +352,6 @@ const UNSIZED: &[&str] = &[
     "find_replace",
     "markdown_editor",
     "node_editor",
-    "presence_avatars",
-    "reaction_bar",
     "stepped_knob",
     "toggle_lever",
     "touch_strip",
@@ -682,8 +682,40 @@ fn touch_target(app: &Headless, seen: &Seen, label: &str) -> Size<Points> {
     reach(&seen.lock().unwrap(), app.screen().press_target(label).unwrap().unwrap())
 }
 
-/// The area a touch reaches view `id` in: its frame and hit slop, cut by each ancestor up to a scroll view, a full-screen layer or the root.
+/// The size of the [`area`] a touch reaches view `id` in.
 fn reach(items: &[MountItem], id: NodeId) -> Size<Points> {
+    area(items, id).size
+}
+
+/// The buttons and fields of which a touch on one also lands on another, neither inside the other.
+fn shared_touches(items: &[MountItem]) -> Vec<String> {
+    let label = |id: NodeId| items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id: of, props } if *of == id && props.accessibility.role != AccessibilityRole::None => Some(format!("{:?}", props.accessibility.label)),
+        _ => None,
+    });
+    let field = |id: NodeId| items.iter().any(|item| matches!(item, MountItem::Create { id: of, kind: nsh_core::ViewKind::Input, .. } if *of == id));
+    let mut ids: Vec<NodeId> = items.iter().filter_map(|item| match item {
+        MountItem::Events { id, .. } | MountItem::Create { id, .. } => Some(*id),
+        _ => None,
+    }).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.retain(|&id| (field(id) || listens(items, id, EventKind::Press) && label(id).is_some()) && attached(items, id) && frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)));
+    let mut shared = vec![];
+    for (i, &a) in ids.iter().enumerate() {
+        for &b in &ids[i + 1..] {
+            let common = area(items, a).intersect(&area(items, b)).size;
+            if common.width.0 > 0.01 && common.height.0 > 0.01 && !inside(items, a).contains(&b) && !inside(items, b).contains(&a) {
+                let name = |id| label(id).unwrap_or_else(|| "a field".into());
+                shared.push(format!("{} and {} share {common:?}", name(a), name(b)));
+            }
+        }
+    }
+    shared
+}
+
+/// The area a touch reaches view `id` in: its frame and hit slop, cut by each ancestor up to a scroll view, a full-screen layer or the root.
+fn area(items: &[MountItem], id: NodeId) -> Bounds<Points> {
     let parent = |id: NodeId| parent_of(items, id);
     let frame_of = |id: NodeId| frame_of(items, id);
     let origin = |mut id: NodeId| {
@@ -726,7 +758,7 @@ fn reach(items: &[MountItem], id: NodeId) -> Size<Points> {
         right = right.min(o.x + area.origin.x + area.size.width);
         bottom = bottom.min(o.y + area.origin.y + area.size.height);
     }
-    Size::new((right - left).max(px(0.0)), (bottom - top).max(px(0.0)))
+    Bounds::new(Point::new(left, top), Size::new((right - left).max(px(0.0)), (bottom - top).max(px(0.0))))
 }
 
 /// The hit slop the platforms last got for view `id`.
