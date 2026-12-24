@@ -77,7 +77,9 @@ pub fn Dialog(props: DialogProps, cx: Scope<DialogEvent>) -> impl IntoElement {
                         .child(icon().glyph(IconGlyph::Warning).variant(IconVariant::Destructive))
                 })
             });
-            let heading = typeset(text(props.title), text::H3).line_height(text::H3.size).flex_1().text_color(color::popover_foreground).role(AccessibilityRole::Header);
+            let heading = typeset(text(props.title), text::H3).line_height(text::H3.size).flex_1().text_color(color::popover_foreground).role(AccessibilityRole::Header)
+                // Its lines end before the close button.
+                .mr(move || if props.close.with(|c| says(c)) { space::S6 } else { space::S0 });
             let panel = view()
                 .w_full()
                 .max_w(move || px(width(props.size.get())))

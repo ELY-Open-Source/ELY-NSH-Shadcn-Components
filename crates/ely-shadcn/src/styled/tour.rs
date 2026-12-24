@@ -4,12 +4,12 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
         button::{ButtonVariant, button, face, height},
         coachmark::colors,
-        look::ringed,
+        look::{either, named, ringed, says, told},
         popover::Side,
         text::typeset,
     },
@@ -68,10 +68,18 @@ pub enum TourEvent {
 pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
     let primary = move || props.variant.get() == TourVariant::Primary;
     let (at, start) = (signal(None::<usize>), element_ref());
-    let total = computed(move || props.targets.with(Vec::len));
+    let stops = told(props.targets);
+    let before = move |i: usize| stops.with(|s| s.iter().copied().rfind(|s| *s < i));
+    let after = move |i: usize| stops.with(|s| s.iter().copied().find(|s| *s > i));
+    // A stop that is gone does not open again when it is back.
+    effect(move || {
+        if at.get().is_some_and(|i| stops.with(|s| !s.contains(&i))) {
+            at.set(None);
+        }
+    });
     let pick = move |list: Prop<Vec<SharedString>>, i: usize| Prop::bind(move || list.with(|l| l.get(i).cloned().unwrap_or_default()));
-    let go = move |i: usize| {
-        if i < total.get_untracked() {
+    let go = move |next: Option<usize>| {
+        if let Some(i) = next {
             at.set(Some(i));
             cx.emit(TourEvent::Step(i as u32));
         }
@@ -89,6 +97,8 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
             .items_center()
             .justify_center()
             .h(touch_height(height(Size::Small)))
+            .min_w(touch_min())
+            .max_w(relative(1.0))
             .px(space::S3)
             .rounded(radius::MD)
             .text_color(ink)
@@ -99,37 +109,40 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
     };
     let stop = move |i: usize| {
         let here = move || at.get() == Some(i);
-        let last = move || i + 1 >= total.get();
+        let last = move || after(i).is_none();
         let (side, next) = (Side::new(), element_ref());
-        let place = move || SharedString::from(props.counter.with(|c| c.replace("{n}", &(i + 1).to_string()).replace("{total}", &total.get().to_string())));
+        let place = move || SharedString::from(props.counter.with(|c| c.replace("{n}", &stops.with(|s| s.iter().filter(|s| **s <= i).count()).to_string()).replace("{total}", &stops.with(Vec::len).to_string())));
+        // Without a title it goes by what it points at.
+        let title = Prop::bind(move || either(pick(props.titles, i).get(), || pick(props.targets, i).get()));
         let bubble = move || {
             let head = view()
                 .flex_row()
                 .gap(space::S2)
-                .child(typeset(text(pick(props.titles, i)), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(move || colors(primary()).1))
-                .child(typeset(text(place).number_of_lines(1), text::CAPTION).line_height(text::LABEL.line_height).tabular_nums().text_color(move || colors(primary()).2));
+                .child(typeset(text(title), text::LABEL).flex_1().role(AccessibilityRole::Header).text_color(move || colors(primary()).1))
+                .child(when(move || says(&place()), move || typeset(text(place).number_of_lines(1), text::CAPTION).max_w(relative(0.5)).line_height(text::LABEL.line_height).tabular_nums().text_color(move || colors(primary()).2)));
             let foot = view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap(space::S2)
                 .pt(space::S2)
-                .child(view().flex_1().items_start().child(dynamic(move || (!last()).then(|| quiet(pick(props.keys, 2)).ml(-space::S3).on_press(move || leave(TourEvent::Skip))))))
-                .child((i > 0).then(|| quiet(pick(props.keys, 0)).on_press(move || go(i - 1))))
-                .child(
+                .child(view().flex_grow(1.0).max_w(relative(1.0)).items_start().child(named(move || if last() { SharedString::default() } else { pick(props.keys, 2).get() }, move || quiet(pick(props.keys, 2)).ml(-space::S3).on_press(move || leave(TourEvent::Skip)))))
+                .child(named(move || if before(i).is_some() { pick(props.keys, 0).get() } else { SharedString::default() }, move || quiet(pick(props.keys, 0)).on_press(move || go(before(i)))))
+                .child(named(move || pick(props.keys, if last() { 3 } else { 1 }).get(), move || {
                     button()
                         .element_ref(&next)
                         .label(Prop::bind(move || pick(props.keys, if last() { 3 } else { 1 }).get()))
                         .variant(move || if primary() { ButtonVariant::Secondary } else { ButtonVariant::Default })
                         .size(Size::Small)
-                        .on_press(move || if last() { leave(TourEvent::Finish) } else { go(i + 1) }),
-                );
+                        .on_press(move || if last() { leave(TourEvent::Finish) } else { go(after(i)) })
+                }));
             view()
                 .role(AccessibilityRole::Dialog)
-                .label(pick(props.titles, i))
+                .label(title)
                 .gap(space::S1)
                 .p(space::S3)
                 .child(head)
-                .child(typeset(text(pick(props.bodies, i)), text::BODY).text_color(move || colors(primary()).2))
+                .child(when(move || says(&pick(props.bodies, i).get()), move || typeset(text(pick(props.bodies, i)), text::BODY).text_color(move || colors(primary()).2)))
                 .child(foot)
         };
         let control = nsh_base::button()
@@ -137,12 +150,15 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
             .items_center()
             .justify_center()
             .h(touch_height(height(Size::Default)))
+            .min_w(touch_min())
+            .max_w(relative(1.0))
             .px(space::S4);
         let control = face(control, || ButtonVariant::Outline).style_when(here, |s| ringed(s).bg(color::accent)).child(text(pick(props.targets, i)).number_of_lines(1));
         nsh_base::popover()
+            .max_w(relative(1.0))
             .open(move || Some(here()))
             .on_open_change(move |e: &nsh_base::PopoverEvent| match e {
-                nsh_base::PopoverEvent::OpenChange(true, _) => go(i),
+                nsh_base::PopoverEvent::OpenChange(true, _) => go(Some(i)),
                 nsh_base::PopoverEvent::OpenChange(false, _) if at.get_untracked() == Some(i) => leave(TourEvent::Skip),
                 _ => {}
             })
@@ -169,6 +185,6 @@ pub fn Tour(props: TourProps, cx: Scope<TourEvent>) -> impl IntoElement {
         .w_full()
         .items_start()
         .gap(space::S4)
-        .child(button().element_ref(&start).label(props.start).on_press(move || go(0)))
-        .child(dynamic(move || view().flex_row().flex_wrap().gap(space::S2).children((0..total.get()).map(stop))))
+        .child(when(move || stops.with(|s| !s.is_empty()), move || button().element_ref(&start).label(props.start).on_press(move || go(stops.with_untracked(|s| s.first().copied())))))
+        .child(dynamic(move || view().w_full().flex_row().flex_wrap().gap(space::S2).children(stops.get().into_iter().map(stop))))
 }

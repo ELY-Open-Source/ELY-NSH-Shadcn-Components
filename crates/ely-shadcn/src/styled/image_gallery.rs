@@ -7,7 +7,7 @@ use crate::{
     styled::{
         image::{ImageVariant, image},
         lightbox::lightbox,
-        look::ringed,
+        look::{ringed, says},
         text::typeset,
     },
     tokens::{color, radius, space, stroke, text},
@@ -67,10 +67,12 @@ pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> i
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let caption = move |i: usize| props.captions.with(|c| c.get(i).cloned().unwrap_or_default());
     let strip = move || props.variant.get() == ImageGalleryVariant::Strip;
+    // A picture without a caption goes by its place, as in the lightbox.
+    let called = move |i: usize| Some(caption(i)).filter(|c| says(c)).unwrap_or_else(|| SharedString::from(format!("{} / {}", i + 1, props.images.with(Vec::len))));
     let picture = move |i: usize| {
         let bitmap = image().src(Prop::bind(move || props.images.with(|s| s.get(i).cloned().unwrap_or_default()))).ratio(Prop::bind(move || if strip() { RATIO } else { 1.0 })).variant(ImageVariant::Bleed);
         nsh_base::button()
-            .accessibility_label(move || Some(SharedString::from(format!("{}: {}", name(0), caption(i)))))
+            .accessibility_label(move || Some(SharedString::from([name(0), called(i)].into_iter().filter(|p| says(p)).collect::<Vec<_>>().join(": "))))
             .on_press(move || {
                 current.set(i as u32);
                 open.set(true);
@@ -90,7 +92,7 @@ pub fn ImageGallery(props: ImageGalleryProps, cx: Scope<ImageGalleryEvent>) -> i
                     .border_color(color::border)
                     .child(control_transition(view()).group_hover(|s| s.scale(ZOOM)).child(bitmap)),
             )
-            .child(dynamic(move || (!caption(i).is_empty()).then(|| typeset(text(move || caption(i)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
+            .child(dynamic(move || says(&caption(i)).then(|| typeset(text(move || caption(i)).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))))
     };
     let count = computed(move || props.images.with(Vec::len));
     let pictures = dynamic(move || {

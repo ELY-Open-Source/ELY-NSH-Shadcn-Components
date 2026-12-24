@@ -10,8 +10,8 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        scrubber::{ground, played, rail, thumb, thumb_states},
-        look::named,
+        scrubber::{ground, hundredths, played, rail, thumb, thumb_states, within},
+        look::{either, named},
         text::typeset,
     },
     tokens::{color, radius, space, stroke, text},
@@ -78,10 +78,11 @@ fn length(size: Size) -> Points {
 /// Arrows move the level by a hundredth; the readout is the level that is heard, 0% while muted.
 #[component]
 pub fn VolumeControl(props: VolumeControlProps, cx: Scope<VolumeControlEvent>) -> impl IntoElement {
-    let level = linked_signal(move || props.value.get().clamp(0.0, 1.0));
+    let level = linked_signal(move || hundredths(within(props.value.get(), 0.0, 1.0, 0.0)));
     let muted = signal(false);
     let heard = move || if muted.get() { 0.0 } else { level.get() };
-    let word = move || if muted.get() { props.unmute.get() } else { props.mute.get() };
+    // Without the word for one state it keeps the one for the other: what was muted can be heard again.
+    let word = move || if muted.get() { either(props.unmute.get(), || props.mute.get()) } else { either(props.mute.get(), || props.unmute.get()) };
     let button = move || icon_button()
         .glyph(move || if heard() == 0.0 { IconGlyph::VolumeOff } else { IconGlyph::Volume })
         .label(Prop::bind(word))

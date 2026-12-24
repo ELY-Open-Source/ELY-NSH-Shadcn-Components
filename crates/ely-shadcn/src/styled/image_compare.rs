@@ -9,7 +9,8 @@ use crate::{
     styled::{
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        look::ringed,
+        look::{named, ringed, says},
+        scrubber::within,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -60,10 +61,15 @@ const STEP: f64 = 0.01;
 /// How close to its edge the divider hides the name of a picture that is all but gone.
 const EDGE: f64 = 0.05;
 
+/// Whether the name of picture `i` shows at `split`: that of the one all but gone does not. A fade starts at the first picture, a wipe at the second.
+fn named_at(i: usize, split: f64, fade: bool) -> bool {
+    if (i == 0) == fade { split < 1.0 - EDGE } else { split > EDGE }
+}
+
 /// The divider follows a drag; the arrow keys move it by a hundredth.
 #[component]
 pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> impl IntoElement {
-    let split = linked_signal(move || props.value.get().clamp(0.0, 1.0));
+    let split = linked_signal(move || within(props.value.get(), 0.0, 1.0, 0.0));
     let wide = signal(0.0_f32);
     let fade = move || props.variant.get() == ImageCompareVariant::Fade;
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
@@ -78,24 +84,26 @@ pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> i
     });
     let picture = move |src: Prop<SharedString>, i: usize| image().src(src).alt(Prop::bind(move || name(i))).ratio(props.ratio).variant(ImageVariant::Bleed);
     let tag = move |i: usize| {
-        let seen = move || if i == 0 { split.get() > EDGE } else { split.get() < 1.0 - EDGE };
         let shown = animated_value(1.0);
-        effect(move || animate(&shown, if seen() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
+        effect(move || animate(&shown, if named_at(i, split.get(), fade()) { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
         dynamic(move || {
-            (!name(i).is_empty()).then(|| {
-                typeset(text(move || name(i)).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION })
-                    .absolute()
-                    .top(space::S3)
-                    .style_when(move || i == 0, |s| s.left(space::S3))
-                    .style_when(move || i == 1, |s| s.right(space::S3))
+            says(&name(i)).then(|| {
+                let words = typeset(text(move || name(i)).number_of_lines(1), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION })
+                    .max_w(relative(1.0))
                     .px(space::S2)
                     .py(space::S1)
                     .rounded(radius::MD)
                     .bg(color::overlay)
-                    .text_color(color::stage_foreground)
+                    .text_color(color::stage_foreground);
+                // Each keeps to its own half.
+                view()
+                    .absolute()
+                    .top(space::S3)
+                    .style_with(move |s| if i == 0 { s.left(space::S3).right(relative(0.5)).pr(space::S1).items_start() } else { s.left(relative(0.5)).right(space::S3).pl(space::S1).items_end() })
                     .pointer_events(PointerEvents::None)
                     .accessibility_elements_hidden(true)
                     .bind_opacity(&shown)
+                    .child(words)
             })
         })
     };
@@ -122,7 +130,7 @@ pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> i
             .child(view().absolute().top(space::S0).bottom(space::S0).w(stroke::LINE).bg(color::stage_foreground).shadow(shadow::MD).style_when(fade, |s| s.hidden()))
             .child(control_transition(knob))
     };
-    let divider = nsh_base::slider()
+    let divider = move || nsh_base::slider()
         .value(move || Some(SliderValue::Single(split.get())))
         .min(0.0)
         .max(1.0)
@@ -158,5 +166,19 @@ pub fn ImageCompare(props: ImageCompareProps, cx: Scope<ImageCompareEvent>) -> i
         )
         .child(tag(0))
         .child(tag(1))
-        .child(divider)
+        .child(named(move || name(2), divider))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_name_of_the_picture_shown_is_there_at_each_end() {
+        // A fade shows the first at 0, a wipe the second.
+        for (split, fade, first) in [(0.0, true, true), (1.0, true, false), (0.0, false, false), (1.0, false, true)] {
+            assert_eq!((named_at(0, split, fade), named_at(1, split, fade)), (first, !first), "{split} {fade}");
+        }
+        assert!([true, false].iter().all(|fade| named_at(0, 0.5, *fade) && named_at(1, 0.5, *fade)));
+    }
 }

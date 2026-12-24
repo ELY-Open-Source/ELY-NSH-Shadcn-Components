@@ -4,11 +4,11 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, touch_min, touch_slop},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
-        look::ringed,
+        look::{ringed, says},
         notification::Arrival,
         text::typeset,
     },
@@ -72,9 +72,10 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
         state_transition(button)
     };
     let link = dynamic(move || {
-        (!props.action.with(|a| a.is_empty())).then(|| {
+        props.action.with(|a| says(a)).then(|| {
             press(props.action, |_, cx| cx.emit(BannerEvent::Action))
                 .min_h(touch_height(LINE))
+                .min_w(touch_min())
                 .gap(space::S1)
                 .child(
                     typeset(text(props.action).number_of_lines(1), text::LABEL)
@@ -87,7 +88,7 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
         })
     });
     let close = dynamic(move || {
-        (!props.dismiss.with(|d| d.is_empty())).then(|| {
+        props.dismiss.with(|d| says(d)).then(|| {
             press(props.dismiss, |arrival, cx| arrival.leave(move || cx.emit(BannerEvent::Dismiss)))
                 .hit_slop(touch_slop(nsh_core::Size::new(LINE, LINE)))
                 .justify_center()
@@ -101,11 +102,12 @@ pub fn Banner(props: BannerProps, cx: Scope<BannerEvent>) -> impl IntoElement {
     });
     let words = view()
         .flex_1()
+        .min_w(space::S0)
         .flex_row()
         .flex_wrap()
         .gap_x(space::S4)
         .style_when(move || !warning(), |s| s.justify_center())
-        .child(typeset(text(props.message), text::BODY).py((LINE - text::BODY.line_height) / 2.0).text_color(ink))
+        .child(typeset(text(props.message), text::BODY).max_w(relative(1.0)).py((LINE - text::BODY.line_height) / 2.0).text_color(ink).style_when(move || !warning(), |s| s.text_center()))
         .child(link);
     let strip = view()
         .role(AccessibilityRole::Alert)

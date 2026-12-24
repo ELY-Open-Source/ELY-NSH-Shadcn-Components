@@ -2,8 +2,8 @@
 
 use std::time::{Duration, SystemTime};
 
-use ely_nsh_shadcn::video_player;
-use nsh_core::{MountItem, animation::{AnimationOp, AnimationProp}, platform::Os, prelude::*, time::Clock};
+use ely_nsh_shadcn::{VideoPlayerVariant, video_player};
+use nsh_core::{MountItem, Size, animation::{AnimationOp, AnimationProp}, platform::Os, prelude::*, time::Clock};
 use nsh_testing::Headless;
 
 use crate::{Seen, button_wrappers, inside, start, start_on};
@@ -74,10 +74,11 @@ fn shown((app, seen): &(Headless, Seen)) -> f32 {
     }).unwrap()
 }
 
-/// The probe on `os` without motion, playing until its controls would fade.
+/// The probe on `os` without motion, wide enough for controls over the picture, playing until its controls would fade.
 fn playing(os: Os, screen_reader: bool) -> (Headless, Seen) {
     let (mut app, seen) = start_on::<Probe>(Clock::manual(SystemTime::UNIX_EPOCH));
     app.set_environment("platform", |e| (e.os, e.reduce_motion, e.screen_reader) = (os, true, screen_reader)).unwrap();
+    app.set_viewport(Size::new(px(800.0), px(900.0))).unwrap();
     app.press("label:play").unwrap();
     app.run_for(Duration::from_secs(4)).unwrap();
     (app, seen)
@@ -112,4 +113,32 @@ fn the_controls_stay_while_a_screen_reader_runs() {
     assert_eq!(shown(&probe), 0.0);
     probe.0.set_environment("reader", |e| e.screen_reader = true).unwrap();
     assert_eq!(shown(&probe), 1.0);
+}
+
+#[component]
+fn Theater() -> impl IntoElement {
+    view().child(video_player().src("bench.mp4").title("bench").variant(VideoPlayerVariant::Theater).labels(names("play pause back fwd set rail mute unmute full leave capon capoff wait")))
+}
+
+/// Up and down in width, the controls never lie over the buttons in the corner.
+fn apart(mut app: Headless) {
+    for wide in (240..=1400).step_by(20).chain((240..1400).rev().step_by(100)) {
+        app.set_viewport(Size::new(px(wide as f32), px(900.0))).unwrap();
+        assert!(app.settle(), "the app never settled at {wide} pt");
+        let full = app.screen().layout("label:full").unwrap().unwrap().bounds;
+        let play = app.screen().layout("label:play").unwrap().unwrap().bounds;
+        let rail = app.screen().layout("label:rail").unwrap().unwrap().bounds;
+        let end = full.origin.y.0 + full.size.height.0;
+        assert!(end <= play.origin.y.0 && end <= rail.origin.y.0, "{full:?} under {play:?} or {rail:?} at {wide} pt");
+    }
+}
+
+#[test]
+fn the_controls_leave_the_corner_free() {
+    apart(start::<Probe>().0);
+}
+
+#[test]
+fn the_controls_leave_the_corner_free_in_a_theater() {
+    apart(start::<Theater>().0);
 }

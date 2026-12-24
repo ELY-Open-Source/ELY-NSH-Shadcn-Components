@@ -58,3 +58,22 @@ fn the_first_tab_reaches_a_button_not_the_panel() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:keep"), "{:?}", app.screen().texts());
 }
+
+const LONG: &str = "Delete the bench and every one of the runs it has kept since";
+
+#[component]
+fn Long() -> impl IntoElement {
+    ely_nsh_shadcn::dialog().open(true).title(LONG).close("shut")
+}
+
+#[test]
+fn a_long_title_ends_before_the_close_button() {
+    let (mut app, _) = start::<Long>();
+    for wide in [320.0, 390.0, 1200.0] {
+        app.set_viewport(nsh_core::Size::new(px(wide), px(844.0))).unwrap();
+        assert!(app.settle(), "the app never settled at {wide} pt");
+        let title = app.screen().layout(&format!("text:{LONG}")).unwrap().unwrap().bounds;
+        let close = app.screen().layout("label:shut").unwrap().unwrap().bounds;
+        assert!(title.origin.x.0 + title.size.width.0 <= close.origin.x.0, "{title:?} under {close:?} at {wide} pt");
+    }
+}

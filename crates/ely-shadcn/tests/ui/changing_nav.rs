@@ -351,7 +351,7 @@ fn a_closed_tab_stays_closed_when_another_loses_its_name() {
 }
 
 /// `entry` for a second, then nothing for a second, then `entry` again.
-fn blinking(entry: &'static str) -> Signal<Vec<SharedString>> {
+pub(crate) fn blinking(entry: &'static str) -> Signal<Vec<SharedString>> {
     let items = signal(names([entry]));
     set_timeout(Duration::from_secs(1), move || items.set(names([" "])));
     set_timeout(Duration::from_secs(2), move || items.set(names([entry])));
@@ -380,7 +380,7 @@ fn BlinkingActions() -> impl IntoElement {
 }
 
 /// Fails where the popup of `C` shows again by itself once its entries are back.
-fn stays_shut<C: Component>(entry: &str)
+pub(crate) fn stays_shut<C: Component>(entry: &str)
 where
     C::Props: Default,
 {

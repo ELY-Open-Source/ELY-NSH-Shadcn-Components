@@ -4,9 +4,10 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     styled::{
         button::{ButtonVariant, button, face, height},
+        look::{either, named, says},
         popover::Side,
         text::typeset,
     },
@@ -96,27 +97,30 @@ pub fn Coachmark(props: CoachmarkProps, cx: Scope<CoachmarkEvent>) -> impl IntoE
         .on_press(move || cx.emit(CoachmarkEvent::Press))
         .relative()
         .self_start()
+        .max_w(relative(1.0))
         .items_center()
         .justify_center()
         .h(touch_height(height(Size::Default)))
+        .min_w(touch_min())
         .px(space::S4);
     let trigger = face(trigger, || ButtonVariant::Outline).child(text(props.target).number_of_lines(1)).child(beacon);
     let bubble = view()
         .role(AccessibilityRole::Dialog)
-        .label(props.title)
+        .label(move || either(props.title.get(), || props.target.get()))
         .gap(space::S1)
         .p(space::S3)
-        .child(typeset(text(props.title), text::LABEL).role(AccessibilityRole::Header).text_color(move || colors(primary()).1))
-        .child(typeset(text(props.body), text::BODY).text_color(move || colors(primary()).2))
+        .child(when(move || props.title.with(|t| says(t)), move || typeset(text(props.title), text::LABEL).role(AccessibilityRole::Header).text_color(move || colors(primary()).1)))
+        .child(when(move || props.body.with(|b| says(b)), move || typeset(text(props.body), text::BODY).text_color(move || colors(primary()).2)))
         .child(
-            view().flex_row().justify_end().pt(space::S2).child(
-                button().label(props.dismiss).variant(move || if primary() { ButtonVariant::Secondary } else { ButtonVariant::Default }).size(Size::Small).on_press(move || {
+            named(move || props.dismiss.get(), move || {
+                view().flex_row().justify_end().pt(space::S2).child(button().label(props.dismiss).variant(move || if primary() { ButtonVariant::Secondary } else { ButtonVariant::Default }).size(Size::Small).on_press(move || {
                     done.set(true);
                     cx.emit(CoachmarkEvent::Dismiss);
-                }),
-            ),
+                }))
+            }),
         );
     nsh_base::popover()
+        .max_w(relative(1.0))
         .open(move || Some(shown.get() && !done.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
             if let nsh_base::PopoverEvent::OpenChange(next, _) = e {

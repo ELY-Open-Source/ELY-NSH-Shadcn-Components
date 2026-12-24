@@ -8,7 +8,7 @@ const LABELS = [
   copy.mediacontrols.pause_a11y,
   copy.mediacontrols.back_a11y,
   copy.mediacontrols.forward_a11y,
-  copy.mediacontrols.settings_a11y,
+  "",
   copy.scrubber.seek_a11y,
 ];
 

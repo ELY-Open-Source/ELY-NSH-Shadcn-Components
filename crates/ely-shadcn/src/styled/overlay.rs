@@ -7,6 +7,7 @@ use crate::{
     styled::{
         alert_dialog::Passage,
         button::{ButtonVariant, button},
+        look::says,
         spinner::spinner,
         text::typeset,
     },
@@ -54,7 +55,7 @@ pub enum OverlayEvent {
 }
 
 /// How much of the part the veil hides.
-const VEIL: f32 = 0.8;
+const VEIL: f32 = opacity::QUIET;
 
 /// While it is covered the part takes no presses, keys or screen reader; a keyboard focus in it goes to the button and comes back.
 #[component]
@@ -115,11 +116,11 @@ pub fn Overlay(props: OverlayProps, cx: Scope<OverlayEvent>) -> impl IntoElement
                     .child(
                         view()
                             .gap(space::S0_5)
-                            .child(words(props.message, text::LABEL))
-                            .child(dynamic(move || (!props.detail.with(|d| d.is_empty())).then(|| words(props.detail, text::BODY).text_color(color::muted_foreground)))),
+                            .child(when(move || props.message.with(|m| says(m)), move || words(props.message, text::LABEL)))
+                            .child(dynamic(move || props.detail.with(|d| says(d)).then(|| words(props.detail, text::BODY).text_color(color::muted_foreground)))),
                     )
                     .child(dynamic(move || {
-                        (!props.dismiss.with(|d| d.is_empty())).then(|| {
+                        props.dismiss.with(|d| says(d)).then(|| {
                             button().element_ref(&stop).label(props.dismiss).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
                                 if props.open.get_untracked() {
                                     cx.emit(OverlayEvent::Dismiss);

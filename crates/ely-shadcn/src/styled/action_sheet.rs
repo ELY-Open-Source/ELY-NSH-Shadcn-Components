@@ -9,7 +9,7 @@ use crate::{
     styled::{
         alert_dialog::{Passage, compact},
         icon::{IconGlyph, icon},
-        look::{ringed, scrim, scrim_style},
+        look::{ringed, says, scrim, scrim_style, told},
         text::typeset,
     },
     tokens::{color, radius, shadow, size, space, stroke, text},
@@ -67,7 +67,8 @@ const WIDTH: f32 = 6.0 * space::S16.0;
 #[component]
 pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl IntoElement {
     let joined = move || props.variant.get() == ActionSheetVariant::Joined;
-    let cancellable = move || !props.cancel.with(|c| c.is_empty());
+    let cancellable = move || props.cancel.with(|c| says(c));
+    let told = told(props.actions);
     // A second press while it leaves chooses nothing.
     let report = move |event: ActionSheetEvent| {
         if props.open.get_untracked() {
@@ -80,7 +81,7 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
             Some(i) => props.actions.with(|a| a.get(i).cloned().unwrap_or_default()),
             None => props.cancel.get(),
         };
-        let danger = move || action.is_some() && props.danger.with(|d| *d == name());
+        let danger = move || action.is_some() && props.danger.with(|d| says(d) && *d == name());
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(name()))
             .on_press(move || report(action.map_or(ActionSheetEvent::Cancel, |i| ActionSheetEvent::Select(i as u32))))
@@ -115,8 +116,9 @@ pub fn ActionSheet(props: ActionSheetProps, cx: Scope<ActionSheetEvent>) -> impl
             .px(space::S4)
             .py(space::S3)
             .child(typeset(text(props.title), text::LABEL).text_center().role(AccessibilityRole::Header).text_color(color::popover_foreground))
-            .child(dynamic(move || (!props.message.with(|m| m.is_empty())).then(|| typeset(text(props.message), text::BODY).text_center().text_color(color::muted_foreground))));
-        let actions = dynamic(move || (0..props.actions.with(Vec::len)).map(|i| ruled(row(Some(i)).into_element())).collect::<Vec<_>>());
+            .child(dynamic(move || props.message.with(|m| says(m)).then(|| typeset(text(props.message), text::BODY).text_center().text_color(color::muted_foreground))));
+        // Each keeps the index the app gave it, whatever is empty before it.
+        let actions = dynamic(move || told.get().into_iter().map(|i| ruled(row(Some(i)).into_element())).collect::<Vec<_>>());
         view()
             .w_full()
             .flex_shrink(1.0)

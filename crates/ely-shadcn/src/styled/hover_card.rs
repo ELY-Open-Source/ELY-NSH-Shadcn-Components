@@ -3,7 +3,12 @@
 use nsh_core::{platform::InputModality, prelude::*};
 
 use crate::{
-    styled::{link::link, popover::Side, text::typeset},
+    styled::{
+        link::link,
+        look::{choices, says},
+        popover::Side,
+        text::typeset,
+    },
     tokens::{color, radius, size, space, text},
 };
 
@@ -49,6 +54,9 @@ pub enum HoverCardEvent {
     Press,
 }
 
+/// The most figures.
+const FIGURES: usize = 3;
+
 /// The first letters of the first two words of `name`.
 fn initials(name: &str) -> String {
     name.split(|c: char| !c.is_alphanumeric()).filter_map(|word| word.chars().next()).take(2).collect()
@@ -65,18 +73,18 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
         }
     });
     name.on_focus_out(move || open.set(false));
-    let trigger = link().text(props.trigger).element_ref(&name).self_start().on_press(move || cx.emit(HoverCardEvent::Press));
+    let trigger = link().text(props.trigger).element_ref(&name).self_start().max_w(relative(1.0)).on_press(move || cx.emit(HoverCardEvent::Press));
     let line = |content: Prop<SharedString>, muted: bool| {
         dynamic(move || {
             let color = move || if muted { color::muted_foreground() } else { color::popover_foreground() };
-            (!content.with(|c| c.is_empty())).then(|| typeset(text(content), text::BODY).text_color(color))
+            content.with(|c| says(c)).then(|| typeset(text(content), text::BODY).text_color(color))
         })
     };
     let head = view()
         .flex_row()
         .items_center()
         .gap(space::S3)
-        .child(
+        .child(when(move || props.title.with(|t| !initials(t).is_empty()), move || {
             view()
                 .size(size::CONTROL_LARGE)
                 .items_center()
@@ -84,22 +92,25 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
                 .rounded(radius::FULL)
                 .bg(color::muted)
                 .accessibility_elements_hidden(true)
-                .child(typeset(text(move || SharedString::from(props.title.with(|t| initials(t)))), text::LABEL).text_color(color::muted_foreground)),
-        )
-        .child(view().flex_1().child(typeset(text(props.title).number_of_lines(1), text::LABEL)).child(line(props.subtitle, true)));
+                .child(typeset(text(move || SharedString::from(props.title.with(|t| initials(t)))), text::LABEL).text_color(color::muted_foreground))
+        }))
+        .child(view().flex_1().child(when(move || props.title.with(|t| says(t)), move || typeset(text(props.title).number_of_lines(1), text::LABEL))).child(line(props.subtitle, true)));
+    let figures = choices(props.values);
     let figures = dynamic(move || {
-        let figures = props.values.get();
+        // Each keeps the label the app gave it, whatever is empty before it.
+        let figures = figures.get();
         (!compact() && !figures.is_empty()).then(|| {
-            view().flex_row().gap(space::S4).children(figures.into_iter().enumerate().map(|(i, value)| {
+            view().flex_row().gap(space::S4).children(figures.into_iter().take(FIGURES).map(|(i, value)| {
                 let label = move || props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
                 view()
                     .flex_1()
                     .child(typeset(text(value).number_of_lines(1), text::LABEL).tabular_nums())
-                    .child(typeset(text(label).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground))
+                    .child(when(move || says(&label()), move || typeset(text(label).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground)))
             }))
         })
     });
     nsh_base::hover_card()
+        .max_w(relative(1.0))
         .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::HoverCardEvent| {
             if let nsh_base::HoverCardEvent::OpenChange(next, _) = e {

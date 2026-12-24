@@ -6,7 +6,7 @@ use crate::{
     Size,
     styled::{
         icon::{IconGlyph, icon},
-        look,
+        look::{self, says},
         text::typeset,
     },
     tokens::{color, radius, space, stroke, text},
@@ -53,7 +53,7 @@ pub fn Callout(props: CalloutProps) -> impl IntoElement {
         .flex_shrink(1.0)
         .gap(space::S0_5)
         .child(typeset(text(props.title), text::LABEL))
-        .child(dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground))));
+        .child(dynamic(move || props.body.with(|b| says(b)).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground))));
     let arrow = view()
         .absolute()
         .top(px(TIP) - SQUARE / 2.0)

@@ -10,7 +10,7 @@ use crate::{
         badge::badge,
         button::{ButtonVariant, button, face},
         icon::{IconGlyph, icon},
-        look,
+        look::{self, either, named, says},
         notification::{NotificationVariant, notification},
         popover::Side,
         text::typeset,
@@ -91,12 +91,14 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
     });
     let kept = computed(move || {
         let gone = gone.get();
-        props.items.with(|items| items.iter().filter(|item| !gone.contains(&id(item))).cloned().collect::<Vec<_>>())
+        props.items.with(|items| items.iter().filter(|item| item.first().is_some_and(|t| says(t)) && !gone.contains(&id(item))).cloned().collect::<Vec<_>>())
     });
     let unread = computed(move || read.with(|read| kept.with(|k| k.iter().filter(|item| !read.contains(&id(item))).count())));
     let action = move |i: usize| Prop::bind(move || props.actions.with(|a| a.get(i).cloned().unwrap_or_default()));
+    let called = move || either(props.title.get(), || props.label.get());
+    let headed = move || props.title.with(|t| says(t)) || says(&action(0).get());
     let list = move || {
-        let head = view()
+        let head = move || view()
             .flex_row()
             .items_center()
             .justify_between()
@@ -104,10 +106,12 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .pl(space::S4)
             .pr(space::S2)
             .py(space::S2)
-            .child(typeset(text(props.title).number_of_lines(1), text::LABEL).flex_shrink(1.0).role(AccessibilityRole::Header).text_color(color::foreground))
-            .child(button().label(action(0)).variant(ButtonVariant::Ghost).size(Size::Small).disabled(move || unread.get() == 0).on_press(move || {
-                read.set(ids.get_untracked());
-                cx.emit(NotificationCenterEvent::MarkAll);
+            .child(view().flex_1().child(when(move || props.title.with(|t| says(t)), move || typeset(text(props.title).number_of_lines(1), text::LABEL).role(AccessibilityRole::Header).text_color(color::foreground))))
+            .child(named(move || action(0).get(), move || {
+                view().max_w(relative(0.5)).child(button().label(action(0)).variant(ButtonVariant::Ghost).size(Size::Small).disabled(move || unread.get() == 0).on_press(move || {
+                    read.set(ids.get_untracked());
+                    cx.emit(NotificationCenterEvent::MarkAll);
+                }))
             }));
         let row = move |item: ReadSignal<Vec<SharedString>>, index: ReadSignal<usize>| {
             let part = move |i: usize| Prop::bind(move || item.with(|item| item.get(i).cloned().unwrap_or_default()));
@@ -124,16 +128,15 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
         };
         view()
             .flex_shrink(1.0)
-            .child(head)
+            .child(when(headed, head))
             .child(
                 scroll()
                     .flex_shrink(1.0)
-                    .border_t(stroke::BORDER)
-                    .border_color(color::border)
+                    .style_when(headed, |s| s.border_t(stroke::BORDER).border_color(color::border))
                     .child(view().role(AccessibilityRole::List).label(props.label).child(each(kept, |item: &Vec<SharedString>| id(item), row)))
-                    .child(when(move || kept.with(Vec::is_empty), nothing)),
+                    .child(when(move || kept.with(Vec::is_empty) && props.empty.with(|e| says(e)), nothing)),
             )
-            .child(when(move || !kept.with(Vec::is_empty), foot))
+            .child(when(move || !kept.with(Vec::is_empty) && says(&action(1).get()), foot))
     };
     let bell = move || {
         let (pop, before) = (animated_value(1.0), stored(unread.get_untracked()));
@@ -159,7 +162,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             })
         });
         let button = nsh_base::button()
-            .accessibility_label(move || Some(SharedString::from(props.open.with(|o| o.replace("{n}", &unread.get().to_string())))))
+            .accessibility_label(move || Some(either(props.open.with(|o| o.replace("{n}", &unread.get().to_string())).into(), || props.label.get())))
             .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
             .relative()
             .self_start()
@@ -191,7 +194,7 @@ pub fn NotificationCenter(props: NotificationCenterProps, cx: Scope<Notification
             .popup_starting_style(move |s| side.away(s))
             .popup_ending_style(move |s| side.away(s))
             .trigger(bell())
-            .child(list().element_ref(&panel).focusable(true).role(AccessibilityRole::Dialog).label(props.title).max_h(space::S16 * 7.0))
+            .child(list().element_ref(&panel).focusable(true).role(AccessibilityRole::Dialog).label(called).max_h(space::S16 * 7.0))
             .into_element()
     })
 }

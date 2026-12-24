@@ -8,7 +8,9 @@ use crate::{
     styled::{
         button::{ButtonVariant, button, height},
         icon::{IconGlyph, icon},
+        look::{either, named, says},
         text::typeset,
+        toolbar::apart,
     },
     tokens::{color, motion, space, text},
 };
@@ -69,7 +71,7 @@ enum Stage {
 #[component]
 pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -> impl IntoElement {
     let stage = signal(Stage::Idle);
-    let (action, cancel) = (element_ref(), element_ref());
+    let (action, cancel, confirm) = (element_ref(), element_ref(), element_ref());
     let turn = move |next: Stage, focus: Option<ElementRef>| {
         stage.set(next);
         // Once the button is there.
@@ -83,6 +85,8 @@ pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -
         turn(Stage::Idle, Some(action));
         cx.emit(InlineConfirmEvent::Cancel);
     };
+    // Without words of its own the answer is the action again, so that a question always has one.
+    let answer = move || either(props.confirm.get(), || props.action.get());
     let first = stored(true);
     let place = move || {
         let come = animated_value(1.0);
@@ -99,22 +103,27 @@ pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -
             .bind_opacity(&come)
             .bind_transform(TransformKind::TranslateX, &come.interpolate(&[0.0, 1.0], &[space::S2.0, 0.0]))
     };
-    let idle = move || place().child(button().element_ref(&action).label(props.action).variant(ButtonVariant::Outline).size(props.size).on_press(move || turn(Stage::Asking, Some(cancel))));
+    let idle = move || place().child(button().element_ref(&action).label(props.action).variant(ButtonVariant::Outline).size(props.size).on_press(move || turn(Stage::Asking, Some(if props.cancel.with_untracked(|c| says(c)) { cancel } else { confirm }))));
     let asking = move || {
         on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| keep());
         let look = move || if props.variant.get() == InlineConfirmVariant::Destructive { ButtonVariant::Destructive } else { ButtonVariant::Default };
         place()
             .role(AccessibilityRole::Group)
             .label(props.prompt)
-            .child(typeset(text(props.prompt), text::LABEL).flex_shrink(1.0).pr(space::S1).text_color(color::foreground))
+            .child(when(move || props.prompt.with(|p| says(p)), move || typeset(text(props.prompt), text::LABEL).flex_shrink(1.0).pr(space::S1).text_color(color::foreground)))
             .child(
                 view()
                     .flex_row()
-                    .gap(space::S2)
-                    .child(button().element_ref(&cancel).label(props.cancel).variant(ButtonVariant::Outline).size(props.size).on_press(keep))
-                    .child(button().label(props.confirm).variant(look).size(props.size).on_press(move || {
-                        turn(Stage::Done, None);
-                        cx.emit(InlineConfirmEvent::Confirm);
+                    .flex_wrap()
+                    .max_w(relative(1.0))
+                    .gap_x(space::S2)
+                    .gap_y(move || apart(height(props.size.get())))
+                    .child(named(move || props.cancel.get(), move || button().element_ref(&cancel).label(props.cancel).variant(ButtonVariant::Outline).size(props.size).on_press(keep)))
+                    .child(named(answer, move || {
+                        button().element_ref(&confirm).label(Prop::bind(answer)).variant(look).size(props.size).on_press(move || {
+                            turn(Stage::Done, None);
+                            cx.emit(InlineConfirmEvent::Confirm);
+                        })
                     })),
             )
     };
@@ -125,7 +134,7 @@ pub fn InlineConfirm(props: InlineConfirmProps, cx: Scope<InlineConfirmEvent>) -
             .role(AccessibilityRole::Status)
             .label(props.done)
             .child(view().text_color(color::success).bind_transform(TransformKind::Scale, &pop).child(icon().glyph(IconGlyph::Success).size(Size::Small)))
-            .child(typeset(text(props.done), text::LABEL).flex_shrink(1.0).text_color(color::foreground))
+            .child(when(move || props.done.with(|d| says(d)), move || typeset(text(props.done), text::LABEL).flex_shrink(1.0).text_color(color::foreground)))
     };
     view().self_start().max_w(relative(1.0)).child(dynamic(move || match stage.get() {
         Stage::Idle => idle(),

@@ -8,8 +8,8 @@ import { Section } from "../section";
 const LABELS = [
   copy.audioplayer.play_a11y,
   copy.audioplayer.pause_a11y,
-  copy.audioplayer.prev_a11y,
-  copy.audioplayer.next_a11y,
+  "",
+  "",
   copy.audioplayer.seek_a11y,
   copy.audioplayer.elapsed_a11y,
   copy.audioplayer.remaining_a11y,

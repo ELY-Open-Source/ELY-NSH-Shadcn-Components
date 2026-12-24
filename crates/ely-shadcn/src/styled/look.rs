@@ -145,6 +145,11 @@ pub(crate) fn says(words: &str) -> bool {
     !words.trim().is_empty()
 }
 
+/// `name` while it says something, else the `other`.
+pub(crate) fn either(name: SharedString, other: impl FnOnce() -> SharedString) -> SharedString {
+    if says(&name) { name } else { other() }
+}
+
 /// The places of the `names` that say something.
 pub(crate) fn told(names: Prop<Vec<SharedString>>) -> Memo<Vec<usize>> {
     computed(move || names.with(|n| (0..n.len()).filter(|i| says(&n[*i])).collect()))

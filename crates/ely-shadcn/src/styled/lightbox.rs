@@ -10,7 +10,7 @@ use crate::{
         alert_dialog::Passage,
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        look::ringed,
+        look::{named, ringed, says},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
@@ -129,7 +129,9 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             .focusable(false)
             .accessibility_elements_hidden(true)
             .on_press(close);
-        let place = move || SharedString::from(props.counter.with(|c| c.replace("{n}", &(at.get() + 1).to_string()).replace("{total}", &total.get().to_string())));
+        let count = move |i: usize| SharedString::from(props.counter.with(|c| c.replace("{n}", &(i + 1).to_string()).replace("{total}", &total.get().to_string())));
+        // A picture without a caption goes by its place.
+        let called = move |i: usize| [caption(i), count(i)].into_iter().find(|n| says(n)).unwrap_or_else(|| SharedString::from(format!("{} / {}", i + 1, total.get())));
         let bar = view()
             .flex_row()
             .items_center()
@@ -137,8 +139,8 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             .px(space::S4)
             .pt_safe_area_plus(space::S3)
             .pointer_events(PointerEvents::BoxNone)
-            .child(typeset(text(place).number_of_lines(1), text::LABEL).tabular_nums().text_color(ink))
-            .child(round_button(|| IconGlyph::Close, control(2), ink).on_press(close));
+            .child(view().flex_1().pointer_events(PointerEvents::None).child(when(move || says(&count(at.get())), move || typeset(text(move || count(at.get())).number_of_lines(1), text::LABEL).tabular_nums().text_color(ink))))
+            .child(named(move || control(2).get(), move || round_button(|| IconGlyph::Close, control(2), ink).on_press(close)));
         let room = signal((0.0_f32, 0.0_f32));
         let picture = dynamic(move || {
             let i = at.get();
@@ -158,7 +160,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                     .focusable(false)
                     .accessible(true)
                     .role(AccessibilityRole::Image)
-                    .label(caption(i))
+                    .label(called(i))
                     .bind_opacity(&come)
                     .bind_transform(TransformKind::TranslateX, &come.interpolate(&[0.0, 1.0], &[from.get_untracked() * space::S12.0, 0.0]))
                     .child(
@@ -187,16 +189,21 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                 .style_when(move || forward, |s| s.right(space::S4))
                 .style_when(move || !forward, |s| s.left(space::S4))
                 .pointer_events(PointerEvents::BoxNone)
-                .child(round_button(move || glyph, control(usize::from(forward)), ink).disabled(end).on_press(move || if forward { on() } else { back() }))
+                .child(named(
+                    move || control(usize::from(forward)).get(),
+                    move || round_button(move || glyph, control(usize::from(forward)), ink).disabled(end).on_press(move || if forward { on() } else { back() }),
+                ))
         };
         let beside = move || size::CONTROL + space::S4 * 2.0;
         let stage = view()
             .relative()
             .flex_1()
+            .min_h(space::S0)
             .pointer_events(PointerEvents::BoxNone)
             .child(
                 view()
                     .flex_1()
+                    .min_h(space::S0)
                     .mx(beside)
                     .items_center()
                     .justify_center()
@@ -217,7 +224,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             });
             state_transition(nsh_base::button())
                 .element_ref(&this)
-                .accessibility_label(move || Some(caption(i)))
+                .accessibility_label(move || Some(called(i)))
                 .selected(here)
                 .on_press(move || go(Some(i)))
                 .size(touch_height(size::CONTROL_LARGE))
@@ -236,7 +243,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                 scroll().horizontal().scrollbar(false).child(row)
             })
         });
-        let words = typeset(text(move || caption(at.get())), text::BODY).px(space::S4).text_center().text_color(ink);
+        let words = when(move || says(&caption(at.get())), move || typeset(text(move || caption(at.get())), text::BODY).px(space::S4).text_center().text_color(ink));
         let layer = view()
             .flex_1()
             .bind_opacity(&passage.shown)
@@ -244,7 +251,8 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             .child(bar)
             .child(stage)
             .child(view().gap(space::S3).pt(space::S3).pb_safe_area_plus(space::S4).pointer_events(PointerEvents::BoxNone).child(words).child(strip));
-        nsh_base::dialog().label(move || caption(at.get())).presentation(ModalPresentation::FullScreen).animation(ModalAnimation::None).on_cancel(close).child(layer)
+        nsh_base::dialog().label(move || called(at.get())).presentation(ModalPresentation::FullScreen).animation(ModalAnimation::None).on_cancel(close).child(layer)
     };
-    when(move || passage.mounted.get(), content)
+    // Without a picture there is nothing to show.
+    when(move || passage.mounted.get() && total.get() > 0, content)
 }

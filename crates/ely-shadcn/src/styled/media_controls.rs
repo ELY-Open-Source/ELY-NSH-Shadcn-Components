@@ -10,8 +10,8 @@ use crate::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
-        scrubber::scrubber,
-        look::named,
+        scrubber::{placed, scrubber},
+        look::{either, named},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, radius, shadow, size, space, stroke, text},
@@ -69,7 +69,7 @@ pub enum MediaControlsEvent {
 const SKIP: f64 = 10.0;
 
 /// Under this width the timeline stands over the buttons.
-const NARROW: f32 = space::S16.0 * 7.0;
+pub(crate) const NARROW: f32 = space::S16.0 * 7.0;
 
 /// How small the play glyph is as it changes.
 const AWAY: f32 = 0.6;
@@ -101,13 +101,15 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
     let at = linked_signal(move || props.at.get());
     let narrow = signal(!is_desktop());
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    // Without the word for one state it keeps the one for the other: what plays can be paused.
+    let toggle = move || either(name(usize::from(playing.get())), || name(usize::from(!playing.get())));
     let seek = move |to: f64| {
-        let to = to.clamp(0.0, props.duration.get_untracked().max(0.0));
+        let to = placed(to, props.duration.get_untracked());
         at.set(to);
         cx.emit(MediaControlsEvent::Seek(to));
     };
     let play = move || {
-        play_button(move || playing.get(), move || name(usize::from(playing.get())), move || {
+        play_button(move || playing.get(), toggle, move || {
             let next = !playing.get_untracked();
             playing.set(next);
             cx.emit(MediaControlsEvent::Play(next));
@@ -121,7 +123,7 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
             .accessibility_label(move || Some(name(if back { 2 } else { 3 })))
             .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, side)))
             .min_w(touch_min())
-            .on_press(move || seek(at.get_untracked() + if back { -SKIP } else { SKIP }))
+            .on_press(move || seek(placed(at.get_untracked(), props.duration.get_untracked()) + if back { -SKIP } else { SKIP }))
             .flex_row()
             .items_center()
             .justify_center()
@@ -132,8 +134,8 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
         if back { button.child(glyph).child(figure) } else { button.child(figure).child(glyph) }
     };
     let settings = move || icon_button().glyph(IconGlyph::Settings).label(Prop::bind(move || name(4))).variant(IconButtonVariant::Ghost).on_press(move || cx.emit(MediaControlsEvent::Settings));
-    let timeline = move || scrubber().label(Prop::bind(move || name(5))).value(Prop::bind(move || at.get())).duration(props.duration).buffered(props.buffered).on_seek(move |to: &f64| seek(*to));
-    let buttons = move || view().flex_row().items_center().gap(space::S2).child(named(move || name(2), move || skip(true))).child(named(move || name(usize::from(playing.get())), play)).child(named(move || name(3), move || skip(false)));
+    let timeline = move || scrubber().label(Prop::bind(move || either(name(5), || props.label.get()))).value(Prop::bind(move || at.get())).duration(props.duration).buffered(props.buffered).on_seek(move |to: &f64| seek(*to));
+    let buttons = move || view().flex_row().items_center().gap(space::S2).child(named(move || name(2), move || skip(true))).child(named(toggle, play)).child(named(move || name(3), move || skip(false)));
     let float = move || props.variant.get() == MediaControlsVariant::Float;
     view()
         .role(AccessibilityRole::Toolbar)

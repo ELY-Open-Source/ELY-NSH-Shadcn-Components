@@ -26,6 +26,7 @@ mod blank;
 mod blank_data;
 mod blank_forms;
 mod blank_media;
+mod blank_layers;
 mod blank_nav;
 mod blockquote;
 mod box_plot;
@@ -47,6 +48,7 @@ mod chart_legend;
 mod chart_tooltip;
 mod chat_thread;
 mod changing_data;
+mod changing_layers;
 mod changing_nav;
 mod checkbox;
 mod checkbox_group;
@@ -368,13 +370,29 @@ where
     start_on::<C>(Clock::system())
 }
 
+/// [`start`] on a phone `wide`.
+fn start_wide<C: Component>(wide: Points) -> (Headless, Seen)
+where
+    C::Props: Default,
+{
+    start_in::<C>(Clock::system(), Size { width: wide, ..SCREEN })
+}
+
 /// [`start`] on `clock`: a manual one moves only as the test says.
 fn start_on<C: Component>(clock: Clock) -> (Headless, Seen)
 where
     C::Props: Default,
 {
+    start_in::<C>(clock, SCREEN)
+}
+
+/// [`start_on`] a phone of the size `viewport`.
+fn start_in<C: Component>(clock: Clock, viewport: Size<Points>) -> (Headless, Seen)
+where
+    C::Props: Default,
+{
     let root = Root::of::<C>().tokens(ely_nsh_shadcn::theme::tokens("neutral").unwrap());
-    let config = EngineConfig { viewport: SCREEN, clock, ..EngineConfig::new(root) };
+    let config = EngineConfig { viewport, clock, ..EngineConfig::new(root) };
     let mut app = Headless::start(config).unwrap();
     let seen = Seen::default();
     let log = seen.clone();
@@ -389,7 +407,7 @@ where
     // Delete on the box presses its clear button, as `date_picker::delete_empties_it` shows.
     closed.retain(|c| module != "date_picker" || c != "Button Some(\"clear date\") has no keyboard");
     assert!(closed.is_empty(), "controls without a role, a name or the keyboard: {closed:?}");
-    let past = past_edges(&app, &seen.lock().unwrap());
+    let past = past_width(&app, &seen.lock().unwrap(), viewport.width);
     assert!(past.is_empty(), "views past a phone's edges: {past:?}");
     let broken = broken_words(&app);
     assert!(broken.is_empty(), "words cut or broken across lines: {broken:?}");

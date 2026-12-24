@@ -11,10 +11,11 @@ use crate::{
         button::{ButtonVariant, button},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look,
+        look::{self, says},
         text::typeset,
+        toolbar::apart,
     },
-    tokens::{color, motion, radius, shadow, space, text},
+    tokens::{color, motion, radius, shadow, size, space, text},
 };
 
 /// The look of a [`Notification`]; `default` is the zero value.
@@ -122,7 +123,7 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
         .size(space::S2)
         .rounded(radius::FULL)
         .bg(color::primary)
-        .accessible(props.lit)
+        .accessible(move || props.lit.get() && props.unread.with(|u| says(u)))
         .label(props.unread)
         .bind_transform(TransformKind::Scale, &dot);
     let title = typeset(text(props.title), text::BODY).flex_1().text_color(color::foreground).style_when(move || props.lit.get(), |s| s.font_weight(FontWeight(text::LABEL.weight)));
@@ -131,12 +132,13 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
         .items_start()
         .gap(space::S2)
         .child(title)
-        .child(typeset(text(props.time).number_of_lines(1), text::CAPTION).line_height(text::BODY.line_height).tabular_nums().text_color(color::muted_foreground));
-    let body = dynamic(move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground)));
+        .child(when(move || props.time.with(|t| says(t)), move || typeset(text(props.time).number_of_lines(1), text::CAPTION).max_w(relative(0.5)).line_height(text::BODY.line_height).tabular_nums().text_color(color::muted_foreground)));
+    let body = dynamic(move || props.body.with(|b| says(b)).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground)));
     let actions = dynamic(move || {
-        let labels = props.actions.get();
+        // Each keeps the index the app gave it, whatever is empty before it.
+        let labels: Vec<_> = props.actions.get().into_iter().take(ACTIONS).enumerate().filter(|(_, label)| says(label)).collect();
         (!labels.is_empty()).then(|| {
-            view().flex_row().flex_wrap().gap(space::S2).pt(space::S2).children(labels.into_iter().take(ACTIONS).enumerate().map(|(i, label)| {
+            view().flex_row().flex_wrap().gap_x(space::S2).gap_y(apart(size::CONTROL_SMALL)).pt(space::S2).children(labels.into_iter().map(|(i, label)| {
                 button()
                     .label(label)
                     .variant(if i == 0 { ButtonVariant::Default } else { ButtonVariant::Outline })
@@ -148,7 +150,7 @@ pub fn Notification(props: NotificationProps, cx: Scope<NotificationEvent>) -> i
     let dismiss = dynamic(move || {
         let button = || icon_button().glyph(IconGlyph::Close).label(props.dismiss).variant(IconButtonVariant::Ghost).size(Size::Small);
         // Its glyph lines up with the first line.
-        (!props.dismiss.with(|d| d.is_empty())).then(|| button().my(-space::S1_5).mr(-space::S2).on_press(move || arrival.leave(move || cx.emit(NotificationEvent::Dismiss))))
+        props.dismiss.with(|d| says(d)).then(|| button().my(-space::S1_5).mr(-space::S2).on_press(move || arrival.leave(move || cx.emit(NotificationEvent::Dismiss))))
     });
     let content = view()
         .role(move || if row() { AccessibilityRole::Group } else { AccessibilityRole::Alert })

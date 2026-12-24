@@ -10,7 +10,7 @@ const LABELS = [
   copy.videoplayer.pause_a11y,
   copy.mediacontrols.back_a11y,
   copy.mediacontrols.forward_a11y,
-  copy.mediacontrols.settings_a11y,
+  "",
   copy.videoplayer.seek_a11y,
   copy.videoplayer.mute_a11y,
   copy.videoplayer.unmute_a11y,
@@ -33,7 +33,7 @@ export function Demo() {
         </View>
       </Section>
       <Section title={copy.videoplayer.theater}>
-        <VideoPlayer src={film} poster={poster} labels={LABELS} cues={CUES} times={TIMES} variant="theater" />
+        <VideoPlayer src={film} poster={poster} title={copy.videoplayer.title} labels={LABELS} cues={CUES} times={TIMES} variant="theater" />
       </Section>
     </View>
   );

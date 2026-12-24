@@ -124,6 +124,18 @@ test("the sign-in demo answers its link", async () => {
   await app.waitFor("We sent a password reset link to your email.");
 });
 
+test("the small players open the full one, and close until asked back", async () => {
+  const app = await open("./App.tsx", { host: host({ bare: true, page: "0233" }) });
+  await app.press("label:Open full player >> nth=0");
+  await app.waitFor("Ship notes, episode 12");
+  await app.press("Show player again");
+  await app.waitUntil(() => !app.shows("Ship notes, episode 12"));
+  await app.press("label:Close player >> nth=1");
+  await app.waitFor("Show player again");
+  await app.press("Show player again");
+  await app.waitUntil(() => !app.shows("Show player again"));
+});
+
 test("alone, a component has nothing around it", async () => {
   const app = await open("./App.tsx", { host: host({ bare: true, page: "0113" }) });
   await app.waitFor("id:stage");

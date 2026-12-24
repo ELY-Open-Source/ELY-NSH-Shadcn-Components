@@ -10,7 +10,7 @@ use crate::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
         image::{ImageVariant, image},
-        look::{named, ringed},
+        look::{named, ringed, says},
         text::typeset,
     },
     tokens::{color, motion, radius, size, space, stroke, text},
@@ -62,6 +62,9 @@ const PEEK: f32 = 0.82;
 /// The width over height of the pictures.
 const RATIO: f32 = 16.0 / 9.0;
 
+/// The gap between two bars.
+const GAP: Points = space::S1;
+
 /// The least width of a bar that takes presses where there is a pointer.
 const BAR: f32 = space::S3.0;
 
@@ -80,12 +83,15 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
     let peek = move || props.variant.get() == CarouselVariant::Peek;
     let name = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
     let caption = move |i: usize| props.captions.with(|c| c.get(i).cloned().unwrap_or_default());
-    let place = move |i: usize| name(2).replace("{index}", &(i + 1).to_string()).replace("{count}", &total.get().to_string());
-    // Shares of the width, never points measured from it: those would widen a parent that is as wide as its content.
+    let place = move |i: usize| match name(2) {
+        words if says(&words) => words.replace("{index}", &(i + 1).to_string()).replace("{count}", &total.get().to_string()),
+        _ => format!("{} / {}", i + 1, total.get()),
+    };
+    // Shares of the width, never points measured from it, and no gap counts either: those would widen a parent that is as wide as its content.
     let slide = move |i: usize| {
-        let words = dynamic(move || (!caption(i).is_empty()).then(|| typeset(text(move || caption(i)).number_of_lines(1), text::LABEL).text_color(color::foreground)));
+        let words = dynamic(move || says(&caption(i)).then(|| typeset(text(move || caption(i)).number_of_lines(1), text::LABEL).text_color(color::foreground)));
         nsh_base::carousel_item()
-            .accessibility_label(move || Some(SharedString::from([place(i), caption(i).to_string()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(": "))))
+            .accessibility_label(move || Some(SharedString::from([place(i), caption(i).to_string()].into_iter().filter(|p| says(p)).collect::<Vec<_>>().join(": "))))
             .w(move || relative(if peek() { PEEK } else { 1.0 }))
             .flex_shrink_0()
             .gap(space::S2)
@@ -100,16 +106,17 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
             .child(words)
     };
     let content = nsh_base::carousel_content()
-        .w_full()
+        .w(space::S0)
+        .min_w(relative(1.0))
         .gap(move || if peek() { space::S4 } else { space::S2 })
         .child(dynamic(move || (0..total.get()).map(slide).collect::<Vec<_>>()));
     let tall = touch_height(space::S4);
     let bars = move || {
-        let ground = view().absolute().inset(space::S0).flex_row().items_center().gap(space::S1).children((0..total.get()).map(|_| view().flex_1().h(space::S1).rounded(radius::FULL).bg(color::muted)));
+        let ground = view().absolute().inset(space::S0).flex_row().items_center().gap(GAP).children((0..total.get()).map(|_| view().flex_1().h(space::S1).rounded(radius::FULL).bg(color::muted)));
         // NSH draws the bar of the picture shown behind what the items hold, so the others lie under all of them.
         let items = nsh_base::carousel_pagination()
             .flex_row()
-            .gap(space::S1)
+            .gap(GAP)
             .indicator_style(move |s| s.top((tall - space::S1) / 2.0).h(space::S1).rounded(radius::FULL).bg(color::primary))
             .children((0..total.get()).map(|i| {
                 nsh_base::carousel_pagination_item()
@@ -120,7 +127,7 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
                     .rounded(radius::SM)
                     .focus_visible(ringed)
             }));
-        view().child(ground).child(items)
+        view().absolute().inset(space::S0).child(ground).child(items)
     };
     // Too many for a finger or a pointer to hit one: how far it is instead.
     let line = move || {
@@ -130,13 +137,13 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
         view().h(space::S1).rounded(radius::FULL).overflow_hidden().bg(color::muted).child(view().size_full().origin_left().bg(color::primary).bind_transform(TransformKind::ScaleX, &filled))
     };
     let room = signal(f32::MAX);
-    let fits = computed(move || room.get() / total.get().max(1) as f32 >= touch_min().0.max(BAR));
+    let fits = computed(move || (room.get() + GAP.0) / total.get().max(1) as f32 - GAP.0 >= touch_min().0.max(BAR));
     let foot = move || {
         view()
             .flex_row()
             .items_center()
             .gap(space::S3)
-            .child(view().flex_1().on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0)).child(dynamic(move || if fits.get() { bars().into_element() } else { line().into_element() })))
+            .child(view().flex_1().h(tall).justify_center().on_layout(move |frame: &Bounds<Points>| room.set(frame.size.width.0)).child(dynamic(move || if fits.get() { bars().into_element() } else { line().into_element() })))
             .child(typeset(text(move || SharedString::from(format!("{} / {}", here() + 1, total.get()))).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground))
             .child(
                 view()

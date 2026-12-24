@@ -5,7 +5,7 @@ use nsh_core::{AccessibilityCurrent, TransformKind, element::linked_signal, prel
 use crate::{
     adaptive::touch_height,
     motion::{animate, state_transition},
-    styled::{look::ringed, scrubber::clock, segmented_control::segmented_control, text::typeset},
+    styled::{look::{ringed, says, told}, scrubber::{clock, placed}, segmented_control::segmented_control, text::typeset},
     tokens::{color, motion, radius, size, space, text},
 };
 
@@ -33,7 +33,7 @@ pub struct SubtitleTrackProps {
     /// The captions of the chosen language, in order.
     #[prop(default)]
     pub cues: Prop<Vec<SharedString>>,
-    /// Where each caption starts, in seconds; it stands until the next one.
+    /// Where each caption starts, in seconds, in order; it stands until the next one, and one without a time is words alone in the transcript.
     #[prop(default)]
     pub times: Prop<Vec<f64>>,
     /// The position in the video, in seconds.
@@ -62,7 +62,12 @@ pub enum SubtitleTrackEvent {
 #[component]
 pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -> impl IntoElement {
     let chosen = linked_signal(move || props.value.get());
-    let current = computed(move || props.times.with(|t| t.iter().rposition(|start| *start <= props.at.get())));
+    // Each start as it is shown, sought and compared: none where there is no such time.
+    let starts = computed(move || props.times.with(|t| t.iter().map(|start| (*start < f64::INFINITY).then(|| start.max(0.0))).collect::<Vec<_>>()));
+    let current = computed(move || {
+        let at = placed(props.at.get(), 0.0);
+        starts.with(|s| s.iter().rposition(|start| start.is_some_and(|start| start <= at)))
+    });
     let cue = move |i: usize| props.cues.with(|c| c.get(i).cloned().unwrap_or_default());
     let choice = move || {
         segmented_control()
@@ -74,7 +79,7 @@ pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -
                 cx.emit(SubtitleTrackEvent::Select(*i));
             })
     };
-    let shown = computed(move || current.get().filter(|_| chosen.get() > 0).map(cue).filter(|c| !c.is_empty()));
+    let shown = computed(move || current.get().filter(|_| chosen.get() > 0).map(cue).filter(|c| says(c)));
     let caption = move || {
         // Its room stays, so that nothing under it moves between two captions.
         view().min_h(text::BODY.line_height + space::S1_5 * 2.0).items_center().child(dynamic(move || {
@@ -96,12 +101,16 @@ pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -
     };
     let line = move |i: usize| {
         let here = move || current.get() == Some(i);
-        let start = move || props.times.with(|t| t.get(i).copied().unwrap_or_default());
-        let tone = move || if current.get().is_some_and(|c| i < c) { color::muted_foreground() } else { color::foreground() };
+        let start = starts.with(|s| s.get(i).copied().flatten());
+        let tone = move || if start.is_some() && current.get().is_some_and(|c| i < c) { color::muted_foreground() } else { color::foreground() };
+        let words = typeset(text(move || cue(i)), text::BODY).flex_1().text_color(tone).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight)));
+        let Some(start) = start else {
+            return view().flex_row().px(space::S2).py(space::S2).child(words).into_element();
+        };
         state_transition(nsh_base::button())
             .accessibility_label(move || Some(cue(i)))
             .accessibility_state(move || AccessibilityState { current: here().then_some(AccessibilityCurrent::True), ..AccessibilityState::default() })
-            .on_press(move || cx.emit(SubtitleTrackEvent::Seek(start())))
+            .on_press(move || cx.emit(SubtitleTrackEvent::Seek(start)))
             .min_h(touch_height(size::CONTROL))
             .flex_row()
             .items_start()
@@ -112,13 +121,14 @@ pub fn SubtitleTrack(props: SubtitleTrackProps, cx: Scope<SubtitleTrackEvent>) -
             .bg(move || if here() { color::accent() } else { AdaptiveColor::TRANSPARENT })
             .hover(|s| s.bg(color::accent))
             .focus_visible(ringed)
-            .child(typeset(text(move || SharedString::from(clock(start()))), text::CAPTION).line_height(text::BODY.line_height).tabular_nums().text_color(color::muted_foreground))
-            .child(typeset(text(move || cue(i)), text::BODY).flex_1().text_color(tone).style_when(here, |s| s.font_weight(FontWeight(text::LABEL.weight))))
+            .child(typeset(text(clock(start)), text::CAPTION).line_height(text::BODY.line_height).tabular_nums().text_color(color::muted_foreground))
+            .child(words)
+            .into_element()
     };
-    let count = computed(move || props.cues.with(Vec::len));
-    let transcript = move || view().gap(space::S0_5).children((0..count.get()).map(line));
+    let told = told(props.cues);
+    let transcript = move || view().gap(space::S0_5).children(told.get().into_iter().map(line));
     view()
         .gap(space::S4)
-        .child(dynamic(move || (!props.tracks.with(Vec::is_empty)).then(choice)))
+        .child(dynamic(move || props.tracks.with(|t| t.iter().any(|t| says(t))).then(choice)))
         .child(dynamic(move || if props.variant.get() == SubtitleTrackVariant::Transcript { transcript() } else { caption() }))
 }

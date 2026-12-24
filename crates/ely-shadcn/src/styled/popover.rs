@@ -9,7 +9,7 @@ use crate::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, IconVariant, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::{popup, popup_away, turn},
+        look::{either, popup, popup_away, says, turn},
         text::typeset,
     },
     tokens::{color, space, text},
@@ -105,6 +105,7 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
     let trigger = nsh_base::button()
         .accessibility_label(move || Some(props.trigger.get()))
         .self_start()
+        .max_w(relative(1.0))
         .flex_row()
         .items_center()
         .gap(space::S2)
@@ -112,16 +113,16 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
         .px(space::S4);
     let trigger = face(trigger, || ButtonVariant::Outline)
         .style_when(move || open.get(), |s| s.bg(color::accent))
-        .child(text(props.trigger).number_of_lines(1))
+        .child(text(props.trigger).number_of_lines(1).flex_shrink(1.0))
         .child(turn(view(), open).child(icon().glyph(IconGlyph::ChevronDown).variant(IconVariant::Muted).size(Size::Small)));
-    let closable = move || !props.close.with(|c| c.is_empty());
+    let closable = move || props.close.with(|c| says(c));
     let head = dynamic(move || {
-        (!flush() && (closable() || !props.title.with(|t| t.is_empty()))).then(|| {
+        (!flush() && (closable() || props.title.with(|t| says(t)))).then(|| {
             view()
                 .flex_row()
                 .items_center()
                 .gap(space::S2)
-                .child(typeset(text(props.title), text::LABEL).flex_1().role(AccessibilityRole::Header))
+                .child(view().flex_1().child(when(move || props.title.with(|t| says(t)), move || typeset(text(props.title), text::LABEL).role(AccessibilityRole::Header))))
                 .child(dynamic(move || {
                     let button = || icon_button().glyph(IconGlyph::Close).label(props.close).variant(IconButtonVariant::Ghost).size(Size::Small);
                     // Its glyph, not its edge, lines up with the content.
@@ -130,6 +131,7 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
         })
     });
     nsh_base::popover()
+        .max_w(relative(1.0))
         .open(move || Some(open.get()))
         .on_open_change(move |e: &nsh_base::PopoverEvent| {
             if let nsh_base::PopoverEvent::OpenChange(next, _) = e {
@@ -158,7 +160,7 @@ pub fn Popover(props: PopoverProps, cx: Scope<PopoverEvent>) -> impl IntoElement
                 .element_ref(&panel)
                 .focusable(true)
                 .role(AccessibilityRole::Dialog)
-                .label(props.title)
+                .label(move || either(props.title.get(), || props.trigger.get()))
                 .style_when(move || !flush(), |s| s.p(space::S3).gap(space::S3))
                 .child(head)
                 .child(props.children),
