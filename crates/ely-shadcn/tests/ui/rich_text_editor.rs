@@ -54,3 +54,13 @@ fn an_empty_page_shows_its_placeholder_and_no_count() {
     let shown: Vec<&str> = app.screen().texts().iter().map(|t| t.trim_start_matches(char::is_control).trim_start_matches('\u{200b}')).filter(|t| !t.is_empty()).collect();
     assert_eq!(shown, ["log", "write"]);
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::rich_text_editor().label("notes")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

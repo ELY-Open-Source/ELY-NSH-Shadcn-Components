@@ -29,3 +29,19 @@ fn readout_and_grid() {
     assert!(app.settle());
     assert!(app.shows("said:grid 1"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    swing_control().label("swing")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[test]
+fn a_screen_reader_can_read_and_step_it() {
+    let (_, seen) = crate::start::<Probe>();
+    assert_eq!(crate::stuck_adjustables(&seen.lock().unwrap()), Vec::<String>::new());
+}

@@ -5,14 +5,16 @@ use nsh_core::{AccessibilityValue, TransformKind, element::linked_signal, keymap
 use crate::{
     Size,
     adaptive::{touch_height, touch_min},
+    behavior::dial::steps,
     motion::{animate, spring},
     styled::{
         button::{ButtonVariant, face},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::ringed,
+        look::{named, ringed, says},
         text::typeset,
         text_field::caption,
+        toolbar::apart,
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
@@ -137,7 +139,7 @@ fn curve(p: &[Spot], x: f64) -> f64 {
 #[component]
 pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl IntoElement {
     let dots = move || props.variant.get() == CurveEditorVariant::Dots;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let points = linked_signal(move || props.points.with(|p| spots(p)));
     let (chosen, focused, dragging) = (signal(None::<usize>), signal(None::<usize>), signal(false));
     let (span, room) = (signal(0.0_f32), signal(0.0_f32));
@@ -151,11 +153,8 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
         if i > last {
             return;
         }
-        let x = match i {
-            0 => 0.0,
-            _ if i == last => 1.0,
-            _ => snap(x).clamp(next[i - 1].0, next[i + 1].0),
-        };
+        // The ends move only up and down.
+        let x = if i == 0 || i == last { next[i].0 } else { snap(x).clamp(next[i - 1].0, next[i + 1].0) };
         let to = (x, snap(y));
         if next[i] != to {
             next[i] = to;
@@ -268,20 +267,24 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
         let here = move || points.with(|p| p.get(i).copied()).unwrap_or_default();
         let on = move || chosen.get() == Some(i);
         let half = touch_height(space::S4).0 / 2.0;
-        let place = move || {
+        let corner = move || {
             let ((x, y), s) = (here(), span.get());
             (x as f32 * s - half, s - y as f32 * s - half)
         };
-        let (start, view_ref) = (untracked(place), element_ref());
+        let (start, view_ref) = (untracked(corner), element_ref());
         let (tx, ty, grown) = (animated_value(start.0), animated_value(start.1), animated_value(1.0));
         effect(move || {
-            let (x, y) = place();
+            let (x, y) = corner();
             let ms = if dragging.get_untracked() { motion::INSTANT } else { motion::BASE };
             animate(&tx, x, ms, motion::OUT);
             animate(&ty, y, ms, motion::OUT);
         });
         effect(move || spring(&grown, if on() { CHOSEN } else { 1.0 }, motion::SNAP));
-        view()
+        let raise = move |by: f32| {
+            let (x, y) = untracked(here);
+            place(i, (x, y + f64::from(by) / STEPS));
+        };
+        steps(view(), raise)
             .element_ref(&view_ref)
             .absolute()
             .top(space::S0)
@@ -294,7 +297,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
             .bind_transform(TransformKind::TranslateY, &ty)
             .accessible(true)
             .role(AccessibilityRole::Adjustable)
-            .label(move || SharedString::from(word(4).replace("{n}", &(i + 1).to_string())))
+            .label(move || if word(4).is_empty() { format!("{} {}", props.label.get(), i + 1).into() } else { SharedString::from(word(4).replace("{n}", &(i + 1).to_string())) })
             .accessibility_value(move || {
                 let (x, y) = here();
                 AccessibilityValue { text: Some(format!("{x:.2}, {y:.2}").into()), ..AccessibilityValue::default() }
@@ -328,7 +331,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
             )
     };
     let count = computed(move || points.with(Vec::len));
-    let axis = move |at: usize| typeset(text(move || word(at)).number_of_lines(1), text::CAPTION).absolute().pointer_events(PointerEvents::None).text_color(color::muted_foreground);
+    let axis = move |at: usize| typeset(text(move || word(at)).number_of_lines(1), text::CAPTION).absolute().left(space::S2).right(space::S2).pointer_events(PointerEvents::None).text_color(color::muted_foreground);
     let plot = view()
         .relative()
         .w(move || side(props.size.get()))
@@ -341,8 +344,8 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
         .accessible(true)
         .role(AccessibilityRole::Image)
         .label(props.label)
-        .child(axis(1).top(space::S2).left(space::S2))
-        .child(axis(0).bottom(space::S2).right(space::S2))
+        .child(named(move || word(1), move || axis(1).top(space::S2)))
+        .child(named(move || word(0), move || axis(0).bottom(space::S2).text_right()))
         .child(
             view()
                 .absolute()
@@ -364,27 +367,29 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
             .on_change(move |_: &bool| press())
             .h(touch_height(size::CONTROL_SMALL))
             .min_w(touch_min())
+            .max_w(relative(1.0))
             .items_start()
             .justify_center()
             .px(space::S2_5)
             .style_when(on, |s| s.bg(color::accent).border_color(color::primary))
-            .child(text(move || props.presets.with(|p| p.get(k).cloned().unwrap_or_default())).number_of_lines(1))
+            .child(text(move || props.presets.with(|p| p.get(k).cloned().unwrap_or_default())).number_of_lines(1).max_w(relative(1.0)))
     };
     let point_button = move |glyph: IconGlyph, name: usize, off: Prop<bool>| icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Outline).size(Size::Small).disabled(off);
     let beside = computed(move || room.get() >= side(props.size.get()).0 + space::S4.0 + ASIDE.0);
     let aside = view()
         .gap(space::S1)
         .style_with(move |s| if beside.get() { s.w(ASIDE).self_stretch() } else { s.w(side(props.size.get())).max_w(relative(1.0)).flex_row().flex_wrap() })
-        .child(dynamic(move || (0..PRESETS.len().min(props.presets.with(Vec::len))).map(preset).collect::<Vec<_>>()))
+        .child(dynamic(move || (0..PRESETS.len()).filter(|&k| props.presets.with(|p| p.get(k).is_some_and(|name| says(name)))).map(preset).collect::<Vec<_>>()))
         .child(view().flex_1())
         .child(
             view()
                 .flex_row()
-                .gap(if is_desktop() { space::S1 } else { space::S3 })
-                .child(point_button(IconGlyph::Plus, 2, Prop::bind(move || count.get() >= MAX)).on_press(halve))
-                .child(point_button(IconGlyph::Minus, 3, Prop::bind(move || !chosen.get().is_some_and(inner))).on_press(remove)),
+                .gap(apart(size::CONTROL_SMALL))
+                .pt(if is_desktop() { space::S0 } else { space::S1 })
+                .child(named(move || word(2), move || point_button(IconGlyph::Plus, 2, Prop::bind(move || count.get() >= MAX)).on_press(halve)))
+                .child(named(move || word(3), move || point_button(IconGlyph::Minus, 3, Prop::bind(move || !chosen.get().is_some_and(inner))).on_press(remove))),
         );
-    let reading = move || chosen.get().and_then(|i| points.with(|p| p.get(i).copied())).map(|(x, y)| format!("{} {x:.2} · {} {y:.2}", word(0), word(1))).unwrap_or_default();
+    let reading = move || chosen.get().and_then(|i| points.with(|p| p.get(i).copied())).map(|(x, y)| SharedString::from(format!("{} · {}", format!("{} {x:.2}", word(0)).trim_start(), format!("{} {y:.2}", word(1)).trim_start()))).unwrap_or_default();
     let heading = view()
         .w(move || side(props.size.get()))
         .max_w(relative(1.0))
@@ -393,7 +398,7 @@ pub fn CurveEditor(props: CurveEditorProps, cx: Scope<CurveEditorEvent>) -> impl
         .justify_between()
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
-        .child(typeset(text(reading).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground));
+        .child(named(reading, move || typeset(text(reading).number_of_lines(1), text::CAPTION).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground)));
     view()
         .w_full()
         .gap(space::S2)

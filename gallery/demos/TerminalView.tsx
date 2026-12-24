@@ -17,15 +17,15 @@ const DEPLOY = [
 
 /** 0268 TerminalView: what is typed goes to the app on Return, which answers with more lines. */
 export function Demo() {
-  const lines = signal(DEPLOY);
-  const answer = (command: string) => lines.set([...lines(), `${PROMPT}${command}`, `ely: ${command || "help"}: 0 changes`]);
+  const [panel, bare] = [signal(DEPLOY), signal(DEPLOY)];
+  const answer = (lines: typeof panel, command: string) => lines.set([...lines(), `ely: ${command || "help"}: 0 changes`]);
   return (
     <View class="gap-8">
       <Section title={copy.looks.default}>
-        <TerminalView label={t.label} prompt={PROMPT} lines={lines()} connected labels={LABELS} size="small" onCommand={({ command }) => answer(command)} />
+        <TerminalView label={t.label} prompt={PROMPT} lines={panel()} connected labels={LABELS} size="small" onCommand={({ command }) => answer(panel, command)} />
       </Section>
       <Section title={copy.looks.bare}>
-        <TerminalView label={t.label} prompt={PROMPT} lines={DEPLOY} connected labels={LABELS} variant="bare" size="small" />
+        <TerminalView label={t.label} prompt={PROMPT} lines={bare()} connected labels={LABELS} variant="bare" size="small" onCommand={({ command }) => answer(bare, command)} />
       </Section>
       <Section title={copy.sections.states}>
         <TerminalView label={t.label} prompt={PROMPT} lines={DEPLOY} labels={LABELS} size="small" />

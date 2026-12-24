@@ -37,3 +37,13 @@ fn tap_toggles_a_step() {
     assert!(app.settle());
     assert!(app.shows("said:toggle 1 2 true"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    step_sequencer().label("seq").tracks(vec!["KICK".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}

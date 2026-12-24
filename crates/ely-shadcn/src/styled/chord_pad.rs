@@ -10,6 +10,7 @@ use crate::{
         button::{ButtonVariant, face},
         keyboard::sounding,
         knob::paint,
+        look::{named, says, told},
         piano_roll::{SHARP, seam, sharp},
         qr_code::{dark, light},
         text::{fill, typeset},
@@ -125,8 +126,8 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
         Size::Default => space::S16,
         Size::Large => space::S16 + space::S4,
     };
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let chord = move |i: usize| props.chords.with(|c| c.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    let chord = move |i: usize| props.chords.with(|c| c.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let (struck, strum, round) = (signal(None::<usize>), signal(false), signal(0u32));
     let pad = move |i: usize| {
         let flash = animated_value(0.0);
@@ -165,7 +166,7 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
     .inset(space::S0);
     let marks = move || {
         round.get();
-        let notes = struck.get().map(|i| tones(&chord(i))).unwrap_or_default();
+        let notes = struck.get().map(chord).filter(|c| says(c)).map(|c| tones(&c)).unwrap_or_default();
         let spread = strum.get_untracked();
         view()
             .absolute()
@@ -190,25 +191,27 @@ pub fn ChordPad(props: ChordPadProps, cx: Scope<ChordPadEvent>) -> impl IntoElem
             }))
             .into_element()
     };
-    let strummer = toggle_button().label(move || word(1)).pressed(move || strum.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+    let strummer = move || toggle_button().label(move || word(1)).pressed(move || strum.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
         strum.set(*on);
         cx.emit(ChordPadEvent::Strum(*on));
     });
+    let offered = told(props.chords);
     let grid = move || {
-        let n = props.chords.with(Vec::len);
+        let rows: Vec<Vec<usize>> = offered.with(|o| o.chunks(ROW).map(<[usize]>::to_vec).collect());
         view()
             .gap(space::S2)
-            .children((0..n.div_ceil(ROW)).map(move |r| view().flex_row().gap(space::S2).children((r * ROW..((r + 1) * ROW).min(n)).map(pad))))
+            .children(rows.into_iter().map(move |row| view().flex_row().gap(space::S2).children(row.into_iter().map(pad))))
             .into_element()
     };
     let keyboard = view().relative().w(KEY * NATURALS as f32 + stroke::BORDER * 2.0).h(LONG + stroke::BORDER * 2.0).overflow_hidden().rounded(radius::SM).border(stroke::BORDER).border_color(color::border).bg(light).child(keys).child(dynamic(marks));
+    let key = move || fill(&word(0), &[("key", &props.value.get())]);
     let head = view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .gap(space::S3)
         .child(keyboard)
-        .child(typeset(text(move || fill(&word(0), &[("key", &props.value.get())])).number_of_lines(1), text::LABEL).flex_1().text_color(color::foreground))
-        .child(strummer);
+        .child(named(key, move || typeset(text(key).number_of_lines(1), text::LABEL).flex_grow(1.0).flex_shrink(1.0).text_color(color::foreground)))
+        .child(named(move || word(1), strummer));
     view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S3).child(head).child(dynamic(grid))
 }

@@ -8,7 +8,8 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{raised, ringed},
+        look::{named, raised, ringed, says},
+        metronome::tempo,
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
@@ -78,9 +79,10 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         Size::Large => space::S16 * 3.5,
     };
     let filled = move || props.variant.get() == TempoTapVariant::Primary;
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let bpm = signal(props.value.get_untracked());
-    effect(move || bpm.set(props.value.get()));
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    let given = move || Some(props.value.get()).filter(|&v| v > 0.0).map_or(0.0, tempo);
+    let bpm = signal(untracked(given));
+    effect(move || bpm.set(given()));
     let (taps, next) = (signal(Vec::<nsh_core::time::Instant>::new()), signal(0usize));
     let rings: [AnimatedValue; RINGS] = std::array::from_fn(|_| animated_value(1.0));
     let squash = animated_value(0.0);
@@ -104,7 +106,7 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
         }
         let span = taps.with(|t| (t.len() > 1).then(|| (t[t.len() - 1].duration_since(t[0]).as_secs_f32(), t.len() - 1)));
         if let Some((secs, beats)) = span {
-            let to = (60.0 * beats as f32 / secs).clamp(20.0, 300.0);
+            let to = tempo(60.0 * beats as f32 / secs);
             log::info!(target: "ely::tempo_tap", "tap tempo {to:.1} from {beats} beats");
             bpm.set(to);
             cx.emit(TempoTapEvent::Change(to));
@@ -112,13 +114,13 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
     };
     let pulse = animated_value(0.0);
     effect(move || {
-        let tempo = bpm.get();
-        if tempo <= 0.0 || reduce_motion() {
+        let rate = bpm.get();
+        if rate <= 0.0 || reduce_motion() {
             pulse.stop();
             pulse.set(0.0);
             return;
         }
-        pulse.keyframes([Keyframe::new(1.0), Keyframe::at(0.3, 0.0), Keyframe::new(0.0)], KeyframeTiming::new(60000.0 / tempo).easing(motion::LINEAR).infinite());
+        pulse.keyframes([Keyframe::new(1.0), Keyframe::at(0.3, 0.0), Keyframe::new(0.0)], KeyframeTiming::new(60000.0 / rate).easing(motion::LINEAR).infinite());
     });
     let set = move || bpm.get() > 0.0;
     let shown = move || if set() { fill(&word(1), &[("value", &format!("{:.1}", bpm.get()))]) } else { word(2) };
@@ -127,7 +129,7 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
     let pad = state_transition(view())
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{} {}", props.label.get(), shown())))
+        .label(move || SharedString::from(format!("{} {}", props.label.get(), shown()).trim_end().to_string()))
         .on_press_down(move |_: &PressEvent| tap())
         .on_press(move |e: &PressEvent| {
             if e.clicks == 0 {
@@ -160,9 +162,9 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
                 .bind_transform(TransformKind::Scale, &ring.interpolate(&[0.0, 1.0], &REACH))
         }))
         .child(view().absolute().inset(space::S0).rounded(radius::XL).border(stroke::LINE).border_color(tone).bind_opacity(&pulse))
-        .child(typeset(text(move || word(0)), text::H3).text_color(tone))
+        .child(named(move || word(0), move || typeset(text(move || word(0)), text::H3).text_color(tone)))
         .child(view().flex_row().gap(space::S1_5).children((0..TAPS).map(count)));
-    let reset = icon_button()
+    let reset = move || icon_button()
         .glyph(IconGlyph::TurnBack)
         .label(move || word(3))
         .variant(IconButtonVariant::Ghost)
@@ -173,10 +175,9 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
             bpm.set(0.0);
             cx.emit(TempoTapEvent::Reset);
         });
-    let readout = typeset(text(shown), text::BODY)
-        .flex_1()
+    let readout = move || typeset(text(shown), text::BODY)
         .tabular_nums()
         .text_color(move || if set() { color::foreground() } else { color::muted_foreground() })
         .style_when(set, |s| s.font_weight(FontWeight(text::LABEL.weight)));
-    view().self_start().gap(space::S2).child(pad).child(view().w(side).flex_row().items_center().gap(space::S2).child(readout).child(reset))
+    view().self_start().gap(space::S2).child(pad).child(view().w(side).flex_row().items_center().gap(space::S2).style_when(move || shown().is_empty() && word(3).is_empty(), |s| s.hidden()).child(view().flex_1().child(named(shown, readout))).child(named(move || word(3), reset)))
 }

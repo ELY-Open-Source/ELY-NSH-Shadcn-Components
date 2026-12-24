@@ -4,12 +4,13 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, touch_min},
+    behavior::dial::steps,
     motion::{animate, state_transition},
     styled::{
         knob::paint,
-        look::{raised, ringed},
-        text::{fill, typeset},
+        look::{either, named, raised, ringed, says},
+        text::{fill, measure, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
@@ -58,8 +59,8 @@ pub enum LoopBraceEvent {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Part {
     In,
-    Out,
     Body,
+    Out,
 }
 
 /// The width of a handle.
@@ -68,7 +69,17 @@ const HANDLE: Points = space::S3;
 /// Bars from one number to the next.
 const EVERY: u32 = 4;
 
-/// A handle or the span between them follows the finger; with the focus on one, Left and Right move it by a bar.
+/// The room beside the bars for the handles, which stand outside the loop: a finger's width on touch screens.
+fn room() -> f32 {
+    touch_min().0.max(HANDLE.0)
+}
+
+/// The left edge and the width of what takes the drags of the first handle, the span and the last handle of a loop drawn from `a` to `b` on a strip `w` wide; the span's lies under the other two and takes the rest.
+fn grips(a: f32, b: f32, w: f32, room: f32) -> [(f32, f32); 3] {
+    [(a - room, room), (0.0, w), (b, room)]
+}
+
+/// A handle, or from anywhere else on the strip the whole loop, follows the finger; with the focus on one, Left and Right move it by a bar.
 #[component]
 pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoElement {
     let tall = move || {
@@ -79,7 +90,7 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
         })
     };
     let quiet = move || props.variant.get() == LoopBraceVariant::Secondary;
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let total = move || props.total.get().clamp(4, 64);
     let (span, wide) = (signal((0u32, 4u32)), signal(0.0f32));
     effect(move || {
@@ -87,21 +98,31 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
         let s = s.min(total() - 1);
         span.set((s, e.clamp(s + 1, total())));
     });
-    let unit = move || wide.get() / total() as f32;
+    let unit = move || (wide.get() - room() * 2.0).max(0.0) / total() as f32;
+    let along = move |bar: u32| room() + bar as f32 * unit();
     let (a, b, shift) = (animated_value(0.0), animated_value(0.0), animated_value(0.0));
+    let grip = move |part: Part| {
+        let (s, e) = span.get();
+        grips(along(s), along(e), wide.get(), room())[part as usize]
+    };
+    // How far a part is drawn from the left edge of what takes its drags.
+    let within = move |part: Part, at: AnimatedValue| {
+        let left = animated_value(0.0);
+        effect(move || left.set(grip(part).0));
+        at.add(&shift).sub(&left)
+    };
     effect(move || {
-        let ((s, e), u) = (span.get(), unit());
-        animate(&a, s as f32 * u, motion::FAST, motion::OUT);
-        animate(&b, e as f32 * u, motion::FAST, motion::OUT);
+        let (s, e) = span.get();
+        animate(&a, along(s), motion::FAST, motion::OUT);
+        animate(&b, along(e), motion::FAST, motion::OUT);
     });
     let place = move |s: i32, e: i32| {
         let n = total() as i32;
         let (s, e) = (s.clamp(0, n - 1), e.clamp(1, n));
         let to = if s < e { (s as u32, e as u32) } else { span.get_untracked() };
         span.set(to);
-        let u = unit();
-        animate(&a, to.0 as f32 * u, motion::FAST, motion::OUT);
-        animate(&b, to.1 as f32 * u, motion::FAST, motion::OUT);
+        animate(&a, untracked(|| along(to.0)), motion::FAST, motion::OUT);
+        animate(&b, untracked(|| along(to.1)), motion::FAST, motion::OUT);
         cx.emit(LoopBraceEvent::Change(to.0, to.1));
     };
     let nudge = move |part: Part, by: i32| {
@@ -127,10 +148,11 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
     });
     let bars = move || fill(&word(2), &[("start", &(span.get().0 + 1).to_string()), ("end", &span.get().1.to_string())]);
     let length = move || fill(&word(3), &[("n", &(span.get().1 - span.get().0).to_string())]);
+    let spoken = move |now: u32| Some(nsh_core::AccessibilityValue { min: Some(1.0), max: Some(total() as f32), now: Some(now as f32), text: Some(bars()).filter(|w| says(w)).map(|w| format!("{w} {}", length()).trim_end().to_string().into()), ..Default::default() });
     let ruler = canvas(move || {
-        let (w, h, n) = (wide.get(), tall().0, total());
+        let (h, n) = (tall().0, total());
         (1..n).fold(Painter::new().stroke_color(paint(color::input())).line_width(stroke::BORDER.0), |p, k| {
-            let x = k as f32 * w / n as f32;
+            let x = along(k);
             let tick = if k % EVERY == 0 { h } else { space::S2.0 };
             p.begin_path().move_to(x, h - tick).line_to(x, h).stroke()
         })
@@ -138,68 +160,86 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
     .absolute()
     .inset(space::S0);
     let numbers = move || {
-        let (n, u) = (total(), unit());
-        let number = move |k: u32| typeset(text((k + 1).to_string()), text::CAPTION).absolute().left(px(k as f32 * u) + space::S1_5).top(space::S1).tabular_nums().text_color(color::muted_foreground);
+        let n = total();
+        // A handle would leave only a part of the number to read.
+        let covered = move |k: u32| {
+            let ((s, e), from) = (span.get(), along(k) + space::S1_5.0);
+            let to = from + measure(&(k + 1).to_string(), text::CAPTION);
+            [along(s) - HANDLE.0, along(e)].iter().any(|&at| from < at + HANDLE.0 && to > at)
+        };
+        let number = move |k: u32| typeset(text((k + 1).to_string()), text::CAPTION).style_when(move || covered(k), |s| s.hidden()).absolute().left(px(along(k)) + space::S1_5).top(space::S1).tabular_nums().text_color(color::muted_foreground);
         view().absolute().inset(space::S0).children((0..n).step_by(EVERY as usize).map(number)).into_element()
     };
-    let handle = move |part: Part, value: AnimatedValue| {
-        let first = part == Part::In;
-        let grip = view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(color::primary_foreground);
-        let handle = state_transition(view())
+    // What takes the drags of `part`; what it holds is only drawn.
+    let taking = move |part: Part, value: AnimatedValue| {
+        steps(state_transition(view()), move |by| nudge(part, by as i32))
             .role(AccessibilityRole::Adjustable)
             .focusable(true)
-            .label(move || SharedString::from(format!("{} {} {}", word(usize::from(!first)), bars(), length())))
             .on_focus(move || focus.set(Some(part)))
             .on_blur(move || focus.set(None))
+            .group()
             .absolute()
             .top(space::S0)
             .bottom(space::S0)
-            .left(if first { space::S0 } else { -HANDLE })
+            .left(move || px(grip(part).0))
+            .w(move || px(grip(part).1))
+            .pan_values(Some(&value), None)
+    };
+    let handle = move |part: Part, value: AnimatedValue| {
+        let first = part == Part::In;
+        let mark = view().w(stroke::LINE).h(space::S3).rounded(radius::FULL).bg(color::primary_foreground);
+        let drawn = view()
+            .pointer_events(PointerEvents::None)
+            .absolute()
+            .top(space::S0)
+            .bottom(space::S0)
+            .left(if first { -HANDLE } else { space::S0 })
             .w(HANDLE)
             .items_center()
             .justify_center()
             .bg(color::primary)
+            .bind_transform(TransformKind::TranslateX, &within(part, value))
+            .group_focus_visible(ringed)
+            .child(mark);
+        taking(part, value)
+            .label(move || either(word(usize::from(!first)), || props.label.get()))
+            .accessibility_value(move || spoken(if first { span.get().0 + 1 } else { span.get().1 }))
             .cursor(Cursor::EwResize)
-            .hit_slop(move || touch_slop(nsh_core::Size::new(HANDLE, tall())))
-            .bind_transform(TransformKind::TranslateX, &value.add(&shift))
-            .pan_values(Some(&value), None)
             .on_pan_end(move |e: &PanEvent| {
                 let (s, en) = span.get_untracked();
-                let bar = (e.value_x.expect("a loop handle's pan binds X") / unit().max(1.0)).round() as i32;
+                let bar = ((e.value_x.expect("a loop handle's pan binds X") - room()) / unit()).round() as i32;
                 if first { place(bar, en as i32) } else { place(s as i32, bar) }
             })
-            .focus_visible(ringed)
-            .child(grip);
-        if first { handle.rounded_l(radius::MD) } else { handle.rounded_r(radius::MD) }
+            .child(if first { drawn.rounded_l(radius::MD) } else { drawn.rounded_r(radius::MD) })
     };
     let body = move || {
         let w = wide.get().max(1.0);
-        state_transition(view())
-            .role(AccessibilityRole::Adjustable)
-            .focusable(true)
-            .label(move || SharedString::from(format!("{} {} {}", props.label.get(), bars(), length())))
-            .on_focus(move || focus.set(Some(Part::Body)))
-            .on_blur(move || focus.set(None))
+        let drawn = state_transition(view())
+            .pointer_events(PointerEvents::None)
             .absolute()
-            .left(space::S0)
+            // Reaches a little under the handles, so that no gap shows between them.
+            .left(-stroke::LINE)
             .top(space::S0)
             .bottom(space::S0)
             .w(px(w))
             .origin_left()
-            .cursor(Cursor::Grab)
-            .bind_transform(TransformKind::TranslateX, &a.add(&shift))
-            .bind_transform(TransformKind::ScaleX, &b.sub(&a).div(w))
-            .pan_values(Some(&shift), None)
-            .on_pan_end(move |e: &PanEvent| {
-                let bars = (e.value_x.expect("a loop body's pan binds X") / unit().max(1.0)).round() as i32;
-                shift.set(0.0);
-                nudge(Part::Body, bars);
-            })
+            .bind_transform(TransformKind::TranslateX, &within(Part::Body, a))
+            .bind_transform(TransformKind::ScaleX, &b.sub(&a).add(stroke::LINE.0 * 2.0).div(w))
             .bg(|| color::primary().opacity(opacity::TINT))
             .border_y(stroke::LINE)
             .border_color(color::primary)
-            .hover(|s| s.bg(|| color::primary().opacity(opacity::REST)))
-            .focus_visible(|s| s.bg(|| color::primary().opacity(opacity::LOW)))
+            .group_hover(|s| s.bg(|| color::primary().opacity(opacity::REST)))
+            .group_focus_visible(|s| s.bg(|| color::primary().opacity(opacity::LOW)));
+        taking(Part::Body, shift)
+            .label(props.label)
+            .accessibility_value(move || spoken(span.get().0 + 1))
+            .cursor(Cursor::Grab)
+            .on_pan_end(move |e: &PanEvent| {
+                let bars = (e.value_x.expect("a loop body's pan binds X") / unit()).round() as i32;
+                shift.set(0.0);
+                nudge(Part::Body, bars);
+            })
+            .child(drawn)
             .into_element()
     };
     let strip = view()
@@ -217,11 +257,36 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
         .child(dynamic(body))
         .child(handle(Part::In, a))
         .child(handle(Part::Out, b));
-    let head = view()
+    let head = move || view()
         .flex_row()
         .justify_between()
         .gap(space::S3)
-        .child(typeset(text(bars).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground))
-        .child(typeset(text(length).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
-    view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S2).child(head).child(strip)
+        .child(named(bars, move || typeset(text(bars).number_of_lines(1), text::LABEL).flex_shrink(1.0).tabular_nums().text_color(color::foreground)))
+        .child(named(length, move || typeset(text(length).number_of_lines(1), text::BODY).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground)));
+    view().role(AccessibilityRole::Group).label(props.label).w_full().gap(space::S2).child(when(move || !word(2).is_empty() || !word(3).is_empty(), head)).child(strip)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HANDLE, grips};
+
+    #[test]
+    fn every_part_of_every_loop_takes_a_finger_of_its_own() {
+        for (total, wide) in [(4, 238.0), (16, 318.0), (64, 318.0), (64, 900.0)] {
+            for (s, e) in (0..total).flat_map(|s| (s + 1..=total).map(move |e| (s, e))) {
+                for room in [HANDLE.0, 44.0] {
+                    let along = |bar: i32| room + bar as f32 * (wide - room * 2.0) / total as f32;
+                    let (a, b) = (along(s), along(e));
+                    let [first, body, last] = grips(a, b, wide, room);
+                    let what = format!("{s}..{e} of {total}: {first:?} {body:?} {last:?}");
+                    let holds = |g: (f32, f32), x: f32| x >= g.0 && x <= g.0 + g.1;
+                    assert!(holds(first, a - HANDLE.0 / 2.0) && holds(last, b + HANDLE.0 / 2.0), "a handle is drawn off its grip in {what}");
+                    assert!(first.0 > -0.01 && last.0 + last.1 < wide + 0.01, "off the strip: {what}");
+                    assert!(first.1 >= room && last.1 >= room && first.0 + first.1 <= last.0, "narrow or shared: {what}");
+                    let free = [first.0 - body.0, last.0 - (first.0 + first.1), body.0 + body.1 - (last.0 + last.1)];
+                    assert!(free.iter().any(|f| *f >= room - 0.01), "no room for the span: {what}");
+                }
+            }
+        }
+    }
 }

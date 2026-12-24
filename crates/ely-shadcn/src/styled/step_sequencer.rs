@@ -8,6 +8,8 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         form::frame,
+        look::{either, named, says},
+        metronome::tempo,
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, space, stroke, text},
@@ -71,15 +73,18 @@ const STEPS: u32 = BEATS * PER_BEAT;
 /// How small the fill of a step starts as it turns on.
 const SHRUNK: f32 = 0.5;
 
+/// The width of the track names.
+const NAMES: Points = px(space::S16.0 + space::S2.0);
+
 /// The room inside the scroller for the ring around the step at the cursor.
 const RIM: Points = stroke::LINE;
 
 /// A press turns a step on or off; with the focus, the arrow keys move a cursor and Enter or Space turns the step under it.
 #[component]
 pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let rows = move || props.tracks.with(Vec::len) as u32 + 1;
-    let name = move |r: u32| if r + 1 == rows() { word(1) } else { props.tracks.with(|t| t.get(r as usize).cloned().unwrap_or_default()) };
+    let name = move |r: u32| if r + 1 == rows() { word(1) } else { props.tracks.with(|t| t.get(r as usize).filter(|w| says(w)).cloned().unwrap_or_default()) };
     let tall = move |r: u32| {
         let step = match props.size.get() {
             Size::Small => space::S6,
@@ -92,6 +97,8 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
     effect(move || masks.set(props.values.get()));
     let on = move |r: u32, s: u32| masks.with(|m| m.get(r as usize).is_some_and(|bits| bits & (1 << s) != 0));
     let cursor = signal((0u32, 0u32));
+    // Where the cursor stands: on the rows there are.
+    let under = move || (cursor.get().0.min(rows() - 1), cursor.get().1);
     let toggle = move |r: u32, s: u32| {
         let lit = !untracked(move || on(r, s));
         cursor.set((r, s));
@@ -103,7 +110,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
     };
     let head = animated_value(-1.0);
     effect(move || {
-        let step_ms = 15000.0 / props.tempo.get().clamp(20.0, 300.0);
+        let step_ms = 15000.0 / tempo(props.tempo.get());
         if props.playing.get() {
             head.keyframes([Keyframe::new(0.0), Keyframe::new(STEPS as f32)], KeyframeTiming::new(step_ms * STEPS as f32).easing(motion::steps(STEPS)).infinite());
         } else {
@@ -118,7 +125,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
         let go = move |dr: i32, ds: i32| {
-            let (r, s) = cursor.get_untracked();
+            let (r, s) = untracked(under);
             cursor.set(((r as i32 + dr).rem_euclid(rows() as i32) as u32, (s as i32 + ds).rem_euclid(STEPS as i32) as u32));
         };
         on_key_with("right", keys, move |_| go(0, 1));
@@ -140,7 +147,10 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         state_transition(view())
             .role(AccessibilityRole::Button)
             .accessible(true)
-            .label(move || fill(&word(0), &[("track", &name(r)), ("step", &(s + 1).to_string())]))
+            .label(move || {
+                let step = (s + 1).to_string();
+                either(fill(&word(0), &[("track", &name(r)), ("step", &step)]), || format!("{} {step}", name(r)).trim().to_string().into())
+            })
             .accessibility_state(move || AccessibilityState { selected: on(r, s), ..AccessibilityState::default() })
             .on_press(move || toggle(r, s))
             .relative()
@@ -149,7 +159,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
             .rounded(radius::SM)
             .bg(color::muted)
             .hover(|s| s.bg(color::input))
-            .group_focus_visible(move |style| style.ring(move || if cursor.get() == (r, s) { stroke::LINE } else { space::S0 }).ring_color(color::ring))
+            .group_focus_visible(move |style| style.ring(move || if under() == (r, s) { stroke::LINE } else { space::S0 }).ring_color(color::ring))
             .child(layer().bg(|| color::primary().opacity(opacity::TINT)).bind_opacity(&pass))
             .child(mark)
     };
@@ -162,13 +172,13 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         view().flex_row().gap(space::S3).children((0..BEATS).map(beat))
     };
     let title = move |r: u32| {
-        let words = typeset(text(move || name(r)).number_of_lines(1), text::BODY).text_color(move || if r + 1 == rows() { color::muted_foreground() } else { color::foreground() });
-        view().h(move || tall(r)).justify_center().child(words)
+        let words = move || typeset(text(move || name(r)).number_of_lines(1), text::BODY).text_color(move || if r + 1 == rows() { color::muted_foreground() } else { color::foreground() });
+        view().h(move || tall(r)).justify_center().child(named(move || name(r), words))
     };
     // On touch screens each step is as wide as a finger, and the bar scrolls.
     let least = touch_min() * STEPS as f32 + space::S1 * (STEPS - BEATS) as f32 + space::S3 * (BEATS - 1) as f32 + RIM * 2.0;
     let column = || view().py(RIM).gap(space::S1);
-    let names = column().w(space::S16).child(view().h(text::CAPTION.line_height)).child(dynamic(move || view().gap(space::S1).children((0..rows()).map(title))));
+    let names = column().w(NAMES).child(view().h(text::CAPTION.line_height)).child(dynamic(move || view().gap(space::S1).children((0..rows()).map(title))));
     let steps = column().w_full().min_w(least).px(RIM).child(beats).child(dynamic(move || view().gap(space::S1).children((0..rows()).map(line))));
     frame(view(), move || props.variant.get() == StepSequencerVariant::Plain)
         .group()
@@ -179,7 +189,7 @@ pub fn StepSequencer(props: StepSequencerProps, cx: Scope<StepSequencerEvent>) -
         .on_blur(move || focused.set(false))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 0 {
-                let (r, s) = cursor.get_untracked();
+                let (r, s) = untracked(under);
                 toggle(r, s);
             }
         })

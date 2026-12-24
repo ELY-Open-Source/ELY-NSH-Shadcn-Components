@@ -35,3 +35,24 @@ fn taps_set_tempo_and_reset_clears() {
     app.run_for(Duration::from_millis(20)).unwrap();
     assert!(app.shows("said:reset") && app.shows("HINT"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    tempo_tap().label("pad")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Hostile() -> impl IntoElement {
+    tempo_tap().label("pad").labels(vec!["TAP".into(), "{value} BPM".into(), "HINT".into(), "reset".into()]).value(f32::INFINITY)
+}
+
+#[test]
+fn an_endless_tempo_is_the_fastest() {
+    let (app, _) = crate::start::<Hostile>();
+    assert!(app.shows("300.0 BPM"), "{:?}", app.screen().texts());
+}

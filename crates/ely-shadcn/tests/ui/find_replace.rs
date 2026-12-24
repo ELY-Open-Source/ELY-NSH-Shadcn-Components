@@ -66,3 +66,13 @@ fn escape_in_the_field_asks_to_close() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:close"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::find_replace().label("text").value("one two").variant(ely_nsh_shadcn::FindReplaceVariant::Replace)
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

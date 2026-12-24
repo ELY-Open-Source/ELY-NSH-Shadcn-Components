@@ -17,9 +17,11 @@ use crate::{
         code_editor::{LEAD, lead, numbered_styles, source},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
+        look::{either, named, says},
         rich_text_editor::{part, tool},
-        text::typeset,
+        text::{fill, typeset},
         text_field::{entry, field_box, field_height, shake},
+        toolbar::apart,
     },
     tokens::{color, motion, opacity, radius, size, space, stroke, text},
 };
@@ -95,7 +97,7 @@ fn styles() -> EditorStyles {
 /// Return in the find field goes to the next match, in the replace field replaces the current one; the find box shakes once as nothing matches.
 #[component]
 pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl IntoElement {
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let typed = linked_signal(move || props.value.get());
     let (query, with) = (linked_signal(move || props.query.get().to_string()), linked_signal(String::new));
     let flags = signal([false; 3]);
@@ -127,7 +129,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
         });
         let input = nsh_base::input()
             .value(move || value.get())
-            .label(move || word(name))
+            .label(move || either(word(name), || props.label.get()))
             .placeholder(move || word(name).to_string())
             .auto_focus(name == 0)
             .auto_capitalize(AutoCapitalize::None)
@@ -144,40 +146,43 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
             .child(entry(input, Prop::from(Size::Small), wrong))
     };
     let switches = view().flex_row().gap(space::S0_5).mr(-space::S1_5).children(FLAGS.iter().enumerate().map(|(i, &(glyph, name))| {
-        tool(move || flags.get()[i])
-            .size(touch_height(space::S6))
-            .accessibility_label(move || Some(word(name)))
-            .on_change(move |on: &bool| flags.update(|f| f[i] = *on))
-            .child(icon().glyph(glyph).size(Size::Small))
+        named(move || word(name), move || {
+            tool(move || flags.get()[i])
+                .size(touch_height(space::S6))
+                .accessibility_label(move || Some(word(name)))
+                .on_change(move |on: &bool| flags.update(|f| f[i] = *on))
+                .child(icon().glyph(glyph).size(Size::Small))
+        })
     }));
     let count = move || {
         let (total, at) = found.get();
-        SharedString::from(match (query.with(String::is_empty), total) {
-            (true, _) => String::new(),
-            (_, 0) => word(3).to_string(),
-            _ => word(2).replace("{n}", &at.map_or(0, |i| i + 1).to_string()).replace("{total}", &total.to_string()),
-        })
+        match (query.with(String::is_empty), total) {
+            (true, _) => SharedString::default(),
+            (_, 0) => word(3),
+            _ => fill(&word(2), &[("n", &at.map_or(0, |i| i + 1).to_string()), ("total", &total.to_string())]),
+        }
     };
     let step = move |glyph: IconGlyph, name: usize, command: EditorCommand| {
-        icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(idle).on_press(move || act(&|api| api.run(command)))
+        named(move || word(name), move || icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(idle).on_press(move || act(&|api| api.run(command))))
     };
     let beside = view()
         .flex_row()
         .items_center()
         .gap(space::S1)
-        .child(typeset(text(count).number_of_lines(1), text::CAPTION).min_w(space::S16).flex_1().px(space::S1).tabular_nums().text_color(move || if none.get() { color::destructive() } else { color::muted_foreground() }))
+        .child(view().min_w(space::S16).flex_1().px(space::S1).child(named(count, move || typeset(text(count).number_of_lines(1), text::CAPTION).tabular_nums().text_color(move || if none.get() { color::destructive() } else { color::muted_foreground() }))))
         .child(step(IconGlyph::ChevronUp, 4, EditorCommand::FindPrevious))
         .child(step(IconGlyph::ChevronDown, 5, EditorCommand::FindNext))
-        .child(icon_button().label(move || word(11)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(FindReplaceEvent::Close)));
+        .child(named(move || word(11), move || icon_button().label(move || word(11)).variant(IconButtonVariant::Close).size(Size::Small).on_press(move || cx.emit(FindReplaceEvent::Close))));
     let angle = animated_value(if open.get_untracked() { 0.0 } else { -QUARTER });
     effect(move || animate(&angle, if open.get() { 0.0 } else { -QUARTER }, motion::BASE, motion::OUT));
-    let chevron = tool(move || false)
+    let turns = move || if word(12).is_empty() { word(6) } else { word(12) };
+    let chevron = move || tool(move || false)
         .pressed(move || open.get())
-        .accessibility_label(move || Some(if word(12).is_empty() { word(6) } else { word(12) }))
+        .accessibility_label(move || Some(turns()))
         .on_change(move |next: &bool| open.set(*next))
         .child(view().bind_transform(TransformKind::Rotate, &angle).child(icon().glyph(IconGlyph::ChevronDown).size(Size::Small)));
-    let row = || view().flex_1().flex_row().flex_wrap().items_center().gap(space::S1);
-    let finding = view().flex_row().gap(space::S1).child(chevron).child(
+    let row = || view().flex_1().flex_row().flex_wrap().items_center().gap_x(space::S1).gap_y(apart(size::CONTROL_SMALL));
+    let finding = view().flex_row().gap(space::S1).child(named(turns, chevron)).child(
         row()
             .child(field(0, query, Prop::bind(move || none.get()), |api, _| api.run(EditorCommand::FindNext)).bind_transform(TransformKind::TranslateX, &offset).child(switches))
             .child(beside),
@@ -185,7 +190,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
     let replacing = move || {
         let shown = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
         animate(&shown, 1.0, motion::BASE, motion::OUT);
-        let replace = |name: usize, run: fn(&EditorApi, String)| button().label(move || word(name)).variant(ButtonVariant::Outline).size(Size::Small).disabled(idle).on_press(move || act(&|api| run(api, with.get_untracked())));
+        let replace = |name: usize, run: fn(&EditorApi, String)| named(move || word(name), move || button().label(move || word(name)).variant(ButtonVariant::Outline).size(Size::Small).disabled(idle).on_press(move || act(&|api| run(api, with.get_untracked()))));
         row()
             .pl(touch_height(size::CONTROL_SMALL) + space::S1)
             .bind_opacity(&shown)
@@ -194,13 +199,13 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
             .child(replace(7, |api, with| _ = api.replace_all(with)))
     };
     let bar = view()
-        .gap(space::S1)
+        .gap(apart(size::CONTROL_SMALL))
         .p(space::S2)
         .border_b(stroke::BORDER)
         .border_color(color::border)
         .accessible(true)
         .role(AccessibilityRole::Search)
-        .label(move || word(0))
+        .label(move || either(word(0), || props.label.get()))
         .child(finding)
         .child(when(move || open.get(), replacing));
     let body = source(signal(false))

@@ -5,10 +5,11 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 use crate::{
     Size,
     adaptive::touch_height,
+    behavior::dial::steps,
     motion::{animate, state_transition},
     styled::{
         crossfader::choice,
-        look::{raised, ringed},
+        look::{choices, named, raised, ringed, says},
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
@@ -78,11 +79,14 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
         Size::Large => space::S16 + space::S4,
     };
     let quiet = move || props.variant.get() == SwingControlVariant::Secondary;
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let (amount, grid, wide) = (signal(0.0f32), signal(0u32), signal(0.0f32));
-    effect(move || amount.set(props.value.get().clamp(0.0, 1.0)));
+    effect(move || amount.set(props.value.get().max(0.0).min(1.0)));
     effect(move || grid.set(props.grid.get()));
-    let pairs = move || if grid.get() == 0 { 4 } else { 8 };
+    let offered = choices(props.grids);
+    // The grid in use: the chosen one while it has a name, else the first that has.
+    let current = move || offered.with(|o| o.iter().map(|g| g.0).find(|&at| at == grid.get() as usize).or(o.first().map(|g| g.0)).unwrap_or(grid.get() as usize));
+    let pairs = move || if current() == 0 { 4 } else { 8 };
     let drag = animated_value(0.0);
     effect(move || animate(&drag, amount.get() * wide.get(), motion::BASE, motion::OUT));
     let commit = move |to: f32| {
@@ -122,11 +126,11 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
             .children((0..n).map(move |k| note(k as f32 + 0.5).bg(color::primary).bind_transform(TransformKind::TranslateX, &shift)))
             .into_element()
     };
-    let strip = state_transition(view())
+    let strip = steps(state_transition(view()), move |by| commit(amount.get_untracked() + by * STEP))
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(50.0), max: Some(75.0), now: Some(percent()), text: Some(readout().to_string().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(50.0), max: Some(75.0), now: Some(percent()), text: Some(readout()).filter(|w| says(w)).map(|w| w.to_string().into()), ..Default::default() }))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .relative()
@@ -144,19 +148,21 @@ pub fn SwingControl(props: SwingControlProps, cx: Scope<SwingControlEvent>) -> i
         .pan_values(Some(&drag), None)
         .on_pan_end(move |e: &PanEvent| commit(e.value_x.expect("a swing strip's pan binds X") / wide.get_untracked().max(1.0)))
         .child(dynamic(notes));
-    let pick = move |i: usize| {
+    let pick = move |at: usize| {
+        let i = offered.with_untracked(|o| o[at].0);
         grid.set(i as u32);
         cx.emit(SwingControlEvent::Grid(i as u32));
     };
-    let grids = choice(move || SharedString::from(format!("{} {}", props.label.get(), word(2)).trim_end().to_string()), move || props.grids.get(), move || grid.get() as usize, pick);
-    let figure = typeset(text(readout).number_of_lines(1), text::STAT).tabular_nums().text_color(move || if straight() { color::muted_foreground() } else { color::foreground() });
+    let grids = choice(move || SharedString::from(format!("{} {}", props.label.get(), word(2)).trim_end().to_string()), move || offered.with(|o| o.iter().map(|g| g.1.clone()).collect()), move || offered.with(|o| o.iter().position(|g| g.0 == current()).unwrap_or(o.len())), pick);
+    let figure = move || typeset(text(readout).number_of_lines(1), text::STAT).max_w(relative(1.0)).tabular_nums().text_color(move || if straight() { color::muted_foreground() } else { color::foreground() });
     let head = view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .justify_between()
         .gap(space::S2)
-        .child(figure)
-        .child(view().flex_row().items_center().gap(space::S3).child(typeset(text(move || word(2)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)).child(grids));
+        .style_when(move || readout().is_empty() && offered.with(Vec::is_empty), |s| s.hidden())
+        .child(named(readout, figure))
+        .child(view().flex_row().flex_wrap().max_w(relative(1.0)).items_center().gap(space::S3).child(when(move || !offered.with(Vec::is_empty) && !word(2).is_empty(), move || typeset(text(move || word(2)).number_of_lines(1), text::BODY).max_w(relative(1.0)).text_color(color::muted_foreground))).child(grids));
     view().w_full().gap(space::S3).child(head).child(strip)
 }

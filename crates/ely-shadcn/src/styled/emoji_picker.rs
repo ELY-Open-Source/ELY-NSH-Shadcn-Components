@@ -10,7 +10,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
-        look::{heading, ringed},
+        look::{heading, named, ringed, says},
         rich_text_editor::outline,
         text::typeset,
         text_field::caption,
@@ -132,8 +132,8 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         GIVEN.call_once(|| nsh_core::runtime_data::deliver("emoji", Some(EMOJI.into())));
     }
     let panel = move || props.variant.get() == EmojiPickerVariant::Panel;
-    let name = move |at: usize| props.groups.with(|g| g.get(at).cloned());
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let name = move |at: usize| props.groups.with(|g| g.get(at).filter(|w| says(w)).cloned());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let target = component_ref::<nsh_base::EmojiPicker>();
     let (recent, tone, query) = (signal(Vec::<SharedString>::new()), signal(0_usize), signal(SharedString::default()));
     let (group, highlighted, room) = (signal(EmojiGroupId::SmileysEmotion), signal(None::<EmojiEntry>), signal(0.0_f32));
@@ -144,6 +144,7 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         if room.get() > 0.0 { ((room.get() - rim) / cell()).floor().clamp(1.0, wanted) } else { wanted }
     });
     let shown = computed(move || GROUPS.iter().map(|g| g.0).filter(|id| *id != EmojiGroupId::Recent || recent.with(|r| !r.is_empty())).collect::<Vec<_>>());
+    let titled = computed(move || shown.with(|s| s.iter().copied().filter(|id| GROUPS.iter().position(|g| g.0 == *id).and_then(name).is_some()).collect::<Vec<_>>()));
     let names = move || {
         let mut l = EmojiGroupLabels::default();
         (l.recent, l.smileys_emotion, l.people_body, l.animals_nature, l.food_drink) = (name(0), name(1), name(2), name(3), name(4));
@@ -183,10 +184,10 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
             .child(view().absolute().left(space::S1).right(space::S1).bottom(-stroke::BORDER * 2.0).h(stroke::LINE).bg(color::foreground).bind_transform(TransformKind::ScaleX, &line))
     };
     let tabs = move || {
-        let list = nsh_base::tabs().accessibility_label(move || Some(props.label.get())).flex_row().min_w(relative(1.0)).px(space::S1).child(each(move || shown.get(), |id: &EmojiGroupId| *id, tab));
+        let list = nsh_base::tabs().accessibility_label(move || Some(props.label.get())).flex_row().min_w(relative(1.0)).px(space::S1).child(each(move || titled.get(), |id: &EmojiGroupId| *id, tab));
         view().border_b(stroke::BORDER).border_color(color::border).child(scroll().horizontal().child(list))
     };
-    let tones = face(nsh_base::button(), || ButtonVariant::Ghost)
+    let tones = move || face(nsh_base::button(), || ButtonVariant::Ghost)
         .accessibility_label(move || Some(word(1)))
         .on_press(move || tone.update(|t| *t = (*t + 1) % TONES.len()))
         .size(touch_height(size::CONTROL_SMALL))
@@ -195,7 +196,7 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         .child(typeset(text(move || TONES[tone.get()].1), text::TITLE));
     let jump = animated_value(1.0);
     let readout = move || {
-        let named = move || highlighted.with(|e| e.as_ref().map(|e| sentence(&e.label)));
+        let called = move || highlighted.with(|e| e.as_ref().map(|e| SharedString::from(sentence(&e.label)))).unwrap_or_else(|| word(2));
         view()
             .flex_row()
             .items_center()
@@ -208,11 +209,11 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
                 move || highlighted.with(Option::is_some),
                 move || typeset(text(move || highlighted.with(|e| e.as_ref().map(|e| e.emoji.clone()).unwrap_or_default())), text::H2).bind_transform(TransformKind::Scale, &jump),
             ))
-            .child(
-                typeset(text(move || named().map_or_else(|| word(2), SharedString::from)).number_of_lines(1), text::BODY)
+            .child(named(called, move || {
+                typeset(text(called).number_of_lines(1), text::BODY)
                     .flex_1()
-                    .text_color(move || if highlighted.with(Option::is_some) { color::popover_foreground() } else { color::muted_foreground() }),
-            )
+                    .text_color(move || if highlighted.with(Option::is_some) { color::popover_foreground() } else { color::muted_foreground() })
+            }))
     };
     let entry = text::INPUT;
     let picker = nsh_base::emoji_picker()
@@ -243,14 +244,18 @@ pub fn EmojiPicker(props: EmojiPickerProps, cx: Scope<EmojiPickerEvent>) -> impl
         .search_bar_style(|s| s.flex_row().items_center().gap(space::S2).h(touch_height(size::CONTROL_LARGE)).pl(space::S3).pr(space::S1).border_b(stroke::BORDER).border_color(color::border))
         .search_style(move |s| s.flex_1().h_full().font_family(entry.font).text_size(entry.size).text_color(color::popover_foreground))
         .search_prefix(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
-        .search_suffix(tones)
+        .search_suffix(named(move || word(1), tones))
         .list_style(move |s| s.h(px(cell() * ROWS) + space::S6).px(space::S2))
         .item_class(Some(SharedString::from("focus:bg-accent hover:bg-accent")))
         .item_style(move |s| s.flex_1().h(px(cell())).items_center().justify_center().rounded(radius::MD).text_size(text::H2.size))
         .group_style(heading)
-        .render_group(|g: &EmojiGroup| typeset(text(g.label.clone()), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }))
-        .empty(typeset(text(move || word(0).replace("{query}", &query.get())), text::BODY).p(space::S6).text_center().text_color(color::muted_foreground))
-        .header(when(panel, tabs))
+        .render_group(|g: &EmojiGroup| {
+            let title = g.label.clone();
+            let shown = title.clone();
+            named(move || title.clone(), move || typeset(text(shown.clone()), TypeStyle { weight: text::LABEL.weight, ..text::CAPTION }))
+        })
+        .empty(named(move || word(0), move || typeset(text(move || word(0).replace("{query}", &query.get())), text::BODY).p(space::S6).text_center().text_color(color::muted_foreground)))
+        .header(when(move || panel() && !titled.with(Vec::is_empty), tabs))
         .footer(when(panel, readout))
         .w(move || px(across.get() * cell() + rim))
         .rounded(radius::MD)

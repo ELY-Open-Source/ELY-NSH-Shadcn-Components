@@ -6,12 +6,13 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
+    behavior::dial::steps,
     motion::{animate, state_transition},
     styled::{
         button::{ButtonVariant, button},
         icon::IconGlyph,
         knob::{paint, radians},
-        look::{card, ringed},
+        look::{card, either, named, ringed, says, told},
         text::{fill, typeset},
     },
     tokens::{color, motion, radius, shadow, space, stroke, text},
@@ -78,6 +79,11 @@ const SAMPLES: usize = 16;
 /// The slowest and the fastest tempo.
 const TEMPOS: (f32, f32) = (20.0, 300.0);
 
+/// `bpm` held to the tempos there are; one that is not a number is the slowest.
+pub(crate) fn tempo(bpm: f32) -> f32 {
+    if bpm.is_nan() { TEMPOS.0 } else { bpm.clamp(TEMPOS.0, TEMPOS.1) }
+}
+
 /// The width of the window, the depth of the pivot, the length of the rod and of the marks' far end, as shares of the window's height.
 const WIDTH: f32 = 0.85;
 const PIVOT: f32 = 0.88;
@@ -101,12 +107,15 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
         Size::Default => space::S16.0 * 2.75,
         Size::Large => space::S16.0 * 3.75,
     };
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let (bpm, meter, running) = (signal(120.0f32), signal(0u32), signal(false));
-    effect(move || bpm.set(props.value.get().clamp(TEMPOS.0, TEMPOS.1)));
+    effect(move || bpm.set(tempo(props.value.get())));
     effect(move || meter.set(props.meter.get()));
     effect(move || running.set(props.playing.get()));
-    let signature = move || props.meters.with(|m| m.get(meter.get() as usize).cloned().unwrap_or_default());
+    let offered = told(props.meters);
+    // The meter in use: the chosen one while it has a name, else the first that has.
+    let current = move || offered.with(|o| Some(meter.get() as usize).filter(|at| o.contains(at)).or(o.first().copied()));
+    let signature = move || current().map(|at| props.meters.with(|m| m[at].clone())).unwrap_or_default();
     let beats = move || signature().split('/').next().and_then(|n| n.trim().parse::<u32>().ok()).unwrap_or(4).clamp(1, 12);
     let beat_ms = move || 60000.0 / bpm.get();
     let readout = move || fill(&word(2), &[("value", &format!("{:.0}", bpm.get()))]);
@@ -130,9 +139,15 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
         cx.emit(MetronomeEvent::Play(on));
     };
     let turn = move || {
-        let to = (meter.get_untracked() + 1) % props.meters.with(Vec::len).max(1) as u32;
+        let Some(at) = untracked(current) else { return };
+        let to = offered.with_untracked(|o| o.iter().copied().find(|&i| i > at).unwrap_or(o[0])) as u32;
         meter.set(to);
         cx.emit(MetronomeEvent::Meter(to));
+    };
+    let nudge = move |by: f32| {
+        let to = tempo(bpm.get_untracked() + by);
+        bpm.set(to);
+        cx.emit(MetronomeEvent::Change(to));
     };
     let focused = signal(false);
     effect(move || {
@@ -140,11 +155,6 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        let nudge = move |by: f32| {
-            let to = (bpm.get_untracked() + by).clamp(TEMPOS.0, TEMPOS.1);
-            bpm.set(to);
-            cx.emit(MetronomeEvent::Change(to));
-        };
         on_key_with("up", keys, move |_| nudge(1.0));
         on_key_with("down", keys, move |_| nudge(-1.0));
     });
@@ -175,10 +185,11 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
         let swinging = view().absolute().left(px(h * WIDTH / 2.0) - stroke::LINE / 2.0).top(px(h * PIVOT - long)).w(stroke::LINE).h(px(long * 2.0)).bind_transform(TransformKind::Rotate, &rod).child(arm);
         view().absolute().inset(space::S0).child(swinging).child(pivot).into_element()
     };
-    let window = state_transition(view())
+    let window = steps(state_transition(view()), nudge)
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), readout(), signature())))
+        .label(props.label)
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(TEMPOS.0), max: Some(TEMPOS.1), now: Some(bpm.get()), text: Some(readout()).filter(|w| says(w)).map(|w| format!("{w} {}", signature()).trim_end().to_string().into()), ..Default::default() }))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .relative()
@@ -202,7 +213,7 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
                 let at = i as f32;
                 let lit = beat.interpolate(&[at - 0.001, at, at + 0.4, at + 1.0], &[0.0, 1.0, 0.0, 0.0]);
                 view()
-                    .accessible(true)
+                    .accessible(move || !word(3).is_empty())
                     .label(move || fill(&word(3), &[("beat", &(i + 1).to_string()), ("total", &count.to_string())]))
                     .relative()
                     .w(if i == 0 { space::S6 } else { space::S2 })
@@ -213,17 +224,35 @@ pub fn Metronome(props: MetronomeProps, cx: Scope<MetronomeEvent>) -> impl IntoE
             }))
             .into_element()
     };
-    let starter = button()
-        .label(move || word(usize::from(running.get())))
+    // One word serves both, so that what was started can be stopped.
+    let doing = move || either(word(usize::from(running.get())), || word(usize::from(!running.get())));
+    let starter = move || button()
+        .label(doing)
         .icon(move || Some(if running.get() { IconGlyph::Stop } else { IconGlyph::Play }))
         .variant(move || if running.get() { ButtonVariant::Secondary } else { ButtonVariant::Default })
         .on_press(play);
     let controls = view()
+        .flex_shrink(1.0)
+        .max_w(relative(1.0))
         .justify_between()
         .gap(space::S4)
-        .child(view().gap(space::S3).child(typeset(text(readout).number_of_lines(1), text::STAT).tabular_nums().text_color(color::foreground)).child(dynamic(dots)))
-        .child(view().flex_row().flex_wrap().gap(space::S2).child(starter).child(button().label(signature).variant(ButtonVariant::Outline).on_press(turn)));
+        .child(view().gap(space::S3).child(named(readout, move || typeset(text(readout).number_of_lines(1), text::STAT).tabular_nums().text_color(color::foreground))).child(dynamic(dots)))
+        .child(view().flex_row().flex_wrap().gap(space::S2).child(named(doing, starter)).child(named(signature, move || button().label(signature).variant(ButtonVariant::Outline).on_press(turn))));
     let row = move |frame: View| frame.flex_row().flex_wrap().self_start().max_w(relative(1.0)).gap(space::S4);
     let plain = move || props.variant.get() == MetronomeVariant::Plain;
     row(card(view())).p(space::S4).style_when(plain, |s| s.p(space::S0).rounded(radius::NONE).border(space::S0).bg(AdaptiveColor::TRANSPARENT).shadow_none()).child(window).child(controls)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TEMPOS, tempo};
+
+    #[test]
+    fn every_number_becomes_a_tempo_there_is() {
+        for bits in (0..=u32::MAX).step_by(65_537) {
+            let held = tempo(f32::from_bits(bits));
+            assert!((TEMPOS.0..=TEMPOS.1).contains(&held), "{} became {held}", f32::from_bits(bits));
+        }
+        assert_eq!(tempo(120.0), 120.0);
+    }
 }

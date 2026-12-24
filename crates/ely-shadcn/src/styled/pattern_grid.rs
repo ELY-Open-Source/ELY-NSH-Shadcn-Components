@@ -10,6 +10,8 @@ use crate::{
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
+        look::{says, told},
+        metronome::tempo,
         text_field::caption,
     },
     tokens::{color, motion, opacity, radius, space, stroke},
@@ -81,11 +83,11 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
         Size::Default => space::S16,
         Size::Large => space::S16 + space::S4,
     };
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let name = move |i: usize| props.patterns.with(|p| p.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    let name = move |i: usize| props.patterns.with(|p| p.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let (playing, queued) = (signal(props.value.get_untracked()), signal(None::<u32>));
     effect(move || playing.set(props.value.get()));
-    let bar_ms = move || 4.0 * 60000.0 / props.tempo.get().clamp(20.0, 300.0);
+    let bar_ms = move || 4.0 * 60000.0 / tempo(props.tempo.get());
     let (sweep, blink) = (animated_value(0.0), animated_value(1.0));
     let restart = move || {
         if reduce_motion() {
@@ -97,8 +99,9 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
         let ms = bar_ms();
         restart();
         set_interval(Duration::from_millis(ms as u64), move || {
-            if let Some(next) = queued.get_untracked() {
-                queued.set(None);
+            let next = queued.get_untracked();
+            queued.set(None);
+            if let Some(next) = next.filter(|&n| !untracked(move || name(n as usize)).is_empty()) {
                 playing.set(next);
                 restart();
                 cx.emit(PatternGridEvent::Change(next));
@@ -154,11 +157,12 @@ pub fn PatternGrid(props: PatternGridProps, cx: Scope<PatternGridEvent>) -> impl
             .child(view().gap(space::S1).children([0, LINE].map(|from| view().flex_row().gap(space::S0_5).children((from..from + LINE).map(step)))))
             .child(progress)
     };
+    let offered = told(props.patterns);
     let grid = move || {
-        let n = props.patterns.with(Vec::len);
+        let rows: Vec<Vec<usize>> = offered.with(|o| o.chunks(ROW).map(<[usize]>::to_vec).collect());
         view()
             .gap(space::S2)
-            .children((0..n.div_ceil(ROW)).map(move |r| view().flex_row().gap(space::S2).children((r * ROW..((r + 1) * ROW).min(n)).map(tile))))
+            .children(rows.into_iter().map(move |row| view().flex_row().gap(space::S2).children(row.into_iter().map(tile))))
             .into_element()
     };
     view().accessible(false).w_full().gap(space::S3).child(caption(text(props.label).number_of_lines(1))).child(dynamic(grid))

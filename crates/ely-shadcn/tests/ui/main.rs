@@ -24,6 +24,7 @@ mod bare;
 mod battery_gauge;
 mod blank;
 mod blank_data;
+mod blank_editors;
 mod blank_forms;
 mod blank_media;
 mod blank_layers;
@@ -47,6 +48,7 @@ mod cascader;
 mod chart_legend;
 mod chart_tooltip;
 mod chat_thread;
+mod changing_editors;
 mod changing_data;
 mod changing_layers;
 mod changing_nav;
@@ -349,11 +351,6 @@ const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) 
 
 /// The modules whose small press targets without a hit slop wait for their restyling batch, T11 to T20.
 const UNSIZED: &[&str] = &[
-    "code_editor",
-    "emoji_picker",
-    "find_replace",
-    "markdown_editor",
-    "node_editor",
     "stepped_knob",
     "toggle_lever",
     "touch_strip",
@@ -477,6 +474,17 @@ fn short_targets(items: &[MountItem], strict: bool) -> Vec<(String, Size<Points>
         .filter(|&(id, _)| !inside(items, id).into_iter().any(|d| attached(items, d) && frame_of(items, d).is_some() && reach(items, d).width >= min - px(0.01) && reach(items, d).height >= min - px(0.01)))
         .map(|(id, size)| (accessibility(id).map(|a| format!("{:?} {:?}", a.role, a.label)).unwrap_or_default(), size))
         .collect()
+}
+
+/// The adjustable views a screen reader cannot read the value of, reads nothing for or cannot step.
+fn stuck_adjustables(items: &[MountItem]) -> Vec<String> {
+    let mut last = std::collections::BTreeMap::new();
+    for item in items {
+        if let MountItem::ViewProps { id, props } = item {
+            last.insert(*id, props.accessibility.clone());
+        }
+    }
+    last.into_values().filter(|a| a.role == AccessibilityRole::Adjustable && (a.actions.is_empty() || a.value.as_ref().is_none_or(|v| v.text.as_ref().is_some_and(|t| t.trim().is_empty())))).map(|a| format!("{:?}", a.label)).collect()
 }
 
 /// Whether view `id` listens to `kind`.

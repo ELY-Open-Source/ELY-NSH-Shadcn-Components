@@ -11,7 +11,7 @@ use crate::{
     styled::{
         icon::IconGlyph,
         icon_button::icon_button,
-        look::ringed,
+        look::{named, ringed, says},
         piano_roll::{SHARP, note_name, sharp},
         qr_code::{dark, light},
         text::{fill, typeset},
@@ -55,7 +55,7 @@ pub enum KeyboardEvent {
     /// A key went down.
     #[args(pitch)]
     NoteOn(u32),
-    /// A key came up, or sustain let it go.
+    /// The last key held at a pitch came up, or sustain let it go; each key down says `NoteOn`.
     #[args(pitch)]
     NoteOff(u32),
     /// The octave buttons moved the keyboard.
@@ -95,7 +95,7 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
         Size::Default => space::S16 * 1.5,
         Size::Large => space::S16 * 2.0,
     };
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let octave = signal(props.value.get_untracked().min(TOP));
     effect(move || octave.set(props.value.get().min(TOP)));
     let (held, sustained, sustain, wide) = (signal(Vec::<u32>::new()), signal(Vec::<u32>::new()), signal(false), signal(0.0f32));
@@ -106,12 +106,21 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
         cx.emit(KeyboardEvent::NoteOn(pitch));
     };
     let up = move |pitch: u32| {
-        held.update(|h| h.retain(|&p| p != pitch));
+        held.update(|h| _ = h.iter().position(|&p| p == pitch).map(|at| h.swap_remove(at)));
+        if held.with_untracked(|h| h.contains(&pitch)) {
+            return;
+        }
         if sustain.get_untracked() {
             sustained.update(|s| s.push(pitch));
         } else {
             cx.emit(KeyboardEvent::NoteOff(pitch));
         }
+    };
+    // The component's, not the caller's: a note ends though the focus or the key that started it is gone.
+    let owner = Owner::current();
+    let strike = move |pitch: u32| {
+        down(pitch);
+        owner.run(|| set_timeout(Duration::from_millis(motion::SLOW as u64), move || up(pitch)));
     };
     let pedal = move |on: bool| {
         sustain.set(on);
@@ -123,6 +132,12 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
         }
         cx.emit(KeyboardEvent::Sustain(on));
     };
+    // Without its button nothing could let go of what it holds.
+    effect(move || {
+        if word(3).is_empty() && sustain.get_untracked() {
+            untracked(move || pedal(false));
+        }
+    });
     let slide = animated_value(0.0);
     let shift = move |by: i32| {
         let to = (octave.get_untracked() as i32 + by).clamp(0, TOP as i32) as u32;
@@ -143,11 +158,7 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
         for (semitone, key) in TYPED.iter().enumerate() {
-            on_key_with(key, keys, move |_| {
-                let pitch = untracked(base) + semitone as u32;
-                down(pitch);
-                set_timeout(Duration::from_millis(motion::SLOW as u64), move || up(pitch));
-            });
+            on_key_with(key, keys, move |_| strike(untracked(base) + semitone as u32));
         }
         on_key_with("z", keys, move |_| shift(-1));
         on_key_with("x", keys, move |_| shift(1));
@@ -158,6 +169,7 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
     let key = move |semitone: u32| {
         let pitch = move || base() + semitone;
         let lit = move || held.with(|h| h.contains(&pitch())) || sustained.with(|s| s.contains(&pitch()));
+        let pressed = signal(None::<u32>);
         let sink = animated_value(0.0);
         effect(move || animate(&sink, if lit() { 1.0 } else { 0.0 }, motion::FAST, motion::OUT));
         let black = sharp(semitone);
@@ -173,16 +185,31 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
             .accessible(true)
             .label(move || SharedString::from(note_name(pitch())))
             .accessibility_state(move || AccessibilityState { selected: lit(), ..AccessibilityState::default() })
-            .on_press_down(move |_: &PressEvent| down(pitch()))
-            .on_press_up(move |_: &PressEvent| up(pitch()))
-            .on_press(move |e: &PressEvent| {
-                if e.clicks == 0 {
-                    let at = pitch();
-                    down(at);
-                    set_timeout(Duration::from_millis(motion::SLOW as u64), move || up(at));
+            .on_press_down(move |_: &PressEvent| {
+                pressed.set(Some(pitch()));
+                down(pitch());
+            })
+            .on_press_up(move |_: &PressEvent| {
+                if let Some(at) = pressed.get_untracked() {
+                    pressed.set(None);
+                    up(at);
                 }
             })
-            .hit_slop(move || touch_slop(nsh_core::Size::new(px(across().floor()), px(along().floor()))))
+            .on_press(move |e: &PressEvent| {
+                if e.clicks == 0 {
+                    strike(pitch());
+                }
+            })
+            .hit_slop(move || {
+                let slop = touch_slop(nsh_core::Size::new(px(across().floor()), px(along().floor())));
+                let both = slop.left + slop.right;
+                // The keys at the ends grow inward, as past them may be no screen.
+                match semitone {
+                    0 => EdgeInsets { left: space::S0, right: both, ..slop },
+                    last if last == span.get() => EdgeInsets { left: both, right: space::S0, ..slop },
+                    _ => slop,
+                }
+            })
             .absolute()
             .top(space::S0)
             .left(move || px((natural(semitone) as f32 + if black { 1.0 - SHARP / 2.0 } else { 0.0 }) * unit()))
@@ -208,11 +235,13 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
     };
     let mover = move |by: i32, glyph: IconGlyph| {
         let end = if by < 0 { 0 } else { TOP };
-        icon_button().glyph(glyph).label(move || word(if by < 0 { 1 } else { 2 })).size(Size::Small).disabled(move || octave.get() == end).on_press(move || shift(by))
+        let name = move || word(if by < 0 { 1 } else { 2 });
+        named(name, move || icon_button().glyph(glyph).label(name).size(Size::Small).disabled(move || octave.get() == end).on_press(move || shift(by)))
     };
-    let readout = typeset(text(move || fill(&word(0), &[("n", &octave.get().to_string())])).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground);
-    let hold = toggle_button().label(move || word(3)).pressed(move || sustain.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| pedal(*on));
-    let head = view().flex_row().items_center().gap(space::S3).child(mover(-1, IconGlyph::Minus)).child(readout).child(mover(1, IconGlyph::Plus)).child(view().flex_1()).child(hold);
+    let reading = move || fill(&word(0), &[("n", &octave.get().to_string())]);
+    let readout = named(reading, move || typeset(text(reading).number_of_lines(1), text::LABEL).flex_shrink(1.0).tabular_nums().text_color(color::foreground));
+    let hold = move || toggle_button().label(move || word(3)).pressed(move || sustain.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| pedal(*on));
+    let head = view().flex_row().flex_wrap().items_center().gap(space::S3).child(view().flex_row().flex_grow(1.0).flex_shrink(1.0).items_center().gap(space::S3).child(mover(-1, IconGlyph::Minus)).child(readout).child(mover(1, IconGlyph::Plus))).child(named(move || word(3), hold));
     let keys = state_transition(view())
         .role(AccessibilityRole::Group)
         .focusable(true)

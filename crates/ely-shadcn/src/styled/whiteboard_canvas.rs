@@ -15,7 +15,7 @@ use crate::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
-        look::{appear, ringed},
+        look::{appear, named, ringed, says},
         rich_text_editor::tool,
         text::typeset,
         text_field::caption,
@@ -132,9 +132,12 @@ impl Shape {
 fn shape(id: u32, numbers: &[f64]) -> Option<Shape> {
     let (kind, pairs) = numbers.split_first()?;
     let tool = TOOLS.get(*kind as usize).map(|t| t.0).filter(|t| !matches!(t, Tool::Select | Tool::Note | Tool::Eraser))?;
-    let points: Vec<Spot> = pairs.chunks_exact(2).map(|p| (p[0] as f32, p[1] as f32)).collect();
+    let points: Vec<Spot> = pairs.chunks_exact(2).map(|p| (p[0] as f32, p[1] as f32)).filter(|p| p.0.abs() <= FARTHEST && p.1.abs() <= FARTHEST).collect();
     (points.len() > 1).then_some(Shape { id, tool, points, note: String::new() })
 }
+
+/// How far from the corner of the board a point can be; what is farther, or no number, is left out.
+const FARTHEST: f32 = 1e6;
 
 /// How far from a shape a press still takes it.
 const REACH: f32 = space::S3.0;
@@ -179,18 +182,20 @@ fn raised() -> View {
 #[component]
 pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvasEvent>) -> impl IntoElement {
     let ruled = move || props.variant.get() == WhiteboardCanvasVariant::Ruled;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let first = props.note.get_untracked().to_string();
     let margin = space::S4.0;
     let mut start: Vec<Shape> = props.shapes.with_untracked(|all| all.iter().enumerate().filter_map(|(i, numbers)| shape(i as u32 + 1, numbers)).collect());
     let next_id = stored(props.shapes.with_untracked(Vec::len) as u32 + 1);
-    if !first.is_empty() {
+    if says(&first) {
         start.push(Shape { id: 0, tool: Tool::Note, points: vec![(margin, margin + space::S10.0)], note: first });
     }
     let shapes = signal(start);
     let (past, future, before) = (signal(Vec::<Vec<Shape>>::new()), signal(Vec::<Vec<Shape>>::new()), stored(None::<Vec<Shape>>));
     let (chosen, live, moving) = (signal(1_usize), signal(None::<u32>), signal((0.0_f32, 0.0_f32)));
     let current = move || TOOLS[chosen.get()].0;
+    // The tool a drag began with, which it keeps though a key takes another.
+    let held = stored(Tool::Select);
     let (zoom, scale, area) = (signal(0_usize), animated_value(ZOOMS[0]), signal((0.0_f32, 0.0_f32)));
     effect(move || spring(&scale, ZOOMS[zoom.get()], motion::GENTLE));
     let report = move || cx.emit(WhiteboardCanvasEvent::Change(shapes.with_untracked(Vec::len) as u32));
@@ -299,6 +304,7 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
         .on_responder_grant(move |e: &ResponderEvent| {
             let p = local(e.location);
             begin();
+            held.replace(untracked(current));
             match untracked(current) {
                 Tool::Select => {
                     live.set(shapes.with_untracked(|all| all.iter().rfind(|s| s.hit(p)).map(|s| s.id)));
@@ -310,7 +316,7 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
         })
         .on_responder_move(move |e: &ResponderEvent| {
             let p = local(e.location);
-            match untracked(current) {
+            match held.with(|t| *t) {
                 Tool::Select => {
                     let from = moving.get_untracked();
                     on_live(&|s| s.points.iter_mut().for_each(|q| *q = (q.0 + p.0 - from.0, q.1 + p.1 - from.1)));
@@ -360,8 +366,9 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
             .child(appear(view()).child(card))
     };
     let notes = computed(move || shapes.with(|all| all.iter().filter(|s| s.tool == Tool::Note).map(|s| s.id).collect::<Vec<_>>()));
-    let tools = nsh_base::toolbar().accessibility_label(move || Some(props.label.get())).p(space::S1).gap(space::S0_5).children((0..TOOLS.len()).map(move |n| {
-        tool(move || chosen.get() == n).accessibility_label(move || props.names.with(|t| t.get(n).cloned())).on_change(move |_: &bool| chosen.set(n)).child(icon().glyph(TOOLS[n].1).size(Size::Small))
+    let called = move |n: usize| props.names.with(|t| t.get(n).filter(|w| says(w)).cloned().unwrap_or_default());
+    let tools = move || nsh_base::toolbar().accessibility_label(move || Some(props.label.get())).p(space::S1).gap(space::S0_5).children((0..TOOLS.len()).map(move |n| {
+        named(move || called(n), move || tool(move || chosen.get() == n).accessibility_label(move || Some(called(n))).on_change(move |_: &bool| chosen.set(n)).child(icon().glyph(TOOLS[n].1).size(Size::Small)))
     }));
     let action = move |glyph: IconGlyph, name: usize, off: Prop<bool>| icon_button().glyph(glyph).label(move || word(name)).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(off);
     let clear = move || {
@@ -371,7 +378,7 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
     };
     let percent = move || format!("{:.0}%", ZOOMS[zoom.get()] * 100.0);
     let magnifier = face(nsh_base::button(), || ButtonVariant::Ghost)
-        .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(3), percent()))))
+        .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(3), percent()).trim_start().to_string())))
         .on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len()))
         .h(touch_height(size::CONTROL_SMALL))
         .min_w(touch_min())
@@ -379,13 +386,13 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
         .justify_center()
         .px(space::S2_5)
         .child(typeset(text(percent), text::CAPTION).tabular_nums());
-    let history = view()
+    let history = move || raised().child(view()
         .flex_row()
         .gap(if is_desktop() { space::S0 } else { space::S3 })
         .p(if is_desktop() { space::S0 } else { space::S1_5 })
-        .child(action(IconGlyph::Undo, 0, Prop::bind(move || past.with(Vec::is_empty))).on_press(undo))
-        .child(action(IconGlyph::Redo, 1, Prop::bind(move || future.with(Vec::is_empty))).on_press(redo))
-        .child(action(IconGlyph::Trash, 2, Prop::bind(move || shapes.with(Vec::is_empty))).on_press(clear));
+        .child(named(move || word(0), move || action(IconGlyph::Undo, 0, Prop::bind(move || past.with(Vec::is_empty))).on_press(undo)))
+        .child(named(move || word(1), move || action(IconGlyph::Redo, 1, Prop::bind(move || future.with(Vec::is_empty))).on_press(redo)))
+        .child(named(move || word(2), move || action(IconGlyph::Trash, 2, Prop::bind(move || shapes.with(Vec::is_empty))).on_press(clear))));
     let over = || view().absolute().left(space::S3).right(space::S3).pointer_events(PointerEvents::BoxNone);
     view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
         view()
@@ -399,7 +406,19 @@ pub fn WhiteboardCanvas(props: WhiteboardCanvasProps, cx: Scope<WhiteboardCanvas
             .overflow_hidden()
             .on_layout(move |b: &Bounds<Points>| area.set((b.size.width.0, b.size.height.0)))
             .child(layer(area, move || ZOOMS[zoom.get()]).bind_transform(TransformKind::Scale, &scale).child(board).child(each(move || notes.get(), |id: &u32| *id, note)))
-            .child(over().top(space::S3).flex_row().justify_between().child(raised().child(magnifier)).child(raised().child(history)))
-            .child(over().bottom(space::S3).items_center().child(raised().child(scroll().horizontal().child(tools)))),
+            .child(over().top(space::S3).flex_row().justify_between().child(raised().child(magnifier)).child(when(move || (0..3).any(|at| !word(at).is_empty()), history)))
+            .child(over().bottom(space::S3).items_center().child(when(move || (0..TOOLS.len()).any(|n| !called(n).is_empty()), move || raised().child(scroll().horizontal().child(tools()))))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tool, shape};
+
+    #[test]
+    fn a_shape_keeps_only_points_there_are() {
+        let read = shape(1, &[1.0, 0.0, 0.0, f64::NAN, 5.0, 1e300, 2.0, 8.0, 9.0]).unwrap();
+        assert_eq!((read.tool, read.points), (Tool::Pen, vec![(0.0, 0.0), (8.0, 9.0)]));
+        assert!(shape(1, &[2.0, 0.0, 0.0, f64::INFINITY, 1.0]).is_none() && shape(1, &[f64::NAN, 0.0, 0.0, 1.0, 1.0]).is_none() && shape(1, &[]).is_none());
+    }
 }

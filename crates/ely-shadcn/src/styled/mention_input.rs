@@ -16,7 +16,7 @@ use crate::{
     styled::{
         badge::{BadgeVariant, badge},
         icon::{IconGlyph, IconVariant, icon},
-        look::{appear, row},
+        look::{appear, named, row, says},
         text::typeset,
         text_field::{caption, entry, field_box, field_height, hint_line},
     },
@@ -267,19 +267,19 @@ fn initials(name: &str) -> String {
 #[component]
 pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> impl IntoElement {
     let composer = move || props.variant.get() == MentionInputVariant::Composer;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let person = move |i: usize| props.people.with(|p| p.get(i).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
+    let person = move |i: usize| props.people.with(|p| p.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let line = Suggesting::new(props.value);
     let query = computed(move || line.query('@'));
     let matches = computed(move || {
         let Some((_, q)) = query.get() else { return vec![] };
-        let mut found: Vec<(usize, usize)> = props.people.with(|p| p.iter().enumerate().filter_map(|(i, name)| covered(name, &q).map(|at| (at.start.min(1), i))).collect());
+        let mut found: Vec<(usize, usize)> = props.people.with(|p| p.iter().enumerate().filter(|(_, name)| says(name)).filter_map(|(i, name)| covered(name, &q).map(|at| (at.start.min(1), i))).collect());
         found.sort_unstable();
         found.into_iter().map(|(_, i)| i).collect::<Vec<_>>()
     });
     let mentioned = computed(move || {
         let said = line.typed.get();
-        props.people.with(|p| p.iter().enumerate().filter(|(_, name)| said.contains(&format!("@{name}"))).map(|(i, _)| i).collect::<Vec<_>>())
+        props.people.with(|p| p.iter().enumerate().filter(|(_, name)| says(name) && said.contains(&format!("@{name}"))).map(|(i, _)| i).collect::<Vec<_>>())
     });
     let insert = move |i: usize| {
         let Some((back, _)) = query.get_untracked() else { return };
@@ -298,6 +298,7 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
         .multiline(composer);
     let option = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
         let name = move || person(i.get());
+        let role = move || props.roles.with(|r| r.get(i.get()).cloned().unwrap_or_default());
         let part = move |of: fn(Range<usize>, usize) -> Range<usize>| {
             move || {
                 let (name, q) = (name(), query.get().map(|q| q.1).unwrap_or_default());
@@ -323,10 +324,10 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
                     .child(text(part(|hit, _| hit)).font_weight(FontWeight(text::TITLE.weight)))
                     .child(text(part(|hit, end| hit.end..end))),
             )
-            .child(typeset(text(move || props.roles.with(|r| r.get(i.get()).cloned().unwrap_or_default())), text::CAPTION).number_of_lines(1).flex_1().text_right().text_color(color::muted_foreground))
+            .child(view().flex_grow(1.0).flex_shrink(1.0).child(named(role, move || typeset(text(role), text::CAPTION).number_of_lines(1).text_right().text_color(color::muted_foreground))))
             .child(line.key(at))
     };
-    let open = computed(move || query.with(Option::is_some));
+    let open = computed(move || query.with(Option::is_some) && !(matches.with(Vec::is_empty) && word(0).is_empty()));
     let list = move || {
         let rows = view()
             .child(each(move || matches.get(), |i: &usize| *i, option))
@@ -336,7 +337,7 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
     let tall = move || if composer() { text::INPUT.line_height * 3.0 + space::S2 * 2.0 } else { touch_height(field_height(Size::Default)) };
     let under = move || {
         if mentioned.with(Vec::is_empty) {
-            return hint_line(text(move || word(1)), Prop::from(false)).into_element();
+            return named(move || word(1), move || hint_line(text(move || word(1)), Prop::from(false)));
         }
         let chip = move |i: ReadSignal<usize>, _: ReadSignal<usize>| appear(view()).child(badge().label(move || person(i.get())).variant(BadgeVariant::Secondary));
         view().flex_row().flex_wrap().gap(space::S1).child(each(move || mentioned.get(), |i: &usize| *i, chip)).into_element()

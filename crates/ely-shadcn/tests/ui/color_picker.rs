@@ -51,3 +51,13 @@ fn a_swatch_reports_its_color_in_the_form_shown() {
 fn a_value_that_is_no_color_starts_at_the_primary() {
     assert!(start::<NoColor>().0.shows("pass"));
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::color_picker().label("accent")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

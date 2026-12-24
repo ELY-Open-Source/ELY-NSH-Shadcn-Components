@@ -43,3 +43,42 @@ fn keys_erase_and_draw_at_the_cursor() {
     assert!(app.settle());
     assert!(app.shows("said:add 60 1"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    piano_roll().label("roll").notes(vec![60, 0, 1])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Hostile() -> impl IntoElement {
+    piano_roll().label("roll").labels(vec!["{note} {beat}".into()]).notes(vec![u32::MAX, 0, 1, 0, 15, 16, 90, 3, 2, 61, 15, 9])
+}
+
+#[test]
+fn notes_off_the_grid_are_left_out_and_long_ones_end_with_the_bar() {
+    let (app, _) = start::<Hostile>();
+    let nodes = app.screen().layout_nodes();
+    let shown = |label: &str| app.screen().id(label).ok().and_then(|id| nodes.iter().find(|n| n.id == id)).map(|n| n.bounds);
+    let note = shown("label:C#4 4.4").expect("the note on the grid shows");
+    assert!(note.size.width.0 <= 390.0 / 16.0, "{note:?}");
+    assert!(shown("label:C-1 4.4").is_none() && shown("label:F#6 1.4").is_none());
+}
+
+#[component]
+fn Narrow() -> impl IntoElement {
+    view().w(px(280.0)).child(piano_roll().label("roll").labels(vec!["{note} {beat}".into(), "Snap 1/16".into()]))
+}
+
+#[test]
+fn the_snap_legend_stays_clear_of_the_beats() {
+    let (app, _) = start::<Narrow>();
+    let nodes = app.screen().layout_nodes();
+    let line = |words: &str| nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == words)).unwrap().bounds;
+    let (beat, legend) = (line("4"), line("Snap 1/16"));
+    assert!(beat.origin.x + px(16.0) <= legend.origin.x || legend.origin.y + legend.size.height <= beat.origin.y, "beat {beat:?} under legend {legend:?}");
+}

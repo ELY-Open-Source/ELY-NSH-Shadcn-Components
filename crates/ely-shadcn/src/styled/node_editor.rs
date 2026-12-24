@@ -1,5 +1,7 @@
 //! 0266 NodeEditor: steps on a board, wired by dragging a cable from an output to an input.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use nsh_core::{TransformKind, canvas::LineJoin, keymap::When, prelude::*};
 
 use crate::{
@@ -10,7 +12,7 @@ use crate::{
         button::{ButtonVariant, face},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{appear, ringed},
+        look::{appear, either, named, ringed, says, told},
         text::typeset,
         text_field::caption,
         whiteboard_canvas::{grid, layer},
@@ -39,7 +41,7 @@ pub struct NodeEditorProps {
     /// The names of a step's ports, in order: first input, first output, second input, second output.
     #[prop(default)]
     pub ports: Prop<Vec<SharedString>>,
-    /// The words, in order: the add button, the delete button, the hint under the board, the zoom button.
+    /// The words, in order: the add button, the delete button, the hint under the board, the zoom button, which only a desktop has.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// The look.
@@ -93,6 +95,13 @@ const HEIGHT: f32 = space::S16.0 * 4.5;
 const LEAD: f32 = space::S3.0;
 const BEND: f32 = space::S2.0;
 
+/// The board used last, which alone hears the keys.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Front(Option<u32>);
+
+/// Each board's id.
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
 /// The steps the zoom button goes through.
 const ZOOMS: [f32; 3] = [1.0, 0.75, 0.5];
 
@@ -137,19 +146,21 @@ fn trace(g: Painter, way: &[Spot]) -> Painter {
 #[component]
 pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl IntoElement {
     let ruled = move || props.variant.get() == NodeEditorVariant::Ruled;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let (nodes, wires, next_id) = (signal(Vec::<Node>::new()), signal(Vec::<Wire>::new()), stored(0_u32));
     let (area, deep) = (signal((0.0_f32, 0.0_f32)), signal(HEIGHT));
     // Lays the steps out in rows once the width is known; from then on they stay where they are put.
     let laid = stored(false);
+    let offered = told(props.nodes);
     let arrange = move |width: f32| {
         if width <= 0.0 || laid.replace(true) {
             return;
         }
         let columns = ((width - MARGIN * 2.0 + GAP.0) / (WIDTH + GAP.0)).floor().max(1.0) as usize;
-        let kinds = props.nodes.with_untracked(Vec::len);
+        let named = offered.get_untracked();
+        let kinds = named.len();
         let place = |k: usize| (MARGIN + (k % columns) as f32 * (WIDTH + GAP.0), MARGIN + (k / columns) as f32 * (tall() + GAP.1));
-        nodes.set((0..kinds).map(|k| Node { id: k as u32, kind: k, at: place(k) }).collect());
+        nodes.set(named.iter().enumerate().map(|(k, &kind)| Node { id: k as u32, kind, at: place(k) }).collect());
         wires.set((1..kinds).map(|k| Wire { from: (k as u32 - 1, 0), to: (k as u32, 0) }).collect());
         next_id.replace(kinds as u32);
         deep.set(HEIGHT.max(place(kinds.saturating_sub(1)).1 + tall() + MARGIN));
@@ -157,11 +168,27 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
     let report = move || cx.emit(NodeEditorEvent::Change(nodes.with_untracked(Vec::len) as u32, wires.with_untracked(Vec::len) as u32));
     let (chosen, armed, pulled) = (signal(None::<u32>), signal(None::<Port>), signal(None::<Spot>));
     let fresh = stored(None::<Wire>);
+    let (me, front, whole) = (Front(Some(NEXT.fetch_add(1, Ordering::Relaxed))), global::<Front>(), element_ref());
+    let used = move || {
+        if front.get_untracked() != me {
+            front.set(me);
+        }
+    };
+    whole.on_focus_in(used);
+    cleanup(move || {
+        if let Some(front) = try_global::<Front>().filter(|f| f.get_untracked() == me) {
+            front.set(Front::default());
+        }
+    });
+    let choose = move |id: u32| {
+        used();
+        chosen.set(Some(id));
+    };
     let (zoom, scale) = (signal(0_usize), animated_value(ZOOMS[0]));
     let factor = move || ZOOMS[zoom.get()];
     effect(move || spring(&scale, factor(), motion::GENTLE));
     let find = move |id: u32| nodes.with(|all| all.iter().find(|n| n.id == id).copied());
-    let kind = move |id: u32| find(id).map(|n| props.nodes.with(|k| k.get(n.kind).cloned().unwrap_or_default())).unwrap_or_default();
+    let kind = move |id: u32| find(id).map(|n| props.nodes.with(|k| k.get(n.kind).cloned().unwrap_or_default())).map(|name| either(name, || format!("{} {}", props.label.get(), id + 1).into())).unwrap_or_default();
     let ends = move |wire: Wire| Some((socket_at(&find(wire.from.0)?, true, wire.from.1), socket_at(&find(wire.to.0)?, false, wire.to.1)));
     let connect = move |from: Port, to: Port| {
         let wire = Wire { from, to };
@@ -177,10 +204,15 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         report();
     };
     let remove = move || {
+        used();
         let Some(id) = chosen.get_untracked() else { return };
         nodes.update(|all| all.retain(|n| n.id != id));
         wires.update(|all| all.retain(|w| w.from.0 != id && w.to.0 != id));
         chosen.set(None);
+        if armed.get_untracked().is_some_and(|from| from.0 == id) {
+            armed.set(None);
+            pulled.set(None);
+        }
         report();
     };
     // The room for a step's corner on the board at the zoom it is drawn in.
@@ -189,22 +221,27 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         ((w / k - WIDTH).max(0.0), (h / k - tall()).max(0.0))
     };
     let add = move || {
+        let kinds = offered.get_untracked();
         let id = next_id.with(|n| {
             *n += 1;
             *n - 1
         });
-        let (kinds, count, room) = (props.nodes.with_untracked(Vec::len).max(1), nodes.with_untracked(Vec::len) as f32, room());
+        let (count, room) = (nodes.with_untracked(Vec::len) as f32, room());
         let at = ((MARGIN + count * GAP.0) % room.0.max(1.0), (MARGIN + count * GAP.1) % room.1.max(1.0));
-        nodes.update(|all| all.push(Node { id, kind: id as usize % kinds, at }));
-        chosen.set(Some(id));
+        nodes.update(|all| all.push(Node { id, kind: kinds[id as usize % kinds.len()], at }));
+        choose(id);
         report();
     };
     let release = move || {
+        used();
         chosen.set(None);
         armed.set(None);
         pulled.set(None);
     };
     effect(move || {
+        if front.get() != me {
+            return;
+        }
         let (chosen, held) = (chosen.get().is_some(), armed.get().is_some());
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
         if chosen {
@@ -264,7 +301,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         view().absolute().top(space::S0).left(space::S0).size(space::S2).rounded(radius::FULL).bg(color::primary).bind_opacity(&seen).bind_transform(TransformKind::TranslateX, &x).bind_transform(TransformKind::TranslateY, &y).into_element()
     };
     let socket = move |id: u32, output: bool, at: usize| {
-        let name = move || props.ports.with(|p| p.get(at * 2 + usize::from(output)).cloned().unwrap_or_default());
+        let name = move || props.ports.with(|p| p.get(at * 2 + usize::from(output)).filter(|w| says(w)).cloned().unwrap_or_default());
         let hot = move || if output { armed.get() == Some((id, at)) } else { armed.get().is_some_and(|a| a.0 != id) };
         let wired = move || wires.with(|all| all.iter().any(|w| if output { w.from == (id, at) } else { w.to == (id, at) }));
         let nearest = move |end: Spot| {
@@ -292,11 +329,12 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             .when(output, |v| v.justify_end())
             .accessible(true)
             .role(AccessibilityRole::Button)
-            .label(move || SharedString::from(format!("{} {}", kind(id), name())))
+            .label(move || SharedString::from(format!("{} {}", kind(id), name()).trim_end().to_string()))
             .focusable(true)
             .text_color(move || if hot() { color::card_foreground() } else { color::muted_foreground() })
             .hover(|s| s.text_color(color::card_foreground))
             .on_press(move || {
+                used();
                 if output {
                     armed.set(Some((id, at)));
                 } else if let Some(from) = armed.get_untracked() {
@@ -306,6 +344,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             })
             .claim_touches(TouchClaim::on_move())
             .on_responder_grant(move |_: &ResponderEvent| {
+                used();
                 if output {
                     armed.set(Some((id, at)));
                 }
@@ -328,7 +367,7 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                 armed.set(None);
             })
             .child(if output { plug.right(-half) } else { plug.left(-half) })
-            .child(typeset(text(name).number_of_lines(1), text::CAPTION))
+            .child(named(name, move || typeset(text(name).number_of_lines(1), text::CAPTION)))
     };
     let module = move |id: ReadSignal<u32>, _: ReadSignal<usize>| {
         let id = id.get_untracked();
@@ -349,12 +388,12 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
             .label(move || kind(id))
             .accessibility_state(move || AccessibilityState { selected: lit(), ..AccessibilityState::default() })
             .focusable(true)
-            .on_focus(move || chosen.set(Some(id)))
-            .on_press(move || chosen.set(Some(id)))
+            .on_focus(move || choose(id))
+            .on_press(move || choose(id))
             .claim_touches(TouchClaim::on_start())
             .keep_touches(true)
             .on_responder_grant(move |_: &ResponderEvent| {
-                chosen.set(Some(id));
+                choose(id);
                 start.set(untracked(at));
             })
             .on_responder_move(move |e: &ResponderEvent| {
@@ -381,9 +420,13 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         )
     };
     let percent = move || format!("{:.0}%", factor() * 100.0);
-    let magnifier = face(nsh_base::button(), || ButtonVariant::Ghost)
-        .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(3), percent()))))
-        .on_press(move || zoom.update(|z| *z = (*z + 1) % ZOOMS.len()))
+    // Drawn smaller, the ports are too small for a finger.
+    let magnifier = move || face(nsh_base::button(), || ButtonVariant::Ghost)
+        .accessibility_label(move || Some(SharedString::from(format!("{} {}", word(3), percent()).trim_start().to_string())))
+        .on_press(move || {
+            used();
+            zoom.update(|z| *z = (*z + 1) % ZOOMS.len());
+        })
         .h(touch_height(size::CONTROL_SMALL))
         .min_w(touch_min())
         .items_center()
@@ -396,9 +439,9 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
         .items_center()
         .gap(if is_desktop() { space::S1 } else { space::S3 })
         .child(caption(text(props.label).number_of_lines(1)).flex_1())
-        .child(magnifier)
-        .child(action(IconGlyph::Trash, 1, IconButtonVariant::Ghost).disabled(move || chosen.get().is_none()).on_press(remove))
-        .child(action(IconGlyph::Plus, 0, IconButtonVariant::Outline).on_press(add));
+        .child(when(is_desktop, magnifier))
+        .child(named(move || word(1), move || action(IconGlyph::Trash, 1, IconButtonVariant::Ghost).disabled(move || chosen.get().is_none()).on_press(remove)))
+        .child(named(move || word(0), move || action(IconGlyph::Plus, 0, IconButtonVariant::Outline).disabled(move || offered.with(Vec::is_empty)).on_press(add)));
     let board = view()
         .relative()
         .w_full()
@@ -424,5 +467,5 @@ pub fn NodeEditor(props: NodeEditorProps, cx: Scope<NodeEditorEvent>) -> impl In
                 .child(view().absolute().inset(space::S0).pointer_events(PointerEvents::BoxNone).child(each(move || nodes.with(|all| all.iter().map(|n| n.id).collect::<Vec<_>>()), |id: &u32| *id, module))),
         );
     let hint = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || word(2)), text::BODY).text_color(color::muted_foreground)));
-    view().w_full().gap(space::S2).child(head).child(board).child(hint)
+    view().element_ref(&whole).w_full().gap(space::S2).child(head).child(board).child(hint)
 }

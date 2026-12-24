@@ -6,7 +6,7 @@ use crate::{
     Size,
     adaptive::touch_height,
     styled::{
-        look::row,
+        look::{named, row, says},
         mention_input::{Suggesting, covered},
         text::typeset,
         text_field::{caption, entry, field_box, field_height},
@@ -63,12 +63,12 @@ pub enum SlashMenuEvent {
 #[component]
 pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoElement {
     let grid = move || props.variant.get() == SlashMenuVariant::Grid;
-    let command = move |i: usize| props.commands.with(|c| c.get(i).cloned().unwrap_or_default());
+    let command = move |i: usize| props.commands.with(|c| c.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let line = Suggesting::new(props.value);
     let query = computed(move || line.query('/'));
     let matches = computed(move || {
         let Some((_, q)) = query.get() else { return vec![] };
-        props.commands.with(|c| c.iter().enumerate().filter(|(_, name)| covered(&name.replace(' ', ""), &q).is_some()).map(|(i, _)| i).collect::<Vec<_>>())
+        props.commands.with(|c| c.iter().enumerate().filter(|(_, name)| says(name) && covered(&name.replace(' ', ""), &q).is_some()).map(|(i, _)| i).collect::<Vec<_>>())
     });
     let run = move |i: usize| {
         let Some((back, _)) = query.get_untracked() else { return };
@@ -86,16 +86,16 @@ pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoE
         .placeholder(move || props.placeholder.get().to_string());
     let item = move |i: ReadSignal<usize>, at: ReadSignal<usize>| {
         let does = move || props.descriptions.with(|d| d.get(i.get()).cloned().unwrap_or_default());
-        let name = typeset(text(move || command(i.get())).number_of_lines(1), text::BODY).flex_shrink_0();
-        let does = typeset(text(does).number_of_lines(1), text::CAPTION).text_color(color::muted_foreground);
-        let item = line.row(at, AccessibilityRole::Menuitem, move || command(i.get()), move || run(i.get_untracked())).accessibility_hint(move || props.descriptions.with(|d| d.get(i.get()).cloned()));
+        let name = typeset(text(move || command(i.get())).number_of_lines(1), text::BODY).flex_shrink(1.0);
+        let does = view().flex_shrink(1.0).child(named(does, move || typeset(text(does).number_of_lines(1), text::CAPTION).style_when(move || !grid(), |s| s.text_right()).text_color(color::muted_foreground)));
+        let item = line.row(at, AccessibilityRole::Menuitem, move || command(i.get()), move || run(i.get_untracked())).accessibility_hint(move || props.descriptions.with(|d| d.get(i.get()).filter(|w| says(w)).cloned()));
         if untracked(grid) {
             return item
                 .style_with(|s| row(s, Size::Default).flex_col().items_stretch().justify_center().gap(space::S0).h(touch_height(space::S12)).w(relative(0.5)))
                 .child(view().flex_row().items_center().child(name.flex_1()).child(line.key(at)))
                 .child(does);
         }
-        item.child(name).child(does.flex_1().text_right()).child(line.key(at))
+        item.child(name).child(does.flex_grow(1.0)).child(line.key(at))
     };
     let menu = move || {
         let rows = view()
@@ -103,7 +103,7 @@ pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoE
             .child(when(move || matches.with(Vec::is_empty), move || Suggesting::nothing(move || props.empty.get())));
         line.list(props.label, AccessibilityRole::Menu, false, cancel, rows)
     };
-    let open = computed(move || query.with(Option::is_some));
+    let open = computed(move || query.with(Option::is_some) && !(matches.with(Vec::is_empty) && !props.empty.with(|w| says(w))));
     view()
         .w_full()
         .gap(space::S2)

@@ -8,7 +8,7 @@ use crate::{
         form::frame,
         icon::IconGlyph,
         knob::{KnobElement, knob, paint},
-        look::raised,
+        look::{either, named, raised, says},
         segmented_control::segmented_control,
         text::typeset,
         toggle_button::{ToggleButtonVariant, toggle_button},
@@ -105,20 +105,21 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         Size::Default => space::S16 * 6.0,
         Size::Large => space::S16 * 7.0,
     };
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let pick = move |i: usize, or: f32| props.values.with(|v| v.get(i).copied().unwrap_or(or));
     let (mode, rate, octaves, gate, latch) = (signal(0u32), signal(0u32), signal(1u32), signal(0.5f32), signal(false));
     effect(move || {
         mode.set(pick(0, 0.0) as u32 % 4);
         rate.set(pick(1, 1.0) as u32);
         octaves.set((pick(2, 1.0) as u32).clamp(1, 4));
-        gate.set(pick(3, 0.5).clamp(GATE, 1.0));
+        gate.set(pick(3, 0.5).max(GATE).min(1.0));
     });
+    let paced = move || rate.get().min(props.rates.with(Vec::len).saturating_sub(1) as u32);
     let notes = move || pattern(mode.get(), octaves.get());
     let head = animated_value(0.0);
     effect(move || {
         let n = notes().len() as u32;
-        let step_ms = 60000.0 / PREVIEW_BPM / 2f32.powi(rate.get() as i32);
+        let step_ms = 60000.0 / PREVIEW_BPM / 2f32.powi(paced() as i32);
         if reduce_motion() {
             head.set(0.0);
             return;
@@ -156,20 +157,21 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         .bg(raised)
         .on_layout(move |b: &Bounds<Points>| room.set((b.size.width - stroke::BORDER * 2.0).0))
         .child(dynamic(preview));
-    let modes = segmented_control().label(move || word(3)).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
+    let modes = move || segmented_control().label(move || either(word(3), || props.label.get())).items(props.modes).value(move || mode.get()).size(Size::Small).on_change(move |i: &u32| {
         mode.set(*i);
         cx.emit(ArpeggiatorPanelEvent::Mode(*i));
     });
-    let rates = segmented_control().label(move || word(4)).items(props.rates).value(move || rate.get()).size(Size::Small).on_change(move |i: &u32| {
+    let rates = move || segmented_control().label(move || either(word(4), || props.label.get())).items(props.rates).value(paced).size(Size::Small).on_change(move |i: &u32| {
         rate.set(*i);
         cx.emit(ArpeggiatorPanelEvent::Rate(*i));
     });
     let dial = move |at: usize, knob: KnobElement, figure: Memo<SharedString>| {
         view()
+            .flex_shrink(1.0)
             .items_center()
             .gap(space::S1)
-            .child(knob.label(move || word(at)).size(props.size))
-            .child(typeset(text(move || word(at)).number_of_lines(1), text::LABEL).text_color(color::foreground))
+            .child(knob.label(move || either(word(at), || props.label.get())).size(props.size))
+            .child(named(move || word(at), move || typeset(text(move || word(at)).number_of_lines(1), text::LABEL).max_w(relative(1.0)).text_color(color::foreground)))
             .child(typeset(text(figure), text::BODY).tabular_nums().text_color(color::muted_foreground))
     };
     let range = knob().value(move || octaves.get() as f32).min(1.0).max(4.0).step(1.0).on_change(move |v: &f32| {
@@ -181,12 +183,14 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         gate.set(*v);
         cx.emit(ArpeggiatorPanelEvent::Gate(*v));
     });
-    let hold = toggle_button().label(move || word(2)).icon(Some(IconGlyph::Lock)).pressed(move || latch.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
+    let hold = move || toggle_button().label(move || word(2)).icon(Some(IconGlyph::Lock)).pressed(move || latch.get()).variant(ToggleButtonVariant::Outline).size(Size::Small).on_change(move |on: &bool| {
         latch.set(*on);
         cx.emit(ArpeggiatorPanelEvent::Latch(*on));
     });
     let dials = view()
         .flex_row()
+        .flex_shrink(1.0)
+        .max_w(relative(1.0))
         .gap(space::S6)
         .child(dial(0, range, computed(move || SharedString::from(octaves.get().to_string()))))
         .child(dial(1, length, computed(move || SharedString::from(format!("{:.0}%", gate.get() * 100.0)))));
@@ -196,6 +200,6 @@ pub fn ArpeggiatorPanel(props: ArpeggiatorPanelProps, cx: Scope<ArpeggiatorPanel
         .self_start()
         .max_w(widest)
         .child(screen)
-        .child(view().gap(space::S4).child(modes).child(rates))
-        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(hold))
+        .child(view().gap(space::S4).child(when(move || props.modes.with(|m| m.iter().any(|w| says(w))), modes)).child(when(move || props.rates.with(|r| r.iter().any(|w| says(w))), rates)))
+        .child(view().flex_row().flex_wrap().items_center().justify_between().gap(space::S4).child(dials).child(named(move || word(2), hold)))
 }

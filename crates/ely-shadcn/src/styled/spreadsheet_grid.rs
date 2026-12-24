@@ -2,7 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
 };
 
 use nsh_core::{AccessibilityValue, RevealOptions, ScrollAlignment, TransformKind, element::linked_signal, keymap::When, prelude::*};
@@ -12,8 +12,8 @@ use crate::{
     adaptive::touch_height,
     motion::spring,
     styled::{
-        formula_input::{FUNCTION, cell_name, evaluate, readout},
-        look::ringed,
+        formula_input::{FUNCTION, cell_name, evaluate, mean, readout, total as sum_of},
+        look::{either, named, ringed, says},
         rich_text_editor::outline,
         text::typeset,
         text_field::{caption, entry},
@@ -85,28 +85,50 @@ struct Sheet<'a> {
 }
 
 impl Sheet<'_> {
+    fn raw(&self, at: Place) -> &str {
+        self.cells.get(at.0).and_then(|row| row.get(at.1)).map_or("", String::as_str)
+    }
+
+    /// Works out the formulas `at` needs one after another, so that a chain of any length fits the stack.
     fn worth(&self, at: Place) -> Worth {
-        if let Some(worth) = self.known.borrow().get(&at) {
-            return *worth;
-        }
-        let raw = self.cells.get(at.0).and_then(|row| row.get(at.1)).map_or("", String::as_str);
-        let Some(formula) = raw.strip_prefix('=') else {
-            return raw.trim().parse().ok().filter(|n: &f64| n.is_finite()).map_or(Worth::Words, Worth::Number);
-        };
-        // Broken until it is worked out, so that a formula that comes back to itself ends there.
-        self.known.borrow_mut().insert(at, Worth::Broken);
-        let broken = Cell::new(false);
-        let value = evaluate(formula, self.functions, &|column, row| match self.worth((row, column)) {
-            Worth::Number(n) => Some(n),
-            Worth::Words => None,
-            Worth::Broken => {
-                broken.set(true);
-                None
+        let (mut open, mut begun) = (vec![at], HashSet::new());
+        while let Some(&here) = open.last() {
+            let Some(formula) = self.raw(here).strip_prefix('=').filter(|_| !self.known.borrow().contains_key(&here)) else {
+                open.pop();
+                continue;
+            };
+            begun.insert(here);
+            let (broken, missing) = (Cell::new(false), RefCell::new(vec![]));
+            let value = evaluate(formula, self.functions, &|column, row| match self.settled((row, column)) {
+                Some(Worth::Number(n)) => Some(n),
+                Some(Worth::Words) => None,
+                // One still being worked out comes back to itself.
+                None if !begun.contains(&(row, column)) => {
+                    missing.borrow_mut().push((row, column));
+                    None
+                }
+                _ => {
+                    broken.set(true);
+                    None
+                }
+            });
+            if !broken.get() && !missing.borrow().is_empty() {
+                open.append(&mut missing.borrow_mut());
+                continue;
             }
-        });
-        let worth = value.filter(|_| !broken.get()).map_or(Worth::Broken, Worth::Number);
-        self.known.borrow_mut().insert(at, worth);
-        worth
+            self.known.borrow_mut().insert(here, value.filter(|_| !broken.get()).map_or(Worth::Broken, Worth::Number));
+            open.pop();
+        }
+        self.settled(at).unwrap_or(Worth::Broken)
+    }
+
+    /// What a cell is worth, unless it is a formula not worked out yet.
+    fn settled(&self, at: Place) -> Option<Worth> {
+        let raw = self.raw(at);
+        if raw.starts_with('=') {
+            return self.known.borrow().get(&at).copied();
+        }
+        Some(raw.trim().parse().ok().filter(|n: &f64| n.is_finite()).map_or(Worth::Words, Worth::Number))
     }
 }
 
@@ -124,7 +146,7 @@ const NAMED: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION
 #[component]
 pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEvent>) -> impl IntoElement {
     let ledger = move || props.variant.get() == SpreadsheetGridVariant::Ledger;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let cells = linked_signal(move || props.rows.with(|rows| rows.iter().map(|r| r.iter().map(|c| c.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>()));
     let height = computed(move || cells.with(Vec::len).max(1));
     let width = computed(move || props.columns.with(Vec::len).max(cells.with(|c| c.iter().map(Vec::len).max().unwrap_or(1))).max(1));
@@ -177,8 +199,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
     let totals = computed(move || {
         let (r0, c0, r1, c1) = span.get();
         let numbers: Vec<f64> = worked.with(|rows| rows.iter().take(r1 + 1).skip(r0).flat_map(|row| row.iter().take(c1 + 1).skip(c0)).filter_map(|cell| if let Worth::Number(n) = cell.1 { Some(n) } else { None }).collect());
-        let sum: f64 = numbers.iter().sum();
-        (!numbers.is_empty()).then(|| (sum, sum / numbers.len() as f64))
+        (!numbers.is_empty()).then(|| (sum_of(&numbers), mean(&numbers)))
     });
     let (sheet, bar, focused, writing) = (element_ref(), element_ref(), signal(false), signal(false));
     effect(move || {
@@ -251,7 +272,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
             .bg(move || if inside(r, c) && (r, c) != head() { color::primary().opacity(opacity::TINT) } else if ledger() && r % 2 == 1 { color::muted() } else { AdaptiveColor::TRANSPARENT })
             .accessible(true)
             .role(AccessibilityRole::Cell)
-            .label(move || SharedString::from(word(2).replace("{name}", &cell_name(c, r))))
+            .label(move || if word(2).is_empty() { cell_name(c, r).into() } else { SharedString::from(word(2).replace("{name}", &cell_name(c, r))) })
             .accessibility_value(move || AccessibilityValue { text: Some(shown.get().0.into()), ..AccessibilityValue::default() })
             .accessibility_state(move || AccessibilityState { selected: inside(r, c), invalid: broken(), ..AccessibilityState::default() })
             .focusable(false)
@@ -269,9 +290,10 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
                     .text_color(move || if broken() { color::destructive() } else { color::card_foreground() }),
             )
     };
-    let named = |words: Text, on: Prop<bool>| typeset(words.number_of_lines(1), NAMED).text_color(move || if on.get() { color::accent_foreground() } else { color::muted_foreground() });
+    let place_name = |words: Text, on: Prop<bool>| typeset(words.number_of_lines(1), NAMED).text_color(move || if on.get() { color::accent_foreground() } else { color::muted_foreground() });
     let column = move |c: usize| {
         let on = Prop::bind(move || (span.get().1..=span.get().3).contains(&c));
+        let title = move || props.columns.with(|names| names.get(c).cloned().unwrap_or_default());
         let letter = cell_name(c, 0).trim_end_matches('1').to_string();
         view()
             .flex_1()
@@ -294,14 +316,14 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
             })
             .accessible(true)
             .role(AccessibilityRole::ColumnHeader)
-            .child(named(text(letter), on))
-            .child(typeset(text(move || props.columns.with(|names| names.get(c).cloned().unwrap_or_default())).number_of_lines(1), NAMED).flex_shrink(1.0).text_color(color::card_foreground))
+            .child(place_name(text(letter), on))
+            .child(named(title, move || typeset(text(title).number_of_lines(1), NAMED).flex_shrink(1.0).text_color(color::card_foreground)))
     };
     let gutter = || view().w(GUTTER).flex_shrink_0().items_center().justify_center().border_r(stroke::BORDER).border_color(color::border);
     let top = view().flex_row().h(row_height).border_b(stroke::BORDER).border_color(color::border).child(gutter()).child(dynamic(move || (0..width.get()).map(column).collect::<Vec<_>>()));
     let row = move |r: usize| {
         let on = Prop::bind(move || (span.get().0..=span.get().2).contains(&r));
-        let number = gutter().border_b(stroke::BORDER).bg(move || if on.get() { color::accent() } else { AdaptiveColor::TRANSPARENT }).child(named(text((r + 1).to_string()), on).tabular_nums());
+        let number = gutter().border_b(stroke::BORDER).bg(move || if on.get() { color::accent() } else { AdaptiveColor::TRANSPARENT }).child(place_name(text((r + 1).to_string()), on).tabular_nums());
         view().flex_row().accessible(true).role(AccessibilityRole::Row).child(number).child(dynamic(move || (0..width.get()).map(|c| cell(r, c)).collect::<Vec<_>>()))
     };
     let frame = view()
@@ -317,7 +339,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
         .bind_transform(TransformKind::TranslateY, &frame_y);
     let input = nsh_base::input()
         .value(move || draft.get())
-        .label(move || word(1))
+        .label(move || either(word(1), || props.label.get()))
         .element_ref(&bar)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
@@ -349,18 +371,19 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
     let total = move |name: usize, of: fn((f64, f64)) -> f64| {
         view()
             .flex_row()
+            .flex_shrink(1.0)
             .gap(space::S1)
-            .child(typeset(text(move || word(name)), text::CAPTION).text_color(color::muted_foreground))
+            .child(named(move || word(name), move || typeset(text(move || word(name)).number_of_lines(1), text::CAPTION).flex_shrink(1.0).text_color(color::muted_foreground)))
             .child(typeset(text(move || totals.get().map(|t| readout(of(t))).unwrap_or_default()), NAMED).tabular_nums())
     };
-    let status = view()
+    let status = move || view()
         .flex_row()
         .items_center()
         .gap(space::S4)
         .h(space::S8)
         .px(space::S3)
-        .child(typeset(text(move || word(0)).number_of_lines(1), NAMED).flex_1())
-        .child(when(move || totals.get().is_some(), move || view().flex_row().gap(space::S4).child(total(3, |t| t.0)).child(total(4, |t| t.1))));
+        .child(view().flex_grow(1.0).flex_shrink(1.0).child(named(move || word(0), move || typeset(text(move || word(0)).number_of_lines(1), NAMED))))
+        .child(when(move || totals.get().is_some(), move || view().flex_row().flex_shrink(1.0).gap(space::S4).child(total(3, |t| t.0)).child(total(4, |t| t.1))));
     view().w_full().gap(space::S2).child(caption(text(props.label).number_of_lines(1))).child(
         view()
             .rounded(radius::LG)
@@ -388,6 +411,33 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
                         .child(frame),
                 ),
             )
-            .child(status),
+            .child(when(move || !word(0).is_empty() || totals.get().is_some(), status)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn worth(cells: &[&[&str]], at: Place) -> Worth {
+        let cells: Vec<Vec<String>> = cells.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect();
+        Sheet { cells: &cells, functions: &["SUM".into()], known: RefCell::default() }.worth(at)
+    }
+
+    #[test]
+    fn a_long_chain_of_formulas_is_worked_out() {
+        const LONG: usize = 5000;
+        let mut cells: Vec<Vec<String>> = (1..LONG).map(|r| vec![format!("=A{}+1", r + 1)]).collect();
+        cells.push(vec!["1".into()]);
+        let sheet = Sheet { cells: &cells, functions: &[], known: RefCell::default() };
+        assert_eq!(sheet.worth((0, 0)), Worth::Number(LONG as f64));
+    }
+
+    #[test]
+    fn formulas_share_cells_and_those_that_come_back_are_broken() {
+        assert_eq!(worth(&[&["=SUM(B1:B3)", "=B2+B3"], &["", "=B3"], &["", "2"]], (0, 0)), Worth::Number(8.0));
+        assert_eq!(worth(&[&["=B1", "=A1"]], (0, 0)), Worth::Broken);
+        assert_eq!(worth(&[&["=A1"]], (0, 0)), Worth::Broken);
+        assert_eq!(worth(&[&["=SUM(B1:B2)", "=C1"], &["", "3"]], (0, 0)), Worth::Broken);
+    }
 }

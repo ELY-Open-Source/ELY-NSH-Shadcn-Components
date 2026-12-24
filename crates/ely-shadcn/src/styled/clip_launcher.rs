@@ -6,11 +6,13 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, icon},
         icon_button::{IconButtonVariant, icon_button},
+        look::{either, named, says},
+        metronome::tempo,
         text::{fill, typeset},
     },
     tokens::{color, motion, opacity, space, stroke, text},
@@ -70,7 +72,7 @@ enum Cue {
 }
 
 /// The least width of a track; where they do not fit, they scroll.
-const TRACK: Points = px(space::S16.0 + space::S8.0);
+const TRACK: Points = px(space::S16.0 + space::S12.0 + space::S2.0);
 
 /// The mark of what waits for the bar blinks on the beat; a clip that plays fills once a bar.
 #[component]
@@ -82,11 +84,12 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             Size::Large => space::S12,
         })
     };
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let tracks = move || props.tracks.with(Vec::len).max(1);
-    let scenes = move || props.clips.with(Vec::len).div_ceil(tracks());
-    let clip = move |t: usize, s: usize| props.clips.with(|c| c.get(t * scenes() + s).cloned().unwrap_or_default());
-    let track = move |t: usize| props.tracks.with(|n| n.get(t).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    // Clips without a track name stand on one nameless track.
+    let tracks = move || props.tracks.with(Vec::len).max(usize::from(props.clips.with(|c| !c.is_empty())));
+    let scenes = move || props.clips.with(Vec::len).div_ceil(tracks().max(1));
+    let clip = move |t: usize, s: usize| props.clips.with(|c| c.get(t * scenes() + s).filter(|_| s < scenes()).filter(|w| says(w)).cloned().unwrap_or_default());
+    let track = move |t: usize| props.tracks.with(|n| n.get(t).filter(|w| says(w)).cloned().unwrap_or_default());
     let (playing, cues) = (signal(Vec::<Option<u32>>::new()), signal(Vec::<Option<Cue>>::new()));
     let cue = move |t: usize, c: Cue| {
         cues.update(|q| {
@@ -95,7 +98,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
         });
     };
     let queued = move |t: usize, c: Cue| cues.with(|q| q.get(t).copied().flatten() == Some(c));
-    let bar_ms = move || 4.0 * 60000.0 / props.tempo.get().clamp(20.0, 300.0);
+    let bar_ms = move || 4.0 * 60000.0 / tempo(props.tempo.get());
     let (sweep, blink) = (animated_value(0.0), animated_value(1.0));
     effect(move || {
         let ms = bar_ms();
@@ -113,15 +116,15 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
                 p.resize(p.len().max(due.len()), None);
                 for (t, c) in due.iter().enumerate() {
                     match c {
-                        Some(Cue::Launch(s)) => {
+                        Some(Cue::Launch(s)) if !untracked(move || clip(t, *s as usize)).is_empty() => {
                             p[t] = Some(*s);
                             cx.emit(ClipLauncherEvent::Launch(t as u32, *s));
                         }
-                        Some(Cue::Stop) => {
+                        Some(Cue::Stop) if t < untracked(tracks) => {
                             p[t] = None;
                             cx.emit(ClipLauncherEvent::Stop(t as u32));
                         }
-                        None => {}
+                        _ => {}
                     }
                 }
             });
@@ -135,10 +138,11 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
     };
     let place = move |t: usize, s: usize| {
         let empty = move || clip(t, s).is_empty();
-        let on = move || playing.with(|p| p.get(t).copied().flatten() == Some(s as u32));
+        let on = move || !empty() && playing.with(|p| p.get(t).copied().flatten() == Some(s as u32));
+        let name = move || if empty() { word(1) } else { clip(t, s) };
         let waiting = computed(move || queued(t, Cue::Launch(s as u32)));
         let button = nsh_base::button()
-            .accessibility_label(move || Some(if empty() { word(1) } else { clip(t, s) }))
+            .accessibility_label(move || Some(name()))
             .selected(on)
             .disabled(empty)
             .on_press(move || cue(t, Cue::Launch(s as u32)))
@@ -162,11 +166,11 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .style_when(move || on() || waiting.get(), |s| s.bg(color::accent).border_color(color::primary))
             .child(dynamic(move || on().then(run)))
             .child(dynamic(move || (!empty()).then(mark)))
-            .child(text(move || if empty() { word(1) } else { clip(t, s) }).number_of_lines(1).flex_1())
+            .child(named(name, move || text(name).number_of_lines(1).flex_1()))
     };
     let stop = move |t: usize| {
         let waiting = computed(move || queued(t, Cue::Stop));
-        let button = icon_button().glyph(IconGlyph::Stop).label(move || fill(&word(2), &[("track", &track(t))])).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cue(t, Cue::Stop));
+        let button = icon_button().glyph(IconGlyph::Stop).label(move || either(fill(&word(2), &[("track", &track(t))]), || props.label.get())).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cue(t, Cue::Stop));
         view().items_center().bind_opacity(&shown(waiting)).child(button)
     };
     let scene = move |s: usize| {
@@ -183,13 +187,14 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .items_center()
             .justify_center()
             .px(space::S3)
+            .min_w(touch_min())
             .h(tall);
         face(button, || ButtonVariant::Secondary).child(text(name).number_of_lines(1))
     };
     let title = move |words: Text| typeset(words.number_of_lines(1), text::LABEL).text_color(color::foreground);
     let grid = move || {
         let (nt, ns) = (tracks(), scenes());
-        let column = move |t: usize| view().flex_1().min_w(TRACK).gap(space::S2).child(title(text(move || track(t)))).children((0..ns).map(move |s| place(t, s))).child(stop(t));
+        let column = move |t: usize| view().flex_1().min_w(TRACK).gap(space::S2).child(view().h(text::LABEL.line_height).child(named(move || track(t), move || title(text(move || track(t)))))).children((0..ns).map(move |s| view().accessibility_elements_hidden(move || clip(t, s).is_empty() && word(1).is_empty()).child(place(t, s)))).child(named(move || word(2), move || stop(t)));
         view()
             .flex_row()
             .w_full()
@@ -197,7 +202,7 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
             .p(stroke::RING)
             .gap(space::S2)
             .children((0..nt).map(column))
-            .child(view().gap(space::S2).child(view().h(text::LABEL.line_height)).children((0..ns).map(scene)))
+            .child(view().gap(space::S2).child(view().h(text::LABEL.line_height)).children((0..ns).map(move |s| named(move || word(0), move || scene(s)))))
             .into_element()
     };
     view().role(AccessibilityRole::Group).label(props.label).w_full().child(scroll().horizontal().scrollbar(false).m(-stroke::RING).child(dynamic(grid)))

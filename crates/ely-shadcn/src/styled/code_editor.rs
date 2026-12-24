@@ -15,9 +15,9 @@ use crate::{
     styled::{
         copy_button::{CopyButtonVariant, copy_button},
         icon::{IconGlyph, IconVariant, icon},
-        look::ringed,
+        look::{named, ringed, says},
         rich_text_editor::part,
-        text::typeset,
+        text::{fill, typeset},
     },
     tokens::{color, motion, radius, size, space, stroke, text},
 };
@@ -121,13 +121,18 @@ pub(crate) fn lead() -> Vec<EditorDecoration> {
 #[component]
 pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl IntoElement {
     let panel = move || props.variant.get() == CodeEditorVariant::Panel;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
     let typed = linked_signal(move || props.value.get());
     let edited = computed(move || typed.with(|now| props.value.with(|given| now != given)));
     let (caret, focused) = (signal((1_u32, 1_u32)), signal(false));
     let dot = animated_value(0.0);
     effect(move || spring(&dot, if edited.get() { 1.0 } else { 0.0 }, motion::SNAP));
     let (copied, copies) = (signal(false), stored(0_u32));
+    // The word is for the code copied: other code has not been.
+    effect(move || {
+        typed.with(|_| ());
+        copied.set(false);
+    });
     let copy = move || {
         cx.emit(CodeEditorEvent::Copy);
         copied.set(true);
@@ -151,8 +156,8 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
             .flex_row()
             .items_center()
             .gap(space::S2)
-            .child(when(move || copied.get(), said))
-            .child(copy_button().value(move || typed.get()).label(move || word(2)).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(copy))
+            .child(when(move || copied.get() && !word(3).is_empty(), said))
+            .child(named(move || word(2), move || copy_button().value(move || typed.get()).label(move || word(2)).variant(CopyButtonVariant::Ghost).size(Size::Small).on_copy(copy)))
     };
     let header = move || {
         view()
@@ -165,7 +170,7 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
             .border_b(stroke::BORDER)
             .border_color(color::border)
             .child(icon().glyph(IconGlyph::File).variant(IconVariant::Muted).size(Size::Small))
-            .child(typeset(text(props.filename).number_of_lines(1), text::CODE).flex_shrink(1.0))
+            .child(named(move || props.filename.get(), move || typeset(text(props.filename).number_of_lines(1), text::CODE).flex_shrink(1.0)))
             .child(view().size(space::S1_5).flex_shrink_0().rounded(radius::FULL).bg(color::primary).bind_transform(TransformKind::Scale, &dot))
             .child(view().flex_1())
             .child(copier())
@@ -188,9 +193,9 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
             }
         })
         .h(move || text::CODE.line_height * rows(props.size.get()));
-    let place = move || SharedString::from(word(0).replace("{line}", &caret.get().0.to_string()).replace("{col}", &caret.get().1.to_string()));
+    let place = move || fill(&word(0), &[("line", &caret.get().0.to_string()), ("col", &caret.get().1.to_string())]);
     let quiet = |words: Text| typeset(words.number_of_lines(1), text::CAPTION).text_color(color::muted_foreground);
-    let status = view()
+    let status = move || view()
         .flex_row()
         .items_center()
         .justify_between()
@@ -199,8 +204,8 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
         .px(space::S4)
         .border_t(stroke::BORDER)
         .border_color(color::border)
-        .child(quiet(text(place)).tabular_nums())
-        .child(quiet(text(move || word(1))));
+        .child(named(place, move || quiet(text(place)).flex_shrink(1.0).tabular_nums()))
+        .child(named(move || word(1), move || quiet(text(move || word(1))).flex_shrink(1.0)));
     view()
         .w_full()
         .rounded(radius::LG)
@@ -211,6 +216,7 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
         .overflow_hidden()
         .style_when(move || focused.get(), ringed)
         .child(when(panel, header))
-        .child(view().relative().py(space::S3).child(editor).child(when(move || !panel(), move || view().absolute().top(space::S2).right(space::S2).child(copier()))))
-        .child(status)
+        .child(when(move || !panel() && !word(2).is_empty(), move || view().items_end().pt(space::S2).pr(space::S2).child(copier())))
+        .child(view().py(space::S3).child(editor))
+        .child(when(move || !word(0).is_empty() || !word(1).is_empty(), status))
 }

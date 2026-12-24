@@ -39,3 +39,13 @@ fn a_drag_draws_and_undo_takes_it_back() {
     assert!(app.settle());
     assert!(app.shows("said:0 shapes"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::whiteboard_canvas().label("board")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

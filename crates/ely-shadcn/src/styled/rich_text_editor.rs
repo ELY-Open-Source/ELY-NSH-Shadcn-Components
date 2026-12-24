@@ -22,7 +22,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         button::{ButtonVariant, face},
-        look::{named, ringed},
+        look::{named, ringed, says},
         text::typeset,
         text_field::caption,
     },
@@ -249,7 +249,7 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
                 move || active(index)
             });
             let run = run.clone();
-            let name = move || props.names.with(|n| n.get(index).cloned().unwrap_or_default());
+            let name = move || props.names.with(|n| n.get(index).filter(|w| says(w)).cloned().unwrap_or_default());
             let button = move || {
                 let run = run.clone();
                 tool(move || on.get()).accessibility_label(move || Some(name())).on_change(move |_: &bool| run(index)).child(outline(TOOLS[index].0))
@@ -299,7 +299,7 @@ pub fn RichTextEditor(props: RichTextEditorProps, cx: Scope<RichTextEditorEvent>
                 .child(caption(text(props.label).number_of_lines(1)).flex_shrink(1.0))
                 .child(dynamic(move || {
                     let count = move || SharedString::from(props.count.with(|c| c.replace("{n}", &words.get().to_string())));
-                    (!props.count.with(|c| c.is_empty())).then(|| typeset(text(count).number_of_lines(1), text::CAPTION).tabular_nums().text_color(color::muted_foreground))
+                    props.count.with(|c| says(c)).then(|| typeset(text(count).number_of_lines(1), text::CAPTION).flex_shrink(1.0).tabular_nums().text_color(color::muted_foreground))
                 })),
         )
         .child(

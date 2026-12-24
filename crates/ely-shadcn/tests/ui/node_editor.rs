@@ -4,7 +4,7 @@ use ely_nsh_shadcn::node_editor;
 use nsh_core::{platform::Os, prelude::*};
 use nsh_testing::DragOptions;
 
-use crate::{button_wrappers, start};
+use crate::{button_wrappers, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -43,7 +43,6 @@ fn add_and_delete_report_the_board() {
     assert!(app.shows("said:Change(3, 2)"), "{:?}", app.screen().texts());
 }
 
-
 #[test]
 fn the_board_is_no_button_around_its_modules() {
     let (_, seen) = start::<Probe>();
@@ -52,8 +51,7 @@ fn the_board_is_no_button_around_its_modules() {
 
 #[test]
 fn tab_goes_from_the_tools_to_a_module_and_escape_lets_it_go() {
-    let (mut app, _) = start::<Probe>();
-    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    let mut app = start_desktop::<Probe>();
     for _ in ["zoom", "add", "OSC"] {
         assert!(!app.screen().enabled("label:delete").unwrap());
         app.press_key("tab").unwrap();
@@ -86,4 +84,14 @@ fn escape_lets_go_of_an_armed_cable() {
     app.press("label:OUT CV").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.screen().texts().contains(&"said:"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::node_editor().label("graph").nodes(vec!["Osc".into(), "Out".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
 }

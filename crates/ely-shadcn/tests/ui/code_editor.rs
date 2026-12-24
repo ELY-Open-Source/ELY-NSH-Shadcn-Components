@@ -49,3 +49,13 @@ fn the_bare_look_has_no_file_name() {
     let (app, _) = start::<Bare>();
     assert!(!app.shows("clock.rs") && app.shows("line 1, col 1"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::code_editor().label("code").value("fn main() {}")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

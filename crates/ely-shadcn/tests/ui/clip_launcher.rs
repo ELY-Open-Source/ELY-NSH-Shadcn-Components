@@ -40,3 +40,31 @@ fn launch_and_stop_land_on_the_bar() {
     app.run_for(Duration::from_millis(2000)).unwrap();
     assert!(app.shows("said:stop 0"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    clip_launcher().label("clips").tracks(vec!["DRUMS".into()]).clips(vec!["BEAT".into(), "".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Emptied() -> impl IntoElement {
+    let (said, gone) = (signal(String::new()), signal(false));
+    set_timeout(Duration::from_millis(500), move || gone.set(true));
+    view()
+        .child(text(move || format!("said:{}", said.get())))
+        .child(clip_launcher().label("clips").tracks(vec!["DRUMS".into()]).clips(move || vec![if gone.get() { "".into() } else { "BEAT".into() }]).labels(vec!["".into(), "EMPTY".into()]).on_launch(move |_: &ely_nsh_shadcn::ClipLauncherEvent| said.set("launch".into())))
+}
+
+#[test]
+fn a_clip_gone_before_its_bar_never_starts() {
+    let (mut app, _) = start_on::<Emptied>(Clock::manual(SystemTime::UNIX_EPOCH));
+    app.pause_clock().unwrap();
+    app.press("label:BEAT").unwrap();
+    app.run_for(Duration::from_millis(2500)).unwrap();
+    assert!(app.shows("said:"), "{:?}", app.screen().texts());
+}

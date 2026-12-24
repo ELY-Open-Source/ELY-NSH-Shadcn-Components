@@ -33,3 +33,28 @@ fn pads_play_and_strum_toggles() {
     assert!(app.settle());
     assert!(app.shows("said:strum true"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    ely_nsh_shadcn::chord_pad().label("chords").chords(vec!["C".into()])
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[component]
+fn Narrow() -> impl IntoElement {
+    view().w(px(320.0)).child(ely_nsh_shadcn::chord_pad().label("chords").value("C").labels(vec!["Key {key}".into(), "Strum".into()]))
+}
+
+#[test]
+fn the_key_is_never_cut() {
+    let (app, _) = crate::start::<Narrow>();
+    let nodes = app.screen().layout_nodes();
+    let key = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == "Key C")).unwrap().bounds;
+    // Half an em a letter, less than any face takes.
+    let needs = ely_nsh_shadcn::tokens::text::LABEL.size * 2.5;
+    assert!(key.size.width >= needs, "{key:?} is narrower than {needs:?}");
+}

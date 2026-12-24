@@ -7,6 +7,7 @@ use crate::{
     adaptive::touch_height,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
+        look::{named, says},
         mention_input::{Suggesting, covered},
         rich_text_editor::outline,
         text::typeset,
@@ -246,18 +247,35 @@ impl Parser<'_> {
     }
 }
 
+/// The mean of `values`, also where their sum is too large for a number.
+pub(crate) fn mean(values: &[f64]) -> f64 {
+    let (n, sum) = (values.len() as f64, values.iter().sum::<f64>());
+    if sum.is_finite() { sum / n } else { values.iter().map(|v| v / n).sum() }
+}
+
+/// The sum of `values`, also where only a part of it is too large for a number.
+pub(crate) fn total(values: &[f64]) -> f64 {
+    let sum: f64 = values.iter().sum();
+    if sum.is_finite() { sum } else { mean(values) * values.len() as f64 }
+}
+
+/// The root of the mean of the squares of `values`, squared beside the largest so that none is too large.
+fn rms(values: &[f64]) -> f64 {
+    let most = values.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+    if most == 0.0 { 0.0 } else { most * mean(&values.iter().map(|v| (v / most).powi(2)).collect::<Vec<_>>()).sqrt() }
+}
+
 /// Function `index` (sum, mean, min, max, rms, decibels) over `values`.
 fn apply(index: usize, values: &[f64]) -> Option<f64> {
-    let n = values.len() as f64;
     if values.is_empty() {
         return None;
     }
     Some(match index {
-        0 => values.iter().sum(),
-        1 => values.iter().sum::<f64>() / n,
+        0 => total(values),
+        1 => mean(values),
         2 => values.iter().copied().fold(f64::INFINITY, f64::min),
         3 => values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        4 => (values.iter().map(|v| v * v).sum::<f64>() / n).sqrt(),
+        4 => rms(values),
         5 => 20.0 * values[0].log10(),
         _ => return None,
     })
@@ -270,8 +288,17 @@ pub(crate) fn evaluate(source: &str, functions: &[SharedString], lookup: &dyn Fn
     (parser.at == parser.tokens.len() && value.is_finite()).then_some(value)
 }
 
-/// A number to read: up to four decimals without trailing zeros, a smaller one in powers of ten.
+/// Where a number is too long to write out.
+const LONG: f64 = 1e15;
+
+/// A number to read: up to four decimals without trailing zeros, a smaller or very large one in powers of ten, a dash for none.
 pub(crate) fn readout(value: f64) -> String {
+    if !value.is_finite() {
+        return String::from("–");
+    }
+    if value.abs() >= LONG {
+        return format!("{value:.2e}");
+    }
     let fixed = format!("{value:.4}");
     match fixed.trim_end_matches('0').trim_end_matches('.') {
         "0" | "-0" if value != 0.0 => format!("{value:.2e}"),
@@ -304,8 +331,8 @@ const RESULT: TypeStyle = TypeStyle { weight: text::LABEL.weight, ..text::CODE }
 #[component]
 pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> impl IntoElement {
     let inline = move || props.variant.get() == FormulaInputVariant::Inline;
-    let word = move |at: usize| props.labels.with(|l| l.get(at).cloned().unwrap_or_default());
-    let function = move |i: usize| props.functions.with(|f| f.get(i).cloned().unwrap_or_default());
+    let word = move |at: usize| props.labels.with(|l| l.get(at).filter(|w| says(w)).cloned().unwrap_or_default());
+    let function = move |i: usize| props.functions.with(|f| f.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let line = Suggesting::new(props.value);
     let result = computed(move || {
         let source = line.typed.get();
@@ -364,7 +391,7 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
     };
     let reading = move || {
         let tokens = each(move || line.typed.with(|t| tokens(t).into_iter().enumerate().collect::<Vec<_>>()), |t: &(usize, (Token, String))| t.0, read);
-        let heading = move || typeset(text(move || word(1)), text::BODY).text_color(color::muted_foreground);
+        let heading = move || named(move || word(1), move || typeset(text(move || word(1)), text::BODY).text_color(color::muted_foreground));
         view()
             .flex_row()
             .flex_wrap()
@@ -379,7 +406,7 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
         let does = move || props.descriptions.with(|d| d.get(i.get()).cloned().unwrap_or_default());
         line.row(at, AccessibilityRole::Option, move || function(i.get()), move || insert(i.get_untracked()))
             .child(typeset(text(move || function(i.get())), text::CODE).flex_shrink_0().text_color(|| tint(Token::Name)))
-            .child(typeset(text(does).number_of_lines(1), text::CAPTION).flex_1().text_right().text_color(color::muted_foreground))
+            .child(view().flex_grow(1.0).flex_shrink(1.0).child(named(does, move || typeset(text(does).number_of_lines(1), text::CAPTION).text_right().text_color(color::muted_foreground))))
             .child(line.key(at))
     };
     let suggested = computed(move || matches.with(|m| !m.is_empty()));
@@ -389,7 +416,32 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
         .child(field)
-        .child(when(move || wrong.get(), move || hint_line(text(move || word(0)), Prop::from(true))))
+        .child(when(move || wrong.get() && !word(0).is_empty(), move || hint_line(text(move || word(0)), Prop::from(true))))
         .child(when(move || !inline() && !wrong.get(), reading))
         .child(when(move || suggested.get(), list))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{apply, readout};
+
+    #[test]
+    fn huge_numbers_have_a_mean_and_a_sum_within_reach() {
+        let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() <= b.abs() * 1e-9);
+        assert!(near(apply(1, &[1e308, 1e308]), 1e308));
+        assert!(near(apply(0, &[1e308, 1e308, -1e308, -1e308]), 0.0));
+        assert!(near(apply(4, &[1e200, -1e200]), 1e200));
+    }
+
+    #[test]
+    fn every_result_reads_short_and_close() {
+        // Past 1.79e308 the rounded digits stand for no `f64`.
+        for value in (0..u64::MAX).step_by(4_503_599_627_370_449).map(f64::from_bits).filter(|v| v.abs() < 1.79e308) {
+            let shown = readout(value);
+            assert!(shown.len() <= 21, "{value:e} reads {shown}");
+            let back: f64 = shown.parse().unwrap();
+            assert!((back - value).abs() <= value.abs() * 0.01 + 0.000_05, "{value:e} reads {shown}");
+        }
+        assert_eq!([0.0, -0.0, 1200.5, 0.00001].map(readout), ["0", "0", "1200.5", "1.00e-5"]);
+    }
 }

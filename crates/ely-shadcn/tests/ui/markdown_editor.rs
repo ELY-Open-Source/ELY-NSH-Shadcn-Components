@@ -44,3 +44,13 @@ fn it_opens_on_both_and_on_a_phone_on_the_source() {
     assert!(app.shows("Bench"), "{:?}", app.screen().texts());
     assert!(start_desktop::<Split>().shows("Bench"));
 }
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    ely_nsh_shadcn::markdown_editor().label("readme").value("# One")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Wordless>();
+}

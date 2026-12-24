@@ -31,3 +31,19 @@ fn start_and_meter_change() {
     assert!(app.shows("said:meter 1"), "{:?}", app.screen().texts());
     assert!(app.screen().matches("label:Beat 3 of 3").unwrap());
 }
+
+#[component]
+fn Bare() -> impl IntoElement {
+    metronome().label("click")
+}
+
+#[test]
+fn without_words_no_control_is_unnamed() {
+    crate::start::<Bare>();
+}
+
+#[test]
+fn a_screen_reader_can_read_and_step_it() {
+    let (_, seen) = crate::start::<Probe>();
+    assert_eq!(crate::stuck_adjustables(&seen.lock().unwrap()), Vec::<String>::new());
+}
