@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import components from "../../manifest.json" with { type: "json" };
+import copy from "../src/copy.json" with { type: "json" };
 
 /** The points of scrolling from one component of the ring to the next, and the share of a plate below its component. */
 const STEP = 14;
@@ -250,5 +251,37 @@ test("a component on the ring is alive: a switch is thrown where it is seen", as
   });
   await page.mouse.click(slot.x + at.x * slot.width, slot.y + at.y * slot.height * (1 - STRIP));
   await expect.poll(thrown).toBe(before === "true" ? "false" : "true");
+  expect(errors).toEqual([]);
+});
+
+test("the dashboard comes together and is alive: a range is chosen where it is seen", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "the other engines lay the component over the scene");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors = await openUnlit(page);
+  const to = (share: number) =>
+    page.evaluate((share) => {
+      const { top, height } = document.querySelector("#dashboard")!.getBoundingClientRect();
+      scrollTo({ top: top + scrollY + (height - innerHeight) * share, behavior: "instant" });
+    }, share);
+  await to(0.3);
+  const frame = page.locator(`iframe[title="${copy.dashboard_title}"]`);
+  const inert = () => frame.evaluate((frame: HTMLIFrameElement) => frame.inert);
+  const pieces = () => frame.evaluate((frame: HTMLIFrameElement) => frame.contentDocument?.querySelectorAll("[data-testid^=tile-]").length ?? 0);
+  await expect.poll(pieces, { timeout: 90_000 }).toBe(7);
+  expect(await inert(), "nothing can be pressed while the pieces fly").toBe(true);
+  await to(0.95);
+  await expect.poll(inert).toBe(false);
+  await page.mouse.move(720, 450);
+  await page.waitForTimeout(1200);
+  const chosen = () => frame.evaluate((frame: HTMLIFrameElement) => [...frame.contentDocument!.querySelectorAll("[data-testid=tile-traffic] [role=radio]")].findIndex((each) => each.getAttribute("aria-checked") === "true"));
+  expect(await chosen()).toBe(0);
+  const at = await frame.evaluate((frame: HTMLIFrameElement) => {
+    const { left, top, width, height } = frame.contentDocument!.querySelectorAll("[data-testid=tile-traffic] [role=radio]")[1].getBoundingClientRect();
+    return { x: left + width / 2 - frame.clientWidth / 2, y: top + height / 2 - frame.clientHeight / 2, wide: frame.clientWidth, tall: frame.clientHeight };
+  });
+  const slot = (await page.locator("#dashboard .slot").boundingBox())!;
+  const scale = Math.min(slot.width / at.wide, slot.height / at.tall, 1);
+  await page.mouse.click(slot.x + slot.width / 2 + at.x * scale, slot.y + slot.height / 2 + at.y * scale);
+  await expect.poll(chosen).toBe(1);
   expect(errors).toEqual([]);
 });

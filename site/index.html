@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/src/styles/hero.css" />
     <link rel="stylesheet" href="/src/styles/spectrum.css" />
     <link rel="stylesheet" href="/src/styles/card.css" />
+    <link rel="stylesheet" href="/src/styles/dashboard.css" />
     <link rel="stylesheet" href="/src/styles/finale.css" />
   </head>
   <body>
@@ -132,6 +133,17 @@
           </section>
         </div>
       </div>
+      <section id="dashboard" class="dashboard" aria-labelledby="dashboard-title">
+        <div class="still">
+          <div class="wrap">
+            <div class="words">
+              <h2 id="dashboard-title">{{dashboard_title}}</h2>
+              <p class="lead">{{dashboard_body}}</p>
+            </div>
+            <div class="slot"></div>
+          </div>
+        </div>
+      </section>
       <section id="finale" class="finale" aria-labelledby="finale-title">
         <svg class="bead" aria-hidden="true"></svg>
         <div class="words" data-quiet>

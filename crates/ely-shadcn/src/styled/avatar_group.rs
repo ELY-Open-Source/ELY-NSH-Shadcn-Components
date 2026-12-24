@@ -78,7 +78,10 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
     let most = move || count().min(props.max.get() as usize);
     let counted = move |n: usize| SharedString::from(props.overflow.with(|t| t.replace("{n}", &n.to_string())));
     // The circle of a count widens for its words, to twice its height at most.
-    let tail = move |n: usize| (px(measure(&counted(n), metrics(size.get()).1).ceil()) + PAD * 2.0).max(side()).min(side() * 2.0);
+    let tail = move |n: usize| {
+        let words = props.overflow.with(|o| says(o)).then(|| px(measure(&counted(n), metrics(size.get()).1).ceil()) + PAD * 2.0);
+        words.unwrap_or_default().max(side()).min(side() * 2.0)
+    };
     let taken = move |faces: usize| match count() - faces {
         0 if faces == 0 => space::S0,
         0 => step() * (faces - 1) as f32 + side(),
@@ -168,7 +171,7 @@ pub fn AvatarGroup(props: AvatarGroupProps, cx: Scope<AvatarGroupEvent>) -> impl
         })
         .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
         .on_layout(move |frame: &Bounds<Points>| {
-            room.set((frame.size.width + stroke::BORDER < wanted()).then_some(frame.size.width));
+            room.set(Some(frame.size.width));
             look_around();
         })
         .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))

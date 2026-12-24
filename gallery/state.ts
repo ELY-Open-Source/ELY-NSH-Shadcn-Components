@@ -11,6 +11,7 @@ export type Stage = { href?: string; bare?: boolean; clear?: boolean; specimen?:
 const stages: Record<string, Page["load"]> = {
   light: () => import("./stages/light"),
   card: () => import("./stages/card"),
+  dashboard: () => import("./stages/dashboard"),
 };
 
 export const themes = Themes.list();

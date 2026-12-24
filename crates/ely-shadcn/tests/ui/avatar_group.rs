@@ -232,3 +232,31 @@ fn the_count_is_of_who_is_left_and_stays_in_its_circle() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[component]
+fn Growing() -> impl IntoElement {
+    let count = signal(100);
+    let group = |n: Signal<usize>| view().w(px(144.0)).child(avatar_group().names(Prop::bind(move || (0..n.get()).map(|i| SharedString::from(format!("p{i}"))).collect::<Vec<_>>())).label("crowd").overflow("+{n}").more("{n} more").on_press(move || n.set(104)));
+    view().child(group(count)).child(group(signal(104)))
+}
+
+#[test]
+fn a_tight_group_follows_a_longer_list() {
+    let (mut app, _) = start::<Growing>();
+    app.press("label:/^crowd/ >> nth=0").unwrap();
+    assert!(app.settle(), "the app never settled");
+    let texts = app.screen().texts();
+    let (grown, fresh) = texts.split_at(texts.len() / 2);
+    assert_eq!(grown, fresh, "it shows what a group that starts with as many does");
+}
+
+#[component]
+fn Blank() -> impl IntoElement {
+    view().w(px(60.0)).child(avatar_group().names(names()).label("ops").overflow(" ".repeat(40)))
+}
+
+#[test]
+fn a_blank_count_takes_the_room_of_its_figure() {
+    let (app, _) = start::<Blank>();
+    assert_eq!(app.screen().texts(), ["AL"]);
+}

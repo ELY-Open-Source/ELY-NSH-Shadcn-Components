@@ -1,0 +1,11 @@
+/* The words stand amid the pieces and rise by --risen as those come home under them. */
+.dashboard { height: 420svh; }
+.dashboard .still > .wrap { grid-template: "words" auto "slot" minmax(0, 1fr) / minmax(0, 1fr); gap: clamp(16px, 3.4vh, 32px); padding-block: calc(var(--bar) + clamp(12px, 4vh, 44px)) clamp(16px, 4vh, 40px); }
+.dashboard .words { justify-self: center; display: grid; gap: 14px; max-width: 700px; text-align: center; justify-items: center; transform: translateY(calc((1 - var(--risen, 1)) * 26svh)); }
+.dashboard .slot { width: 100%; height: 100%; }
+.flat .dashboard { height: auto; }
+.flat .dashboard .still { position: static; }
+.flat .dashboard .slot { pointer-events: auto; overflow: hidden; height: 640px; }
+
+@media (max-width: 900px) { .dashboard .lead { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .dashboard { height: 100svh; } }

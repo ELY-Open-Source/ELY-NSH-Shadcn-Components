@@ -87,7 +87,7 @@ impl Scale {
     fn detent(self, k: f64) -> f64 {
         let exact = self.min + k * self.step;
         let places = [self.min, self.step].map(|n| n.to_string().split_once('.').map_or(0, |(_, places)| places.len()));
-        let zero = self.min < 0.0 && self.max > 0.0 && exact.abs() <= self.slack(k * self.step);
+        let zero = self.min < 0.0 && self.max >= 0.0 && exact.abs() <= self.slack(k * self.step);
         let written = if zero { 0.0 } else { format!("{exact:.*}", places[0].max(places[1])).parse().unwrap_or(exact) };
         written.max(self.min).min(self.max) + 0.0
     }
@@ -104,7 +104,7 @@ impl Scale {
         let held = value.max(self.min).min(self.max);
         match self.last() {
             Some(last) => self.detent((self.nearest(held, last) + by).max(0.0).min(last)),
-            None => (held + by * (self.max - self.min) / FINE).max(self.min).min(self.max),
+            None => (held + by / FINE * (self.max - self.min)).max(self.min).min(self.max),
         }
     }
 
@@ -338,7 +338,7 @@ impl Dial {
 
 #[cfg(test)]
 mod tests {
-    use super::{Scale, decimal};
+    use super::{Nudge, Scale, decimal};
 
     /// The scale of a dial's own numbers.
     fn scale(min: f32, max: f32, step: f32) -> Scale {
@@ -346,7 +346,7 @@ mod tests {
     }
 
     /// The lowest, the highest and the step of ranges with detents: plain ones, ones no whole number of steps long, huge ones, empty ones.
-    const RANGES: [(f32, f32, f32); 15] = [(1.0, 1e16, 1.0), (0.0, 0.7, 0.2), (-3e23, 3e23, 5e22), (0.0, 1.0, 0.7), (0.0, 1.0, 0.01), (-0.3, 0.3, 0.1), (0.0, 1.0, 0.4), (0.0, 1.0, 0.3), (-60.0, 6.0, 0.5), (-3e38, 3e38, 5e37), (-1e8, 1e8, 0.1), (0.0, 1.0, 5.0), (2.0, 2.0, 0.1), (3.0, 1.0, 0.5), (0.1, 0.7, 0.05)];
+    const RANGES: [(f32, f32, f32); 17] = [(-3e23, 0.0, 5e22), (-0.3, 0.0, 0.1), (1.0, 1e16, 1.0), (0.0, 0.7, 0.2), (-3e23, 3e23, 5e22), (0.0, 1.0, 0.7), (0.0, 1.0, 0.01), (-0.3, 0.3, 0.1), (0.0, 1.0, 0.4), (0.0, 1.0, 0.3), (-60.0, 6.0, 0.5), (-3e38, 3e38, 5e37), (-1e8, 1e8, 0.1), (0.0, 1.0, 5.0), (2.0, 2.0, 0.1), (3.0, 1.0, 0.5), (0.1, 0.7, 0.05)];
 
     #[test]
     fn detents_stay_and_steps_move_by_whole_ones() {
@@ -388,6 +388,16 @@ mod tests {
                 assert_eq!(scale.moved(once, 0.0), once, "{name}: {v}");
             }
         }
+    }
+
+    #[test]
+    fn the_end_of_a_range_up_to_zero_is_zero() {
+        assert_eq!(scale(-3e23, 0.0, 5e22).nudged(-3e23, Nudge::Max), 0.0);
+    }
+
+    #[test]
+    fn a_page_of_a_huge_range_is_a_tenth_of_it() {
+        assert_eq!(Scale::new(0.0, 2e307, 0.0).nudged(0.0, Nudge::Steps(10.0)), 2e306);
     }
 
     #[test]

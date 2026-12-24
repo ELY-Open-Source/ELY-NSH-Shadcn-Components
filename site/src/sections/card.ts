@@ -111,6 +111,7 @@ grip({
   start(x, y) {
     grabbed = polar(x, y).angle;
     dragged = 0;
+    turned.hold(turned.value);
   },
   move(x, y) {
     const { angle } = polar(x, y);
@@ -118,7 +119,7 @@ grip({
     grabbed = angle;
     dragged += Math.abs(by);
     touched = true;
-    turned.value = turned.target = turned.value + by;
+    turned.hold(turned.value + by);
     return by;
   },
   end(speed) {

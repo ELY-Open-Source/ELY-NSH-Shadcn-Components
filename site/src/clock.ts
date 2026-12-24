@@ -47,6 +47,11 @@ export class Spring {
     public target = value,
   ) {}
 
+  /** Stands still at `value`. */
+  hold(value: number) {
+    [this.value, this.target, this.speed] = [value, value, 0];
+  }
+
   /** Moves on by `delta` milliseconds; answers whether it still moves. */
   step(delta: number) {
     if (calm) {
