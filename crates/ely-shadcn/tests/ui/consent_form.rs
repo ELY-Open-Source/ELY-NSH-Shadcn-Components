@@ -44,7 +44,7 @@ fn Long() -> impl IntoElement {
     let terms = signal((0..24).map(|n| SharedString::from(format!("term {n}"))).collect::<Vec<_>>());
     view()
         .child(consent_form().title("license").terms(terms).required("i accept").accept("accept").decline("decline").hint("scroll to the end"))
-        .child(text("newer").on_press(move || terms.update(|t| t.push("one more".into()))).p(px(16.0)))
+        .child(text("newer").focusable(false).on_press(move || terms.update(|t| t.push("one more".into()))).p(px(16.0)))
 }
 
 #[test]

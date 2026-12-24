@@ -4,13 +4,13 @@ use nsh_core::{TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_height,
+    adaptive::{touch_height, touch_min},
     motion::state_transition,
     styled::{
         button::{ButtonVariant, colors},
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
-        look::{named, ringed},
+        look::{named, nearest, ringed, says},
         text::{fill, measure, typeset},
     },
     tokens::{color, motion, radius, shadow, space, stroke, text},
@@ -77,7 +77,7 @@ fn tint(i: usize) -> AdaptiveColor {
     }
 }
 
-/// Tap a cell to choose it; the bank buttons, or with a cell focused the up and down arrows, change bank and the names follow in turn.
+/// Tap a cell to choose it; the bank buttons, or with a cell focused the up and down arrows, change to the next bank with a name and the names follow in turn.
 #[component]
 pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>) -> impl IntoElement {
     let tall = move || match props.size.get() {
@@ -87,22 +87,22 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
     };
     let need = computed(move || props.names.with(|v| v.iter().map(|n| measure(n, text::LABEL)).fold(0.0, f32::max)) + (PAD * 2.0 + space::S2 + space::S1_5 + stroke::BORDER * 2.0 + GAP).0);
     let wide = signal(f32::INFINITY);
-    let across = computed(move || if wide.get() + GAP.0 >= need.get() * CELLS as f32 { CELLS } else { CELLS / 2 });
+    let across = computed(move || if wide.get() + GAP.0 >= need.get().max((touch_min() + GAP).0) * CELLS as f32 { CELLS } else { CELLS / 2 });
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let banks = move || props.names.with(Vec::len).div_ceil(CELLS).max(1);
-    let (bank, chosen) = (signal(0usize), signal(0usize));
+    let (asked, chosen) = (signal(0usize), signal(0usize));
     effect(move || {
         let v = props.value.get() as usize;
         chosen.set(v);
-        bank.set((v / CELLS).min(banks() - 1));
+        asked.set(v / CELLS);
     });
+    // A bank none of whose channels has a name is passed over: nothing in it could be pressed or hold the keys.
+    let told = computed(move || props.names.with(|n| n.chunks(CELLS).enumerate().filter(|(_, bank)| bank.iter().any(|n| says(n))).map(|(b, _)| b).collect::<Vec<_>>()));
+    let bank = computed(move || told.with(|t| t.get(nearest(t, asked.get())).copied().unwrap_or(0)));
+    let beside = move |by: i32| told.with(|t| nearest(t, bank.get()).checked_add_signed(by as isize).and_then(|at| t.get(at).copied()));
     let flips: [AnimatedValue; CELLS] = std::array::from_fn(|_| animated_value(0.0));
     let turn = move |by: i32| {
-        let to = (bank.get_untracked() as i32 + by).clamp(0, banks() as i32 - 1) as usize;
-        if to == bank.get_untracked() {
-            return;
-        }
-        bank.set(to);
+        let Some(to) = untracked(|| beside(by)) else { return };
+        asked.set(to);
         cx.emit(GridLabelStripEvent::Bank(to as u32));
         if reduce_motion() {
             return;
@@ -164,8 +164,7 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
             .child(words)
     };
     let key = move |glyph: IconGlyph, name: usize, by: i32| {
-        let last = move || if by < 0 { bank.get() == 0 } else { bank.get() + 1 == banks() };
-        named(move || word(name), move || icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(last).on_press(move || turn(by)))
+        named(move || word(name), move || icon_button().glyph(glyph).label(Prop::bind(move || word(name))).variant(IconButtonVariant::Ghost).size(Size::Small).disabled(move || beside(by).is_none()).on_press(move || turn(by)))
     };
     let head = view()
         .flex_row()
@@ -173,8 +172,8 @@ pub fn GridLabelStrip(props: GridLabelStripProps, cx: Scope<GridLabelStripEvent>
         .justify_between()
         .child(typeset(text(move || fill(&word(0), &[("n", &(bank.get() + 1).to_string())])), text::LABEL).tabular_nums().text_color(color::foreground))
         .child(view().flex_row().gap(space::S3).child(key(IconGlyph::ChevronLeft, 1, -1)).child(key(IconGlyph::ChevronRight, 2, 1)));
-    // The last bank keeps the places of the channels it lacks.
-    let place = move |k: usize| when(move || bank.get() * CELLS + k < props.names.with(Vec::len), move || cell(k)).otherwise(|| view().flex_1());
+    // A bank keeps the places of the channels it lacks and of those without a name.
+    let place = move |k: usize| when(move || props.names.with(|n| n.get(bank.get() * CELLS + k).is_some_and(|n| says(n))), move || cell(k)).otherwise(|| view().flex_1().px(PAD).border(stroke::BORDER).border_color(AdaptiveColor::TRANSPARENT));
     let rows = move || {
         let n = across.get();
         view().gap(GAP).children((0..CELLS / n).map(move |r| view().flex_row().gap(GAP).children((r * n..(r + 1) * n).map(place)))).into_element()

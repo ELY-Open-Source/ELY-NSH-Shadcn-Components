@@ -19,6 +19,8 @@ fn words(word: &'static str, n: usize) -> Vec<SharedString> {
 fn all(word: &'static str, item: &'static str, must: &'static str) -> Vec<(&'static str, AnyElement)> {
     let two = || -> Vec<SharedString> { vec![item.into(), " ".into()] };
     let grid = || vec![two(), words(" ", 1)];
+    // Keys have somewhere to go from the first.
+    let found = || vec![vec![item.into(), " ".into(), item.into()], words(" ", 1)];
     let mut all = vec![];
     for variant in [ActivityLogVariant::Default, ActivityLogVariant::Compact] {
         all.push(("activity_log", activity_log().label(must).actors(two()).actions(two()).kinds(words(word, 2)).times(words(word, 2)).labels(words(word, 6)).variant(variant).into_element()));
@@ -36,7 +38,7 @@ fn all(word: &'static str, item: &'static str, must: &'static str) -> Vec<(&'sta
         all.push(("chat_thread", chat_thread().label(must).authors(words(word, 2)).messages(two()).times(words(word, 2)).me("me").labels(words(word, 6)).variant(variant).into_element()));
     }
     for variant in [CommandPaletteVariant::Modal, CommandPaletteVariant::Inline] {
-        all.push(("command_palette", command_palette().label(must).trigger(word).placeholder(word).groups(words(word, 2)).commands(grid()).shortcuts(vec![words(word, 2)]).empty(word).variant(variant).into_element()));
+        all.push(("command_palette", command_palette().label(must).trigger(word).placeholder(word).groups(words(word, 2)).commands(found()).shortcuts(vec![words(word, 2)]).empty(word).variant(variant).into_element()));
     }
     for variant in [CommentThreadVariant::Default, CommentThreadVariant::Margin] {
         all.push(("comment_thread", comment_thread().label(must).authors(words(word, 4)).comments(vec![item.into(), item.into(), " ".into(), item.into()]).times(words(word, 4)).labels(words(word, 6)).variant(variant).into_element()));
@@ -87,7 +89,7 @@ fn all(word: &'static str, item: &'static str, must: &'static str) -> Vec<(&'sta
         all.push(("share_sheet", share_sheet().title(must).targets(words(word, 6)).link(must).labels(words(word, 6)).variant(variant).into_element()));
     }
     for variant in [SpotlightVariant::Preview, SpotlightVariant::List] {
-        all.push(("spotlight", spotlight().label(must).placeholder(word).categories(two()).results(grid()).details(vec![words(word, 2)]).hint(word).empty(word).variant(variant).into_element()));
+        all.push(("spotlight", spotlight().label(must).placeholder(word).categories(two()).results(found()).details(vec![words(word, 2)]).hint(word).empty(word).variant(variant).into_element()));
     }
     for variant in [StepsNavVariant::Column, StepsNavVariant::Row] {
         all.push(("steps_nav", steps_nav().label(must).steps(two()).descriptions(words(word, 2)).step(word).done(word).variant(variant).into_element()));

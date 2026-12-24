@@ -125,7 +125,7 @@ pub(crate) fn figure(value: f64, digits: usize, unit: &str) -> SharedString {
 
 /// [`figure`] of how far something moved, with its sign.
 pub(crate) fn change(by: f64, digits: usize, unit: &str) -> SharedString {
-    if by > 0.0 { format!("+{}", figure(by, digits, unit)).into() } else { figure(by, digits, unit) }
+    if by > 0.0 && by.is_finite() { format!("+{}", figure(by, digits, unit)).into() } else { figure(by, digits, unit) }
 }
 
 /// The most steps a value axis takes.

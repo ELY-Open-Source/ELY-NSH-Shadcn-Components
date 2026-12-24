@@ -178,7 +178,7 @@ pub fn Spotlight(props: SpotlightProps, cx: Scope<SpotlightEvent>) -> impl IntoE
         })
     });
     view()
-        .role(AccessibilityRole::Search)
+        .role(AccessibilityRole::Group)
         .label(props.label)
         .w_full()
         .flex_shrink(1.0)

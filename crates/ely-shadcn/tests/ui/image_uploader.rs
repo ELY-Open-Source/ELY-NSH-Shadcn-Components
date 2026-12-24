@@ -39,7 +39,7 @@ fn Ending() -> impl IntoElement {
     let share = signal(Some(0.999));
     view()
         .w(px(300.0))
-        .child(view().on_press(move || share.set(Some(1.0))).p(px(16.0)).child(text("finish")))
+        .child(view().focusable(false).on_press(move || share.set(Some(1.0))).p(px(16.0)).child(text("finish")))
         .child(image_uploader().label("one").src("a.png").progress(share).labels(names("upload,swap,clear,png only,the panel,sending")))
 }
 

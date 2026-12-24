@@ -247,16 +247,36 @@ impl Parser<'_> {
     }
 }
 
-/// The mean of `values`, also where their sum is too large for a number.
+/// The mean of the finite `values`, also where their sum is too large for a number.
 pub(crate) fn mean(values: &[f64]) -> f64 {
-    let (n, sum) = (values.len() as f64, values.iter().sum::<f64>());
-    if sum.is_finite() { sum / n } else { values.iter().map(|v| v / n).sum() }
+    let (n, sum) = (values.len() as f64, total(values));
+    if sum.is_finite() {
+        return sum / n;
+    }
+    // A power of two takes no digits from numbers this large.
+    let scale = values.len().next_power_of_two() as f64;
+    total(&values.iter().map(|v| v / scale).collect::<Vec<_>>()) / n * scale
 }
 
-/// The sum of `values`, also where only a part of it is too large for a number.
+/// The sum of the finite `values`, exact until its parts are put together: Shewchuk's partials.
 pub(crate) fn total(values: &[f64]) -> f64 {
-    let sum: f64 = values.iter().sum();
-    if sum.is_finite() { sum } else { mean(values) * values.len() as f64 }
+    let (mut above, mut below): (Vec<f64>, Vec<f64>) = values.iter().partition(|v| **v > 0.0);
+    let (mut parts, mut sum) = (Vec::<f64>::new(), 0.0);
+    // The next value pulls the sum towards zero while one can, so that only a sum too large overflows.
+    while let Some(next) = if sum > 0.0 { below.pop().or_else(|| above.pop()) } else { above.pop().or_else(|| below.pop()) } {
+        sum = next;
+        parts.retain_mut(|part| {
+            let (large, small) = if sum.abs() < part.abs() { (*part, sum) } else { (sum, *part) };
+            sum = large + small;
+            *part = small - (sum - large);
+            *part != 0.0
+        });
+        if !sum.is_finite() {
+            return sum;
+        }
+        parts.push(sum);
+    }
+    parts.iter().sum()
 }
 
 /// The root of the mean of the squares of `values`, squared beside the largest so that none is too large.
@@ -265,9 +285,9 @@ fn rms(values: &[f64]) -> f64 {
     if most == 0.0 { 0.0 } else { most * mean(&values.iter().map(|v| (v / most).powi(2)).collect::<Vec<_>>()).sqrt() }
 }
 
-/// Function `index` (sum, mean, min, max, rms, decibels) over `values`.
+/// Function `index` (sum, mean, min, max, rms, decibels) over `values`; `None` without any, or where one is no finite number.
 fn apply(index: usize, values: &[f64]) -> Option<f64> {
-    if values.is_empty() {
+    if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
         return None;
     }
     Some(match index {
@@ -423,7 +443,7 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
 
 #[cfg(test)]
 mod tests {
-    use super::{apply, readout};
+    use super::{apply, evaluate, mean, readout, total};
 
     #[test]
     fn huge_numbers_have_a_mean_and_a_sum_within_reach() {
@@ -431,6 +451,41 @@ mod tests {
         assert!(near(apply(1, &[1e308, 1e308]), 1e308));
         assert!(near(apply(0, &[1e308, 1e308, -1e308, -1e308]), 0.0));
         assert!(near(apply(4, &[1e200, -1e200]), 1e200));
+    }
+
+    #[test]
+    fn values_with_their_opposites_come_to_nothing_in_any_order() {
+        let mut values: Vec<f64> = [1e308, 1e308, 1e308, f64::MAX, 0.1, 5e-324, 1e16, 3.7e-200].iter().flat_map(|v| [*v, -*v]).collect();
+        for at in 0..values.len() * values.len() {
+            let len = values.len();
+            values.swap(at % len, at * 7 % len);
+            assert_eq!((total(&values), mean(&values)), (0.0, 0.0), "{values:?}");
+        }
+        assert_eq!((total(&[1e308, 1e308, 1e308, -1e308, -1e308, -1e308]), total(&[1e16, 1.0, -1e16])), (0.0, 1.0));
+    }
+
+    #[test]
+    fn the_mean_of_one_value_many_times_is_that_value() {
+        for value in [f64::MAX, -f64::MAX, 1e308, 0.1, 5e-324] {
+            for n in [1, 2, 3, 4, 5, 8, 1000] {
+                let many = mean(&vec![value; n]);
+                assert!((many / value - 1.0).abs() <= f64::EPSILON, "{n} times {value:e} has the mean {many:e}");
+            }
+        }
+        assert_eq!((total(&[f64::MAX; 3]), mean(&[f64::MAX; 3])), (f64::INFINITY, f64::MAX));
+    }
+
+    #[test]
+    fn no_function_passes_over_what_is_no_number() {
+        let names = ["SUM", "AVG", "MIN", "MAX", "RMS", "DB"].map(Into::into);
+        for name in &names {
+            for odd in ["0/0", "1/0", "-1/0"] {
+                for list in [odd.to_string(), format!("{odd}, 1"), format!("1, {odd}"), format!("1, {odd}, 2")] {
+                    let source = format!("{name}({list})");
+                    assert_eq!(evaluate(&source, &names, &|_, _| None), None, "{source}");
+                }
+            }
+        }
     }
 
     #[test]

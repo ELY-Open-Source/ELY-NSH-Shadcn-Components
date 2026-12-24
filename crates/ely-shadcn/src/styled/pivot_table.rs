@@ -7,7 +7,7 @@ use crate::{
     adaptive::touch_height,
     motion::state_transition,
     styled::{
-        data_table::{PAD, forget_sort, frame, hovered, rail, ringed_inside, sort_mark},
+        data_table::{PAD, follow, frame, hovered, rail, ringed_inside, sort_mark},
         icon::side,
         look::{named, says},
         stat_card::spoken,
@@ -64,6 +64,9 @@ pub enum PivotTableEvent {
 /// The tint of the largest value.
 const PEAK: f32 = opacity::DISABLED;
 
+/// The totals' column where the table is sorted by it, whatever the number of columns.
+const TOTAL: usize = usize::MAX;
+
 /// The base numbers are written in.
 const TEN: f64 = 10.0;
 
@@ -85,6 +88,16 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
     let across = computed(move || props.columns.with(Vec::len));
     let down = computed(move || props.rows.with(Vec::len));
     let value = move |r: usize, c: usize| props.values.with(|v| v.get(r).and_then(|row| row.get(c)).copied().unwrap_or(0.0));
+    let titled = stored(props.columns.get_untracked());
+    effect(move || {
+        let (now, summed) = (props.columns.get(), says(&props.total.get()));
+        let before = titled.replace(now.clone());
+        let Some((c, ascending)) = sort.get_untracked() else { return };
+        let place = if c == TOTAL { summed.then_some(c) } else { follow(&before, &now, c) };
+        if place != Some(c) {
+            sort.set(place.map(|c| (c, ascending)));
+        }
+    });
     let row_sum = move |r: usize| (0..across.get()).map(|c| value(r, c)).sum::<f64>();
     let column_sum = move |c: usize| (0..down.get()).map(|r| value(r, c)).sum::<f64>();
     // The numbers of a row, its total after them.
@@ -102,10 +115,12 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
     let order = computed(move || {
         let mut order: Vec<usize> = (0..down.get()).collect();
         if let Some((c, ascending)) = sort.get() {
+            let c = if c == TOTAL { across.get() } else { c };
             order.sort_by(|&a, &b| if ascending { of_row(a, c).total_cmp(&of_row(b, c)) } else { of_row(b, c).total_cmp(&of_row(a, c)) });
         }
         order
     });
+    let column = move |c: usize| if c == across.get() { TOTAL } else { c };
     let press = move |c: usize| {
         sort.update(|s| {
             *s = match *s {
@@ -117,7 +132,6 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
     };
     let corner = move || SharedString::from([props.row_field.get(), props.column_field.get()].iter().filter(|f| says(f)).map(|f| f.as_ref()).collect::<Vec<&str>>().join(" / "));
     let title = move |c: usize| if c == across.get() { props.total.get() } else { props.columns.with(|t| t.get(c).cloned().unwrap_or_default()) };
-    forget_sort(sort, move |c| c <= across.get() && says(&title(c)));
     let name = move |r: usize| props.rows.with(|rows| rows.get(r).cloned().unwrap_or_default());
     let name_w = computed(move || {
         let names = props.rows.with(|r| r.iter().map(|n| measure(n, text::LABEL)).fold(0.0_f32, f32::max));
@@ -138,11 +152,11 @@ pub fn PivotTable(props: PivotTableProps, cx: Scope<PivotTableEvent>) -> impl In
             if !says(&title(c)) {
                 return place(cell_w).into_element();
             }
-            let by = move || sort.get().filter(|(at, _)| *at == c).map(|(_, up)| up);
+            let by = move || sort.get().filter(|(at, _)| *at == column(c)).map(|(_, up)| up);
             let button = nsh_base::button()
                 .accessibility_label(move || Some(title(c)))
                 .selected(move || by().is_some())
-                .on_press(move || press(c))
+                .on_press(move || press(untracked(|| column(c))))
                 .group()
                 .flex_grow(1.0)
                 .basis(move || px(cell_w.get()))

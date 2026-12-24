@@ -128,6 +128,7 @@ mod gauge_chart;
 mod goniometer;
 mod grid_label_strip;
 mod hamburger_menu;
+mod harness;
 mod heading;
 mod heatmap;
 mod held_data;
@@ -345,9 +346,13 @@ mod xy_pad;
 
 use std::sync::{Arc, Mutex};
 
-use nsh_core::{AccessibilityRole, ApproxTextEngine, AttributedText, EdgeInsets, EventKind, MountBatch, MountItem, NodeId, Size, TextEngine, TextSpan, ViewKind, animation::AnimationProp, element::{Component, Root}, platform::{ColorScheme, Idiom, Os}, prelude::*, time::Clock};
+use std::time::{Duration, SystemTime};
+
+use nsh_core::{MountBatch, MountItem, Size, element::{Component, Root}, platform::{ColorScheme, Idiom, Os}, prelude::*, time::Clock};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
+
+use harness::*;
 
 /// The phone-sized surface the tests render on.
 const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) };
@@ -384,6 +389,43 @@ fn start_in<C: Component>(clock: Clock, viewport: Size<Points>) -> (Headless, Se
 where
     C::Props: Default,
 {
+    let (mut app, seen) = launch::<C>(clock.clone(), viewport);
+    let module = std::any::type_name::<C>().split("::").nth(1).unwrap_or_default();
+    let short = short_targets(&seen.lock().unwrap());
+    assert!(short.is_empty(), "touch targets under {:?} on a phone: {short:?}", ely_nsh_shadcn::tokens::size::TOUCH_MIN);
+    let crowded = crowded_touches(&app, &seen.lock().unwrap());
+    assert!(crowded.is_empty(), "touch targets left under {:?} by another over them: {crowded:?}", ely_nsh_shadcn::tokens::size::TOUCH_MIN);
+    let (mut closed, far) = lacking(&app, &seen.lock().unwrap());
+    if !far.is_empty() {
+        // Others of it are walked, as the keys change it, on a clock that no key waits for; an editor keeps Tab, so what is before one is walked to from the front.
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs_f64(clock.unix_ms() / 1000.0);
+        let walked = |tab| {
+            let (mut twin, its) = launch::<C>(Clock::manual(now), viewport);
+            closed_controls(&mut twin, &its, tab)
+        };
+        closed = walked("shift+tab");
+        if !closed.is_empty() {
+            let front = walked("tab");
+            closed.retain(|c| front.contains(c));
+        }
+    }
+    // Delete on the box presses its clear button, as `date_picker::delete_empties_it` shows.
+    closed.retain(|c| module != "date_picker" || !c.ends_with("Button Some(\"clear date\") has no keyboard"));
+    assert!(closed.is_empty(), "controls without a role, a name or the keyboard: {closed:?}");
+    let past = past_width(&app, &seen.lock().unwrap(), viewport.width);
+    assert!(past.is_empty(), "views past a phone's edges: {past:?}");
+    let broken = broken_words(&app);
+    assert!(broken.is_empty(), "words cut or broken across lines: {broken:?}");
+    let rebuilt = restyle_rebuilds(&mut app, &seen);
+    assert!(rebuilt.is_empty(), "a theme or appearance switch created or removed views: {rebuilt:?}");
+    (app, seen)
+}
+
+/// `C` rendered headless on `clock` in `viewport`, its mount items recorded, nothing checked.
+fn launch<C: Component>(clock: Clock, viewport: Size<Points>) -> (Headless, Seen)
+where
+    C::Props: Default,
+{
     let root = Root::of::<C>().tokens(ely_nsh_shadcn::theme::tokens("neutral").unwrap());
     let config = EngineConfig { viewport, clock, ..EngineConfig::new(root) };
     let mut app = Headless::start(config).unwrap();
@@ -392,19 +434,6 @@ where
     app.observe(move |_: &str, batch: &MountBatch| log.lock().unwrap().extend(batch.items.iter().cloned()));
     app.first_render().unwrap();
     assert!(app.settle(), "the app never settled");
-    let module = std::any::type_name::<C>().split("::").nth(1).unwrap_or_default();
-    let short = short_targets(&seen.lock().unwrap());
-    assert!(short.is_empty(), "touch targets under {:?} on a phone: {short:?}", ely_nsh_shadcn::tokens::size::TOUCH_MIN);
-    let mut closed = closed_controls(&app, &seen.lock().unwrap());
-    // Delete on the box presses its clear button, as `date_picker::delete_empties_it` shows.
-    closed.retain(|c| module != "date_picker" || c != "Button Some(\"clear date\") has no keyboard");
-    assert!(closed.is_empty(), "controls without a role, a name or the keyboard: {closed:?}");
-    let past = past_width(&app, &seen.lock().unwrap(), viewport.width);
-    assert!(past.is_empty(), "views past a phone's edges: {past:?}");
-    let broken = broken_words(&app);
-    assert!(broken.is_empty(), "words cut or broken across lines: {broken:?}");
-    let rebuilt = restyle_rebuilds(&mut app, &seen);
-    assert!(rebuilt.is_empty(), "a theme or appearance switch created or removed views: {rebuilt:?}");
     (app, seen)
 }
 
@@ -440,357 +469,4 @@ fn restyle_rebuilds(app: &mut Headless, seen: &Seen) -> Vec<(&'static str, Mount
     }
     seen.lock().unwrap().truncate(mark);
     rebuilt
-}
-
-/// Role, label and reach of the views with a hit slop and of all that take presses, where a touch reaches less than `TOUCH_MIN` of them and of any view inside them.
-fn short_targets(items: &[MountItem]) -> Vec<(String, Size<Points>)> {
-    let mut ids: Vec<NodeId> = items.iter().filter_map(|item| match item {
-        MountItem::ViewProps { id, .. } | MountItem::Events { id, .. } => Some(*id),
-        _ => None,
-    }).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let accessibility = |id: NodeId| items.iter().rev().find_map(|item| match item {
-        MountItem::ViewProps { id: of, props } if *of == id => Some(props.accessibility.clone()),
-        _ => None,
-    });
-    // A slider's thumb also moves by a touch on the track around it.
-    let held = |id: NodeId| match accessibility(id) {
-        Some(a) if a.role == AccessibilityRole::Adjustable => std::iter::successors(parent_of(items, id), |&up| parent_of(items, up)).find(|&up| listens(items, up, EventKind::Touch)).unwrap_or(id),
-        _ => id,
-    };
-    let min = ely_nsh_shadcn::tokens::size::TOUCH_MIN;
-    ids.into_iter()
-        .filter(|&id| (listens(items, id, EventKind::Press) || slop_of(items, id) != EdgeInsets::default()) && attached(items, id))
-        .filter(|&id| frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)))
-        .map(|id| (id, reach(items, held(id))))
-        .filter(|(_, size)| size.width > px(0.0) && size.height > px(0.0))
-        .filter(|(_, size)| size.width < min - px(0.01) || size.height < min - px(0.01))
-        .filter(|&(id, _)| !inside(items, id).into_iter().any(|d| attached(items, d) && frame_of(items, d).is_some() && reach(items, d).width >= min - px(0.01) && reach(items, d).height >= min - px(0.01)))
-        .map(|(id, size)| (accessibility(id).map(|a| format!("{:?} {:?}", a.role, a.label)).unwrap_or_default(), size))
-        .collect()
-}
-
-/// The adjustable views a screen reader cannot read the value of, reads nothing for or cannot step.
-fn stuck_adjustables(items: &[MountItem]) -> Vec<String> {
-    let mut last = std::collections::BTreeMap::new();
-    for item in items {
-        if let MountItem::ViewProps { id, props } = item {
-            last.insert(*id, props.accessibility.clone());
-        }
-    }
-    last.into_values().filter(|a| a.role == AccessibilityRole::Adjustable && (a.actions.is_empty() || a.value.as_ref().is_none_or(|v| v.text.as_ref().is_some_and(|t| t.trim().is_empty())))).map(|a| format!("{:?}", a.label)).collect()
-}
-
-/// Whether view `id` listens to `kind`.
-fn listens(items: &[MountItem], id: NodeId, kind: EventKind) -> bool {
-    items.iter().rev().find_map(|item| match item {
-        MountItem::Events { id: of, events } if *of == id => Some(events.contains(kind)),
-        _ => None,
-    }).unwrap_or_default()
-}
-
-/// The view around view `id`.
-fn parent_of(items: &[MountItem], id: NodeId) -> Option<NodeId> {
-    items.iter().rev().find_map(|item| match item {
-        MountItem::Insert { parent, child, .. } if *child == id => Some(*parent),
-        _ => None,
-    })
-}
-
-/// Views reaching over `S2` past the screen's left or right edge, a scroller or clipper standing for its content, a canvas only with its view, one a bound transform places (layout leaves transforms aside) left out with its content.
-fn past_edges(app: &Headless, items: &[MountItem]) -> Vec<String> {
-    past_width(app, items, SCREEN.width)
-}
-
-/// [`past_edges`] for content `wide` at the left of the screen, without the bar over the keyboard, which keeps to the screen.
-fn past_width(app: &Headless, items: &[MountItem], wide: Points) -> Vec<String> {
-    let slack = ely_nsh_shadcn::tokens::space::S2.0;
-    let (mut held, mut over, mut moved) = (std::collections::HashSet::new(), std::collections::HashSet::new(), std::collections::HashSet::new());
-    for item in items {
-        if let MountItem::AnimationBindings { id, bindings } = item {
-            if bindings.iter().any(|(prop, _)| matches!(prop, AnimationProp::Transform(_))) {
-                moved.insert(*id);
-            } else {
-                moved.remove(id);
-            }
-        }
-    }
-    let mut past = vec![];
-    for node in app.screen().layout_nodes() {
-        if held.contains(&node.parent) || moved.contains(&node.id) {
-            held.insert(node.id);
-            continue;
-        }
-        if node.kind == ViewKind::InputAccessory && wide < SCREEN.width {
-            held.insert(node.id);
-            continue;
-        }
-        if node.scroll.is_some() || node.clips {
-            held.insert(node.id);
-        }
-        let beyond = !node.hidden && (node.bounds.origin.x.0 < -slack || node.bounds.origin.x.0 + node.bounds.size.width.0 > wide.0 + slack);
-        if beyond && (node.kind != ViewKind::Canvas || over.contains(&node.parent)) {
-            over.insert(node.id);
-            past.push(format!("{:?} {:?} {:?}", node.kind, node.text.map(|t| t.text.text.clone()), node.bounds));
-        }
-    }
-    past
-}
-
-/// The words on screen wider than the box their text was laid out in: cut to an ellipsis or broken across lines.
-fn broken_words(app: &Headless) -> Vec<String> {
-    let mut broken = vec![];
-    for node in app.screen().layout_nodes().into_iter().filter(|n| !n.hidden) {
-        let Some(laid) = node.text else { continue };
-        let Some(span) = laid.text.spans.first() else { continue };
-        for word in laid.text.text.split_whitespace() {
-            let one = AttributedText { text: word.to_owned(), spans: vec![TextSpan { start: 0, end: word.encode_utf16().count() as u32, style: span.style.clone() }], ..AttributedText::default() };
-            let need = ApproxTextEngine.measure(&ApproxTextEngine.prepare(&one), None).width;
-            if need.0 > laid.content.size.width.0 + 0.5 {
-                broken.push(format!("{word:?} needs {} in {}", need.0, laid.content.size.width.0));
-            }
-        }
-    }
-    broken
-}
-
-/// The width of a narrow column.
-const COLUMN: Points = Points(160.0);
-
-/// More words than a [`COLUMN`] holds on a line.
-const LONG_LABEL: &str = "An unusually long line of words that never fits";
-
-/// The texts shown past the right edge of a column `wide` at the left of the screen.
-fn past(app: &Headless, wide: Points) -> Vec<String> {
-    let nodes = app.screen().layout_nodes().into_iter().filter(|n| !n.hidden);
-    let past = nodes.filter(|n| n.bounds.origin.x + n.bounds.size.width > wide + px(0.5));
-    past.filter_map(|n| n.text.map(|t| format!("{:?} in {:?}", t.text.text, n.bounds))).collect()
-}
-
-/// [`past`] a [`COLUMN`].
-fn past_column(app: &Headless) -> Vec<String> {
-    past(app, COLUMN)
-}
-
-/// How many texts on screen say nothing yet take a line.
-fn blanks(app: &Headless) -> usize {
-    app.screen().layout_nodes().iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.trim().is_empty())).count()
-}
-
-/// The shown controls without a role, a name or a way to them by keyboard; a view that takes presses for the pointer alone says so with `focusable(false)`.
-fn closed_controls(app: &Headless, items: &[MountItem]) -> Vec<String> {
-    let nodes = app.screen().layout_nodes();
-    let node = |id: NodeId| nodes.iter().find(|n| n.id == id);
-    let props = |id: NodeId| items.iter().rev().find_map(|item| match item {
-        MountItem::ViewProps { id: of, props } if *of == id => Some(props),
-        _ => None,
-    });
-    let around = |id: NodeId| std::iter::successors(node(id).map(|n| n.parent), |of| node(*of).map(|n| n.parent));
-    let role = |id: NodeId| props(id).map_or(AccessibilityRole::None, |p| p.accessibility.role);
-    let stop = |id: NodeId| node(id).is_some_and(|n| !n.hidden && n.kind == ViewKind::Input) || props(id).is_some_and(|p| p.focus_stop(listens(items, id, EventKind::Press)));
-    let holds = |id: NodeId| inside(items, id).into_iter().any(stop);
-    let worded = |id: NodeId| node(id).and_then(|n| n.text.as_ref()).is_some_and(|t| !t.text.text.trim().is_empty());
-    let mut closed = Vec::new();
-    for n in nodes.iter().filter(|n| !n.hidden && (listens(items, n.id, EventKind::Press) || props(n.id).is_some_and(|p| p.focusable == Some(true)))) {
-        let Some(own) = props(n.id) else { continue };
-        let access = &own.accessibility;
-        if around(n.id).any(|of| props(of).is_some_and(|p| p.accessibility.hidden)) || (access.role == AccessibilityRole::None && own.focusable == Some(false)) {
-            continue;
-        }
-        let named = access.label.as_ref().is_some_and(|l| !l.trim().is_empty()) || inside(items, n.id).into_iter().any(worded);
-        // The keys of a list, a bar or a grid move among its items, a field's among its options; a phone steps an adjustable by its actions.
-        let reached = access.state.disabled || (access.role == AccessibilityRole::Adjustable && !access.actions.is_empty()) || stop(n.id) || holds(n.id) || around(n.id).any(|of| role(of) != AccessibilityRole::None && (stop(of) || holds(of))) || (access.role == AccessibilityRole::Option && nodes.iter().any(|n| stop(n.id)));
-        for (lacks, what) in [(access.role == AccessibilityRole::None && n.kind != ViewKind::Input, "role"), (!named, "name"), (!reached, "keyboard")] {
-            if lacks {
-                closed.push(format!("{:?} {:?} has no {what}", access.role, access.label));
-            }
-        }
-    }
-    closed
-}
-
-#[component]
-fn Closed() -> impl IntoElement {
-    let target = || view().size(ely_nsh_shadcn::tokens::size::TOUCH_MIN).on_press(|| {});
-    view()
-        .child(target().label("bare"))
-        .child(target().role(AccessibilityRole::Button))
-        .child(target().role(AccessibilityRole::Button).label("far").focusable(false))
-        .child(target().focusable(false))
-}
-
-#[test]
-#[should_panic(expected = r#"["None Some(\"bare\") has no role", "Button None has no name", "Button Some(\"far\") has no keyboard"]"#)]
-fn a_control_closed_to_the_keyboard_or_a_reader_is_found() {
-    start::<Closed>();
-}
-
-/// The views inside view `id`, a touch on which goes to it.
-fn inside(items: &[MountItem], id: NodeId) -> Vec<NodeId> {
-    let mut found = vec![id];
-    let mut at = 0;
-    while at < found.len() {
-        let of = found[at];
-        let children: Vec<NodeId> = items.iter().filter_map(|item| match item {
-            MountItem::Insert { parent, child, .. } if *parent == of && !found.contains(child) => Some(*child),
-            _ => None,
-        }).collect();
-        for child in children {
-            if !found.contains(&child) {
-                found.push(child);
-            }
-        }
-        at += 1;
-    }
-    found.split_off(1)
-}
-
-/// Whether view `id` is in the tree: no `Remove` or `Delete` of it or an ancestor after it was last inserted.
-fn attached(items: &[MountItem], id: NodeId) -> bool {
-    let gone = |id: NodeId, after: usize| items[after..].iter().any(|item| matches!(item, MountItem::Remove { id: of } | MountItem::Delete { id: of } if *of == id));
-    let mut at = id;
-    loop {
-        let last = items.iter().enumerate().rev().find_map(|(i, item)| match item {
-            MountItem::Insert { parent, child, .. } if *child == at => Some((i, *parent)),
-            _ => None,
-        });
-        match last {
-            Some((i, parent)) if !gone(at, i) => at = parent,
-            Some(_) => return false,
-            None => return !gone(at, 0),
-        }
-    }
-}
-
-/// The frames of the pressable views without a role that hold other pressable views and are still an element: the web reads each as a button around controls.
-fn button_wrappers(items: &[MountItem]) -> Vec<Bounds<Points>> {
-    let presses: std::collections::HashMap<NodeId, bool> = items.iter().filter_map(|item| match item {
-        MountItem::Events { id, events } => Some((*id, events.contains(EventKind::Press))),
-        _ => None,
-    }).collect();
-    let pressed = |id: &NodeId| presses.get(id) == Some(&true);
-    let element = |id: NodeId| items.iter().rev().find_map(|item| match item {
-        MountItem::ViewProps { id: of, props } if *of == id => Some(props.accessibility.role == AccessibilityRole::None && props.accessibility.accessible != Some(false)),
-        _ => None,
-    }).unwrap_or(true);
-    presses.keys()
-        .filter(|id| pressed(id) && element(**id) && attached(items, **id) && inside(items, **id).iter().any(pressed))
-        .filter_map(|id| frame_of(items, *id))
-        .collect()
-}
-
-/// The last frame the platforms got for view `id`.
-fn frame(seen: &Seen, id: NodeId) -> Bounds<Points> {
-    frame_of(&seen.lock().unwrap(), id).unwrap()
-}
-
-/// The last frame among `items` for view `id`.
-fn frame_of(items: &[MountItem], id: NodeId) -> Option<Bounds<Points>> {
-    items.iter().rev().find_map(|item| match item {
-        MountItem::Frame { id: of, frame } if *of == id => Some(*frame),
-        _ => None,
-    })
-}
-
-/// The hit slop the platforms last got for the pressable view showing `label`.
-fn slop(app: &Headless, seen: &Seen, label: &str) -> EdgeInsets {
-    slop_of(&seen.lock().unwrap(), app.screen().press_target(label).unwrap().unwrap())
-}
-
-/// What a touch on the pressable view showing `label` reaches: [`reach`].
-fn touch_target(app: &Headless, seen: &Seen, label: &str) -> Size<Points> {
-    reach(&seen.lock().unwrap(), app.screen().press_target(label).unwrap().unwrap())
-}
-
-/// The size of the [`area`] a touch reaches view `id` in.
-fn reach(items: &[MountItem], id: NodeId) -> Size<Points> {
-    area(items, id).size
-}
-
-/// The buttons, dragged controls and fields of which a touch on one also lands on another, neither inside the other nor wholly on one that is dragged, as a handle on its track.
-fn shared_touches(items: &[MountItem]) -> Vec<String> {
-    let label = |id: NodeId| items.iter().rev().find_map(|item| match item {
-        MountItem::ViewProps { id: of, props } if *of == id && props.accessibility.role != AccessibilityRole::None => Some(format!("{:?}", props.accessibility.label)),
-        _ => None,
-    });
-    let field = |id: NodeId| items.iter().any(|item| matches!(item, MountItem::Create { id: of, kind: nsh_core::ViewKind::Input, .. } if *of == id));
-    let mut ids: Vec<NodeId> = items.iter().filter_map(|item| match item {
-        MountItem::Events { id, .. } | MountItem::Create { id, .. } => Some(*id),
-        _ => None,
-    }).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    ids.retain(|&id| (field(id) || [EventKind::Press, EventKind::PanEnd].iter().any(|&kind| listens(items, id, kind)) && label(id).is_some()) && attached(items, id) && frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)));
-    let mut shared = vec![];
-    for (i, &a) in ids.iter().enumerate() {
-        for &b in &ids[i + 1..] {
-            let (on, under) = (area(items, a), area(items, b));
-            let common = on.intersect(&under).size;
-            let whole = |id, size: Size<Points>| !listens(items, id, EventKind::Press) && (common.width - size.width).0.abs() < 0.01 && (common.height - size.height).0.abs() < 0.01;
-            if whole(a, under.size) || whole(b, on.size) {
-                continue;
-            }
-            if common.width.0 > 0.01 && common.height.0 > 0.01 && !inside(items, a).contains(&b) && !inside(items, b).contains(&a) {
-                let name = |id| label(id).unwrap_or_else(|| "a field".into());
-                shared.push(format!("{} and {} share {common:?}", name(a), name(b)));
-            }
-        }
-    }
-    shared
-}
-
-/// The area a touch reaches view `id` in: its frame and hit slop, cut by each ancestor up to a scroll view, a full-screen layer or the root.
-fn area(items: &[MountItem], id: NodeId) -> Bounds<Points> {
-    let parent = |id: NodeId| parent_of(items, id);
-    let frame_of = |id: NodeId| frame_of(items, id);
-    let origin = |mut id: NodeId| {
-        let mut at = Point::new(px(0.0), px(0.0));
-        while let Some(frame) = frame_of(id) {
-            at = at + frame.origin;
-            match parent(id) {
-                Some(up) => id = up,
-                None => break,
-            }
-        }
-        at
-    };
-    let frame = frame_of(id).unwrap();
-    let slop = slop_of(items, id);
-    let at = origin(id);
-    let (mut left, mut top) = (at.x - slop.left, at.y - slop.top);
-    let (mut right, mut bottom) = (at.x + frame.size.width + slop.right, at.y + frame.size.height + slop.bottom);
-    let mut up = parent(id);
-    let scrolls = |id: NodeId| items.iter().any(|item| matches!(item, MountItem::ScrollConfig { id: of, .. } if *of == id));
-    while let Some(view) = up {
-        up = parent(view);
-        if up.is_none() || scrolls(view) {
-            break;
-        }
-        let Some(bounds) = frame_of(view) else { break };
-        if bounds.size.width <= px(0.0) || bounds.size.height <= px(0.0) {
-            continue;
-        }
-        let o = origin(view);
-        if o.x <= px(0.0) && o.y <= px(0.0) && o.x + bounds.size.width >= SCREEN.width && o.y + bounds.size.height >= SCREEN.height {
-            break;
-        }
-        let area = items.iter().rev().find_map(|item| match item {
-            MountItem::Overflow { id: of, extent } if *of == view => Some(*extent),
-            _ => None,
-        }).flatten().unwrap_or(Bounds::new(Point::new(px(0.0), px(0.0)), bounds.size));
-        left = left.max(o.x + area.origin.x);
-        top = top.max(o.y + area.origin.y);
-        right = right.min(o.x + area.origin.x + area.size.width);
-        bottom = bottom.min(o.y + area.origin.y + area.size.height);
-    }
-    Bounds::new(Point::new(left, top), Size::new((right - left).max(px(0.0)), (bottom - top).max(px(0.0))))
-}
-
-/// The hit slop the platforms last got for view `id`.
-fn slop_of(items: &[MountItem], id: NodeId) -> EdgeInsets {
-    items.iter().rev().find_map(|item| match item {
-        MountItem::ViewProps { id: of, props } if *of == id => Some(props.hit_slop),
-        _ => None,
-    }).unwrap_or_default()
 }

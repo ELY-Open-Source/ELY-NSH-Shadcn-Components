@@ -150,15 +150,14 @@ pub fn Cascader(props: CascaderProps, cx: Scope<CascaderEvent>) -> impl IntoElem
     };
     let back = move |above: &[SharedString]| {
         let at = size.get_untracked();
-        let above = above.to_vec();
+        let (above, up) = (above.to_vec(), above.len() - 1);
         let name = move || items.with(|items| labels(items, &above)).and_then(|names| names.last().cloned()).unwrap_or_default();
         let button = nsh_base::button()
             .accessibility_label(move || Some(props.back.get()).filter(|b| !b.trim().is_empty()))
             .on_press(move || {
                 from.set(-1.0);
-                trail.update(|t| {
-                    t.pop();
-                });
+                // Not one level less: the trail also holds an open branch that has nothing to show.
+                trail.update(|t| t.truncate(up));
             })
             .style_with(move |s| row(s, at))
             .text_color(color::muted_foreground)

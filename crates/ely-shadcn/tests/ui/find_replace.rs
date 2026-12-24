@@ -76,3 +76,12 @@ fn Wordless() -> impl IntoElement {
 fn without_words_no_control_is_unnamed() {
     crate::start::<Wordless>();
 }
+
+#[test]
+fn the_search_box_is_the_field_itself() {
+    let (app, seen) = start::<Empty>();
+    let items = seen.lock().unwrap();
+    let boxes: Vec<_> = app.screen().layout_nodes().iter().map(|n| n.id).filter(|&id| items.iter().rev().any(|item| matches!(item, nsh_core::MountItem::ViewProps { id: of, props } if *of == id && props.accessibility.role == AccessibilityRole::Search))).collect();
+    let field = |id: &nsh_core::NodeId| items.iter().any(|item| matches!(item, nsh_core::MountItem::Create { id: of, kind: nsh_core::ViewKind::Input, .. } if of == id));
+    assert!(boxes.len() == 1 && field(&boxes[0]), "{boxes:?}");
+}

@@ -6,6 +6,7 @@ use crate::{
     Size,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
+        look::says,
         text::typeset,
     },
     tokens::{TypeStyle, color, space, text},
@@ -47,7 +48,7 @@ pub fn Caption(props: CaptionProps) -> impl IntoElement {
         .gap_x(space::S2)
         .child(dynamic(move || {
             let number = TypeStyle { weight: text::LABEL.weight, ..text::BODY };
-            (!props.index.with(|i| i.is_empty())).then(|| typeset(text(props.index), number).max_w(relative(1.0)).text_color(color::foreground))
+            props.index.with(|i| says(i)).then(|| typeset(text(props.index), number).max_w(relative(1.0)).text_color(color::foreground))
         }))
         .child(typeset(text(props.text), text::BODY).flex_1().min_w(auto()).max_w(relative(1.0)).text_color(color::muted_foreground));
     view()

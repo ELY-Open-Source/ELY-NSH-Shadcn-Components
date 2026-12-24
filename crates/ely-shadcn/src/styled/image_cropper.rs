@@ -80,6 +80,9 @@ const TURN: f32 = 360.0;
 const REACH: Points = space::S12;
 const HANDLE: Points = space::S3;
 
+/// The least side of the frame as drawn: its two corners stand in areas of their own, which take a touch at their start and not at their end.
+const SIDE: Points = px(REACH.0 + stroke::BORDER.0);
+
 /// A frame: left, top, width, height.
 type Rect = [f64; 4];
 
@@ -130,7 +133,7 @@ struct Limits {
 /// The limits on a picture of `size`: a side has room for a finger on each end, and a lock no such frame can have is the nearest one it can.
 fn limits(size: (f32, f32), aspect: Option<f64>) -> Limits {
     // The next whole part, so that it is still room enough once rounded.
-    let least = |of: f32| if of > 0.0 { (((f64::from(REACH.0) / f64::from(of) * PARTS).floor() + 1.0) / PARTS).clamp(LEAST, 0.5) } else { LEAST };
+    let least = |of: f32| if of > 0.0 { (((f64::from(SIDE.0) / f64::from(of) * PARTS).floor() + 1.0) / PARTS).clamp(LEAST, 0.5) } else { LEAST };
     let (across, down) = (least(size.0), least(size.1));
     let shares = if size.0 > 0.0 && size.1 > 0.0 { f64::from(size.1) / f64::from(size.0) } else { 1.0 };
     Limits { least: [across, down], lock: aspect.map(|r| (r * shares).clamp(across, 1.0 / down)) }
@@ -399,7 +402,8 @@ mod tests {
             let (start, end) = (edge(start, of), edge(start + side, of));
             let (near, far) = areas(start, end, of);
             assert!(near >= 0.0 && near + REACH.0 <= far && far + REACH.0 <= of, "{from}: {start}..{end} of {of}: {near} {far}");
-            assert!((near..=near + REACH.0).contains(&start) && (far..=far + REACH.0).contains(&end), "{from}: {start}..{end} of {of}: {near} {far}");
+            // An area takes a touch at its start and not at its end; past the picture's end there is none.
+            assert!((near..near + REACH.0).contains(&start) && (far..far + REACH.0).contains(&end.min(of - 0.5)), "{from}: {start}..{end} of {of}: {near} {far}");
         }
     }
 

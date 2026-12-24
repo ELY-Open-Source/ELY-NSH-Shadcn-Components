@@ -6,6 +6,7 @@ use crate::{
     styled::{
         badge::{BadgeVariant, badge},
         image::shape,
+        look::says,
     },
     tokens::{color, radius, space},
 };
@@ -52,7 +53,7 @@ pub fn AspectRatio(props: AspectRatioProps) -> impl IntoElement {
         .bg(move || if plain() { AdaptiveColor::TRANSPARENT } else { color::muted() })
         .child(view().size_full().child(props.children))
         .child(when(
-            move || !plain() && props.label.with(|l| !l.is_empty()),
+            move || !plain() && props.label.with(|l| says(l)),
             move || view().absolute().top(space::S2).left(space::S2).child(badge().label(props.label).variant(BadgeVariant::Secondary)),
         ))
 }

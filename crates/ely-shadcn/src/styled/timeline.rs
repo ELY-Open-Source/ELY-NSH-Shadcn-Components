@@ -78,11 +78,11 @@ pub fn Timeline(props: TimelineProps, cx: Scope<TimelineEvent>) -> impl IntoElem
             pulse.keyframes([Keyframe::new(1.0), Keyframe::new(opacity::LOW), Keyframe::new(1.0)], KeyframeTiming::new(motion::PULSE).infinite());
         }
     });
-    let gutter = computed(move || props.times.with(|t| t.iter().map(|s| measure(s, text::BODY)).fold(0.0, f32::max)).ceil() + stroke::BORDER.0);
+    let shown = choices(props.events);
+    let gutter = computed(move || shown.with(|s| props.times.with(|t| s.iter().filter_map(|(i, _)| t.get(*i)).map(|s| measure(s, text::BODY)).fold(0.0, f32::max))).ceil() + stroke::BORDER.0);
     // The height of an event that is not open, and the room above and below its title.
     let line = touch_height(size::CONTROL_LARGE);
     let rim = (line - text::LABEL.line_height) / 2.0;
-    let shown = choices(props.events);
     let event = move |entry: ReadSignal<(usize, SharedString)>, place: ReadSignal<usize>| {
         let (at, title) = (move || entry.get().0, move || entry.get().1);
         let of = move |list: Prop<Vec<SharedString>>| list.with(|l| l.get(at()).cloned().unwrap_or_default());

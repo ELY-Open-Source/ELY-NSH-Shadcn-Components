@@ -54,9 +54,9 @@ pub enum FunnelChartEvent {
 /// The most room the stages' names take.
 const NAMES: f32 = space::S16.0 * 2.0;
 
-/// How far `next` is from `before`, in percent; no number from nothing.
+/// How far `next` is from `before`, in percent; no number from nothing or from what has no end.
 fn gain(before: f64, next: f64) -> f64 {
-    if before > 0.0 { (next / before - 1.0) * 100.0 } else { f64::NAN }
+    if before > 0.0 && before.is_finite() { (next / before - 1.0) * 100.0 } else { f64::NAN }
 }
 
 /// How much `part` is of `whole`; nothing without a whole.
@@ -86,7 +86,7 @@ pub fn FunnelChart(props: FunnelChartProps, cx: Scope<FunnelChartEvent>) -> impl
     };
     let steps = move || props.variant.get() == FunnelChartVariant::Steps;
     let names = computed(move || px(props.stages.with(|s| s.iter().map(|n| measure(n, text::LABEL)).fold(0.0, f32::max)).ceil().min(NAMES)));
-    let percent = move |i: usize| figure((share(i) * 100.0).round(), 0, "%");
+    let percent = move |i: usize| figure(if value(0).is_finite() && value(i).is_finite() { (share(i) * 100.0).round() } else { f64::NAN }, 0, "%");
     let shares = computed(move || px((0..count.get()).map(|i| measure(&percent(i), text::LABEL)).fold(space::S10.0, f32::max).ceil()));
     let grown = animated_value(if reduce_motion() { 1.0 } else { 0.0 });
     animate(&grown, 1.0, motion::EMPHASIS, motion::OUT);

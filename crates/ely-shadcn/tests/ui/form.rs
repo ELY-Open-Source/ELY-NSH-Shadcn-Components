@@ -59,8 +59,8 @@ fn a_form_being_sent_takes_no_second_submit() {
 fn Sent() -> impl IntoElement {
     let (width, sending) = (signal(240.0_f32), signal(false));
     view()
-        .child(text("wider").on_press(move || width.update(|w| *w += 10.0)).p(px(16.0)))
-        .child(text("send").on_press(move || sending.update(|s| *s = !*s)).p(px(16.0)))
+        .child(text("wider").focusable(false).on_press(move || width.update(|w| *w += 10.0)).p(px(16.0)))
+        .child(text("send").focusable(false).on_press(move || sending.update(|s| *s = !*s)).p(px(16.0)))
         .child(view().w(move || px(width.get())).child(form().title("preset").submit("save").reset("reset").message("a note").loading(sending).child(text("fields"))))
 }
 

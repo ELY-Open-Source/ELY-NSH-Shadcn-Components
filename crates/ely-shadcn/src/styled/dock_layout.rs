@@ -134,6 +134,8 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
     };
     let tab = move |t: &DockTab| {
         let (panel, on, i) = (t.panel.clone(), t.active, index(&t.panel));
+        // On touch screens the name takes a finger's width of its own beside the close button.
+        let least = if t.closable { px((touch_min() - space::S3 - space::S1).0.max(0.0)) } else { space::S0 };
         let close = t.closable.then(|| {
             named(move || word(0), move || {
                 let panel = panel.clone();
@@ -157,7 +159,7 @@ pub fn DockLayout(props: DockLayoutProps, cx: Scope<DockLayoutEvent>) -> impl In
             .min_w(touch_min())
             .pl(space::S3)
             .pr(space::S1_5)
-            .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL).text_color(if on { color::foreground } else { color::muted_foreground }))
+            .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL).min_w(least).text_color(if on { color::foreground } else { color::muted_foreground }))
             .children(close)
             .child(underline(move || on))
     };

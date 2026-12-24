@@ -5,7 +5,7 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     motion::spring,
-    styled::{text::typeset, text_field::caption},
+    styled::{look::says, text::typeset, text_field::caption},
     tokens::{color, motion, opacity, radius, space, text},
 };
 
@@ -96,7 +96,7 @@ pub fn ProgressBar(props: ProgressBarProps) -> impl IntoElement {
         }
     });
     let readout = move || SharedString::from(props.format.with(|f| f.replace("{value}", &percent(props.value.get()).to_string())));
-    let read = move || !endless() && !props.format.with(|f| f.is_empty());
+    let read = move || !endless() && props.format.with(|f| says(f));
     nsh_base::progress()
         .value(move || percent(props.value.get()) as f32)
         .indeterminate(endless)

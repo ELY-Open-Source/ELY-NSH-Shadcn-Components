@@ -70,7 +70,7 @@ fn Echo() -> impl IntoElement {
                 .duplicate("repeated key")
                 .on_change(move |p: &Vec<String>| pairs.set(p.iter().map(|p| p.clone().into()).collect())),
         )
-        .child(text("clear").on_press(move || pairs.set(vec![])).p(px(16.0)))
+        .child(text("clear").focusable(false).on_press(move || pairs.set(vec![])).p(px(16.0)))
         .child(text(move || format!("said:{}", pairs.with(|p| p.join(",")))))
 }
 

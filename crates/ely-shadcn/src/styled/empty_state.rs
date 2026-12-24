@@ -7,6 +7,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, button},
         icon::{IconGlyph, icon},
+        look::says,
         text::typeset,
     },
     tokens::{TypeStyle, color, radius, size, space, text},
@@ -56,10 +57,10 @@ const MEASURE: f32 = space::S16.0 * 6.0;
 pub fn EmptyState(props: EmptyStateProps, cx: Scope<EmptyStateEvent>) -> impl IntoElement {
     let tile = move || view().size(size::CONTROL_LARGE).flex_shrink(0.0).items_center().justify_center().rounded(radius::LG).bg(color::muted).text_color(color::foreground).child(icon().glyph(props.glyph));
     let title = move |style: TypeStyle| typeset(text(props.title), TypeStyle { weight: text::LABEL.weight, ..style }).text_color(color::foreground);
-    let body = move || (!props.body.with(|b| b.is_empty())).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground));
+    let body = move || props.body.with(|b| says(b)).then(|| typeset(text(props.body), text::BODY).text_color(color::muted_foreground));
     let action = move |look: ButtonVariant, size: Size| {
         let button = move || button().label(props.action).variant(look).size(size).on_press(move || cx.emit(EmptyStateEvent::Action));
-        (!props.action.with(|a| a.trim().is_empty())).then(button)
+        props.action.with(|a| says(a)).then(button)
     };
     dynamic(move || match props.variant.get() {
         EmptyStateVariant::Default => view()

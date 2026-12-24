@@ -109,3 +109,54 @@ fn a_snap_keeps_every_marker_in_order_and_reports_what_moved() {
         assert!(ends.windows(2).all(|e| e[1] - e[0] >= 1.0 / 64.0 - f32::EPSILON), "{mode}: {cuts:?}");
     }
 }
+
+#[test]
+fn the_scroller_cuts_no_touch_on_a_marker() {
+    let (app, seen) = start::<Eighths>();
+    let nodes = app.screen().layout_nodes();
+    let scroller = nodes.iter().find(|n| n.scroll.is_some()).expect("the lane scrolls").bounds;
+    let items = seen.lock().unwrap();
+    for n in 1..=7 {
+        let id = app.screen().id(&format!("label:cut {n}")).unwrap();
+        let (at, slop) = (nodes.iter().find(|n| n.id == id).unwrap().bounds, crate::slop_of(&items, id));
+        let top = (at.origin.y - slop.top).max(scroller.origin.y);
+        let bottom = (at.origin.y + at.size.height + slop.bottom).min(scroller.origin.y + scroller.size.height);
+        assert!(bottom - top >= size::TOUCH_MIN - px(0.01), "marker {n} takes {:?}", bottom - top);
+    }
+}
+
+#[test]
+fn a_marker_shares_no_touch_with_the_modes() {
+    let (app, seen) = start::<Probe>();
+    let nodes = app.screen().layout_nodes();
+    let bounds = |target: &str| nodes.iter().find(|n| n.id == app.screen().press_target(target).unwrap().unwrap()).unwrap().bounds;
+    let id = app.screen().id("label:Move slice 1 marker").unwrap();
+    let marker = nodes.iter().find(|n| n.id == id).unwrap().bounds;
+    let (mode, slop) = (bounds("text:Grid"), crate::slop(&app, &seen, "text:Grid"));
+    let (below, items) = (mode.origin.y + mode.size.height + slop.bottom, seen.lock().unwrap());
+    assert!(below <= marker.origin.y - crate::slop_of(&items, id).top, "the modes reach to {below:?}, over {marker:?}");
+}
+
+#[component]
+fn Wordless() -> impl IntoElement {
+    view().child(sample_slicer().label("bare").values(vec![0.5]).variant(ely_nsh_shadcn::SampleSlicerVariant::Plain)).child(text("under"))
+}
+
+#[test]
+fn without_modes_and_a_count_no_line_is_kept_for_them() {
+    let (app, _) = start::<Wordless>();
+    let top = app.screen().layout("label:bare").unwrap().unwrap().bounds.origin.y.0;
+    assert!(top <= size::TOUCH_MIN.0, "the lane starts at {top}");
+}
+
+#[test]
+fn a_marker_keeps_its_touches_inside_the_slicer() {
+    let (app, seen) = start::<Wordless>();
+    let (nodes, items) = (app.screen().layout_nodes(), seen.lock().unwrap());
+    let markers: Vec<_> = nodes.iter().filter(|n| crate::listens(&items, n.id, nsh_core::EventKind::PanEnd)).collect();
+    assert!(!markers.is_empty(), "a marker is dragged");
+    for m in markers {
+        let top = m.bounds.origin.y - crate::slop_of(&items, m.id).top;
+        assert!(top.0 > -0.01, "a marker's touches start at {top:?}, above the slicer");
+    }
+}

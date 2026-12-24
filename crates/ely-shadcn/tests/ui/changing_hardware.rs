@@ -2,11 +2,11 @@
 
 use std::time::{Duration, SystemTime};
 
-use ely_nsh_shadcn::*;
-use nsh_core::{Checked, platform::Os, prelude::{text, *}, time::Clock};
+use ely_nsh_shadcn::{tokens::dial, *};
+use nsh_core::{Checked, EventKind, EventPayload, platform::Os, prelude::{text, *}, time::Clock};
 use nsh_testing::Headless;
 
-use crate::{start, start_on};
+use crate::{listens, start, start_on};
 
 /// `words` as shared strings.
 fn names<const N: usize>(words: [&'static str; N]) -> Vec<SharedString> {
@@ -344,6 +344,53 @@ fn a_dial_counts_in_whole_steps() {
 fn a_dial_at_its_stop_reports_nothing() {
     let app = typed::<Full>(&["tab", "up", "end", "down"]);
     assert!(says(&app, "0.8;"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Uneven() -> impl IntoElement {
+    stepping(0.7, (0.0, 0.7), 0.2)
+}
+
+#[component]
+fn Cosmic() -> impl IntoElement {
+    stepping(5e22, (-3e23, 3e23), 5e22)
+}
+
+#[test]
+fn a_dial_has_a_detent_at_its_end_and_at_zero() {
+    let app = typed::<Uneven>(&["tab", "down", "end"]);
+    assert!(says(&app, "0.6;0.7;"), "{:?}", app.screen().texts());
+    let app = typed::<Cosmic>(&["tab", "down"]);
+    assert!(says(&app, "0.0;"), "{:?}", app.screen().texts());
+}
+
+/// The values of [`Smooth`]'s knobs: a drag's position does not hold them exactly.
+const SMOOTH: [f32; 4] = [0.1, 0.3, 0.6, 0.7];
+
+/// Knobs without steps, along the top.
+#[component]
+fn Smooth() -> impl IntoElement {
+    let said = signal(String::new());
+    let one = move |v: f32| knob().label(format!("k{v}")).value(v).on_change(move |to: &f32| said.update(|s| *s += &format!("{v}:{to:?};")));
+    view().child(view().flex_row().children(SMOOTH.map(one))).child(heard(said))
+}
+
+#[test]
+fn a_drag_that_ends_where_it_began_reports_nothing() {
+    let (mut app, seen) = start::<Smooth>();
+    let knobs: Vec<_> = app.screen().layout_nodes().iter().map(|n| n.id).filter(|&id| listens(&seen.lock().unwrap(), id, EventKind::PanEnd)).collect();
+    assert_eq!(knobs.len(), SMOOTH.len());
+    let let_go = |id, value: f32| {
+        let origin = point(px(0.0), px(0.0));
+        let value_y = Some(dial::TRAVEL * (1.0 - value));
+        app.engine().control().dispatch_event(id, EventKind::PanEnd, EventPayload::Pan { origin, translation: origin, velocity_x: 0.0, velocity_y: 0.0, value_x: None, value_y });
+    };
+    for (&id, value) in knobs.iter().zip(SMOOTH) {
+        let_go(id, value);
+    }
+    let_go(knobs[0], 0.5);
+    assert!(app.settle(), "the app never settled");
+    assert!(says(&app, "0.1:0.5;"), "{:?}", app.screen().texts());
 }
 
 static BAD: std::sync::Mutex<f32> = std::sync::Mutex::new(0.0);

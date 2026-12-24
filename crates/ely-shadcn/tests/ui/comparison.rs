@@ -89,3 +89,31 @@ fn a_recommendation_that_fits_beside_its_name_is_whole() {
     let (app, _) = start::<Snug>();
     assert!(app.shows("Recommended"), "{:?}", app.screen().texts());
 }
+
+fn table(products: &[&'static str], recommended: &'static str, pick: u32) -> View {
+    view().child(comparison().label("plans").products(products.iter().map(|p| SharedString::from(*p)).collect::<Vec<_>>()).features(vec!["f".into()]).values(vec![vec!["1".into(); products.len()]]).recommended(recommended).pick(pick))
+}
+
+macro_rules! tables {
+    ($($name:ident: $products:expr, $recommended:expr, $pick:expr;)*) => {
+        $(#[component]
+        fn $name() -> impl IntoElement {
+            table(&$products, $recommended, $pick)
+        })*
+    };
+}
+
+tables! {
+    Plain: ["solo", "rack", " "], " ", 0;
+    Nameless: ["solo", "rack", " "], crate::LONG_LABEL, 2;
+    Outside: ["solo", "rack", " "], crate::LONG_LABEL, 7;
+    Tagged: ["solo", "rack", " "], crate::LONG_LABEL, 1;
+}
+
+#[test]
+fn a_recommendation_no_product_shows_takes_no_width() {
+    let wide = |app: Headless| app.screen().layout("label:solo").unwrap().unwrap().bounds.size.width;
+    let plain = wide(start::<Plain>().0);
+    assert_eq!([wide(start::<Nameless>().0), wide(start::<Outside>().0)], [plain; 2]);
+    assert!(wide(start::<Tagged>().0) > plain, "the shown badge has no room");
+}

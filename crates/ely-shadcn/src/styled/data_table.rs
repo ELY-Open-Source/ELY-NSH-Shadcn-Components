@@ -228,20 +228,29 @@ fn columns(titles: &[SharedString], rows: &[Vec<SharedString>]) -> Vec<Column> {
     titles.iter().enumerate().map(of).collect()
 }
 
-/// Drops `sort` once the title that turns it back does not show.
-pub(crate) fn forget_sort(sort: Signal<Option<(usize, bool)>>, titled: impl Fn(usize) -> bool + 'static) {
-    effect(move || {
-        if sort.get().is_some_and(|(c, _)| !titled(c)) {
-            sort.set(None);
-        }
-    });
+/// Where title `c` of `before` stands in `now`: a sort goes with the title it is by, and a new one in its place is it under a new name where none of the others moved.
+pub(crate) fn follow(before: &[SharedString], now: &[SharedString], c: usize) -> Option<usize> {
+    let stays = before.get(c) == now.get(c);
+    let moved = if stays { None } else { now.iter().position(|t| Some(t) == before.get(c)) };
+    let renamed = || before.len() == now.len() && before.iter().zip(now).all(|(was, is)| was == is || !now.contains(was));
+    moved.or((stays || renamed()).then_some(c)).filter(|c| now.get(*c).is_some_and(|t| says(t)))
 }
 
 /// A table whose titles sort by their column (press again to reverse); it scrolls sideways once its cells need more than the width given.
 #[component]
 pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoElement {
     let sort = signal(None::<(usize, bool)>);
-    forget_sort(sort, move |c| props.columns.with(|t| t.get(c).is_some_and(|t| says(t))));
+    let titled = stored(props.columns.get_untracked());
+    effect(move || {
+        let now = props.columns.get();
+        let before = titled.replace(now.clone());
+        if let Some((c, ascending)) = sort.get_untracked() {
+            let place = follow(&before, &now, c);
+            if place != Some(c) {
+                sort.set(place.map(|c| (c, ascending)));
+            }
+        }
+    });
     let selected = signal(None::<u32>);
     let list_ref = element_ref();
     let order = computed(move || {

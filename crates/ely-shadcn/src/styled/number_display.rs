@@ -9,6 +9,7 @@ use crate::{
     motion::{animate, spring},
     styled::{
         icon::{IconGlyph, icon},
+        look::says,
         text::{resized, typeset},
     },
     tokens::{TypeStyle, color, motion, space, text},
@@ -66,7 +67,7 @@ pub(crate) const YIELD: f32 = 1000.0;
 
 /// The unit after a figure, cut short before the figure shrinks; none while `unit` is empty.
 pub(crate) fn unit_after(unit: Prop<SharedString>) -> AnyElement {
-    dynamic(move || (!unit.with(|u| u.is_empty())).then(|| around(text(unit).number_of_lines(1)).flex_shrink(YIELD).overflow_hidden()))
+    dynamic(move || unit.with(|u| says(u)).then(|| around(text(unit).number_of_lines(1)).flex_shrink(YIELD).overflow_hidden()))
 }
 
 /// How much wider than its room a figure may be before it shrinks: layout rounds to device pixels.
@@ -219,7 +220,7 @@ pub fn NumberDisplay(props: NumberDisplayProps) -> impl IntoElement {
         .min_h(auto())
         .accessible(true)
         .label(move || SharedString::from(format!("{} {} {}", props.label.get(), shown.with(|(words, _)| words.clone()), props.unit.get()).trim().to_string()))
-        .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| around(text(props.label).number_of_lines(1)))))
+        .child(dynamic(move || props.label.with(|l| says(l)).then(|| around(text(props.label).number_of_lines(1)))))
         .child(
             view()
                 .flex_row()

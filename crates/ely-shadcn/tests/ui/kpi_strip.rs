@@ -47,3 +47,19 @@ fn a_name_without_a_figure_keeps_its_cell() {
     let (app, _) = start::<Short>();
     assert!(app.shows("lag") && app.screen().matches("label:lag").unwrap(), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    let bus = |items: &[&'static str], values: &[&'static str]| {
+        let list = |l: &[&'static str]| l.iter().map(|w| SharedString::from(*w)).collect::<Vec<_>>();
+        kpi_strip().label("bus").items(list(items)).values(list(values))
+    };
+    view().child(bus(&["rate", "lag", " "], &["48k", "2 ms", "1,284,551,284,551.20"])).child(bus(&["gain", "pan"], &["6", "0", "1,284,551,284,551.20"]))
+}
+
+#[test]
+fn a_figure_without_a_name_takes_no_width() {
+    let (app, _) = start::<Nameless>();
+    assert_eq!(top(&app, "rate 48k"), top(&app, "lag 2 ms"));
+    assert_eq!(top(&app, "gain 6"), top(&app, "pan 0"));
+}

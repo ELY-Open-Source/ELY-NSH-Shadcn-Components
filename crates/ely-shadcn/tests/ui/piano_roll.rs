@@ -24,6 +24,11 @@ fn Probe() -> impl IntoElement {
                     if let ely_nsh_shadcn::PianoRollEvent::Remove(p, s) = e {
                         said.set(format!("remove {p} {s}"))
                     }
+                })
+                .on_move(move |e: &ely_nsh_shadcn::PianoRollEvent| {
+                    if let ely_nsh_shadcn::PianoRollEvent::Move(p, s, to_p, to_s) = e {
+                        said.update(|w| *w += &format!("move {p} {s} {to_p} {to_s};"))
+                    }
                 }),
         )
 }
@@ -81,4 +86,16 @@ fn the_snap_legend_stays_clear_of_the_beats() {
     let line = |words: &str| nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == words)).unwrap().bounds;
     let (beat, legend) = (line("4"), line("Snap 1/16"));
     assert!(beat.origin.x + px(16.0) <= legend.origin.x || legend.origin.y + legend.size.height <= beat.origin.y, "beat {beat:?} under legend {legend:?}");
+}
+
+#[test]
+fn shift_and_an_arrow_move_the_note_under_the_cursor() {
+    let (mut app, _) = start::<Probe>();
+    app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+    for key in ["tab", "shift+left", "shift+down", "shift+right", "shift+up", "left", "shift+up"] {
+        app.press_key(key).unwrap();
+    }
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("said:move 60 0 60 1;move 60 1 61 1;"), "a note stops at the edges and moves with the cursor: {:?}", app.screen().texts());
+    assert!(app.screen().matches("label:Note C#4 at beat 1.2").unwrap());
 }

@@ -93,7 +93,7 @@ pub(crate) fn note_name(pitch: u32) -> String {
     format!("{}{}", NAMES[(pitch % 12) as usize], (pitch / 12) as i32 - 1)
 }
 
-/// A dragged note follows the finger and snaps to the grid; with the focus, the arrow keys move a cursor and Enter or Space draws or erases there.
+/// A dragged note follows the finger and snaps to the grid; with the focus, the arrow keys move a cursor, Shift takes the note under it along, and Enter or Space draws or erases there.
 #[component]
 pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoElement {
     let row = move || match props.size.get() {
@@ -128,6 +128,19 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
             }
         }
     };
+    // Moves note `i` with the cursor on it, as far as the rows and the bar go.
+    let carry = move |i: usize, dp: i32, ds: i32| {
+        let (pitch, step, len) = notes.with_untracked(|n| n[i]);
+        let base = untracked(low);
+        let to_step = (step as i32 + ds).clamp(0, (STEPS - len) as i32) as u32;
+        let to_pitch = (pitch as i32 + dp).clamp(base as i32, (base + ROWS - 1) as i32) as u32;
+        if (to_pitch, to_step) != (pitch, step) {
+            notes.update(|n| n[i] = (to_pitch, to_step, len));
+            let at = untracked(under).1;
+            cursor.set((to_pitch, at - step + to_step));
+            cx.emit(PianoRollEvent::Move(pitch, step, to_pitch, to_step));
+        }
+    };
     let focused = signal(false);
     effect(move || {
         if !focused.get() {
@@ -139,10 +152,15 @@ pub fn PianoRoll(props: PianoRollProps, cx: Scope<PianoRollEvent>) -> impl IntoE
             let top = low() + ROWS - 1;
             cursor.set(((p as i32 + dp).clamp(low() as i32, top as i32) as u32, (s as i32 + ds).rem_euclid(STEPS as i32) as u32));
         };
-        on_key_with("right", keys, move |_| go(0, 1));
-        on_key_with("left", keys, move |_| go(0, -1));
-        on_key_with("up", keys, move |_| go(1, 0));
-        on_key_with("down", keys, move |_| go(-1, 0));
+        for (key, held, dp, ds) in [("right", "shift+right", 0, 1), ("left", "shift+left", 0, -1), ("up", "shift+up", 1, 0), ("down", "shift+down", -1, 0)] {
+            on_key_with(key, keys, move |_| go(dp, ds));
+            on_key_with(held, keys, move |_| {
+                let (p, s) = untracked(under);
+                if let Some(i) = untracked(move || hit(p, s)) {
+                    carry(i, dp, ds);
+                }
+            });
+        }
     });
     let grid = canvas(move || {
         let (w, r, low) = (wide.get(), row(), low());

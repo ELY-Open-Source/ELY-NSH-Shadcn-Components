@@ -16,8 +16,9 @@ use crate::{
         look::{named, ringed},
         scrubber::{clip, clock},
         text::{fill, typeset},
+        toolbar::apart,
     },
-    tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
+    tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
 };
 
 /// The look of a [`Waveform`]; `default` is the zero value.
@@ -277,6 +278,6 @@ pub fn Waveform(props: WaveformProps, cx: Scope<WaveformEvent>) -> impl IntoElem
         .gap(space::S3)
         .child(figure(text(move || clock(shown.get() as f64)), text::LABEL).text_color(color::foreground))
         .child(view().flex_1().child(dynamic(move || part().map(|p| figure(text(p), text::BODY).text_color(color::muted_foreground)))))
-        .child(view().flex_row().gap(space::S1).child(quiet(IconGlyph::Minus, 3, -1)).child(quiet(IconGlyph::Plus, 2, 1)));
+        .child(view().flex_row().gap(apart(size::CONTROL_SMALL)).child(quiet(IconGlyph::Minus, 3, -1)).child(quiet(IconGlyph::Plus, 2, 1)));
     frame(view(), move || props.variant.get() == WaveformVariant::Plain).gap(space::S4).child(bar).child(lane)
 }

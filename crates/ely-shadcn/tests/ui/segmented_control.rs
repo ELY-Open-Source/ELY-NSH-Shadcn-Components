@@ -1,9 +1,9 @@
 //! 0033 SegmentedControl: a press chooses a segment and reports its index; segments too many to fit scroll whole; the chosen label stays readable under the pointer.
 
 use ely_nsh_shadcn::segmented_control;
-use nsh_core::prelude::*;
+use nsh_core::{MountItem, animation::{AnimationOp, Driver}, prelude::*};
 
-use crate::{start, start_desktop};
+use crate::{frame, start, start_desktop};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -36,7 +36,7 @@ fn the_chosen_label_reads_under_the_pointer() {
 fn Roomy() -> impl IntoElement {
     let wide = signal(false);
     view()
-        .child(text("widen").on_press(move |_: &PressEvent| wide.set(true)).focusable(false))
+        .child(text("widen").focusable(false).on_press(move |_: &PressEvent| wide.set(true)).focusable(false))
         .child(view().w(move || if wide.get() { px(380.0) } else { px(150.0) }).child(segmented_control().label("stage").items(["a", "playback", "record"].map(SharedString::from).to_vec())))
         .child(segmented_control().label("copy").items(["a1", "playback1", "record1"].map(SharedString::from).to_vec()))
 }
@@ -59,7 +59,7 @@ fn segments_stand_apart_again_once_there_is_room() {
 fn Shrinking() -> impl IntoElement {
     let few = signal(false);
     let items = move || ["a", "playback", "record"][..if few.get() { 2 } else { 3 }].iter().map(|n| SharedString::from(*n)).collect::<Vec<_>>();
-    view().child(text("shrink").on_press(move |_: &PressEvent| few.set(true)).focusable(false)).child(segmented_control().label("stage").items(items).value(2_u32))
+    view().child(text("shrink").focusable(false).on_press(move |_: &PressEvent| few.set(true)).focusable(false)).child(segmented_control().label("stage").items(items).value(2_u32))
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn Pushed() -> impl IntoElement {
     let step = signal(0);
     let items = move || [" ", "alpha", "be"][if step.get() == 0 { 1 } else { 0 }..].iter().map(|n| SharedString::from(*n)).collect::<Vec<_>>();
     view()
-        .child(text("push").on_press(move |_: &PressEvent| step.update(|n| *n += 1)).focusable(false))
+        .child(text("push").focusable(false).on_press(move |_: &PressEvent| step.update(|n| *n += 1)).focusable(false))
         .child(segmented_control().label("stage").items(items).value(Prop::bind(move || if step.get() == 1 { 1_u32 } else { 2 })))
 }
 
@@ -99,4 +99,29 @@ fn the_thumb_follows_its_segment_when_an_unnamed_one_comes_first() {
         let thumbs = nodes.iter().filter(|n| n.id != id && !n.hidden && (n.bounds.size.width - at.width).0.abs() < 0.5 && (n.bounds.size.height - at.height).0.abs() < 0.5).count();
         assert_eq!(thumbs, 1, "no thumb is as wide as {chosen}");
     }
+}
+
+#[component]
+fn Returning() -> impl IntoElement {
+    let step = signal(0);
+    let items = move || [&["a", "b", "record"][..], &["a", "b"], &["a", "playback", "record"]][step.get().min(2)].iter().map(|n| SharedString::from(*n)).collect::<Vec<_>>();
+    view().child(ely_nsh_shadcn::button().label("step").on_press(move || step.update(|n| *n += 1))).child(segmented_control().label("stage").items(items).value(2_u32))
+}
+
+#[test]
+fn nothing_is_kept_of_a_segment_that_went() {
+    let (mut app, seen) = start::<Returning>();
+    let at = |app: &nsh_testing::Headless| frame(&seen, app.screen().press_target("label:record").unwrap().unwrap()).origin.x.0;
+    let before = at(&app);
+    app.press("label:step").unwrap();
+    assert!(app.settle());
+    let mark = seen.lock().unwrap().len();
+    app.press("label:step").unwrap();
+    assert!(app.settle());
+    assert!((at(&app) - before).abs() > 1.0, "the segment came back where it was");
+    let kept = seen.lock().unwrap()[mark..].iter().filter(|item| match item {
+        MountItem::Animation(AnimationOp::Set { value: x, .. } | AnimationOp::Start { driver: Driver::Spring { to: x, .. }, .. }) => (x - before).abs() < 0.01,
+        _ => false,
+    }).count();
+    assert_eq!(kept, 0, "the thumb went to the place the segment had before it was taken out");
 }

@@ -22,7 +22,7 @@ fn Probe() -> impl IntoElement {
                 .on_delete(move |i: &u32| said.set(format!("delete {i}")))
                 .on_undo(move |i: &u32| said.set(format!("undo {i}"))),
         )
-        .child(text("shorter").on_press(move || titles.set(vec!["take 2".into()])).p(px(16.0)))
+        .child(text("shorter").focusable(false).on_press(move || titles.set(vec!["take 2".into()])).p(px(16.0)))
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn Relabeled() -> impl IntoElement {
     let labels = signal(vec![SharedString::from("pin")]);
     view()
         .child(swipe_actions().label("takes").titles(vec!["take 1".into()]).details(vec!["drums".into()]).labels(labels))
-        .child(text("all").on_press(move || labels.set(["pin", "export", "delete", "deleted {title}", "undo"].map(SharedString::from).to_vec())).p(px(16.0)))
+        .child(text("all").focusable(false).on_press(move || labels.set(["pin", "export", "delete", "deleted {title}", "undo"].map(SharedString::from).to_vec())).p(px(16.0)))
 }
 
 #[test]

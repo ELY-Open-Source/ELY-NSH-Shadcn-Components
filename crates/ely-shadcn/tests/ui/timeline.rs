@@ -95,3 +95,16 @@ fn the_keys_stay_among_the_events_left() {
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("picked:Some(0)"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    let line = |label: &'static str, events: Vec<SharedString>, last: &'static str| timeline().label(label).events(events).times(vec!["09:00".into(), last.into()]);
+    view().child(line("one", vec!["alone".into()], "")).child(line("blank", vec!["blank after".into(), " ".into()], "Thursday 2026-12-24")).child(line("short", vec!["none after".into()], "Thursday 2026-12-24"))
+}
+
+#[test]
+fn a_time_without_an_event_takes_no_width() {
+    let (app, _) = start::<Nameless>();
+    let left = |of: &str| app.screen().layout(&format!("text:{of}")).unwrap().unwrap().bounds.origin.x;
+    assert_eq!([left("blank after"), left("none after")], [left("alone"); 2]);
+}

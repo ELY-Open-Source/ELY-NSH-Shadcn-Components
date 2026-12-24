@@ -204,10 +204,9 @@ pub fn TerminalView(props: TerminalViewProps, cx: Scope<TerminalViewEvent>) -> i
         .bg(AdaptiveColor::TRANSPARENT)
         .on_resize(move |e: &nsh_base::TerminalEvent| {
             if let nsh_base::TerminalEvent::Resize(across, _) = e {
-                // A line on many rows keeps the rows of the width it was written in.
-                let broken = ready.get_untracked() && !single(0);
-                columns.replace(*across as usize);
-                if broken {
+                // The console cuts its rows to a new width and wraps none.
+                let before = columns.replace(*across as usize);
+                if ready.get_untracked() && before != *across as usize {
                     rewrite();
                 }
                 ready.set(true);

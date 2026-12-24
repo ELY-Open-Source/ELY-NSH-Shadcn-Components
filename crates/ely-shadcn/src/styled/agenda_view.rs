@@ -10,7 +10,7 @@ use crate::{
     styled::{
         badge::{BadgeVariant, badge},
         calendar::{clock, day},
-        look::ringed,
+        look::{ringed, says},
         text::typeset,
         time_picker::time,
         week_view::series,
@@ -100,8 +100,8 @@ fn days(events: &[Vec<SharedString>]) -> Vec<(NaiveDate, Vec<Entry>)> {
 
 /// A day's heading in its names, `Wed, Dec 9`; without a month name the ISO date.
 fn title(date: NaiveDate, weekday: &str, month: &str) -> String {
-    let day = if month.is_empty() { date.to_string() } else { format!("{month} {}", date.day()) };
-    if weekday.is_empty() { day } else { format!("{weekday}, {day}") }
+    let day = if says(&month) { format!("{month} {}", date.day()) } else { date.to_string() };
+    if says(&weekday) { format!("{weekday}, {day}") } else { day }
 }
 
 /// The room for a row's times, `09:00–10:30`.
@@ -119,10 +119,10 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
         let at = e.at;
         let on = move || chosen.get() == Some(at);
         let times = format!("{}–{}", e.from.format("%H:%M"), e.to.format("%H:%M"));
-        let detail = (!compact() && !e.detail.is_empty()).then(|| typeset(text(e.detail.clone()).number_of_lines(1), text::BODY).text_color(color::muted_foreground));
+        let detail = (!compact() && says(&e.detail)).then(|| typeset(text(e.detail.clone()).number_of_lines(1), text::BODY).text_color(color::muted_foreground));
         let button = nsh_base::button()
             .accessibility_label(Some(SharedString::from(format!("{} {}", e.title, times))))
-            .accessibility_hint(Some(e.detail.clone()).filter(|d| !d.is_empty()))
+            .accessibility_hint(Some(e.detail.clone()).filter(|d| says(d)))
             .selected(move || on())
             .on_press(move || {
                 chosen.set(Some(at));
@@ -155,7 +155,7 @@ pub fn AgendaView(props: AgendaViewProps, cx: Scope<AgendaViewEvent>) -> impl In
             .h(size::CONTROL)
             .px(space::S3)
             .child(typeset(text(title(date, &weekday, &month)), text::LABEL).role(AccessibilityRole::Header).text_color(color::foreground))
-            .child((date == today.get() && !props.today.with(|t| t.is_empty())).then(|| view().child(badge().label(props.today).variant(BadgeVariant::Secondary).size(Size::Small))))
+            .child((date == today.get() && props.today.with(|t| says(t))).then(|| view().child(badge().label(props.today).variant(BadgeVariant::Secondary).size(Size::Small))))
     };
     let content = move || {
         let days = days.get();

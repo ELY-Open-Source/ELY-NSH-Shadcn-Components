@@ -1,9 +1,9 @@
 //! 0287 DockLayout: the panels' tabs and text show; closing a tab reports its panel.
 
-use ely_nsh_shadcn::dock_layout;
+use ely_nsh_shadcn::{dock_layout, tokens::size::TOUCH_MIN};
 use nsh_core::prelude::*;
 
-use crate::start;
+use crate::{area, start};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -65,4 +65,20 @@ fn panels_follow_the_app_and_without_words_have_no_close_button() {
     assert!(app.settle());
     assert!(app.shows("mixer") && !app.shows("patchbay") && !app.shows("scope"), "{:?}", app.screen().texts());
     assert!(app.shows("said:"), "a panel the app took away is told as closed by hand: {:?}", app.screen().texts());
+}
+
+#[component]
+fn OneLetter() -> impl IntoElement {
+    dock_layout().label("dock").panels(vec!["A".into(), "i".into()]).labels(vec!["close {panel}".into()])
+}
+
+#[test]
+fn a_tab_has_room_for_a_finger_beside_its_close_button() {
+    let (app, seen) = start::<OneLetter>();
+    for name in ["A", "i"] {
+        let tab = area(&seen.lock().unwrap(), app.screen().press_target(&format!("text:{name}")).unwrap().unwrap());
+        let close = area(&seen.lock().unwrap(), app.screen().press_target(&format!("label:close {name}")).unwrap().unwrap());
+        let room = close.origin.x - tab.origin.x;
+        assert!(room >= TOUCH_MIN && close.size.width >= TOUCH_MIN, "{name}: {room:?} to show it, {:?} to close it", close.size.width);
+    }
 }

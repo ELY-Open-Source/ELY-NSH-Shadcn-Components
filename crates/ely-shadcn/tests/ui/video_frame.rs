@@ -55,7 +55,7 @@ fn Losing() -> impl IntoElement {
     view()
         .child(video_frame().src("asset:/feed.mp4").play(play).pause("pause").on_pause(move |p: &bool| said.update(|s| s.push(*p))))
         .child(text(move || format!("said:{:?}", said.get())))
-        .child(view().on_press(move || play.update(|p| *p = if p.is_empty() { "play".into() } else { "".into() })).p(px(16.0)).child(text("swap")))
+        .child(view().focusable(false).on_press(move || play.update(|p| *p = if p.is_empty() { "play".into() } else { "".into() })).p(px(16.0)).child(text("swap")))
 }
 
 #[test]

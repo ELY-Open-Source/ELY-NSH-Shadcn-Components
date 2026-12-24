@@ -1,7 +1,9 @@
 //! 0162 GanttChart: the scale counts days, today is named and in view, a bar press reports its task and marks it.
 
+use std::sync::{Mutex, PoisonError};
+
 use ely_nsh_shadcn::gantt_chart;
-use nsh_core::prelude::*;
+use nsh_core::{MountItem, prelude::*};
 
 use crate::start;
 
@@ -94,4 +96,68 @@ fn Endless() -> impl IntoElement {
 fn a_today_without_a_word_has_no_empty_pill() {
     let (app, _) = start::<Endless>();
     assert!(!app.screen().layout_nodes().iter().any(|n| n.text.as_ref().is_some_and(|t| t.text.text.is_empty() && n.bounds.size.width.0 > 0.0)));
+}
+
+/// How long the one task of [`Span`] lasts, and its today; the engine renders on a thread of its own.
+static SPAN: Mutex<(u32, u32)> = Mutex::new((1, 0));
+
+/// Held by a test while it sets [`SPAN`].
+static TURN: Mutex<()> = Mutex::new(());
+
+#[component]
+fn Span() -> impl IntoElement {
+    let (days, today) = *SPAN.lock().unwrap();
+    gantt_chart().label("plan").tasks(vec!["a".into()]).durations(vec![days]).today(today).marks(vec!["now".into(), "d{n}".into()]).bar("bar")
+}
+
+fn spanning(days: u32, today: u32) -> (nsh_testing::Headless, crate::Seen) {
+    *SPAN.lock().unwrap() = (days, today);
+    start::<Span>()
+}
+
+/// Fails unless each fifth day in view has its number where the day is.
+fn numbered(app: &nsh_testing::Headless, days: u32, today: u32) {
+    let nodes = app.screen().layout_nodes();
+    let port = nodes.iter().find(|n| n.scroll.is_some()).unwrap().bounds;
+    let (left, right) = (port.origin.x.0, port.origin.x.0 + port.size.width.0);
+    let zero = app.screen().layout("label:bar").unwrap().unwrap().bounds.origin.x.0;
+    let first = ((left - zero) / 32.0).max(0.0) as u32 + 1;
+    let seen = (first..=days).take_while(|d| zero + 32.0 * (*d as f32) <= right).filter(|d| d % 5 == 1 && *d != today).collect::<Vec<_>>();
+    assert!(!seen.is_empty(), "no numbered day is in view");
+    for day in seen {
+        let at = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text == format!("d{day}"))).unwrap_or_else(|| panic!("day {day} of {days} is not there"));
+        let from = zero + 32.0 * (day - 1) as f32;
+        assert!((from..from + 32.0).contains(&at.bounds.origin.x.0), "day {day} of {days} stands at {:?}, not in {from}..", at.bounds.origin.x);
+    }
+}
+
+#[test]
+fn a_long_span_has_no_more_views_than_a_short_one() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let views = |days, today| spanning(days, today).1.lock().unwrap().iter().filter(|i| matches!(i, MountItem::Create { .. })).count();
+    // The todays stand alike among the numbers and the parts of the scale.
+    assert_eq!(views(1000, 500), views(3000, 500 + 5 * 64 * 3));
+}
+
+#[test]
+fn the_longest_span_there_is_opens() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    for today in [0, 1, u32::MAX] {
+        let (app, _) = spanning(u32::MAX, today);
+        assert!(app.screen().matches("label:bar").unwrap(), "{today}");
+    }
+}
+
+#[test]
+fn every_day_scrolled_to_is_on_the_scale() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    for (days, today) in [(1, 0), (40, 7), (200, 0), (900, 0), (900, 450), (900, 900)] {
+        let (mut app, _) = spanning(days, today);
+        numbered(&app, days, today);
+        for by in [700.0, 3000.0, 9000.0, 30000.0, -2100.0, -9000.0, -30000.0] {
+            app.wheel("label:bar", Point::new(px(by), px(0.0))).unwrap();
+            assert!(app.settle(), "the app never settled");
+            numbered(&app, days, today);
+        }
+    }
 }

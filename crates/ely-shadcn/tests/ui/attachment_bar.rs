@@ -73,7 +73,7 @@ fn what_has_no_name_is_not_there() {
 #[component]
 fn Refilled() -> impl IntoElement {
     let files = signal(names("a.txt,b.txt"));
-    let press = |label: &'static str, act: Box<dyn Fn()>| view().on_press(move || act()).p(px(16.0)).child(text(label));
+    let press = |label: &'static str, act: Box<dyn Fn()>| view().focusable(false).on_press(move || act()).p(px(16.0)).child(text(label));
     view()
         .child(press("empty", Box::new(move || files.set(vec![]))))
         .child(press("fill", Box::new(move || files.set(names("c.txt,d.txt")))))

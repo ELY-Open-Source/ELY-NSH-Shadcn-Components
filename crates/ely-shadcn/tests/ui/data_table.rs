@@ -194,3 +194,41 @@ fn a_row_under_the_pointer_is_lighter_than_a_chosen_one() {
     assert!(app.settle());
     assert!(hovered != resting && fill(&app, "R000003") != hovered, "{resting} {hovered}");
 }
+
+/// The titles before and after the app changes them, the one sorted by, and the one it should be sorted by then.
+const RETITLED: [(&[&str], &[&str], &str, Option<&str>); 8] = [
+    (&["id", "size"], &["size", "time"], "id", None),
+    (&["id", "size"], &["nr", "bytes"], "id", Some("nr")),
+    (&["id", "size"], &["id"], "size", None),
+    (&["id", "size"], &["size"], "size", Some("size")),
+    (&["id", "size"], &["size"], "id", None),
+    (&["id", "size"], &["new", "id", "size"], "id", Some("id")),
+    (&["id", "size"], &["size", "id"], "size", Some("size")),
+    (&["id", "size"], &["id", "bytes"], "size", Some("bytes")),
+];
+
+/// Which of [`RETITLED`] is shown; the engine renders on a thread of its own.
+static CASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[component]
+fn Retitled() -> impl IntoElement {
+    let (before, after, ..) = RETITLED[CASE.load(std::sync::atomic::Ordering::SeqCst)];
+    let turned = signal(false);
+    let titles = move || (if turned.get() { after } else { before }).iter().map(|t| SharedString::from(*t)).collect::<Vec<_>>();
+    let rows = (0..3).map(|r| (0..3).map(|c| SharedString::from(format!("{r}{c}"))).collect::<Vec<_>>()).collect::<Vec<_>>();
+    view().child(ely_nsh_shadcn::button().label("turn").on_press(move || turned.set(true))).child(data_table().label("feed").sort("{column}").columns(titles).rows(rows))
+}
+
+#[test]
+fn a_sort_stays_with_its_column_as_others_come_and_go() {
+    for (at, (before, after, sorted, then)) in RETITLED.into_iter().enumerate() {
+        CASE.store(at, std::sync::atomic::Ordering::SeqCst);
+        let (mut app, _) = start::<Retitled>();
+        for press in [format!("label:{sorted}"), "turn".into()] {
+            app.press(&press).unwrap();
+            assert!(app.settle(), "the app never settled");
+        }
+        let by: Vec<&str> = after.iter().copied().filter(|t| app.screen().selected(&format!("label:{t}")).unwrap()).collect();
+        assert_eq!(by, Vec::from_iter(then), "{before:?} by {sorted} became {after:?}");
+    }
+}

@@ -77,3 +77,29 @@ fn a_typed_note_ends_though_the_focus_left() {
     app.run_for(std::time::Duration::from_millis(1000)).unwrap();
     assert!(app.shows("said: on 60 off 60"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Heard() -> impl IntoElement {
+    let said = signal(String::new());
+    view()
+        .child(text(move || format!("said:{}", said.get())))
+        .child(keyboard().label("keys").on_note_on(move |p: &u32| said.update(|s| s.push_str(&format!(" on {p}")))).on_note_off(move |p: &u32| said.update(|s| s.push_str(&format!(" off {p}")))))
+}
+
+#[test]
+fn a_held_key_lets_its_note_go_after_the_width_changed() {
+    for (key, pitch, from, to, keys) in [("C4", 60, 390.0, 1000.0, 25), ("C4", 60, 1000.0, 390.0, 13), ("C6", 84, 1000.0, 390.0, 13)] {
+        let size = |wide: f32| nsh_core::Size::new(px(wide), px(844.0));
+        let (mut app, _) = crate::start_in::<Heard>(nsh_core::time::Clock::manual(std::time::SystemTime::UNIX_EPOCH), size(from));
+        app.pause_clock().unwrap();
+        app.drag_and_hold(&format!("label:{key}"), point(px(0.0), px(0.0)), nsh_testing::DragOptions::default()).unwrap();
+        app.set_viewport(size(to)).unwrap();
+        app.run_for(std::time::Duration::from_millis(1000)).unwrap();
+        assert!(app.shows(&format!("said: on {pitch}")), "{key} {from} to {to}: {:?}", app.screen().texts());
+        app.drop_held().unwrap();
+        app.run_for(std::time::Duration::from_millis(1000)).unwrap();
+        assert!(app.screen().texts().iter().any(|t| t.starts_with(&format!("said: on {pitch} off {pitch}"))), "{key} {from} to {to}: {:?}", app.screen().texts());
+        let count = app.screen().count("role:button").unwrap();
+        assert_eq!(count, keys, "{key} {from} to {to}");
+    }
+}

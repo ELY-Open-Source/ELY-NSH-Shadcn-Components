@@ -59,3 +59,25 @@ fn a_stage_can_gain_and_the_first_can_be_empty() {
     assert!(app.shows("5 · –"), "nothing to gain from: {:?}", app.screen().texts());
     assert!(!app.screen().texts().iter().any(|t| t.contains("NaN") || t.contains("inf")), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Endless() -> impl IntoElement {
+    let endless = f64::INFINITY;
+    view()
+        .child(funnel_chart().label("from").stages(names("a b")).values(vec![endless, 1.0]))
+        .child(funnel_chart().label("to").stages(names("c d")).values(vec![1.0, endless]))
+        .child(funnel_chart().label("all").stages(names("e f")).values(vec![endless, endless]))
+}
+
+#[test]
+fn a_stage_beside_an_endless_one_has_no_change_and_no_share() {
+    let mut app = start_desktop::<Endless>();
+    for (stage, reads) in [("b", "1 · –"), ("d", "– · –"), ("f", "– · –")] {
+        app.press(&format!("label:{stage}")).unwrap();
+        assert!(app.settle());
+        assert!(app.shows(reads), "{stage}: {:?}", app.screen().texts());
+    }
+    let texts = app.screen().texts();
+    assert!(!texts.iter().any(|t| t.contains("+–")), "{texts:?}");
+    assert_eq!((texts.iter().filter(|t| **t == "–").count(), texts.iter().filter(|t| t.ends_with('%')).count()), (5, 1), "{texts:?}");
+}

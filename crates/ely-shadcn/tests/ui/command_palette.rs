@@ -82,7 +82,7 @@ fn commands_without_headings_show_and_nothing_found_is_said() {
 
 #[component]
 fn Unnamed() -> impl IntoElement {
-    view().child(command_palette().label("hidden")).child(command_palette().label("palette").commands(vec![vec!["one".into()]]).variant(CommandPaletteVariant::Inline))
+    view().child(command_palette().label("hidden")).child(command_palette().label("palette").commands(vec![vec!["one".into()], vec!["two".into()]]).variant(CommandPaletteVariant::Inline))
 }
 
 #[test]

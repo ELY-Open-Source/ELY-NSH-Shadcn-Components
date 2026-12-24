@@ -9,6 +9,7 @@ use crate::{
         chart_legend::{Mark, series_color},
         chart_tooltip::{Entry, Reading},
         line_chart::{Bottom, Frame, HEIGHT, ROUNDING, Ticks, chart, extent, field, figure, header, in_order, longest, nearest_band, number, places, round_step, rows, shown},
+        look::says,
     },
     tokens::{opacity, radius, space, stroke},
 };
@@ -157,7 +158,7 @@ pub fn BarChart(props: BarChartProps, cx: Scope<BarChartEvent>) -> impl IntoElem
     };
     let title = move |row: usize| {
         let name = names.with(|n| n.get(row).cloned().unwrap_or_default());
-        if histogram() && !props.unit.with(|u| u.is_empty()) { format!("{name} {}", props.unit.get()).into() } else { name }
+        if histogram() && props.unit.with(|u| says(u)) { format!("{name} {}", props.unit.get()).into() } else { name }
     };
     let reading = computed(move || {
         let row = hovered.get().map(|r| r as usize).filter(|r| *r < count.get())?;

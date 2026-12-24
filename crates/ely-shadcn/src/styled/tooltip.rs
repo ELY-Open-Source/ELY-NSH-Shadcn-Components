@@ -8,6 +8,7 @@ use crate::{
     motion::duration,
     styled::{
         button::{ButtonVariant, face, height},
+        look::says,
         text::typeset,
     },
     tokens::{color, motion, radius, shadow, space, stroke, text},
@@ -45,7 +46,7 @@ pub struct TooltipProps {
 /// What a [`Tooltip`] reports.
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum TooltipEvent {
-    /// A press pinned the hint (true) or let it go, or the button was disabled or the hint lost its words while it was pinned.
+    /// A press pinned the hint (true) or let it go, or the button was disabled or it or the hint lost its words while it was pinned.
     Pin(bool),
 }
 
@@ -82,9 +83,10 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
     let pinned = signal(false);
     let outline = move || variant.get() == TooltipVariant::Outline;
     let silent = move || props.text.with(|t| t.trim().is_empty());
-    // A hint pinned before the button was disabled or fell silent does not come back with it.
+    let nameless = move || !props.label.with(|l| says(l));
+    // A hint pinned before the button was disabled, fell silent or lost its name does not come back with it.
     effect(move || {
-        if (disabled.get() || silent()) && pinned.get_untracked() {
+        if (disabled.get() || silent() || nameless()) && pinned.get_untracked() {
             pinned.set(false);
             cx.emit(TooltipEvent::Pin(false));
         }
@@ -110,5 +112,5 @@ pub fn Tooltip(props: TooltipProps, cx: Scope<TooltipEvent>) -> impl IntoElement
         .max_w(relative(1.0))
         .flex_shrink(1.0)
         .px(space::S4);
-    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1).max_w(relative(1.0)))
+    face(button, || ButtonVariant::Outline).style_when(nameless, |s| s.hidden()).child(text(props.label).number_of_lines(1).max_w(relative(1.0)))
 }

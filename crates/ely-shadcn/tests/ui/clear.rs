@@ -48,7 +48,7 @@ fn Keyed() -> impl IntoElement {
     let clear = signal(SharedString::from("clear"));
     view()
         .child(select().label("select").items(choices()).value(Some(SharedString::from("a"))).clear(Prop::bind(move || clear.get())).on_change(move |v: &String| said.set(format!("[{v}]"))))
-        .child(text("mute").on_press(move |_: &PressEvent| clear.set(SharedString::default())).focusable(false))
+        .child(text("mute").focusable(false).on_press(move |_: &PressEvent| clear.set(SharedString::default())).focusable(false))
         .child(text(move || format!("said:{}", said.get())))
 }
 

@@ -8,7 +8,7 @@ use crate::{
     motion::control_transition,
     styled::{
         icon::{IconGlyph, icon, side},
-        look::{dimmed, ringed},
+        look::{dimmed, ringed, says},
         text::{measure, typeset},
     },
     tokens::{color, radius, space, text},
@@ -71,6 +71,7 @@ pub fn Link(props: LinkProps, cx: Scope<LinkEvent>) -> impl IntoElement {
         .text_color(color::foreground)
         .focus_visible(ringed)
         .disabled_style(dimmed)
+        .style_when(move || !props.text.with(|t| says(t)), |s| s.hidden())
         .child(
             typeset(text(props.text), text::LABEL)
                 .flex_shrink(1.0)

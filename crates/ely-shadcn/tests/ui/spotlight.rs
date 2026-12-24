@@ -97,3 +97,16 @@ fn a_chosen_category_that_is_gone_no_longer_narrows() {
     assert!(app.settle());
     assert!(app.shows("web") && !app.shows("nothing"), "{:?}", app.screen().texts());
 }
+
+#[test]
+fn the_field_has_the_name_and_nothing_around_it_is_a_search_box() {
+    let (app, seen) = start::<Probe>();
+    let items = seen.lock().unwrap();
+    let named = app.screen().layout_nodes().into_iter().filter(|n| n.kind == nsh_core::ViewKind::Input).filter(|n| items.iter().rev().find_map(|item| match item {
+        nsh_core::MountItem::ViewProps { id, props } if *id == n.id => Some(props.accessibility.label.as_ref().is_some_and(|l| !l.trim().is_empty())),
+        _ => None,
+    }) == Some(true)).count();
+    assert_eq!(named, 1);
+    let boxes: Vec<_> = app.screen().layout_nodes().iter().map(|n| n.id).filter(|&id| items.iter().rev().any(|item| matches!(item, nsh_core::MountItem::ViewProps { id: of, props } if *of == id && props.accessibility.role == AccessibilityRole::Search))).collect();
+    assert!(boxes.is_empty(), "{boxes:?}");
+}

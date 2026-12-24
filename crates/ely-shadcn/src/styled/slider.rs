@@ -6,7 +6,7 @@ use nsh_core::{geometry::Axis, prelude::*};
 use crate::{
     Size,
     adaptive::{touch_height, touch_min},
-    styled::{look::dimmed, number_field::NumberRange, text::typeset, text_field::caption},
+    styled::{look::{dimmed, says}, number_field::NumberRange, text::typeset, text_field::caption},
     tokens::{color, opacity, radius, shadow, space, stroke, text},
 };
 
@@ -171,7 +171,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
             view().h(space::S1 * 2.0 + text::CAPTION.line_height).mx(weight(size.get()).1 / 2.0).children(marks.collect::<Vec<_>>())
         })
     });
-    let readout = move || (!props.format.with(|f| f.is_empty())).then(|| typeset(text(reading).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
+    let readout = move || props.format.with(|f| says(f)).then(|| typeset(text(reading).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
     let slider = view().gap(space::S1).style_when(move || disabled.get(), dimmed).child(control).child(ticks);
     view()
         .gap(space::S2)

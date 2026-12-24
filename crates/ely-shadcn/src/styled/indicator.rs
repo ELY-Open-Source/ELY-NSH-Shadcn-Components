@@ -9,6 +9,7 @@ use crate::{
     styled::{
         badge::badge,
         button::{ButtonVariant, face, height},
+        look::says,
     },
     tokens::{color, motion, radius, size, space, stroke},
 };
@@ -90,7 +91,7 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
     .ring_color(color::background);
     let mark = dynamic(move || counted.get().then(mark));
     let news = move || match props.announce.get() {
-        words if !words.is_empty() => words.replace("{n}", &count.get().to_string()),
+        words if says(&words) => words.replace("{n}", &count.get().to_string()),
         _ if count.get() > 0 => count.get().to_string(),
         _ => String::new(),
     };
@@ -107,7 +108,7 @@ pub fn Indicator(props: IndicatorProps, cx: Scope<IndicatorEvent>) -> impl IntoE
         .justify_center()
         .h(move || height(size.get()))
         .px(move || if size.get() == Size::Small { space::S3 } else { space::S4 });
-    face(button, || ButtonVariant::Outline).child(text(props.label).number_of_lines(1).max_w(relative(1.0))).child(
+    face(button, || ButtonVariant::Outline).style_when(move || !props.label.with(|l| says(l)), |s| s.hidden()).child(text(props.label).number_of_lines(1).max_w(relative(1.0))).child(
         // No size of its own, so that the mark stands around the corner however wide it is.
         view()
             .absolute()

@@ -109,10 +109,6 @@ fn a_time_without_words_is_named_by_the_box() {
     let (mut app, seen) = start::<Unnamed>();
     app.press("role:combobox").unwrap();
     assert!(app.settle());
-    let mut closed = closed_controls(&app, &seen.lock().unwrap());
-    // The arrow keys move among the days.
-    closed.retain(|c| !c.ends_with("no keyboard"));
-    assert!(closed.is_empty(), "{closed:?}");
     // The engine gives the time field a name and no role.
     let roles: Vec<_> = seen.lock().unwrap().iter().filter_map(|item| match item {
         nsh_core::MountItem::ViewProps { props, .. } if props.accessibility.label.as_deref() == Some("session") => Some(props.accessibility.role),
@@ -121,6 +117,8 @@ fn a_time_without_words_is_named_by_the_box() {
     assert!(roles.contains(&nsh_core::AccessibilityRole::None), "the time field does not take the name of the box: {roles:?}");
     let short = short_targets(&seen.lock().unwrap());
     assert!(short.is_empty(), "{short:?}");
+    let closed = closed_controls(&mut app, &seen, "shift+tab");
+    assert!(closed.is_empty(), "{closed:?}");
 }
 
 #[component]
@@ -141,4 +139,44 @@ fn disabling_drops_half_a_range() {
     app.run_for(Duration::from_secs(61)).unwrap();
     assert!(app.settle());
     assert_eq!(app.screen().texts().join("|"), whole);
+}
+
+#[component]
+fn Until() -> impl IntoElement {
+    let said = signal(String::from("none"));
+    view()
+        .child(date_picker().label("window").value("/2026-12-09").words(words()).variant(DatePickerVariant::Range).on_change(move |v: &String| said.set(v.clone())))
+        .child(text(move || format!("said:{}", said.get())))
+}
+
+#[test]
+fn a_range_with_just_an_end_is_emptied_by_the_button_and_by_delete() {
+    let clears: [fn(&mut nsh_testing::Headless); 2] = [
+        |app| app.press("label:clear date").unwrap(),
+        |app| {
+            app.press_key("tab").unwrap();
+            app.press_key("delete").unwrap();
+        },
+    ];
+    for clear in clears {
+        let (mut app, _) = start::<Until>();
+        app.set_environment("macos", |e| e.os = Os::MacOs).unwrap();
+        assert!(app.shows("– 2026-12-09"), "{:?}", app.screen().texts());
+        assert_eq!(app.screen().count("label:clear date").unwrap(), 1, "a box with a date has no clear button");
+        clear(&mut app);
+        assert!(app.settle());
+        assert!(app.shows("said:") && app.shows("pick a day"), "{:?}", app.screen().texts());
+    }
+}
+
+#[test]
+fn a_range_with_just_an_end_starts_anew_at_the_day_picked() {
+    let (mut app, _) = start::<Until>();
+    app.press("role:combobox").unwrap();
+    assert!(app.settle());
+    for day in ["2026-12-15", "2026-12-17"] {
+        app.press(&format!("label:{day}")).unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("said:2026-12-15/2026-12-17"), "{:?}", app.screen().texts());
 }

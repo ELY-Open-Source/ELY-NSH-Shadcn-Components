@@ -69,3 +69,23 @@ fn the_buttons_of_the_bare_look_cover_no_output() {
     let console = nodes.iter().find(|n| n.text.as_ref().is_some_and(|t| t.text.text.starts_with('$'))).unwrap().bounds;
     assert!(button.origin.y + button.size.height <= console.origin.y, "button {button:?} over console {console:?}");
 }
+
+#[component]
+fn Wide() -> impl IntoElement {
+    ely_nsh_shadcn::terminal_view().label("shell").prompt("$ ").connected(true).lines(vec!["ok ".repeat(30).into(), "done".into()])
+}
+
+#[test]
+fn no_word_is_lost_at_any_width() {
+    let (mut app, _) = crate::start_wide::<Wide>(px(1200.0));
+    app.set_environment("macos", |e| e.os = nsh_core::platform::Os::MacOs).unwrap();
+    app.press_key("tab").unwrap();
+    app.type_text("label:shell", &"ab ".repeat(30)).unwrap();
+    for wide in [1200.0, 700.0, 320.0, 500.0, 320.0, 1200.0] {
+        app.set_viewport(nsh_core::Size::new(px(wide), px(844.0))).unwrap();
+        app.wait(std::time::Duration::from_millis(400)).unwrap();
+        assert!(app.settle());
+        let all: String = app.screen().texts().concat().split_whitespace().collect();
+        assert_eq!((all.matches("ok").count(), all.matches("done").count(), all.matches('$').count(), all.matches("ab").count()), (30, 1, 1, 30), "{wide} pt: {:?}", app.screen().texts());
+    }
+}

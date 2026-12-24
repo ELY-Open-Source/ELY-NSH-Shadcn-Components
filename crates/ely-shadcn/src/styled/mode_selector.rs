@@ -9,7 +9,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, button, height},
         form::frame,
-        look::{named, ringed},
+        look::{named, nearest, ringed, told},
         text::{fill, typeset},
     },
     tokens::{color, motion, radius, space, text},
@@ -64,21 +64,28 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
     let row = move || touch_height(height(props.size.get()));
     let plain = move || props.variant.get() == ModeSelectorVariant::Plain;
     let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let count = move || props.modes.with(Vec::len);
+    let told = told(props.modes);
+    let row_of = move |mode: usize| told.with(|t| nearest(t, mode));
     let name = move |i: usize| props.modes.with(|m| m.get(i).cloned().unwrap_or_default());
     let mode = signal(0usize);
-    effect(move || mode.set((props.value.get() as usize).min(count().saturating_sub(1))));
-    let place = move || mode.get() as f32 * row().0;
+    effect(move || {
+        let at = row_of(props.value.get() as usize);
+        mode.set(told.with(|t| t.get(at).copied().unwrap_or_default()));
+    });
+    let place = move || row_of(mode.get()) as f32 * row().0;
     let slide = animated_value(untracked(place));
     effect(move || spring(&slide, place(), motion::SNAP));
     let pick = move |to: usize| {
-        if count() == 0 {
-            return;
-        }
-        let to = to % count();
         if to != mode.get_untracked() {
             mode.set(to);
             cx.emit(ModeSelectorEvent::Change(to as u32));
+        }
+    };
+    let step = move |by: isize| {
+        let modes = told.get_untracked();
+        if !modes.is_empty() {
+            let at = nearest(&modes, mode.get_untracked()) as isize + by;
+            pick(modes[at.rem_euclid(modes.len() as isize) as usize]);
         }
     };
     let focused = signal(false);
@@ -87,8 +94,8 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
             return;
         }
         let keys = KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
-        on_key_with("down", keys.clone(), move |_| pick(mode.get_untracked() + 1));
-        on_key_with("up", keys.clone(), move |_| pick(mode.get_untracked() + count() - 1));
+        on_key_with("down", keys.clone(), move |_| step(1));
+        on_key_with("up", keys.clone(), move |_| step(-1));
     });
     let option = move |i: usize| {
         let on = move || mode.get() == i;
@@ -115,15 +122,15 @@ pub fn ModeSelector(props: ModeSelectorProps, cx: Scope<ModeSelectorEvent>) -> i
             .child(typeset(text(move || name(i)).number_of_lines(1), text::LABEL))
     };
     let highlight = move || view().absolute().top(space::S0).left(space::S0).right(space::S0).h(row).rounded(radius::MD).bg(color::accent).pointer_events(PointerEvents::None).bind_transform(TransformKind::TranslateY, &slide);
-    let list = move || view().relative().min_w(LEAST).child(when(move || count() > 0, highlight)).children((0..count()).map(option)).into_element();
+    let list = move || view().relative().min_w(LEAST).child(when(move || told.with(|t| !t.is_empty()), highlight)).children(told.get().into_iter().map(option)).into_element();
     frame(view(), plain)
         .role(AccessibilityRole::Group)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: None, max: None, now: None, text: Some(fill(&word(1), &[("mode", &name(mode.get()))]).to_string().into()), ..Default::default() }))
+        .accessibility_value(move || told.with(|t| !t.is_empty()).then(|| nsh_core::AccessibilityValue { min: None, max: None, now: None, text: Some(fill(&word(1), &[("mode", &name(mode.get()))]).to_string().into()), ..Default::default() }))
         .w(|| Length::Auto)
         .self_start()
         .p(move || if plain() { space::S0 } else { space::S3 })
         .gap(|| space::S3)
         .child(dynamic(list))
-        .child(named(move || if count() > 0 { word(0) } else { SharedString::default() }, move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(props.size).on_press(move || pick(mode.get_untracked() + 1))))
+        .child(named(move || if told.with(Vec::is_empty) { SharedString::default() } else { word(0) }, move || button().label(Prop::bind(move || word(0))).variant(ButtonVariant::Outline).size(props.size).on_press(move || step(1))))
 }

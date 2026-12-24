@@ -36,7 +36,7 @@ fn Same() -> impl IntoElement {
     let (went, errors) = (signal(-1_i64), signal(vec![SharedString::from("is required"), "is required".into()]));
     view()
         .child(validation_summary().heading("{n} errors").items(errors).fields(vec!["serial".into()]).label("summary").jump("go to {field}").on_jump(move |i: &u32| went.set(*i as i64)))
-        .child(text("fix").on_press(move || errors.set(vec![])).p(px(16.0)))
+        .child(text("fix").focusable(false).on_press(move || errors.set(vec![])).p(px(16.0)))
         .child(text(move || format!("went:{}", went.get())))
 }
 

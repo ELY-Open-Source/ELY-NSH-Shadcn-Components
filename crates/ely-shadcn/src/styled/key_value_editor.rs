@@ -187,13 +187,14 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             .child(wider(view()).child(heading(props.value_label)))
     });
     let add = when(move || props.add.with(|a| says(a)), move || {
-        button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
+        // The row is a finger tall, so that nothing around it cuts the touches.
+        view().flex_row().items_center().h(touch_height(size::CONTROL_SMALL)).child(button().label(props.add).element_ref(&adder).icon(Some(IconGlyph::Plus)).variant(ButtonVariant::Outline).size(Size::Small).on_press(move || {
             let id = next.get();
             next.replace(id + 1);
             arrivals.add(id);
             rows.update(|r| r.push(Pair { id, key: String::new(), value: String::new() }));
             changed();
-        })
+        }))
     });
     view()
         .role(AccessibilityRole::Group)
@@ -204,5 +205,5 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
         .child(caption(text(props.title)))
         .child(table_frame(view().role(AccessibilityRole::Table), table).child(headings).child(each(rows, |p: &Pair| p.id, row)))
         .child(when(move || any_repeated.get() && props.duplicate.with(|d| says(d)), move || hint_line(text(props.duplicate), Prop::from(true)).role(AccessibilityRole::Alert).bind_transform(TransformKind::TranslateX, &offset)))
-        .child(view().flex_row().child(add))
+        .child(add)
 }

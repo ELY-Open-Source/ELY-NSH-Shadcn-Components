@@ -9,8 +9,8 @@ use crate::{
     motion::state_transition,
     search_field,
     styled::{
-        data_table::{TITLE, frame},
-        look::{named, says},
+        data_table::{TITLE, frame, ringed_inside},
+        look::{either, named, says},
         search_field::forget,
         text::typeset,
     },
@@ -143,11 +143,20 @@ pub fn KeyboardShortcutHelp(props: KeyboardShortcutHelpProps, cx: Scope<Keyboard
         let none = move || shown.with(Vec::is_empty);
         let search = move || search_field().label(move || word(1)).placeholder(move || word(1)).clear(move || word(4)).value(move || SharedString::from(query.get())).on_change(move |t: &String| query.set(t.clone()));
         let groups = view().gap(space::S3).child(dynamic(move || (0..props.groups.with(Vec::len)).map(group).collect::<Vec<_>>()));
+        // Without the field the list takes the focus, so that the keys pressed come to it.
+        let stop = move || !says(&word(1)) && !none();
+        let list = scroll()
+            .role(move || if stop() { AccessibilityRole::Group } else { AccessibilityRole::None })
+            .label(move || if stop() { either(word(0), || shown.with(|s| either(of(props.groups, s[0].1), || of(props.actions, s[0].0)))) } else { SharedString::default() })
+            .focusable(stop)
+            .focus_visible(ringed_inside)
+            .max_h(LIST)
+            .mx(-space::S2);
         view()
             .gap(space::S3)
             .on_key_down(press)
             .child(named(move || word(1), search))
-            .child(scroll().max_h(LIST).mx(-space::S2).child(groups))
+            .child(list.child(groups))
             .child(when(move || none() && says(&word(2)), move || typeset(text(move || word(2).replace("{query}", query.get().trim())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground)))
     };
     dynamic(move || {

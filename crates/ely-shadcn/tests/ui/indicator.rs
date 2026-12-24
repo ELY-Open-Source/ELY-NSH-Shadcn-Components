@@ -40,12 +40,13 @@ fn Unannounced() -> impl IntoElement {
         .child(indicator().label("inbox").count(left).on_press(move || left.set(left.get_untracked() - 1)))
         .child(indicator().label("alerts").count(120).variant(IndicatorVariant::Dot))
         .child(indicator().label("team").variant(IndicatorVariant::Dot))
+        .child(indicator().label("blank").count(3).announce(" "))
 }
 
 #[test]
 fn without_words_for_it_the_count_itself_follows_the_label() {
     let (mut app, _) = start::<Unannounced>();
-    for name in ["inbox 2", "alerts 120", "team"] {
+    for name in ["inbox 2", "alerts 120", "team", "blank 3"] {
         assert!(app.screen().matches(&format!("role:button[{name}]")).unwrap(), "{name}: {:?}", app.screen().accessibility(None));
     }
     for name in ["inbox 1", "inbox"] {
@@ -64,4 +65,15 @@ fn Column() -> impl IntoElement {
 fn a_long_label_stays_in_its_column() {
     let app = start_desktop::<Column>();
     assert_eq!(past_column(&app), [""; 0]);
+}
+
+#[component]
+fn Nameless() -> impl IntoElement {
+    view().child(indicator().label(" ")).child(indicator().label(" ").count(3)).child(indicator().label("").count(3).announce("{n} unread").variant(IndicatorVariant::Dot))
+}
+
+#[test]
+fn a_button_without_a_label_is_not_there_whatever_it_counts() {
+    let app = start_desktop::<Nameless>();
+    assert_eq!(app.screen().count("role:button").unwrap(), 0, "{:?}", app.screen().texts());
 }

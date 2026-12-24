@@ -9,7 +9,7 @@ use crate::{
     styled::{
         form::frame,
         knob::paint,
-        look::ringed,
+        look::{named, ringed, says},
         scrubber::{THUMB, clip},
         segmented_control::segmented_control,
         text::{fill, fill_or, typeset},
@@ -304,9 +304,13 @@ pub fn SampleSlicer(props: SampleSlicerProps, cx: Scope<SampleSlicerEvent>) -> i
         resnap(*i);
         cx.emit(SampleSlicerEvent::Mode(*i));
     });
-    let total = typeset(text(count), text::BODY).tabular_nums().text_color(color::muted_foreground);
+    // The scroller cuts what stands over the lane: the heads of the markers, and on a touch screen the room a finger takes over them.
+    let over = px(touch_slop(size(space::S4, THUMB)).top.0.max(THUMB.0 / 2.0));
+    let total = named(move || word(2), move || view().h(touch_height(size::CONTROL_SMALL)).justify_center().child(typeset(text(count), text::BODY).tabular_nums().text_color(color::muted_foreground)));
+    let choice = move || props.modes.with(|m| m.iter().any(|m| says(m)));
+    let headed = move || choice() || says(&word(2));
     frame(view(), move || props.variant.get() == SampleSlicerVariant::Plain)
         .gap(space::S4)
-        .child(view().flex_row().items_end().justify_between().gap(space::S2).child(when(move || !props.modes.with(Vec::is_empty), snaps)).child(view().h(touch_height(size::CONTROL_SMALL)).justify_center().child(total)))
-        .child(view().w_full().mt(-THUMB / 2.0).on_layout(move |b: &Bounds<Points>| seen.set((b.size.width - stroke::BORDER * 2.0).0)).child(scroll().horizontal().scrollbar(false).child(view().pt(THUMB / 2.0).child(lane))))
+        .child(view().flex_row().items_end().justify_between().gap(space::S2).style_when(move || !headed(), |s| s.hidden()).child(when(choice, snaps)).child(total))
+        .child(view().w_full().style_when(headed, move |s| s.mt(-over)).on_layout(move |b: &Bounds<Points>| seen.set((b.size.width - stroke::BORDER * 2.0).0)).child(scroll().horizontal().scrollbar(false).child(view().pt(over).child(lane))))
 }

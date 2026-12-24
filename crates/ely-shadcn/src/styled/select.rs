@@ -115,7 +115,8 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             .disabled(props.disabled)
             .accessibility_label(move || Some(props.label.get()))
             .cover(move || Some(variant.get() == SelectVariant::Native))
-            .cleanable(move || cleanable())
+            // Base would keep the button for a value whose item lost its name or is gone.
+            .cleanable(full)
             .clear_button_accessibility_label(move || Some(props.clear.get()))
             .clear_button(icon().glyph(IconGlyph::Close).variant(IconVariant::Muted).size(Size::Small))
             .clear_button_style(move |s| s.absolute().top(space::S0).bottom(space::S0).right(space::S8).w(touch_height(space::S6)).items_center().justify_center())

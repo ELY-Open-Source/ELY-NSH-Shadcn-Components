@@ -5,7 +5,7 @@ use std::time::Duration;
 use nsh_core::{prelude::*, time::unix_ms};
 
 use crate::{
-    styled::{number_display::around, text::typeset},
+    styled::{look::says, number_display::around, text::typeset},
     tokens::{color, motion, space, text},
 };
 
@@ -68,6 +68,6 @@ pub fn RelativeTime(props: RelativeTimeProps) -> impl IntoElement {
         .min_h(auto())
         .gap(space::S1)
         .style_when(move || !stamp(), |s| s.flex_row().flex_wrap().items_baseline())
-        .child(dynamic(move || (!props.label.with(|l| l.is_empty())).then(|| around(text(props.label)).flex_shrink(1.0).min_w(auto()))))
-        .child(typeset(text(words), text::LABEL).tabular_nums().text_color(color::foreground))
+        .child(dynamic(move || props.label.with(|l| says(l)).then(|| around(text(props.label)).flex_shrink(1.0).min_w(auto()))))
+        .child(when(move || words.with(|w| says(w)), move || typeset(text(words), text::LABEL).tabular_nums().text_color(color::foreground)))
 }

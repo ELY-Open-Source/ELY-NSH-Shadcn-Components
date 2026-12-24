@@ -152,3 +152,23 @@ fn the_way_back_follows_the_name_of_its_level() {
     assert!(app.settle());
     assert!(app.shows("nord") && !app.shows("north"), "{:?}", app.screen().texts());
 }
+
+#[component]
+fn Hollow() -> impl IntoElement {
+    let hollow = TreeItem::new("b", "bay").child(TreeItem::new("c", " "));
+    let items = vec![TreeItem::new("a", "aisle").children([hollow, TreeItem::new("d", "dock")]), TreeItem::new("s", "south")];
+    view().child(cascader().label("unit").items(items).back("up"))
+}
+
+#[test]
+fn one_press_goes_back_from_a_branch_with_nothing_to_show() {
+    let (mut app, _) = start::<Hollow>();
+    for name in ["unit", "aisle", "bay"] {
+        app.press(&format!("label:{name}")).unwrap();
+        assert!(app.settle());
+    }
+    assert!(app.shows("dock"), "{:?}", app.screen().texts());
+    app.press("label:up").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("south") && !app.shows("dock"), "the way back does nothing: {:?}", app.screen().texts());
+}

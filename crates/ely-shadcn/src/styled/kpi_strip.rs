@@ -49,11 +49,11 @@ const CELL: f32 = space::S16.0 * 2.0;
 pub fn KpiStrip(props: KpiStripProps) -> impl IntoElement {
     let muted = move || props.variant.get() == KpiStripVariant::Muted;
     let wide = signal(0.0_f32);
-    let need = computed(move || {
-        let widest = |list: Prop<Vec<SharedString>>, style| list.with(|l| l.iter().map(|w| measure(w, style)).fold(0.0, f32::max));
-        CELL.max(widest(props.values, text::STAT).max(widest(props.items, text::BODY)) + PAD.0 * 2.0 + stroke::BORDER.0).ceil()
-    });
     let items = choices(props.items);
+    let need = computed(move || {
+        let widest = items.with(|l| props.values.with(|v| l.iter().map(|(i, name)| measure(name, text::BODY).max(v.get(*i).map_or(0.0, |w| measure(w, text::STAT)))).fold(0.0, f32::max)));
+        CELL.max(widest + PAD.0 * 2.0 + stroke::BORDER.0).ceil()
+    });
     let count = computed(move || items.with(Vec::len));
     // The cells of a row: as many as fit, fewer where that evens out the rows.
     let across = computed(move || {

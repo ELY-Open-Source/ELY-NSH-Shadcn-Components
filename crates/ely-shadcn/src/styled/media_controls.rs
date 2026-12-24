@@ -147,7 +147,7 @@ pub fn MediaControls(props: MediaControlsProps, cx: Scope<MediaControlsEvent>) -
         .child(dynamic(move || {
             if narrow.get() {
                 // The buttons stay in the middle whatever the settings take.
-                let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons()).child(view().flex_1().items_end().child(named(move || name(4), settings)));
+                let foot = view().flex_row().items_center().child(view().flex_1()).child(buttons()).child(view().flex_1().min_w((touch_min() + height(Size::Default)) / 2.0).items_end().child(named(move || name(4), settings)));
                 view().gap(space::S1).child(timeline()).child(foot)
             } else {
                 view().flex_row().items_center().gap(space::S3).child(buttons()).child(view().flex_1().child(timeline())).child(named(move || name(4), settings))

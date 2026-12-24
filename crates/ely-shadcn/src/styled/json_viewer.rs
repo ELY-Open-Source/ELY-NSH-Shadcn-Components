@@ -90,6 +90,9 @@ enum Kind {
 /// How far each level stands from the one above it.
 const INDENT: Points = size::ICON_SMALL;
 
+/// The least room for a row past its indent; a tree too deep for it scrolls sideways.
+const ROOM: f32 = space::S16.0 * 3.0;
+
 /// The most of a row's width its key takes.
 const KEY: f32 = 0.5;
 
@@ -134,6 +137,11 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
     let shut = signal(HashSet::<String>::new());
     let copied = signal(false);
     let clearing = stored(None::<Spawned<()>>);
+    // The word is for the document copied: another one has not been.
+    effect(move || {
+        props.source.with(|_| ());
+        copied.set(false);
+    });
     let parsed = computed(move || {
         props.source.with(|s| serde_json::from_str::<Value>(s)).map_err(|e| {
             log::warn!("json viewer: the source is not JSON: {e}");
@@ -211,7 +219,11 @@ pub fn JsonViewer(props: JsonViewerProps) -> impl IntoElement {
                 shut.with(|s| flatten(&value, String::new(), 0, String::new(), s, &mut rows));
                 rows
             });
-            each(rows, |n: &Node| (n.path.clone(), n.folds), line)
+            let viewport = signal(0.0_f32);
+            let deepest = computed(move || rows.with(|r| r.iter().map(|n| n.depth).max().unwrap_or(0)));
+            let whole = move || px(viewport.get().max(ROOM + space::S3.0 * 2.0 + INDENT.0 * deepest.get() as f32));
+            let tree = view().w(whole).child(each(rows, |n: &Node| (n.path.clone(), n.folds), line));
+            scroll().horizontal().on_layout(move |b: &Bounds<Points>| viewport.set(b.size.width.0)).child(tree).into_element()
         }
     });
     let copier = move || {

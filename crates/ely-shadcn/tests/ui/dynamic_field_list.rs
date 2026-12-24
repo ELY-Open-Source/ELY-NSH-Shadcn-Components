@@ -65,8 +65,8 @@ fn Replaced() -> impl IntoElement {
     let items = signal(vec![SharedString::from("a")]);
     view()
         .child(dynamic_field_list().title("sends").item_label("send {n}").items(items).add("add"))
-        .child(text("none").on_press(move || items.set(vec![])).p(px(16.0)))
-        .child(text("more").on_press(move || items.set(vec!["x".into(), "y".into(), "z".into()])).p(px(16.0)))
+        .child(text("none").focusable(false).on_press(move || items.set(vec![])).p(px(16.0)))
+        .child(text("more").focusable(false).on_press(move || items.set(vec!["x".into(), "y".into(), "z".into()])).p(px(16.0)))
 }
 
 #[test]

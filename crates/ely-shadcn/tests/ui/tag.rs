@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use ely_nsh_shadcn::tag;
 use nsh_core::{prelude::*, time::Clock};
 
-use crate::{slop, start, start_on, touch_target};
+use crate::{COLUMN, shared_touches, slop, start, start_on, touch_target};
 
 #[component]
 fn Probe() -> impl IntoElement {
@@ -149,4 +149,21 @@ fn Letters() -> impl IntoElement {
 fn the_touch_targets_of_one_letter_tags_side_by_side_do_not_overlap() {
     let (app, seen) = start::<Letters>();
     apart(&areas(&app, &seen, LETTERS.as_flattened()));
+}
+
+/// A name as wide as a [`COLUMN`] beside two of a letter, which give way with it.
+const UNEVEN: [&str; 3] = ["a b c d e f g h i j k l m n o p", "q", "r"];
+
+#[component]
+fn Squeezed() -> impl IntoElement {
+    let sizes = [ely_nsh_shadcn::Size::Small, ely_nsh_shadcn::Size::Default, ely_nsh_shadcn::Size::Large];
+    let row = |size| view().w(COLUMN).flex_row().children(UNEVEN.map(|name| tag().label(name).size(size).remove("remove {label}").on_remove(|| {})));
+    view().p(px(40.0)).children(sizes.map(row))
+}
+
+#[test]
+fn the_touch_targets_of_tags_squeezed_into_a_row_do_not_overlap() {
+    let (_, seen) = start::<Squeezed>();
+    let shared = shared_touches(&seen.lock().unwrap());
+    assert!(shared.is_empty(), "{shared:?}");
 }

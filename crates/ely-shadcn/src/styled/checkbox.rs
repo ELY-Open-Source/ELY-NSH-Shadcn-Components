@@ -79,7 +79,7 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
     let (size, disabled) = (props.size, props.disabled);
     let on = signal(props.checked.get_untracked());
     effect(move || on.set(props.checked.get()));
-    let invalid = computed(move || props.error.with(|e| !e.is_empty()));
+    let invalid = computed(move || props.error.with(|e| says(e)));
     let (pop, nudge) = (animated_value(if on.get_untracked() { 1.0 } else { 0.0 }), animated_value(0.0));
     effect(move || spring(&pop, if on.get() { 1.0 } else { 0.0 }, motion::SNAP));
     effect(move || {

@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::text::resized,
+    styled::{look::says, text::resized},
     tokens::{TypeStyle, color, space, stroke, text},
 };
 
@@ -42,5 +42,5 @@ pub fn Blockquote(props: BlockquoteProps) -> impl IntoElement {
         .border_color(color::border)
         .style_when(move || !large(), |s| s.border_l(stroke::LINE).pl(space::S6))
         .child(resized(text(props.text), words).text_color(color::foreground))
-        .child(dynamic(move || (!props.cite.with(|c| c.is_empty())).then(|| resized(text(props.cite), || text::BODY).text_color(color::muted_foreground))))
+        .child(dynamic(move || props.cite.with(|c| says(c)).then(|| resized(text(props.cite), || text::BODY).text_color(color::muted_foreground))))
 }

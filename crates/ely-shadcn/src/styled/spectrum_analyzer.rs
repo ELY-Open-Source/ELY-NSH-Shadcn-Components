@@ -111,8 +111,9 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
     let (mode, frozen, cursor, wide) = (signal(0u32), signal(false), signal(None::<usize>), signal(0.0f32));
     let morph = animated_value(0.0);
     effect(move || animate(&morph, mode.get() as f32, motion::BASE, motion::OUT));
+    let level = move |i: usize| props.values.with(|v| v.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0)).clamp(0.0, 1.0);
     let band = move |i: usize| {
-        let level = props.values.with(|v| v.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0)).clamp(0.0, 1.0);
+        let level = level(i);
         let (value, peak) = (animated_value(level), animated_value(level));
         effect(move || {
             if frozen.get() {
@@ -183,11 +184,10 @@ pub fn SpectrumAnalyzer(props: SpectrumAnalyzerProps, cx: Scope<SpectrumAnalyzer
         });
     });
     let readout = move || {
-        let i = cursor.get()?;
-        let level = props.values.with(|v| v.get(i).copied())?;
+        let i = cursor.get().filter(|i| *i < count())?;
         let hz = hertz(i, count());
         let freq = format!("{hz:.0}");
-        let db = 20.0 * level.max(0.001).log10();
+        let db = 20.0 * level(i).max(0.001).log10();
         Some(fill(&word(2), &[("freq", &freq), ("db", &format!("{db:.1}"))]))
     };
     let tip = |words: SharedString| {

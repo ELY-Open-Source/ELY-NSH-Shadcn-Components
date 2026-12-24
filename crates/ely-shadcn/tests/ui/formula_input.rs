@@ -85,3 +85,17 @@ fn Wordless() -> impl IntoElement {
 fn without_words_no_control_is_unnamed() {
     crate::start::<Wordless>();
 }
+
+#[component]
+fn Undefined() -> impl IntoElement {
+    field("RMS(0/0)", FormulaInputVariant::Field)
+}
+
+#[test]
+fn a_result_of_nothing_is_not_submitted() {
+    let (mut app, _) = start::<Undefined>();
+    assert!(app.shows("broken"), "{:?}", app.screen().texts());
+    app.type_text("label:formula", "\n").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("said:") && app.shows("broken"), "{:?}", app.screen().texts());
+}

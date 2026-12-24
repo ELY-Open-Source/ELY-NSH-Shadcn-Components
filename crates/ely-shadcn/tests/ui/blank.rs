@@ -78,8 +78,7 @@ where
     app.press("label:box").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("beta"), "{:?}", app.screen().texts());
-    let closed = closed_controls(&app, &seen.lock().unwrap());
-    closed
+    closed_controls(&mut app, &seen, "shift+tab")
 }
 
 #[component]
@@ -108,7 +107,7 @@ fn a_row_without_a_name_is_not_there() {
 }
 
 fn options() -> Vec<SelectItem> {
-    vec![SelectItem::new("a", " "), SelectItem::new("b", "beta")]
+    vec![SelectItem::new("a", " "), SelectItem::new("b", "beta"), SelectItem::new("c", "gamma")]
 }
 
 #[component]
@@ -128,7 +127,7 @@ fn Several() -> impl IntoElement {
 
 #[component]
 fn Zones() -> impl IntoElement {
-    view().child(timezone_picker().label("box").zones(vec![vec![" ".into()], vec!["beta".into()]]))
+    view().child(timezone_picker().label("box").zones(vec![vec![" ".into()], vec!["beta".into()], vec!["gamma".into()]]))
 }
 
 #[component]
@@ -154,7 +153,7 @@ fn a_tree_has_no_row_without_a_name_and_shows_none_as_chosen() {
     let (app, _) = start::<Leaves>();
     assert!(app.shows("pick"), "{:?}", app.screen().texts());
     let closed = opened::<Leaves>();
-    assert!(closed.iter().all(|c| !c.ends_with("no name")), "{closed:?}");
+    assert!(closed.is_empty(), "{closed:?}");
 }
 
 #[component]
@@ -177,7 +176,7 @@ fn a_level_whose_parent_loses_its_name_goes_and_does_not_come_back() {
         app.run_for(Duration::from_secs(60)).unwrap();
         assert!(app.settle());
         assert!(app.shows("beta") && !app.shows("quay"), "{:?}", app.screen().texts());
-        let closed = closed_controls(&app, &seen.lock().unwrap());
+        let closed = closed_controls(&mut app, &seen, "shift+tab");
         assert!(closed.is_empty(), "{closed:?}");
     }
 }
@@ -192,4 +191,40 @@ fn a_path_through_a_nameless_level_is_none() {
     let (app, _) = start::<Orphan>();
     assert!(app.shows("pick"), "{:?}", app.screen().texts());
     assert!(opened::<Orphan>().is_empty());
+}
+
+/// What shows a text beside its own, each given a space for it.
+#[component]
+fn Beside() -> impl IntoElement {
+    let row = |cells: [&'static str; 6]| cells.map(SharedString::from).to_vec();
+    view()
+        .child(aspect_ratio().ratio(2.0).label(" "))
+        .child(barcode().value("ELY01").label(" "))
+        .child(blockquote().text("quote").cite(" "))
+        .child(caption().text("caption").index(" "))
+        .child(checkbox().label("check").error(" "))
+        .child(empty_state().title("empty").body(" "))
+        .child(heading().text("heading").index(" "))
+        .child(kbd().keys(vec!["K".into(), " ".into()]).action(" "))
+        .child(label().text("name").note(" ").required(" "))
+        .child(number_display().value(1.0).label(" ").unit(" "))
+        .child(progress_bar().label("bar").value(4.0).format(" "))
+        .child(progress_ring().label("ring").value(4.0).format(" "))
+        .child(rating().label("rating").value(2).step("{n} of {total}").format(" "))
+        .child(relative_time().label(" "))
+        .child(slider().label("slider").value(vec![5.0]).format(" "))
+        .child(switch().label("switch").on(" ").off(" "))
+        .child(week_view().label("week").start("2026-12-06").now(" ").weekdays(blanks(7)).events(vec![row(["0", "09:00", "12:00", "event", " ", ""])]))
+}
+
+#[test]
+fn a_space_takes_no_line_beside_another_text() {
+    let (app, _) = start::<Beside>();
+    let nodes = app.screen().layout_nodes();
+    let blank: Vec<String> = nodes.iter().filter(|n| !n.hidden && n.text.as_ref().is_some_and(|t| t.text.text.trim().is_empty())).map(|n| {
+        let near = nodes.iter().skip_while(|o| o.id != n.id).find_map(|o| o.text.as_ref().map(|t| t.text.text.to_string()).filter(|t| !t.trim().is_empty()));
+        format!("before {near:?}: {:?}", n.bounds)
+    }).collect();
+    assert!(blank.is_empty(), "{}", blank.join("\n"));
+    assert!(app.screen().matches("role:image[ELY01]").unwrap(), "a code without a name goes by its value");
 }

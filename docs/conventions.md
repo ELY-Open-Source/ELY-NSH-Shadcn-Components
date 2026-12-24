@@ -49,6 +49,8 @@
 
 `nsh_base::checkbox()` 自带一个 indicator 节点：方框放进 `.indicator(..)`，不要当子元素，否则左边多出一个间距。
 
+选中项被 app 删掉或失去名称时，组件改显示现有的一项，不上报：变化来自 app 自己，下次操作会带上正确的值。`PickerWheel` 例外，滚轮会真的转到另一项，停下时上报一次。
+
 ## 动效
 
 - 颜色与阴影：`state_transition`；带缩放的按钮：`control_transition`。变换绑定了动画值的元素只能用前者。
@@ -81,6 +83,7 @@
 ## 测试与 demo
 
 - 测试在 `crates/ely-shadcn/tests/ui/<snake>.rs`，`start::<Probe>()` 在手机宽度检查每个可按视图的 role、label、键盘可达、触控目标、越界、断词、换主题不重建。改外观后同步改断言，不删测试、不放宽检查。
+- 检查写在 `tests/ui/harness.rs`，每条规则有反例测试。自己不是焦点停留点的控件，由骨架另起一份组件，用 Tab 和方向键实际走到才算可达。只有一项的列表按键没有别处可去，测试数据至少给两项。盲区：绑定的位移值读不到，靠位移摆放的控件不查重叠；长列表里滚出画面的选项不走。
 - demo 在 `gallery/demos/<Name>.tsx`，导出 `Demo`，用 `Section` 分 Variants、Sizes、States。demo 只展示组件，不堆说明文字；调试读数（`Last: ..`）能去就去。
 - 文案在 `gallery/copy/<group>.ts`，来自 writer，原样写入。
 - 生成物 `manifest.json`、`gallery/pages.ts`、`ely/aliases.tsx` 由 `python tools/manifest.py` 写。

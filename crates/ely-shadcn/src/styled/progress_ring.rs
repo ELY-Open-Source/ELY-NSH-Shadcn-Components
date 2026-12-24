@@ -8,6 +8,7 @@ use crate::{
     Size,
     motion::spring,
     styled::{
+        look::says,
         number_display::around,
         progress_bar::{held, percent},
         text::typeset,
@@ -111,7 +112,7 @@ pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
                 .justify_center()
                 .child(ring)
                 .child(view().absolute().child(dynamic(move || {
-                    (!props.format.with(|f| f.is_empty())).then(|| typeset(text(readout).number_of_lines(1), metrics(size.get()).2).tabular_nums().text_color(color::foreground))
+                    props.format.with(|f| says(f)).then(|| typeset(text(readout).number_of_lines(1), metrics(size.get()).2).tabular_nums().text_color(color::foreground))
                 }))),
         )
         .child(around(text(props.label).number_of_lines(1)).max_w(relative(1.0)))

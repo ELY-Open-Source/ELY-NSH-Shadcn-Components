@@ -3,7 +3,10 @@
 use nsh_core::prelude::*;
 
 use crate::{
-    styled::text::{measure, resized},
+    styled::{
+        look::says,
+        text::{measure, resized},
+    },
     tokens::{TypeStyle, color, space, text},
 };
 
@@ -92,7 +95,7 @@ pub fn Heading(props: HeadingProps) -> impl IntoElement {
                 .items_start()
                 .gap(space::S2)
                 .child(line(props.text).text_color(color::foreground))
-                .child(dynamic(move || (!props.index.with(|i| i.is_empty())).then(|| line(props.index).tabular_nums().text_color(color::muted_foreground)))),
+                .child(dynamic(move || props.index.with(|i| says(i)).then(|| line(props.index).tabular_nums().text_color(color::muted_foreground)))),
         )
         // As wide as the longest word at full size, so that the room measured does not follow the size chosen for it.
         .child(view().h(space::S0).w(move || px(need.get())).max_w(relative(1.0)))

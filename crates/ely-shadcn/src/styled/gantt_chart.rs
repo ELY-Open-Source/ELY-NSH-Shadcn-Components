@@ -64,6 +64,9 @@ const DAY: Points = space::S8;
 /// Days between the numbers of the scale.
 const EVERY: u32 = 5;
 
+/// The scale is drawn this many days at a time: those in view and as many on either side.
+const PART: u32 = 64;
+
 /// The most of the width the names take.
 const NAMES: f32 = 0.5;
 
@@ -128,15 +131,31 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
             .justify_center()
             .child(look)
     };
-    let scale = dynamic(move || {
-        let ticks = (1..=days.get()).map(|d| {
-            let numbered = d % EVERY == 1;
-            // Today's own column has its word in place of a number.
-            let words = (numbered && d != props.today.get() && says(&mark(1))).then(|| typeset(text(move || mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1_5).top(size::HEADER - space::S1 - text::CAPTION.line_height).whitespace_nowrap().tabular_nums().text_color(color::muted_foreground));
-            view().w(DAY).flex_shrink(0.0).border_l(if d == 1 { space::S0 } else { stroke::BORDER }).border_color(move || if numbered { color::border() } else { color::border().opacity(FAINT) }).children(words)
-        });
-        view().absolute().inset(space::S0).flex_row().children(ticks.collect::<Vec<_>>())
+    // The parts of the scale in view, the first and the last.
+    let parts = signal((0_u32, 0_u32));
+    let past = stored(space::S0);
+    let look = move |width: Points| {
+        let from = past.get();
+        let part = |at: Points| (at.0.max(0.0) / DAY.0) as u32 / PART;
+        let now = (part(from), part(from + width));
+        if now != parts.get_untracked() {
+            parts.set(now);
+        }
+    };
+    let drawn = computed(move || {
+        let (first, last) = parts.get();
+        (first.saturating_sub(1) * PART + 1..=(last.saturating_add(2)).saturating_mul(PART).min(days.get())).collect::<Vec<_>>()
     });
+    let tick = move |d: ReadSignal<u32>, _: ReadSignal<usize>| {
+        let d = d.get_untracked();
+        let numbered = d % EVERY == 1;
+        // Today's own column has its word in place of a number.
+        let words = dynamic(move || {
+            (numbered && d != props.today.get() && says(&mark(1))).then(|| typeset(text(move || mark(1).replace("{n}", &d.to_string())), text::CAPTION).absolute().left(space::S1_5).top(size::HEADER - space::S1 - text::CAPTION.line_height).whitespace_nowrap().tabular_nums().text_color(color::muted_foreground))
+        });
+        view().absolute().top(space::S0).bottom(space::S0).left(DAY * (d - 1) as f32).w(DAY).border_l(if d == 1 { space::S0 } else { stroke::BORDER }).border_color(move || if numbered { color::border() } else { color::border().opacity(FAINT) }).child(words)
+    };
+    let scale = view().absolute().inset(space::S0).child(each(drawn, |d: &u32| *d, tick));
     let today = dynamic(move || {
         (props.today.get() > 0).then(|| {
             let middle = move || DAY * (props.today.get() as f32 - 0.5);
@@ -160,12 +179,14 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
     let place = move |b: &Bounds<Points>| {
         let over = DAY * (props.today.get_untracked().saturating_add(2)) as f32 - b.size.width;
         if !placed.get_untracked() && over.0 > 0.0 {
-            let past = (over / DAY).ceil();
+            let days = (over / DAY).ceil();
             // A number reaches into the next day, so it goes with its own.
-            let past = if past as u32 % EVERY == 1 { past + 1.0 } else { past };
-            me.scroll_to(Point::new(DAY * past, space::S0), false);
+            let days = if days as u32 % EVERY == 1 { days + 1.0 } else { days };
+            past.replace(DAY * days);
+            me.scroll_to(Point::new(DAY * days, space::S0), false);
         }
         placed.set(true);
+        look(b.size.width);
     };
     frame(view())
         .role(AccessibilityRole::Group)
@@ -173,5 +194,8 @@ pub fn GanttChart(props: GanttChartProps, cx: Scope<GanttChartEvent>) -> impl In
         .w_full()
         .flex_row()
         .child(names)
-        .child(scroll().horizontal().element_ref(&me).on_layout(place).flex_1().child(schedule))
+        .child(scroll().horizontal().element_ref(&me).on_layout(place).on_scroll(move |e: &ScrollEvent| {
+            past.replace(e.offset.x);
+            look(e.size.width);
+        }).flex_1().child(schedule))
 }

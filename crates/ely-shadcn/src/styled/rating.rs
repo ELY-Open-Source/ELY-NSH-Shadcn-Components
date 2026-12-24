@@ -9,7 +9,7 @@ use crate::{
     styled::{
         icon::{IconGlyph, IconVariant, icon},
         icon_paths::outline,
-        look::{dimmed, ringed},
+        look::{dimmed, ringed, says},
         text::typeset,
         text_field::caption,
     },
@@ -153,7 +153,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                     .child(each(move || (0..props.total.get() as usize).collect::<Vec<_>>(), |i: &usize| *i, mark)),
             )
             .child(dynamic(move || {
-                (!props.format.with(|f| f.is_empty())).then(|| {
+                props.format.with(|f| says(f)).then(|| {
                     typeset(text(move || count(props.format.get(), shown(), props.total.get())).number_of_lines(1), text::BODY).tabular_nums().accessibility_elements_hidden(true).text_color(color::muted_foreground)
                 })
             })),

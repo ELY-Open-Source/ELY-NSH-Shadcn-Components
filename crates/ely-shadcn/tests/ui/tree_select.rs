@@ -2,9 +2,9 @@
 
 use ely_nsh_shadcn::tree_select;
 use ely_nsh_shadcn::TreeItem;
-use nsh_core::prelude::*;
+use nsh_core::{AccessibilityRole, EventKind, MountItem, prelude::*};
 
-use crate::{start, start_desktop};
+use crate::{closed_controls, listens, start, start_desktop};
 
 fn buses() -> Vec<TreeItem> {
     let mix = TreeItem::new("mix", "mix bus").children([TreeItem::new("mix-l", "mix l"), TreeItem::new("mix-x", "mix x").disabled(true), TreeItem::new("mix-r", "mix r")]);
@@ -53,4 +53,24 @@ fn the_arrows_walk_without_choosing_and_return_chooses() {
     assert!(app.settle());
     assert!(app.shows("value:mix-r"), "{:?}", app.screen().texts());
     assert!(!app.shows("aux"), "the list stays open on a choice: {:?}", app.screen().texts());
+}
+
+#[test]
+fn every_row_of_an_open_folder_has_a_role_a_name_and_the_keyboard() {
+    let (mut app, seen) = start::<Probe>();
+    app.press("label:bus").unwrap();
+    assert!(app.settle());
+    app.press("text:mix bus").unwrap();
+    assert!(app.settle());
+    assert!(app.shows("mix l"), "{:?}", app.screen().texts());
+    let closed = closed_controls(&mut app, &seen, "shift+tab");
+    let items = seen.lock().unwrap();
+    assert!(closed.is_empty(), "{closed:?}");
+    // A view that sent no properties of its own has neither a role nor `focusable(false)`.
+    let declared = |id| items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id: of, props } if *of == id => Some(props.accessibility.role != AccessibilityRole::None || props.focusable == Some(false)),
+        _ => None,
+    }).unwrap_or_default();
+    let bare = app.screen().layout_nodes().iter().filter(|n| !n.hidden && listens(&items, n.id, EventKind::Press) && !declared(n.id)).count();
+    assert_eq!(bare, 0, "views take presses without a role and do not say that they are for the pointer alone");
 }

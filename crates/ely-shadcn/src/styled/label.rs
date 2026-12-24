@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     motion::animate,
-    styled::{look::dimmed, text::typeset},
+    styled::{look::{dimmed, says}, text::typeset},
     tokens::{color, motion, space, text},
 };
 
@@ -27,12 +27,12 @@ pub struct LabelProps {
 /// A label that wraps to its width; the tag fades in when the field becomes required.
 #[component]
 pub fn Label(props: LabelProps) -> impl IntoElement {
-    let needed = move || !props.required.with(|r| r.is_empty());
+    let needed = move || props.required.with(|r| says(r));
     let tag = animated_value(if untracked(needed) { 1.0 } else { 0.0 });
     effect(move || animate(&tag, if needed() { 1.0 } else { 0.0 }, motion::BASE, motion::OUT));
     let said = move || {
         let parts = [props.text.get(), props.note.get(), props.required.get()];
-        SharedString::from(parts.iter().filter(|s| !s.is_empty()).map(|s| s.as_ref()).collect::<Vec<&str>>().join(" "))
+        SharedString::from(parts.iter().filter(|s| says(s)).map(|s| s.as_ref()).collect::<Vec<&str>>().join(" "))
     };
     view()
         .flex_row()
@@ -51,7 +51,7 @@ pub fn Label(props: LabelProps) -> impl IntoElement {
                 .gap(space::S1)
                 .flex_shrink(1.0)
                 .child(typeset(text(props.text), text::LABEL).flex_shrink(1.0).min_w(auto()).text_color(color::foreground))
-                .child(dynamic(move || (!props.note.with(|n| n.is_empty())).then(|| typeset(text(props.note), text::BODY).flex_shrink(1.0).min_w(auto()).text_color(color::muted_foreground)))),
+                .child(dynamic(move || props.note.with(|n| says(n)).then(|| typeset(text(props.note), text::BODY).flex_shrink(1.0).min_w(auto()).text_color(color::muted_foreground)))),
         )
         .child(dynamic(move || needed().then(|| typeset(text(props.required).number_of_lines(1), text::CAPTION).flex_shrink(0.0).max_w(relative(0.5)).text_color(color::muted_foreground).bind_opacity(&tag))))
 }

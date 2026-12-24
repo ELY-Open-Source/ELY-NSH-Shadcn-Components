@@ -15,7 +15,7 @@ fn Probe() -> impl IntoElement {
     let src = signal(SharedString::from("asset:/missing.png"));
     view()
         .child(image().src(src).alt("front panel").caption("chassis").fallback("no signal"))
-        .child(view().on_press(move || src.set("asset:/other.png".into())).p(px(16.0)).child(text("another")))
+        .child(view().focusable(false).on_press(move || src.set("asset:/other.png".into())).p(px(16.0)).child(text("another")))
 }
 
 #[test]

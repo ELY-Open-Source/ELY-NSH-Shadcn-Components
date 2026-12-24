@@ -23,7 +23,7 @@ fn Probe() -> impl IntoElement {
                     sent.set(format!("{s}:{q}"));
                 }),
         )
-        .child(text("fewer").on_press(move || scopes.set(vec!["all".into()])).p(px(16.0)))
+        .child(text("fewer").focusable(false).on_press(move || scopes.set(vec!["all".into()])).p(px(16.0)))
         .child(text(move || format!("sent:{}", sent.get())))
 }
 

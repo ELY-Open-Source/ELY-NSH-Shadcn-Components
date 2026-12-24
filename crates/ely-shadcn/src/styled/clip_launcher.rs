@@ -15,7 +15,7 @@ use crate::{
         metronome::tempo,
         text::{fill, typeset},
     },
-    tokens::{color, motion, opacity, space, stroke, text},
+    tokens::{color, motion, opacity, size, space, stroke, text},
 };
 
 /// The look of a [`ClipLauncher`]; `outline` is the zero value.
@@ -171,7 +171,8 @@ pub fn ClipLauncher(props: ClipLauncherProps, cx: Scope<ClipLauncherEvent>) -> i
     let stop = move |t: usize| {
         let waiting = computed(move || queued(t, Cue::Stop));
         let button = icon_button().glyph(IconGlyph::Stop).label(move || either(fill(&word(2), &[("track", &track(t))]), || props.label.get())).variant(IconButtonVariant::Ghost).size(Size::Small).on_press(move || cue(t, Cue::Stop));
-        view().items_center().bind_opacity(&shown(waiting)).child(button)
+        // The launcher's scroller cuts what reaches out of the row.
+        view().h(touch_height(size::CONTROL_SMALL)).items_center().justify_center().bind_opacity(&shown(waiting)).child(button)
     };
     let scene = move |s: usize| {
         let name = move || fill(&word(0), &[("n", &(s + 1).to_string())]);

@@ -37,10 +37,30 @@ fn a_cell_selects_and_the_bar_writes_it() {
 
 #[component]
 fn Wordless() -> impl IntoElement {
-    ely_nsh_shadcn::spreadsheet_grid().label("sheet")
+    ely_nsh_shadcn::spreadsheet_grid().label("sheet").rows(vec![vec!["1".into(), "2".into()]])
 }
 
 #[test]
 fn without_words_no_control_is_unnamed() {
     crate::start::<Wordless>();
+}
+
+#[component]
+fn Balanced() -> impl IntoElement {
+    let rows = ["1e308", "1e308", "1e308", "-1e308", "-1e308", "-1e308"].map(|v| vec![SharedString::from(v)]).to_vec();
+    spreadsheet_grid().label("sheet").rows(rows).selected(vec![0, 0, 5, 0]).labels(vec!["name".into(), "formula".into(), "cell {name}".into(), "sum".into(), "mean".into()])
+}
+
+#[component]
+fn Largest() -> impl IntoElement {
+    let rows = vec![vec![SharedString::from(f64::MAX.to_string())]; 3];
+    spreadsheet_grid().label("sheet").rows(rows).selected(vec![0, 0, 2, 0]).labels(vec!["name".into(), "formula".into(), "cell {name}".into(), "sum".into(), "mean".into()])
+}
+
+#[test]
+fn the_totals_of_huge_cells_are_exact() {
+    let (app, _) = start::<Balanced>();
+    assert_eq!(app.screen().texts().iter().filter(|t| **t == "0").count(), 2, "{:?}", app.screen().texts());
+    let (app, _) = start::<Largest>();
+    assert!(app.shows("1.80e308") && app.shows("–"), "{:?}", app.screen().texts());
 }

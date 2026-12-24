@@ -11,7 +11,7 @@ use crate::{
     styled::{
         calendar::{band, beside, beyond, cell, day, item, month_width, ordered, rows},
         icon::{IconGlyph, IconVariant, icon},
-        look::{popup, popup_away, raised, scrim_style},
+        look::{popup, popup_away, raised, says, scrim_style},
         text::typeset,
         text_field::{caption, entry_type, field_box, field_height},
         time_picker::{segment, segment_states, segments_height, separator},
@@ -98,7 +98,7 @@ fn format(value: &DateTime, time: bool) -> String {
 /// A picker value as the box shows it, none without a date: `Dec 9, 2026` in the names of `months`, else as an ISO date.
 fn shown(value: &DateTime, time: bool, months: &[SharedString]) -> Option<String> {
     let at = |v: NaiveDateTime, year: bool| {
-        let (date, comma) = match months.get(v.month0() as usize) {
+        let (date, comma) = match months.get(v.month0() as usize).filter(|month| says(month)) {
             Some(month) if year => (format!("{month} {}, {}", v.day(), v.year()), ","),
             Some(month) => (format!("{month} {}", v.day()), ","),
             None => (v.format("%Y-%m-%d").to_string(), ""),
@@ -110,6 +110,14 @@ fn shown(value: &DateTime, time: bool, months: &[SharedString]) -> Option<String
         DateTime::Range(a, None) => a.map(|a| format!("{} –", at(a, true))),
         DateTime::Range(None, Some(b)) => Some(format!("– {}", at(b, true))),
         DateTime::Range(Some(a), Some(b)) => Some(format!("{} – {}", at(a, a.year() != b.year()), at(b, true))),
+    }
+}
+
+/// `value` as NSH takes it: to it a range without a start is empty, so an end alone goes as that one day.
+fn held(value: DateTime) -> DateTime {
+    match value {
+        DateTime::Range(None, Some(end)) => DateTime::Range(Some(end), Some(end)),
+        other => other,
     }
 }
 
@@ -155,7 +163,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
             .relative()
             // Room for a finger beside the clear button.
             .min_w(move || if clearable() && words.with(Option::is_some) { space::S2 + room + touch_min() } else { space::S0 })
-            .value(move || DatePickerValue::Controlled(chosen.get()))
+            .value(move || DatePickerValue::Controlled(held(chosen.get())))
             .range(move || variant.get() == DatePickerVariant::Range)
             .time_precision(move || timed().then_some(TimePrecision::Minute))
             .disabled(disabled)
@@ -227,6 +235,11 @@ mod tests {
         assert_eq!(read("2026-12-01/", false).as_deref(), Some("Dec 1, 2026 –"));
         assert_eq!(read("", false), None);
         assert_eq!(read("/", false), None);
+    }
+
+    #[test]
+    fn a_month_without_a_name_reads_as_an_iso_date() {
+        assert_eq!(shown(&parse("2026-12-09"), false, &vec![" ".into(); 12]).as_deref(), Some("2026-12-09"));
     }
 
     #[test]

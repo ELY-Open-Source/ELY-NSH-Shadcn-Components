@@ -77,3 +77,11 @@ fn a_disabled_field_fades_as_one() {
     let shown = app.screen().view_style("label:clear find").unwrap().unwrap().effective_opacity;
     assert_eq!(shown, ely_nsh_shadcn::tokens::opacity::DISABLED, "the clear button fades twice");
 }
+
+#[test]
+fn the_search_box_is_the_field_itself() {
+    let (app, seen) = start::<Probe>();
+    let items = seen.lock().unwrap();
+    let boxes: Vec<_> = app.screen().layout_nodes().iter().map(|n| n.id).filter(|&id| items.iter().rev().any(|item| matches!(item, nsh_core::MountItem::ViewProps { id: of, props } if *of == id && props.accessibility.role == AccessibilityRole::Search))).collect();
+    assert!(boxes.iter().all(|id| items.iter().any(|item| matches!(item, nsh_core::MountItem::Create { id: of, kind: nsh_core::ViewKind::Input, .. } if of == id))), "{boxes:?}");
+}

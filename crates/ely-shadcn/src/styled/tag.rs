@@ -10,7 +10,7 @@ use crate::{
     motion::{animate, duration, state_transition},
     styled::{
         icon::{IconGlyph, icon},
-        look::{dimmed, ringed},
+        look::{dimmed, ringed, says},
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, size, space, stroke, text},
@@ -86,7 +86,9 @@ const AWAY: f32 = 0.95;
 #[component]
 pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
     let (variant, size, disabled) = (props.variant, props.size, props.disabled);
-    let removable = move || !props.remove.with(|r| r.trim().is_empty()) && cx.has_listeners();
+    let name = computed(move || SharedString::from(props.remove.with(|r| r.replace("{label}", &props.label.get()))));
+    let named = computed(move || name.with(|n| says(n)));
+    let removable = move || named.get() && cx.has_listeners();
     let shown = animated_value(1.0);
     let leaving = stored(None::<Spawned<()>>);
     // Another name in its place is another tag, which nobody removed.
@@ -111,7 +113,7 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
     };
     let remove = move || {
         state_transition(nsh_base::button())
-            .accessibility_label(move || Some(SharedString::from(props.remove.with(|r| r.replace("{label}", &props.label.get())))))
+            .accessibility_label(move || Some(name.get()))
             .disabled(disabled)
             .on_press(leave)
             .hit_slop(reach)
@@ -124,12 +126,13 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
             .focus_visible(ringed)
             .child(icon().glyph(IconGlyph::Close).size(Size::Small))
     };
+    // As wide as the button's touch target, which would else reach the tag before it.
+    let least = move || if removable() { touch_min() } else { space::S0 };
     let chip = view()
         .flex_row()
         .items_center()
         .max_w(relative(1.0))
-        // As wide as the button's touch target, which would else reach the tag before it.
-        .min_w(move || if removable() { touch_min() } else { space::S0 })
+        .min_w(least)
         .justify_between()
         .gap(space::S1)
         .h(move || metrics(size.get()).0)
@@ -149,6 +152,7 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         .items_start()
         .justify_center()
         .flex_shrink(1.0)
+        .min_w(least)
         .min_h(move || if removable() && !is_desktop() { Length::from(size::TOUCH_MIN) } else { Length::Auto })
         .style_when(move || disabled.get(), dimmed)
         .child(chip)

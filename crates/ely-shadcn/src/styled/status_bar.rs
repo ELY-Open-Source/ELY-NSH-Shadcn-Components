@@ -49,6 +49,9 @@ pub enum StatusBarEvent {
 /// The part of its time the dot beside a new message stays before it fades.
 const STAY: f32 = 0.8;
 
+/// The most of the bar the readouts keep from a long message.
+const KEPT: f32 = 0.5;
+
 /// A readout lights up for a moment when its value changes; readouts wider than the room left scroll sideways.
 #[component]
 pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoElement {
@@ -112,6 +115,8 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .child(view().flex_shrink(1.0).child(named(move || props.message.get(), move || typeset(text(props.message).number_of_lines(1), text::CAPTION).text_color(strong))))
         .child(view().size(space::S1_5).flex_shrink(0.0).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::success() }).bind_opacity(&fresh));
     let shown = told(props.values);
+    let (bar, filling) = (signal(0.0_f32), signal(0.0_f32));
+    let readouts = view().flex_row().h_full().on_layout(move |b: &Bounds<Points>| filling.set(b.size.width.0)).child(dynamic(move || shown.get().into_iter().map(readout).collect::<Vec<_>>()));
     view()
         .role(AccessibilityRole::Toolbar)
         .label(props.label)
@@ -123,6 +128,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .border_color(move || if filled() { color::primary() } else { color::border() })
         .bg(move || if filled() { color::primary() } else { color::background() })
         .overflow_hidden()
+        .on_layout(move |b: &Bounds<Points>| bar.set(b.size.width.0))
         .child(message)
-        .child(scroll().horizontal().flex_1().min_w(space::S0).h_full().child(view().flex_row().min_w(relative(1.0)).justify_end().h_full().px(space::S1).child(dynamic(move || shown.get().into_iter().map(readout).collect::<Vec<_>>()))))
+        .child(scroll().horizontal().flex_1().min_w(move || px((filling.get() + space::S1.0 * 2.0).min(bar.get() * KEPT))).h_full().child(view().flex_row().min_w(relative(1.0)).justify_end().h_full().px(space::S1).child(readouts)))
 }

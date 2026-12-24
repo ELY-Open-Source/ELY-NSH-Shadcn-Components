@@ -121,7 +121,7 @@ pub fn Comparison(props: ComparisonProps, cx: Scope<ComparisonEvent>) -> impl In
     // The least width of the features' column and of a product's.
     let widths = computed(move || {
         let widest = |list: Prop<Vec<SharedString>>, style| list.with(|l| l.iter().map(|w| measure(w, style)).fold(0.0, f32::max));
-        let heads = (widest(props.products, text::LABEL) + (space::S2 + side(Size::Small)).0).max(measure(&props.recommended.get(), text::MONO) + space::S3.0);
+        let heads = (widest(props.products, text::LABEL) + (space::S2 + side(Size::Small)).0).max(if products.with(|p| p.iter().any(|p| best(*p))) { measure(&props.recommended.get(), text::MONO) + space::S3.0 } else { 0.0 });
         let cells = features.with(|f| products.with(|p| f.iter().flat_map(|f| p.iter().map(|p| value(*f, *p))).filter(|w| !props.marks.with(|m| m.contains(w))).map(|w| measure(&w, text::BODY)).fold(heads, f32::max)));
         (widest(props.features, text::BODY).min(FEATURE) + PAD.0 * 2.0 + stroke::BORDER.0, (cells + PAD.0 * 2.0).ceil())
     });

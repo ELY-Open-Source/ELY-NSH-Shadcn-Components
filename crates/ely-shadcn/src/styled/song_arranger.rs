@@ -118,7 +118,8 @@ pub fn SongArranger(props: SongArrangerProps, cx: Scope<SongArrangerEvent>) -> i
     let every = move || std::iter::successors(Some(EVERY), |e| Some(e * 2)).find(|&e| e as f32 * unit() >= NUMBER || e >= bars()).expect("the steps grow past any song");
     let shift = move |i: usize, by: i32| {
         let total = bars() as i32;
-        let Some((_, _, s, l)) = blocks.with_untracked(|b| b.get(i).copied()) else {
+        // The focus outlives a block whose track is gone.
+        let Some((_, _, s, l)) = blocks.with_untracked(|b| b.get(i).copied()).filter(|b| untracked(|| shown(b))) else {
             return;
         };
         let to = (s as i32).saturating_add(by).clamp(0, total - l as i32) as u32;

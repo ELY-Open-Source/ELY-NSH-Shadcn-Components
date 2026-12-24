@@ -1,5 +1,7 @@
 //! 0269 ChatThread: a conversation that scrolls; own messages on the right, a button down to the newest while reading back.
 
+use std::cmp::Reverse;
+
 use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
@@ -69,14 +71,18 @@ const NAME: f32 = 7.0;
 /// A message: its author and its words.
 type Line = (SharedString, SharedString);
 
-/// How many of the messages `now` are new, when `unseen` at the end of `before` were, by the fewest messages edited, taken back and added; an edit by the same author counts as one.
+/// How many of the messages `now` are new, when `unseen` at the end of `before` were, by the fewest messages edited, taken back and added; an edit by the same author counts as one. All past the last read one that stayed are new; without one, all from the first that stayed, as what stands before it is older and loaded.
 fn fresh(before: &[Line], now: &[Line], unseen: usize) -> usize {
     let seen = before.len() - unseen.min(before.len());
     let (n, m) = (before.len() as isize, now.len() as isize);
     let goal = m - n;
-    let new = |x: usize| usize::from(x >= seen && (x > 0 || before.is_empty()));
-    // The messages of `before` passed and the new ones met on each diagonal, for this many steps off the way to `goal`, one fewer and two fewer.
-    let mut far = [(); 3].map(|()| vec![None::<(usize, usize)>; (n + m + 3) as usize]);
+    // Where the new ones start in `now` once message `x` of `before` stayed on diagonal `d`.
+    let stay = |x: usize, d: isize, Reverse(from): Reverse<Option<usize>>| {
+        let y = (x as isize + d) as usize;
+        Reverse(if x < seen { Some(y + 1) } else { from.or(Some(y)) })
+    };
+    // The messages of `before` passed and where the new ones start on each diagonal, the earliest first, for this many steps off the way to `goal`, one fewer and two fewer.
+    let mut far = [(); 3].map(|()| vec![None::<(usize, Reverse<Option<usize>>)>; (n + m + 3) as usize]);
     let at = |d: isize| (d + n + 1) as usize;
     for off in 0.. {
         far.rotate_right(1);
@@ -84,20 +90,20 @@ fn fresh(before: &[Line], now: &[Line], unseen: usize) -> usize {
         let reach = off / 2;
         let (low, high) = ((goal.min(0) - reach).max(-n), (goal.max(0) + reach).min(m));
         for d in (low..goal).chain((goal + 1..=high).rev()).chain([goal]) {
-            let added = if d <= goal { here[at(d - 1)] } else { two[at(d - 1)] }.filter(|(x, _)| *x as isize + d <= m).map(|(x, count)| (x, count + new(x)));
-            let gone = if d >= goal { here[at(d + 1)] } else { two[at(d + 1)] }.filter(|(x, _)| (*x as isize) < n).map(|(x, count)| (x + 1, count));
-            let edited = one[at(d)].filter(|(x, _)| before.get(*x).zip(now.get((*x as isize + d) as usize)).is_some_and(|(a, b)| a.0 == b.0)).map(|(x, count)| (x + 1, count + usize::from(x >= seen)));
-            let start = (off == 0 && d == 0).then_some((0, 0));
-            here[at(d)] = start.max(added).max(gone).max(edited).map(|(mut x, mut count)| {
+            let added = if d <= goal { here[at(d - 1)] } else { two[at(d - 1)] }.filter(|(x, _)| *x as isize + d <= m);
+            let gone = if d >= goal { here[at(d + 1)] } else { two[at(d + 1)] }.filter(|(x, _)| (*x as isize) < n).map(|(x, from)| (x + 1, from));
+            let edited = one[at(d)].filter(|(x, _)| before.get(*x).zip(now.get((*x as isize + d) as usize)).is_some_and(|(a, b)| a.0 == b.0)).map(|(x, from)| (x + 1, stay(x, d, from)));
+            let start = (off == 0 && d == 0).then_some((0, Reverse(None)));
+            here[at(d)] = start.max(added).max(gone).max(edited).map(|(mut x, mut from)| {
                 while before.get(x).is_some_and(|line| now.get((x as isize + d) as usize) == Some(line)) {
-                    count += usize::from(x >= seen);
+                    from = stay(x, d, from);
                     x += 1;
                 }
-                (x, count)
+                (x, from)
             });
         }
-        if let Some((_, count)) = here[at(goal)].filter(|(x, _)| *x as isize == n) {
-            return count;
+        if let Some((_, Reverse(from))) = here[at(goal)].filter(|(x, _)| *x as isize == n) {
+            return now.len() - from.unwrap_or(0);
         }
     }
     unreachable!("taking all back and adding all is a way to `now`")
@@ -273,35 +279,32 @@ mod tests {
         (0..=most).flat_map(|n| (0..4_usize.pow(n)).map(move |code| lines((0..n).map(|k| code / 4_usize.pow(k) % 4)))).collect()
     }
 
-    /// The fewest changes from `before` to `now`, and what each way to make them leaves new.
-    fn ways(before: &[Line], now: &[Line], seen: usize) -> (usize, BTreeSet<usize>) {
-        let mut table = vec![vec![(usize::MAX, BTreeSet::new()); now.len() + 1]; before.len() + 1];
-        table[0][0] = (0, BTreeSet::from([0]));
-        for x in 0..=before.len() {
-            for y in 0..=now.len() {
-                let (cost, counts) = table[x][y].clone();
-                let old = usize::from(x >= seen);
-                let mut step = |to: (usize, usize), price: usize, new: usize| {
-                    let cell: &mut (usize, BTreeSet<usize>) = &mut table[to.0][to.1];
-                    if cost + price < cell.0 {
-                        *cell = (cost + price, BTreeSet::new());
-                    }
-                    if cost + price == cell.0 {
-                        cell.1.extend(counts.iter().map(|c| c + new));
-                    }
-                };
-                if x < before.len() {
-                    step((x + 1, y), 1, 0);
-                }
-                if y < now.len() {
-                    step((x, y + 1), 1, usize::from(x >= seen && (x > 0 || before.is_empty())));
-                }
-                if x < before.len() && y < now.len() && before[x].0 == now[y].0 {
-                    step((x + 1, y + 1), usize::from(before[x] != now[y]), old);
-                }
+    /// Every way to pair messages of `before` with later and later ones of `now` by the same author, by place.
+    fn pairings(before: &[Line], now: &[Line], from: (usize, usize)) -> Vec<Vec<(usize, usize)>> {
+        let mut all = vec![vec![]];
+        for x in from.0..before.len() {
+            for y in (from.1..now.len()).filter(|y| now[*y].0 == before[x].0) {
+                all.extend(pairings(before, now, (x + 1, y + 1)).into_iter().map(|rest| [vec![(x, y)], rest].concat()));
             }
         }
-        table.pop().unwrap().pop().unwrap()
+        all
+    }
+
+    /// How many of `now` are new where the `pairs` stayed: those unread that stayed, and those added past what was read; with one that stayed after it and none before, it is an older one that loaded.
+    fn told(pairs: &[(usize, usize)], now: usize, seen: usize) -> usize {
+        let new = |y: usize| match pairs.iter().find(|(_, at)| *at == y) {
+            Some((x, _)) => *x >= seen,
+            None => pairs.is_empty() || pairs.iter().any(|(_, at)| *at < y) && !pairs.iter().any(|(x, at)| *at > y && *x < seen),
+        };
+        (0..now).filter(|y| new(*y)).count()
+    }
+
+    /// What each way to come from `before` to `now` by the fewest messages edited, taken back and added leaves new.
+    fn ways(before: &[Line], now: &[Line], seen: usize) -> BTreeSet<usize> {
+        let changes = |pairs: &[(usize, usize)]| before.len() + now.len() - 2 * pairs.len() + pairs.iter().filter(|(x, y)| before[*x] != now[*y]).count();
+        let all = pairings(before, now, (0, 0));
+        let fewest = all.iter().map(|p| changes(p)).min().unwrap();
+        all.iter().filter(|p| changes(p) == fewest).map(|p| told(p, now.len(), seen)).collect()
     }
 
     #[test]
@@ -310,7 +313,7 @@ mod tests {
         for before in lists(3) {
             for now in &after {
                 for unseen in 0..=before.len() {
-                    let (_, counts) = ways(&before, now, before.len() - unseen);
+                    let counts = ways(&before, now, before.len() - unseen);
                     let count = fresh(&before, now, unseen);
                     assert!(counts.contains(&count), "{count} is not of {counts:?}: {before:?}, {unseen} new, became {now:?}");
                 }
@@ -333,5 +336,6 @@ mod tests {
         assert_eq!(fresh(&lines([1]), &lines([2]), 0), 1, "another author's message took the place of the last read one");
         assert_eq!(fresh(&lines([1]), &lines([3]), 0), 0, "the last read message was edited");
         assert_eq!(fresh(&[], &lines(0..3), 0), 3, "the first ones came");
+        assert_eq!(fresh(&lines([0, 2, 4]), &lines([1, 2, 4]), 2), 2, "the read one went as another author's older one loaded");
     }
 }

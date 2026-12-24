@@ -116,7 +116,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
                 .transition_transform()
                 .ease_spring(motion::SNAP)
         })
-        .child(dynamic(move || (!word().is_empty()).then(|| typeset(text(word), text::BODY).text_color(color::muted_foreground))));
+        .child(dynamic(move || says(&word()).then(|| typeset(text(word), text::BODY).text_color(color::muted_foreground))));
     let words = view()
         .flex_shrink(1.0)
         .gap(space::S0_5)

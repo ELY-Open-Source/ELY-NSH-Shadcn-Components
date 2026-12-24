@@ -21,7 +21,7 @@ fn Probe() -> impl IntoElement {
                 .on_apply(move |v: &Vec<String>| said.set(format!("apply {}", v.join(","))))
                 .on_reset(move || said.set("reset".into())),
         )
-        .child(text("fewer").on_press(move || options.set(vec!["48 kHz".into(), "analog / midi".into()])).p(px(16.0)))
+        .child(text("fewer").focusable(false).on_press(move || options.set(vec!["48 kHz".into(), "analog / midi".into()])).p(px(16.0)))
         .child(text(move || format!("said:{}", said.get())))
 }
 

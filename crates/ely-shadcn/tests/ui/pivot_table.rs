@@ -86,3 +86,47 @@ fn a_table_without_fields_has_an_empty_corner() {
     let (app, _) = start::<Fractions>();
     assert!(!app.screen().texts().iter().any(|t| t.contains('/')), "{:?}", app.screen().texts());
 }
+
+/// The titles over the columns before and after the app changes them, the one sorted by, and the one it should be sorted by then.
+const RETITLED: [(&[&str], &[&str], &str, Option<&str>); 12] = [
+    (&["w1", "w2"], &["w1"], "w2", None),
+    (&["w1", "w2"], &["w1"], "w1", Some("w1")),
+    (&["w1", "w2"], &["w1"], "total", Some("total")),
+    (&["w1", "w2"], &["w1", "w2", "w3"], "total", Some("total")),
+    (&["w1", "w2"], &["w1", "w2", "w3"], "w2", Some("w2")),
+    (&["w1", "w2", "w3"], &["w2", "w3"], "w2", Some("w2")),
+    (&["w1", "w2", "w3"], &["w2", "w3"], "w1", None),
+    (&["w1", "w2"], &["w0", "w1", "w2"], "w1", Some("w1")),
+    (&["w1", "w2"], &["w1", "week two"], "w2", Some("week two")),
+    (&["w1", "w2"], &[], "total", Some("total")),
+    (&["w1", "w2", "w3"], &["w3"], "w3", Some("w3")),
+    (&["w1", "w2", "w3"], &["w3", "w2", "w1"], "w3", Some("w3")),
+];
+
+/// Which of [`RETITLED`] is shown; the engine renders on a thread of its own.
+static CASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[component]
+fn Retitled() -> impl IntoElement {
+    let (before, after, ..) = RETITLED[CASE.load(std::sync::atomic::Ordering::SeqCst)];
+    let turned = signal(false);
+    let titles = move || (if turned.get() { after } else { before }).iter().map(|t| SharedString::from(*t)).collect::<Vec<_>>();
+    view()
+        .child(ely_nsh_shadcn::button().label("turn").on_press(move || turned.set(true)))
+        .child(pivot_table().label("hours").rows(vec!["b1".into(), "b2".into()]).columns(titles).values(vec![vec![1.0, 2.0, 3.0], vec![30.0, 4.0, 5.0]]).total("total"))
+}
+
+#[test]
+fn a_sort_stays_with_its_column_as_others_come_and_go() {
+    for (at, (before, after, sorted, then)) in RETITLED.into_iter().enumerate() {
+        CASE.store(at, std::sync::atomic::Ordering::SeqCst);
+        let (mut app, _) = start::<Retitled>();
+        for press in [format!("label:{sorted}"), "turn".into()] {
+            app.press(&press).unwrap();
+            assert!(app.settle(), "the app never settled");
+        }
+        let by: Vec<&str> = after.iter().copied().chain(["total"]).filter(|t| app.screen().selected(&format!("label:{t}")).unwrap()).collect();
+        assert_eq!(by, Vec::from_iter(then), "{before:?} by {sorted} became {after:?}");
+        assert_eq!(names(&app), if then.is_some_and(|_| !after.is_empty()) { ["b2", "b1"] } else { ["b1", "b2"] }, "{before:?} by {sorted} became {after:?}");
+    }
+}

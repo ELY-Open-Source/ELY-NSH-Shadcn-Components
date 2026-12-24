@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         calendar::{clock, day, figures},
-        look::ringed,
+        look::{ringed, says},
         text::{measure, typeset},
         time_picker::time,
     },
@@ -199,7 +199,7 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
             .justify_center()
             .gap(space::S1)
             .h(size::CONTROL_LARGE)
-            .child(Some(weekday(date)).filter(|w| !w.is_empty()).map(|w| typeset(text(w), text::CAPTION).text_color(color::muted_foreground)))
+            .child(Some(weekday(date)).filter(|w| says(w)).map(|w| typeset(text(w), text::CAPTION).text_color(color::muted_foreground)))
             .child(
                 view()
                     .min_w(space::S6)
@@ -223,7 +223,7 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
         let roomy = computed(move || wide.get() <= 0.0 || (wide.get() - gutter.0) / span() as f32 - stroke::BORDER.0 >= need);
         let button = nsh_base::button()
             .accessibility_label(Some(SharedString::from(format!("{} {}", b.entry.title, times))))
-            .accessibility_hint(Some(b.entry.detail.clone()).filter(|d| !d.is_empty()))
+            .accessibility_hint(Some(b.entry.detail.clone()).filter(|d| says(d)))
             .selected(move || on())
             .on_press(move || {
                 chosen.set(Some(at));
@@ -256,7 +256,7 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
                             .group_hover(move |s| s.bg(move || tint().opacity(opacity::ERROR_RING)))
                             .child(row(b.entry.title.clone(), color::foreground, TITLE))
                             .child(dynamic(move || (room >= 2 && roomy.get()).then(|| row(SharedString::from(times.clone()), color::muted_foreground, text::CAPTION).tabular_nums())))
-                            .child((room >= 3 && !b.entry.detail.is_empty()).then(|| row(b.entry.detail.clone(), color::muted_foreground, text::CAPTION))),
+                            .child((room >= 3 && says(&b.entry.detail)).then(|| row(b.entry.detail.clone(), color::muted_foreground, text::CAPTION))),
                     ),
             );
         button.style_when(on, |s| s.z_index(1))
@@ -268,8 +268,8 @@ pub fn WeekView(props: WeekViewProps, cx: Scope<WeekViewEvent>) -> impl IntoElem
         let here = first() + Days::new(i as u64) == today.get();
         let here_blocks = places.with(|p| p.get(i).cloned().unwrap_or_default());
         let present = view()
-            .accessible(move || !props.now.with(|n| n.is_empty()))
-            .role(move || if props.now.with(|n| n.is_empty()) { AccessibilityRole::None } else { AccessibilityRole::Image })
+            .accessible(move || props.now.with(|n| says(n)))
+            .role(move || if props.now.with(|n| says(n)) { AccessibilityRole::Image } else { AccessibilityRole::None })
             .label(props.now)
             .absolute()
             .top(space::S0)

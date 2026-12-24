@@ -7,6 +7,7 @@ use crate::{
     Size,
     styled::{
         icon::{IconGlyph, icon},
+        look::either,
         qr_code::{dark, light},
         text::typeset,
     },
@@ -102,7 +103,7 @@ pub fn Barcode(props: BarcodeProps) -> impl IntoElement {
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || if props.label.with(|l| l.is_empty()) { props.value.get() } else { props.label.get() })
+        .label(move || either(props.label.get(), || props.value.get()))
         .self_start()
         .w_full()
         .max_w(move || px(bars.with(Vec::len) as f32 * MODULE) + (QUIET + stroke::BORDER) * 2.0)

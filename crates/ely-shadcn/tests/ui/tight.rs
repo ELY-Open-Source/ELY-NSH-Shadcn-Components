@@ -6,9 +6,11 @@ use std::sync::{
 };
 
 use ely_nsh_shadcn::*;
-use nsh_core::prelude::*;
+use nsh_core::{MountBatch, element::{Component, Root}, platform::{Idiom, Os}, prelude::*};
+use nsh_engine::EngineConfig;
+use nsh_testing::Headless;
 
-use crate::{COLUMN, LONG_LABEL, past_column, start, start_desktop};
+use crate::{COLUMN, LONG_LABEL, SCREEN, Seen, closed_controls, past_column, start};
 
 /// One letter, more words than a line holds, scripts mixed without a space, and a blank.
 const WORDS: [&str; 4] = ["A", LONG_LABEL, "Deploy部署完成，preview预览", " "];
@@ -23,6 +25,22 @@ fn given() -> SharedString {
     WORDS[GIVEN.load(Ordering::SeqCst)].into()
 }
 
+/// `C` as `start_desktop` renders it, its mount items recorded.
+fn start_seen<C: Component>() -> (Headless, Seen)
+where
+    C::Props: Default,
+{
+    let mut config = EngineConfig { viewport: SCREEN, ..EngineConfig::new(Root::of::<C>().tokens(theme::tokens("neutral").unwrap())) };
+    (config.environment.os, config.environment.idiom) = (Os::Web, Idiom::Desktop);
+    let mut app = Headless::start(config).unwrap();
+    let seen = Seen::default();
+    let log = seen.clone();
+    app.observe(move |_: &str, batch: &MountBatch| log.lock().unwrap().extend(batch.items.iter().cloned()));
+    app.first_render().unwrap();
+    assert!(app.settle(), "the app never settled");
+    (app, seen)
+}
+
 macro_rules! tight {
     ($($name:ident: |$w:ident| $part:expr;)*) => {
         $(#[component]
@@ -32,14 +50,15 @@ macro_rules! tight {
         })*
 
         #[test]
-        fn words_of_any_length_stay_in_their_column() {
+        fn words_of_any_length_stay_in_their_column_and_name_every_control() {
             let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
             let mut wrong = Vec::new();
             for i in 0..WORDS.len() {
                 GIVEN.store(i, Ordering::SeqCst);
-                $(let past = past_column(&start_desktop::<$name>());
-                if !past.is_empty() {
-                    wrong.push(format!("{} given {:?}: {past:?}", stringify!($name), WORDS[i]));
+                $(let (mut app, seen) = start_seen::<$name>();
+                let (past, closed) = (past_column(&app), closed_controls(&mut app, &seen, "shift+tab"));
+                if !past.is_empty() || !closed.is_empty() {
+                    wrong.push(format!("{} given {:?}: {past:?} {closed:?}", stringify!($name), WORDS[i]));
                 })*
             }
             assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -83,6 +102,7 @@ fn Blank() -> impl IntoElement {
     view()
         .child(truncate().text(LONG_LABEL.repeat(4)).more(" ").less("less"))
         .child(tag().label("tag").remove(" ").on_remove(|| {}))
+        .child(tag().label(" ").remove("{label}").on_remove(|| {}))
         .child(alert().title("alert").action(" ").dismiss(" "))
         .child(toast().open(true).title("toast").action(" ").dismiss(" "))
         .child(empty_state().title("empty").action(" "))
@@ -97,4 +117,25 @@ fn a_blank_word_names_no_control() {
     app.press("label:hint").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("pins:0"), "{:?}", app.screen().texts());
+}
+
+#[component]
+fn Unreached() -> impl IntoElement {
+    let heard = signal(0);
+    let hear = move || heard.update(|n| *n += 1);
+    view()
+        .child(tooltip().label(" ").text("hint").on_pin(move |_: &bool| hear()))
+        .child(indicator().label(" ").count(3).on_press(hear))
+        .child(link().text(" ").on_press(hear))
+        .child(button().label("last").on_press(move || heard.update(|n| *n += 100)))
+        .child(nsh_core::prelude::text(move || format!("heard:{}", heard.get())))
+}
+
+#[test]
+fn the_keyboard_passes_over_controls_without_a_name() {
+    let (mut app, _) = start_seen::<Unreached>();
+    app.press_key("tab").unwrap();
+    app.press_key("enter").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("heard:100"), "{:?}", app.screen().texts());
 }

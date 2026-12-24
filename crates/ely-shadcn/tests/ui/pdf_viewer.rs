@@ -49,7 +49,7 @@ fn without_pages_nothing_turns_or_zooms() {
 fn Scrolling() -> impl IntoElement {
     let said = signal(Vec::<u32>::new());
     let (value, pages, look) = (signal(0_u32), signal(names("p1.png,p2.png,p3.png,p4.png")), signal(PdfViewerVariant::Scroll));
-    let press = |label: &'static str, act: Box<dyn Fn()>| view().on_press(move || act()).p(px(16.0)).child(text(label));
+    let press = |label: &'static str, act: Box<dyn Fn()>| view().focusable(false).on_press(move || act()).p(px(16.0)).child(text(label));
     view()
         .child(text(move || format!("said:{:?}", said.get())))
         .child(press("third", Box::new(move || value.set(2))))
@@ -169,7 +169,7 @@ fn the_counted_page_is_in_view_at_every_zoom() {
 fn Late() -> impl IntoElement {
     let pages = signal(Vec::<SharedString>::new());
     view()
-        .child(view().on_press(move || pages.set(names("p1.png,p2.png,p3.png,p4.png"))).p(px(16.0)).child(text("arrive")))
+        .child(view().focusable(false).on_press(move || pages.set(names("p1.png,p2.png,p3.png,p4.png"))).p(px(16.0)).child(text("arrive")))
         .child(pdf_viewer().label("doc").pages(pages).value(2).labels(labels()))
 }
 

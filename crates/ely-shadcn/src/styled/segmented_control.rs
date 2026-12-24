@@ -70,6 +70,7 @@ pub fn SegmentedControl(props: SegmentedControlProps, cx: Scope<SegmentedControl
     effect(move || chosen.set(props.value.get()));
     // By name: a segment that only changes its place among the items is not laid out again.
     let frames = signal(HashMap::<SharedString, (f32, f32)>::new());
+    effect(move || props.items.with(|items| frames.update(|f| f.retain(|name, _| items.contains(name)))));
     let thumb = signal((0.0_f32, 0.0_f32));
     let (shift, stretch) = (animated_value(0.0), animated_value(1.0));
     effect(move || {

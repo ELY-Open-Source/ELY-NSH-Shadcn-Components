@@ -20,7 +20,7 @@ fn Probe() -> impl IntoElement {
                 .preview("reads")
                 .on_change(move |q: &String| said.set(q.clone())),
         )
-        .child(text("fewer").on_press(move || fields.set(vec!["channel".into()])).p(px(16.0)))
+        .child(text("fewer").focusable(false).on_press(move || fields.set(vec!["channel".into()])).p(px(16.0)))
         .child(text(move || format!("said:{}", said.get())))
 }
 

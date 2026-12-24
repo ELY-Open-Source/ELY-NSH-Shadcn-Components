@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    styled::{number_display::YIELD, text::typeset},
+    styled::{look::says, number_display::YIELD, text::typeset},
     tokens::{TypeStyle, color, radius, space, stroke, text},
 };
 
@@ -49,7 +49,7 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
     let (variant, size) = (props.variant, props.size);
     let outline = move || variant.get() == KbdVariant::Outline;
     let legend = TypeStyle { weight: text::LABEL.weight, ..text::CAPTION };
-    let keys = computed(move || props.keys.with(|k| k.iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>()));
+    let keys = computed(move || props.keys.with(|k| k.iter().filter(|s| says(s)).cloned().collect::<Vec<_>>()));
     let key = move |words: SharedString| {
         typeset(text(words), legend)
             .line_height(move || cap(size.get()) - stroke::BORDER * 2.0)
@@ -77,5 +77,5 @@ pub fn Kbd(props: KbdProps) -> impl IntoElement {
             let caps = keys.get().into_iter().map(key).collect::<Vec<_>>();
             (!caps.is_empty()).then(|| view().flex_row().items_center().flex_wrap().gap(space::S1).flex_shrink(1.0).children(caps))
         }))
-        .child(dynamic(move || (!props.action.with(|a| a.is_empty())).then(|| typeset(text(props.action), text::BODY).flex_shrink(YIELD).min_w(auto()).text_color(color::muted_foreground))))
+        .child(dynamic(move || props.action.with(|a| says(a)).then(|| typeset(text(props.action), text::BODY).flex_shrink(YIELD).min_w(auto()).text_color(color::muted_foreground))))
 }

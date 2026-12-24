@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     adaptive::touch_slop,
-    behavior::dial::Dial,
+    behavior::dial::{Dial, Nudge, Scale, decimal},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
@@ -55,19 +55,6 @@ const TICKS: usize = 32;
 /// The drag length of the whole range, the length of the ruler, in points.
 const SPAN: f32 = space::S2.0 * TICKS as f32;
 
-/// Reads where `travel` is into `live` on every frame while `dragging`.
-fn follow(travel: AnimatedValue, dragging: Signal<bool>, live: Signal<Option<f32>>) {
-    request_animation_frame(move |_| {
-        spawn(async move {
-            let at = travel.value().await;
-            if dragging.get_untracked() {
-                live.set(Some(at));
-                follow(travel, dragging, live);
-            }
-        });
-    });
-}
-
 /// A drag anywhere on the box scrubs the number, the ruler and the readout following; Left / Right, Page Up / Down, Home and End step it.
 #[component]
 pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumberEvent>) -> impl IntoElement {
@@ -75,31 +62,24 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
     let number = signal(props.value.get_untracked());
     effect(move || number.set(props.value.get()));
     let bound = move |pick: fn(&NumberRange) -> f64| Prop::from(computed(move || props.range.with(pick) as f32));
-    let held = move |v: f64| {
-        props.range.with(|r| {
-            let snapped = if r.step > 0.0 { r.min + ((v - r.min) / r.step).round() * r.step } else { v };
-            snapped.clamp(r.min, r.max)
-        })
-    };
+    let scale = move || props.range.with(|r| Scale::new(r.min, r.max, r.step));
+    let held = move |v: f64| scale().moved(v, 0.0);
     // The dial gets the number already snapped, so that it, the readout and the buttons agree.
     let dial = Dial::new(Prop::from(computed(move || held(number.get()) as f32)), bound(|r| r.min), bound(|r| r.max), bound(|r| r.step), SPAN, false);
-    let (dragging, live) = (signal(false), signal(None::<f32>));
-    let now = move || match live.get() {
-        Some(at) => held(props.range.with(|r| r.min + (at / SPAN) as f64 * (r.max - r.min))),
-        None => held(number.get()),
-    };
+    let now = move || if dial.shown() == dial.value() { held(number.get()) } else { held(decimal(dial.shown())) };
     let take = move |v: f64| {
-        dragging.set(false);
-        live.set(None);
-        number.set(held(v));
-        cx.emit(ScrubbableNumberEvent::Change(held(v)));
+        if v != untracked(|| held(number.get())) {
+            number.set(v);
+            cx.emit(ScrubbableNumberEvent::Change(v));
+        }
     };
+    let nudge = move |by: Nudge| take(untracked(|| scale().nudged(number.get(), by)));
     let step = move |up: bool| {
         let button = view()
             .accessibility_elements_hidden(true)
             .focusable(false)
             .disabled(disabled)
-            .on_press(move || take(held(number.get_untracked()) + props.range.with(|r| if up { r.step } else { -r.step })))
+            .on_press(move || nudge(Nudge::Steps(if up { 1.0 } else { -1.0 })))
             .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL_SMALL, size::CONTROL_SMALL)))
             .size(size::CONTROL_SMALL)
             .items_center()
@@ -155,10 +135,7 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
         .bg(raised)
         .shadow(shadow::XS)
         .cursor(Cursor::EwResize)
-        .on_pan_start(move |_: &PanEvent| {
-            dragging.set(true);
-            follow(dial.travel, dragging, live);
-        })
+        .on_pan_start(move |_: &PanEvent| dial.follow())
         .focus_visible(ringed)
         .disabled_style(dimmed)
         .child(step(false))
@@ -167,6 +144,6 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
     view()
         .gap(space::S2)
         .child(caption(text(props.label).number_of_lines(1)))
-        .child(state_transition(dial.control(scrub, props.label, disabled, move |_| props.range.with(|r| r.show(held(number.get()))), move |v| take(v as f64))))
+        .child(state_transition(dial.control_by(scrub, props.label, disabled, move |_| props.range.with(|r| r.show(held(number.get()))), nudge, move |v| take(untracked(|| held(decimal(v)))))))
         .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), Prop::from(false)))))
 }

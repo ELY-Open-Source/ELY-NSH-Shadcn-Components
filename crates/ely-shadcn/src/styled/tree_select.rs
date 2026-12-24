@@ -245,7 +245,7 @@ pub fn TreeSelect(props: TreeSelectProps, cx: Scope<TreeSelectEvent>) -> impl In
                     .child(fold)
                     .child(text(e.label.clone()).number_of_lines(1).flex_1())
                     .child(dynamic(move || on().then(|| icon().glyph(IconGlyph::Check).size(Size::Small))));
-                if e.folder || e.disabled { content } else { content.on_press(move |_: &PressEvent| choose(&id)) }
+                if e.folder || e.disabled { content } else { content.focusable(false).on_press(move |_: &PressEvent| choose(&id)) }
             })
             .on_action(move |id: &SharedString| choose(id))
             .into_element()

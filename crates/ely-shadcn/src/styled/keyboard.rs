@@ -165,7 +165,15 @@ pub fn Keyboard(props: KeyboardProps, cx: Scope<KeyboardEvent>) -> impl IntoElem
     });
     // The naturals of two octaves up to the C above them, if each is as wide as a finger; else those of one.
     let naturals = |span: u32| (natural(span) + 1) as f32;
-    let span = computed(move || if wide.get() < touch_min().0 * naturals(OCTAVE * 2) { OCTAVE } else { OCTAVE * 2 });
+    let fits = computed(move || if wide.get() < touch_min().0 * naturals(OCTAVE * 2) { OCTAVE } else { OCTAVE * 2 });
+    let span = signal(OCTAVE);
+    // Other keys only once none is held: a key that goes takes the release of its note with it.
+    effect(move || {
+        let fits = fits.get();
+        if held.with(Vec::is_empty) && span.get_untracked() != fits {
+            span.set(fits);
+        }
+    });
     let key = move |semitone: u32| {
         let pitch = move || base() + semitone;
         let lit = move || held.with(|h| h.contains(&pitch())) || sustained.with(|s| s.contains(&pitch()));

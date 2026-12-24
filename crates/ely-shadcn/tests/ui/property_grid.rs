@@ -84,6 +84,6 @@ fn without_words_a_changed_value_has_no_button_and_the_filter_is_not_there() {
     app.type_text("label:rate", "2\n").unwrap();
     assert!(app.settle(), "the app never settled");
     assert!(app.shows("said:2"), "{:?}", app.screen().texts());
-    assert_eq!(crate::closed_controls(&app, &seen.lock().unwrap()), Vec::<String>::new());
+    assert_eq!(crate::closed_controls(&mut app, &seen, "shift+tab"), Vec::<String>::new());
     assert_eq!(app.screen().layout_nodes().iter().filter(|n| n.kind == nsh_core::ViewKind::Input).count(), 1);
 }

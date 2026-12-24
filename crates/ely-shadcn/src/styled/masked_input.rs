@@ -109,15 +109,34 @@ fn taken_out(mask: &str, shown: &str, text: &str) -> Option<Range<usize>> {
     (first <= last).then_some(at..at + gone)
 }
 
-/// The digits once `shown`, which holds `digits`, was edited into `text`: fixed characters taken out take the digit before them along.
+/// The digits of `piece`, put in where `mask` goes on as `rest` with `room` digits free: all of them, unless it brings fixed characters along.
+fn put_in(rest: &str, piece: &str, room: usize) -> String {
+    let digits: String = piece.chars().filter(char::is_ascii_digit).collect();
+    let marked = piece.chars().any(|c| !c.is_ascii_digit() && rest.contains(c));
+    // A single digit is a key pressed, in a full field too.
+    if marked || digits.len() > room.max(1) { typed_in(rest, piece) } else { digits }
+}
+
+/// The digits once `shown`, which holds `digits`, was edited into `text`: one no shorter that reads as the field writes it is taken as it is, what stays keeps its places, and fixed characters taken out alone take the digit before them along.
 fn edited(mask: &str, shown: &str, text: &str, digits: &str) -> String {
-    let Some(gone) = taken_out(mask, shown, text) else { return typed_in(mask, text) };
     let digit = |at: usize| places(&mask.chars().take(at).collect::<String>());
-    let (mut from, to) = (digit(gone.start), digit(gone.end));
-    if from == to {
-        from = from.saturating_sub(1);
+    if let Some(gone) = taken_out(mask, shown, text) {
+        let (from, to) = (digit(gone.start), digit(gone.end));
+        let from = if from == to { from.saturating_sub(1) } else { from };
+        return [&digits[..from], &digits[to..]].concat();
     }
-    digits.chars().enumerate().filter(|(at, _)| !(from..to).contains(at)).map(|(_, d)| d).collect()
+    let (was, is) = (shown.chars().count(), text.chars().count());
+    let whole = typed_in(mask, text);
+    if is >= was && format(mask, &whole) == text {
+        return whole;
+    }
+    let start = shared(shown.chars(), text.chars());
+    let after = shared(shown.chars().rev(), text.chars().rev()).min(was.min(is) - start);
+    let (left, right) = (&digits[..digit(start)], &digits[digit(was - after)..]);
+    let rest: String = mask.chars().skip(start).collect();
+    let piece: String = text.chars().skip(start).take(is - after - start).collect();
+    let all = places(mask);
+    [left, &put_in(&rest, &piece, all - left.len() - right.len()), right].concat().chars().take(all).collect()
 }
 
 /// What the character of `mask` at `at` shows over the text `shown`, and whether it is a typed digit.
@@ -274,5 +293,84 @@ mod tests {
         assert_eq!(super::edited(mask, &shown, "213", "213"), "13");
         assert_eq!(super::edited(mask, "211", "21", "21"), "2");
         assert_eq!(super::edited("##", "77", "7", "77"), "7");
+    }
+
+    /// Patterns with fixed digits before, between and after the places, and one without.
+    const MASKS: [&str; 8] = ["#-1##", "#1##", "1#2#", "#11#", "##1", "+1 (##) #", "#2#1#", "##/##"];
+
+    /// Every text of `n` letters or fewer of `letters`.
+    fn words(letters: &str, n: usize) -> Vec<String> {
+        let mut all = vec![String::new()];
+        let mut from = 0;
+        for _ in 0..n {
+            let to = all.len();
+            for i in from..to {
+                all.extend(letters.chars().map(|c| format!("{}{c}", all[i])).collect::<Vec<_>>());
+            }
+            from = to;
+        }
+        all
+    }
+
+    /// The digits `shown` holds once `typed` really took the place of its characters `gone`.
+    fn really(mask: &str, shown: &str, gone: Range<usize>, typed: Option<char>) -> String {
+        let cells: Vec<(char, bool)> = shown.chars().zip(mask.chars().map(|c| c == SLOT)).collect();
+        let digits = |cells: &[(char, bool)]| cells.iter().filter(|c| c.1).map(|c| c.0).collect::<String>();
+        let (mut left, right) = (digits(&cells[..gone.start]), digits(&cells[gone.end..]));
+        if typed.is_none() && cells[gone].iter().all(|c| !c.1) {
+            left.pop();
+        }
+        left.extend(typed.filter(char::is_ascii_digit));
+        (left + &right).chars().take(places(mask)).collect()
+    }
+
+    #[test]
+    fn every_edit_at_every_place_gives_the_digits_it_really_left() {
+        let mut wrong = Vec::new();
+        for mask in MASKS {
+            for digits in words("12", places(mask)) {
+                let shown = super::format(mask, &digits);
+                let count = shown.chars().count();
+                // By the text it leaves: how much each edit changes and the digits it really leaves.
+                let mut edits = std::collections::BTreeMap::<String, Vec<(usize, String)>>::new();
+                for start in 0..=count {
+                    for end in start..=count {
+                        for typed in [None, Some('1'), Some('2'), Some('9'), Some('x')] {
+                            if start == end && typed.is_none() {
+                                continue;
+                            }
+                            let text = shown.chars().take(start).chain(typed).chain(shown.chars().skip(end)).collect();
+                            edits.entry(text).or_default().push((end - start + usize::from(typed.is_some()), really(mask, &shown, start..end, typed)));
+                        }
+                    }
+                }
+                for (text, left) in edits {
+                    let least = left.iter().map(|l| l.0).min().unwrap();
+                    let could: std::collections::BTreeSet<_> = left.into_iter().filter(|l| l.0 == least).map(|l| l.1).collect();
+                    let grown = text.chars().count() > count;
+                    assert!(!grown || could.len() == 1, "a character typed into {shown:?} leaves {could:?}");
+                    let got = super::edited(mask, &shown, &text, &digits);
+                    if !could.contains(&got) {
+                        wrong.push(format!("{mask} {shown:?} into {text:?}: {got:?}, not {could:?}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} edits: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+    }
+
+    #[test]
+    fn a_whole_text_pasted_over_any_other_gives_its_digits() {
+        for mask in MASKS {
+            let full: Vec<String> = words("12", places(mask)).into_iter().filter(|d| d.len() == places(mask)).collect();
+            for next in &full {
+                let text = super::format(mask, next);
+                assert_eq!(super::edited(mask, "", &text, ""), *next, "{mask} {text:?}");
+                for before in &words("12", places(mask)) {
+                    let shown = super::format(mask, before);
+                    assert_eq!(super::edited(mask, &shown, &text, before), *next, "{mask} {shown:?} into {text:?}");
+                }
+            }
+        }
     }
 }

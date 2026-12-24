@@ -12,7 +12,7 @@ fn words(all: &[&'static str]) -> Vec<SharedString> {
 
 /// A line to press that runs `act`.
 fn does(name: &'static str, act: impl Fn() + 'static) -> impl IntoElement {
-    text(name).on_press(act).p(px(16.0))
+    text(name).focusable(false).on_press(act).p(px(16.0))
 }
 
 /// Presses what `selector` finds and waits for the app.

@@ -76,7 +76,21 @@ fn room() -> f32 {
 
 /// The left edge and the width of what takes the drags of the first handle, the span and the last handle of a loop drawn from `a` to `b` on a strip `w` wide; the span's lies under the other two and takes the rest.
 fn grips(a: f32, b: f32, w: f32, room: f32) -> [(f32, f32); 3] {
-    [(a - room, room), (0.0, w), (b, room)]
+    let (first, last) = shifted(a, b, w, room).unwrap_or((a - room, b));
+    [(first, room), (0.0, w), (last, room)]
+}
+
+/// Where the handles' grips start if they must leave their places beside the loop to leave the span `room`: moved the least, each still over the middle of its handle; `None` where they need not or cannot.
+fn shifted(a: f32, b: f32, w: f32, room: f32) -> Option<(f32, f32)> {
+    let free = (a - room).max(b - a).max(w - room - b);
+    if free >= room || w < room * 3.0 {
+        return None;
+    }
+    let middle = ((a + b - room) / 2.0).clamp(room, w - room * 2.0);
+    let places = [(middle - room, middle + room), (room, b.max(room * 2.0)), ((a - room).min(w - room * 3.0), w - room * 2.0)];
+    let over = |start: f32, handle: f32| (start..start + room).contains(&handle);
+    let moved = |p: &(f32, f32)| (p.0 - (a - room)).abs() + (p.1 - b).abs();
+    places.into_iter().filter(|p| over(p.0, a - HANDLE.0 / 2.0) && over(p.1, b + HANDLE.0 / 2.0)).min_by(|p, q| moved(p).total_cmp(&moved(q)))
 }
 
 /// A handle, or from anywhere else on the strip the whole loop, follows the finger; with the focus on one, Left and Right move it by a bar.
@@ -270,16 +284,38 @@ pub fn LoopBrace(props: LoopBraceProps, cx: Scope<LoopBraceEvent>) -> impl IntoE
 mod tests {
     use super::{HANDLE, grips};
 
+    /// Where not every loop leaves a finger's width for the span, its largest part is still a third of what the handles leave.
+    #[test]
+    fn a_narrow_strip_keeps_both_handles_whole_and_a_part_of_the_span() {
+        let (room, mut least) = (44.0, u32::MAX);
+        for wide in (120..=240).step_by(4).map(|w| w as f32) {
+            for total in 4..=64 {
+                for (s, e) in (0..total).flat_map(|s| (s + 1..=total).map(move |e| (s, e))) {
+                    let along = |bar: u32| room + bar as f32 * (wide - room * 2.0) / total as f32;
+                    let [first, _, last] = grips(along(s), along(e), wide, room);
+                    let free = first.0.max(last.0 - first.0 - room).max(wide - last.0 - room);
+                    assert!(first.0 > -0.01 && first.0 + room < last.0 + 0.01 && last.0 + room < wide + 0.01, "{s}..{e} of {total} in {wide}: {first:?} {last:?}");
+                    assert!(free > (wide - room * 2.0) / 3.0 - 0.01, "{s}..{e} of {total} in {wide} leaves {free}");
+                    if free < room - 0.01 {
+                        assert!(wide < 163.0, "{s}..{e} of {total} in {wide} leaves {free}");
+                        least = if wide == 160.0 { least.min(total) } else { least };
+                    }
+                }
+            }
+        }
+        assert_eq!(least, 19, "the shortest ruler with a loop too tight for three fingers in 160 pt");
+    }
+
     #[test]
     fn every_part_of_every_loop_takes_a_finger_of_its_own() {
-        for (total, wide) in [(4, 238.0), (16, 318.0), (64, 318.0), (64, 900.0)] {
+        for (total, wide) in [(5, 168.0), (4, 160.0), (8, 160.0), (16, 160.0), (4, 158.0), (16, 163.0), (64, 163.0), (4, 238.0), (16, 318.0), (64, 318.0), (64, 900.0)] {
             for (s, e) in (0..total).flat_map(|s| (s + 1..=total).map(move |e| (s, e))) {
                 for room in [HANDLE.0, 44.0] {
                     let along = |bar: i32| room + bar as f32 * (wide - room * 2.0) / total as f32;
                     let (a, b) = (along(s), along(e));
                     let [first, body, last] = grips(a, b, wide, room);
                     let what = format!("{s}..{e} of {total}: {first:?} {body:?} {last:?}");
-                    let holds = |g: (f32, f32), x: f32| x >= g.0 && x <= g.0 + g.1;
+                    let holds = |g: (f32, f32), x: f32| x >= g.0 && x < g.0 + g.1;
                     assert!(holds(first, a - HANDLE.0 / 2.0) && holds(last, b + HANDLE.0 / 2.0), "a handle is drawn off its grip in {what}");
                     assert!(first.0 > -0.01 && last.0 + last.1 < wide + 0.01, "off the strip: {what}");
                     assert!(first.1 >= room && last.1 >= room && first.0 + first.1 <= last.0, "narrow or shared: {what}");
