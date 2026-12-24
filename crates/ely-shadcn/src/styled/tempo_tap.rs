@@ -6,6 +6,7 @@ use crate::{
     Size,
     motion::{animate, state_transition},
     styled::{
+        bpm_display::PAUSE,
         icon::IconGlyph,
         icon_button::{IconButtonVariant, icon_button},
         look::{named, raised, ringed, says},
@@ -57,9 +58,6 @@ pub enum TempoTapEvent {
 /// Taps averaged into a tempo.
 const TAPS: usize = 4;
 
-/// A gap longer than this in seconds starts a new run.
-const GAP: f32 = 2.0;
-
 /// Rings on their way at once.
 const RINGS: usize = 3;
 
@@ -89,7 +87,7 @@ pub fn TempoTap(props: TempoTapProps, cx: Scope<TempoTapEvent>) -> impl IntoElem
     let tap = move || {
         let at = nsh_core::time::now();
         taps.update(|t| {
-            if t.last().is_some_and(|&last| at.duration_since(last).as_secs_f32() > GAP) {
+            if t.last().is_some_and(|&last| at.duration_since(last).as_secs_f32() > PAUSE) {
                 t.clear();
             }
             t.push(at);

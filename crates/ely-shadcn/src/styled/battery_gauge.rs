@@ -7,6 +7,8 @@ use crate::{
     motion::animate,
     styled::{
         icon::{IconGlyph, icon},
+        look::says,
+        stat_card::spoken,
         text::typeset,
     },
     tokens::{color, motion, radius, space, stroke, text},
@@ -71,7 +73,7 @@ fn width(size: Size) -> f32 {
 /// A charge glides to its new level, and the cell that fills next breathes while it charges; screen readers hear the label, the charge and the word.
 #[component]
 pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let charge = move || props.value.get().max(0.0).min(1.0);
     let charging = move || props.charging.get();
     let low = move || charge() < LOW && !charging();
@@ -119,7 +121,7 @@ pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
         .border_color(color::muted_foreground)
         .child(inside);
     let knob = view().w(space::S0_5).h(move || px(width(props.size.get()) * SHAPE / 3.0)).rounded_r(radius::SM).bg(color::muted_foreground);
-    let battery = view().flex_row().items_center().gap(stroke::BORDER).child(case).child(knob);
+    let battery = view().flex_row().flex_shrink_0().items_center().gap(stroke::BORDER).child(case).child(knob);
     let readout = move || SharedString::from(word(2).replace("{value}", &format!("{:.0}", charge() * 100.0)));
     let state = move || match (charging(), low()) {
         (true, _) => word(0),
@@ -135,14 +137,17 @@ pub fn BatteryGauge(props: BatteryGaugeProps) -> impl IntoElement {
         glyph.map(|glyph| view().text_color(tone).child(icon().glyph(glyph).size(Size::Small)))
     });
     let line = dynamic(move || (!state().is_empty()).then(|| typeset(text(state).number_of_lines(1), text::CAPTION).text_color(move || if low() { color::destructive() } else { color::muted_foreground() })));
-    let reading = view().flex_row().items_center().gap(space::S1).child(typeset(text(readout).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)).child(mark);
+    let reading = view().flex_row().items_center().gap(space::S1).child(typeset(text(readout).number_of_lines(1), text::LABEL).flex_shrink(1.0).tabular_nums().text_color(color::foreground).style_when(move || word(2).is_empty(), |s| s.hidden())).child(mark);
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), readout(), state()).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), readout(), state()])))
         .flex_row()
         .items_center()
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .min_h(auto())
         .gap(space::S3)
         .child(battery)
-        .child(view().child(reading).child(line))
+        .child(view().flex_shrink(1.0).min_w(space::S0).style_when(move || word(2).is_empty() && !charging() && !low(), |s| s.hidden()).child(reading).child(line))
 }

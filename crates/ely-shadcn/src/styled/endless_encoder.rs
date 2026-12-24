@@ -9,6 +9,7 @@ use crate::{
     motion::spring,
     styled::{
         knob::{cap, face, paint, pointer, spot},
+        look::{named, nearest, says, told},
         text::typeset,
     },
     tokens::{color, motion, radius, space, text},
@@ -78,21 +79,23 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
     let travel = animated_value(0.0);
     let (rest, live) = (stored(0.0_f32), signal(None::<f32>));
     let at = linked_signal(move || props.value.get());
-    let count = move || props.items.with(Vec::len);
+    let offered = told(props.items);
+    let count = move || offered.with(Vec::len);
     let onward = move |clicks: i64| {
         let count = count().max(1) as i64;
-        (i64::from(at.get()).min(count - 1) + clicks).rem_euclid(count) as u32
+        (offered.with(|o| nearest(o, at.get() as usize)) as i64 + clicks).rem_euclid(count) as usize
     };
     let clicks = move |to: f32| ((rest.get() - to) / DETENT).round() as i64;
     let shown = move || onward(live.get().map_or(0, clicks));
-    let name = move |i: u32| props.items.with(|l| l.get(i as usize).cloned().unwrap_or_default());
+    let name = move |k: usize| offered.with(|o| o.get(k).and_then(|&i| props.items.with(|l| l.get(i).cloned()))).unwrap_or_default();
     let step = move |by: i64| {
         let next = onward(by);
         rest.replace(rest.get() - by as f32 * DETENT);
         spring(&travel, rest.get(), motion::SNAP);
         if by != 0 && count() > 0 {
-            at.set(next);
-            cx.emit(EndlessEncoderEvent::Change(next));
+            let item = offered.with(|o| o[next]) as u32;
+            at.set(item);
+            cx.emit(EndlessEncoderEvent::Change(item));
         }
     };
     let focused = signal(false);
@@ -133,7 +136,7 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(name(onward(0)).to_string().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(name(onward(0)).to_string()).filter(|t| says(t)).map(Into::into), ..Default::default() }))
         .accessibility_actions(vec![action("increment"), action("decrement")])
         .on_accessibility_action(move |name: &str| match name {
             "increment" => step(1),
@@ -151,7 +154,7 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
         })
         .child(lights)
         .child(cap(side, || false).child(pointer(&turn, || false)));
-    let mark = move || (TRACK / count().max(1) as f32).max(space::S2.0);
+    let mark = move || if count() > 0 { (TRACK / count() as f32).max(space::S2.0) } else { 0.0 };
     let place = view().w(px(TRACK)).h(space::S1).rounded(radius::FULL).bg(color::muted).child(
         view()
             .h_full()
@@ -163,7 +166,7 @@ pub fn EndlessEncoder(props: EndlessEncoderProps, cx: Scope<EndlessEncoderEvent>
             .ease_spring(motion::SNAP),
     );
     let line = move || SharedString::from(props.readout.with(|r| r.replace("{value}", &name(shown()))));
-    let readout = dynamic(move || (!props.readout.with(|r| r.is_empty())).then(|| typeset(text(line).number_of_lines(1), text::LABEL).text_color(color::foreground)));
+    let readout = named(line, move || typeset(text(line).number_of_lines(1), text::LABEL).text_color(color::foreground));
     // Hugs the dial in a column without leaving the middle of a row.
     view().items_start().child(view().items_center().gap(space::S2).child(dial).child(readout).child(place))
 }

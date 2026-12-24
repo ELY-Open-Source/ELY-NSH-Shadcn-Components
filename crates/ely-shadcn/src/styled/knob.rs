@@ -71,11 +71,14 @@ const TICK_GAP: Points = space::S0_5;
 /// The length of a tick.
 const TICK: Points = space::S1;
 
+/// The distance of a pointer from the edge of its cap and its length, as shares of the cap.
+const POINTER: (f32, f32) = (0.1, 0.3);
+
 /// The even parts of the ring a knob without steps marks.
 const QUARTERS: u32 = 4;
 
 /// The most steps with a tick each.
-const TICKS: f32 = 24.0;
+const TICKS: f64 = 24.0;
 
 /// The side of a cap at `size`: 48, 64 or 96 pt.
 pub(crate) fn face(size: Size) -> Points {
@@ -119,8 +122,8 @@ pub(crate) fn cap(side: impl Fn() -> Points + Copy + 'static, filled: impl Fn() 
 
 /// The mark near the edge of a cap, `turn` degrees clockwise from its top.
 pub(crate) fn pointer(turn: &AnimatedNode, filled: impl Fn() -> bool + Copy + 'static) -> View {
-    view().absolute().inset(space::S0).items_center().pt(relative(0.1)).bind_transform(TransformKind::Rotate, turn).child(
-        view().w(stroke::RING).h(relative(0.3)).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }),
+    view().absolute().inset(space::S0).items_center().pt(relative(POINTER.0)).bind_transform(TransformKind::Rotate, turn).child(
+        view().w(stroke::RING).h(relative(POINTER.1)).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }),
     )
 }
 
@@ -148,16 +151,13 @@ pub fn Knob(props: KnobProps, cx: Scope<KnobEvent>) -> impl IntoElement {
     let side = move || face(props.size.get());
     let whole = move || side() + (GAP + RING + TICK_GAP + TICK) * 2.0;
     let filled = move || props.variant.get() == KnobVariant::Filled;
-    let marks = move || {
-        let steps = ((props.max.get() - props.min.get()) / props.step.get()).round();
-        if (2.0..=TICKS).contains(&steps) { steps as u32 } else { QUARTERS }
-    };
+    let marks = move || dial.detents(TICKS).unwrap_or_else(|| (0..=QUARTERS).map(|i| i as f32 / QUARTERS as f32).collect());
     let scale = canvas(move || {
         let (side, r) = (whole().0, side().0 / 2.0 + GAP.0);
         let p = arcs(Painter::new(), side, r + RING.0 / 2.0, &turn).line_cap(LineCap::Butt).line_width(stroke::BORDER.0).stroke_color(paint(color::muted_foreground()));
         let from = r + RING.0 + TICK_GAP.0;
-        (0..=marks()).fold(p, |p, i| {
-            let at = SWING * (2.0 * i as f32 / marks() as f32 - 1.0);
+        marks().into_iter().fold(p, |p, share| {
+            let at = SWING * (2.0 * share - 1.0);
             let ((x, y), (to_x, to_y)) = (spot(side / 2.0, from, at), spot(side / 2.0, from + TICK.0, at));
             p.begin_path().move_to(x, y).line_to(to_x, to_y).stroke()
         })

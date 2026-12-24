@@ -6,8 +6,9 @@ use crate::{
     Size,
     motion::spring,
     styled::{
-        fader_bank::{over, signed},
+        fader_bank::{heard, over, signed},
         knob::{paint, radians, spot},
+        look::{named, says},
         segment_display::screen,
         text::typeset,
     },
@@ -86,8 +87,8 @@ fn angle(vu: f32) -> f32 {
 #[component]
 pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
     let filled = move || props.variant.get() == VuMeterVariant::Filled;
-    let level = move |i: usize| props.values.with(|v| v.get(i).copied().unwrap_or(LOW));
-    let loudest = move || props.values.with(|v| v.iter().copied().fold(LOW, f32::max));
+    let level = move |i: usize| props.values.with(|v| v.get(i).copied().filter(|db| db.is_finite()).unwrap_or(LOW));
+    let loudest = move || heard(props.values.with(|v| v.iter().copied().filter(|db| db.is_finite()).fold(f32::NEG_INFINITY, f32::max)), LOW);
     let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
     let hot = move || if filled() { color::primary_foreground() } else { color::destructive() };
     let dot = move || if filled() { color::primary_foreground().opacity(opacity::ERROR_RING) } else { color::input() };
@@ -134,7 +135,8 @@ pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
             .h(px(arm * 2.0))
             .bind_transform(TransformKind::Rotate, &needle)
             .child(view().h(px(arm)).rounded(radius::FULL).bg(move || if filled() { color::primary_foreground() } else { color::primary() }));
-        let name = typeset(text(move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default())).number_of_lines(1), caption).text_color(quiet);
+        let title = move || props.channels.with(|c| c.get(i).cloned().unwrap_or_default());
+        let name = named(title, move || typeset(text(title).number_of_lines(1), caption).text_color(quiet));
         let inside = view()
             .w(px(wide))
             .h(px(hub - SUNK))
@@ -142,15 +144,15 @@ pub fn VuMeter(props: VuMeterProps) -> impl IntoElement {
             .child(scale.absolute().inset(space::S0))
             .children(MARKS.iter().filter(|(_, numbered)| *numbered).map(number).collect::<Vec<_>>())
             .child(hand)
-            .child(name.absolute().left(space::S3).bottom(space::S2))
+            .child(view().absolute().left(space::S3).right(space::S8).bottom(space::S2).child(name))
             .child(over(move || level(i) > 0.0, dot).absolute().right(space::S2_5).bottom(space::S2));
         screen(filled).child(inside)
     };
     let line = move || SharedString::from(props.readout.with(|r| r.replace("{value}", &signed(loudest(), 1))));
+    let count = computed(move || props.values.with(Vec::len).max(props.channels.with(Vec::len)));
     let dials = dynamic(move || {
-        let count = props.values.with(Vec::len).max(props.channels.with(Vec::len));
-        view().flex_row().flex_wrap().gap(space::S3).children((0..count).map(dial))
+        view().flex_row().flex_wrap().gap(space::S3).children((0..count.get()).map(dial))
     });
-    let readout = dynamic(move || (!props.readout.with(|r| r.is_empty())).then(|| typeset(text(line).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)));
+    let readout = dynamic(move || props.readout.with(|r| says(r)).then(|| typeset(text(line).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)));
     view().accessible(true).role(AccessibilityRole::Image).label(move || SharedString::from(format!("{} {}", props.label.get(), line()).trim().to_string())).gap(space::S2).child(dials).child(readout)
 }

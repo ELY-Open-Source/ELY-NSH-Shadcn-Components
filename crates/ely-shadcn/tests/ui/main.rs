@@ -26,6 +26,7 @@ mod blank;
 mod blank_data;
 mod blank_editors;
 mod blank_forms;
+mod blank_hardware;
 mod blank_media;
 mod blank_layers;
 mod blank_nav;
@@ -49,6 +50,7 @@ mod chart_legend;
 mod chart_tooltip;
 mod chat_thread;
 mod changing_editors;
+mod changing_hardware;
 mod changing_data;
 mod changing_layers;
 mod changing_nav;
@@ -298,6 +300,7 @@ mod tag_input;
 mod tape_counter;
 mod tape_reel;
 mod tempo_tap;
+mod tight_hardware;
 mod terminal_view;
 mod text;
 mod text_area;
@@ -349,13 +352,6 @@ use nsh_testing::Headless;
 /// The phone-sized surface the tests render on.
 const SCREEN: Size<Points> = Size { width: Points(390.0), height: Points(844.0) };
 
-/// The modules whose small press targets without a hit slop wait for their restyling batch, T11 to T20.
-const UNSIZED: &[&str] = &[
-    "stepped_knob",
-    "toggle_lever",
-    "touch_strip",
-];
-
 /// The mount items an app sent.
 type Seen = Arc<Mutex<Vec<MountItem>>>;
 
@@ -397,8 +393,7 @@ where
     app.first_render().unwrap();
     assert!(app.settle(), "the app never settled");
     let module = std::any::type_name::<C>().split("::").nth(1).unwrap_or_default();
-    let waits = UNSIZED.contains(&module);
-    let short = short_targets(&seen.lock().unwrap(), !waits);
+    let short = short_targets(&seen.lock().unwrap());
     assert!(short.is_empty(), "touch targets under {:?} on a phone: {short:?}", ely_nsh_shadcn::tokens::size::TOUCH_MIN);
     let mut closed = closed_controls(&app, &seen.lock().unwrap());
     // Delete on the box presses its clear button, as `date_picker::delete_empties_it` shows.
@@ -447,8 +442,8 @@ fn restyle_rebuilds(app: &mut Headless, seen: &Seen) -> Vec<(&'static str, Mount
     rebuilt
 }
 
-/// Role, label and reach of the views with a hit slop and, when `strict`, of all that take presses, where a touch reaches less than `TOUCH_MIN` of them and of any view inside them.
-fn short_targets(items: &[MountItem], strict: bool) -> Vec<(String, Size<Points>)> {
+/// Role, label and reach of the views with a hit slop and of all that take presses, where a touch reaches less than `TOUCH_MIN` of them and of any view inside them.
+fn short_targets(items: &[MountItem]) -> Vec<(String, Size<Points>)> {
     let mut ids: Vec<NodeId> = items.iter().filter_map(|item| match item {
         MountItem::ViewProps { id, .. } | MountItem::Events { id, .. } => Some(*id),
         _ => None,
@@ -466,7 +461,7 @@ fn short_targets(items: &[MountItem], strict: bool) -> Vec<(String, Size<Points>
     };
     let min = ely_nsh_shadcn::tokens::size::TOUCH_MIN;
     ids.into_iter()
-        .filter(|&id| ((strict && listens(items, id, EventKind::Press)) || slop_of(items, id) != EdgeInsets::default()) && attached(items, id))
+        .filter(|&id| (listens(items, id, EventKind::Press) || slop_of(items, id) != EdgeInsets::default()) && attached(items, id))
         .filter(|&id| frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)))
         .map(|id| (id, reach(items, held(id))))
         .filter(|(_, size)| size.width > px(0.0) && size.height > px(0.0))
@@ -713,7 +708,7 @@ fn reach(items: &[MountItem], id: NodeId) -> Size<Points> {
     area(items, id).size
 }
 
-/// The buttons and fields of which a touch on one also lands on another, neither inside the other.
+/// The buttons, dragged controls and fields of which a touch on one also lands on another, neither inside the other nor wholly on one that is dragged, as a handle on its track.
 fn shared_touches(items: &[MountItem]) -> Vec<String> {
     let label = |id: NodeId| items.iter().rev().find_map(|item| match item {
         MountItem::ViewProps { id: of, props } if *of == id && props.accessibility.role != AccessibilityRole::None => Some(format!("{:?}", props.accessibility.label)),
@@ -726,11 +721,16 @@ fn shared_touches(items: &[MountItem]) -> Vec<String> {
     }).collect();
     ids.sort_unstable();
     ids.dedup();
-    ids.retain(|&id| (field(id) || listens(items, id, EventKind::Press) && label(id).is_some()) && attached(items, id) && frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)));
+    ids.retain(|&id| (field(id) || [EventKind::Press, EventKind::PanEnd].iter().any(|&kind| listens(items, id, kind)) && label(id).is_some()) && attached(items, id) && frame_of(items, id).is_some_and(|f| f.size.width > px(0.0) && f.size.height > px(0.0)));
     let mut shared = vec![];
     for (i, &a) in ids.iter().enumerate() {
         for &b in &ids[i + 1..] {
-            let common = area(items, a).intersect(&area(items, b)).size;
+            let (on, under) = (area(items, a), area(items, b));
+            let common = on.intersect(&under).size;
+            let whole = |id, size: Size<Points>| !listens(items, id, EventKind::Press) && (common.width - size.width).0.abs() < 0.01 && (common.height - size.height).0.abs() < 0.01;
+            if whole(a, under.size) || whole(b, on.size) {
+                continue;
+            }
             if common.width.0 > 0.01 && common.height.0 > 0.01 && !inside(items, a).contains(&b) && !inside(items, b).contains(&a) {
                 let name = |id| label(id).unwrap_or_else(|| "a field".into());
                 shared.push(format!("{} and {} share {common:?}", name(a), name(b)));

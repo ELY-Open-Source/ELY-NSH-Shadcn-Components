@@ -6,7 +6,11 @@ use crate::{
     Size,
     adaptive::touch_height,
     motion::{animate, control_transition},
-    styled::{look::ringed, text::typeset},
+    styled::{
+        file_list::dotted,
+        look::{either, named, ringed, says},
+        text::{fill, resized, typeset},
+    },
     tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
@@ -23,7 +27,7 @@ pub enum DrumPadVariant {
 /// The props of [`DrumPad`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DrumPadProps {
-    /// The pads' names, four to a row.
+    /// The pads' names, four to a row; an empty one leaves its place free.
     #[prop(default)]
     pub pads: Prop<Vec<SharedString>>,
     /// The line under the pads, after the name of the last one hit: `{value}` is how hard, 1 to 127. Then what screen readers call a pad, with `{name}`; empty is its name.
@@ -72,25 +76,34 @@ fn tall(size: Size) -> Points {
     }
 }
 
-/// A pad fires on touch-down, before the finger lifts; Return, Space and, while a pad has the focus, the keys 1 to 9 fire at a fixed strength.
-#[component]
-pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let name = move |i: usize| props.pads.with(|p| p.get(i).cloned().unwrap_or_default());
-    let filled = move || props.variant.get() == DrumPadVariant::Filled;
+/// The pads named `names` over the last one hit: `line` tells how hard, `spoken` is what screen readers call the pad of a name, and `struck` hears each hit.
+pub(crate) fn board(
+    names: Prop<Vec<SharedString>>,
+    line: impl Fn() -> SharedString + Copy + 'static,
+    spoken: impl Fn(SharedString) -> SharedString + Copy + 'static,
+    filled: impl Fn() -> bool + Copy + 'static,
+    size: Prop<Size>,
+    struck: impl Fn(u32, u32) + Copy + 'static,
+) -> View {
+    let name = move |i: usize| names.with(|p| p.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let last = signal(None::<(usize, u32)>);
     let (pads, within) = (element_ref(), signal(false));
     pads.on_focus_in(move || within.set(true));
     pads.on_focus_out(move || within.set(false));
-    let high = move || touch_height(tall(props.size.get()));
-    let words = TypeStyle { weight: text::LABEL.weight, ..if is_desktop() { text::BODY } else { text::CAPTION } };
+    let high = move || touch_height(tall(size.get()));
+    let words = move || TypeStyle { weight: text::LABEL.weight, ..if is_desktop() && size.get() != Size::Small { text::BODY } else { text::CAPTION } };
+    // As many lines as stand under the number, two at most.
+    let lines = move || {
+        let room = high() - stroke::BORDER * 2.0 - space::S1 - text::CAPTION.line_height - space::S2;
+        (room.0 / words().line_height.0).clamp(1.0, 2.0) as u32
+    };
     let pad = move |i: usize| {
         let glow = animated_value(0.0);
         let hit = move |velocity: u32| {
             last.set(Some((i, velocity)));
             glow.set(velocity as f32 / HARDEST);
             animate(&glow, 0.0, motion::EMPHASIS, motion::OUT);
-            cx.emit(DrumPadEvent::Hit(i as u32, velocity));
+            struck(i as u32, velocity);
         };
         effect(move || {
             if within.get() && i < NUMBERED {
@@ -104,13 +117,13 @@ pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement
             .bind_opacity(&glow.interpolate(&[0.0, 1.0], &[0.0, opacity::RING]));
         let number = typeset(text((i + 1).to_string()), text::CAPTION)
             .absolute()
-            .top(space::S2)
+            .top(space::S1)
             .right(space::S2)
             .tabular_nums()
             .text_color(move || if filled() { color::primary_foreground().opacity(opacity::RING) } else { color::muted_foreground() });
         control_transition(view())
             .role(AccessibilityRole::Button)
-            .label(move || if word(1).is_empty() { name(i) } else { SharedString::from(word(1).replace("{name}", &name(i))) })
+            .label(move || either(spoken(name(i)), || name(i)))
             .focusable(true)
             .on_press_down(move |e: &PressEvent| {
                 let half = high().0 / 2.0;
@@ -139,24 +152,34 @@ pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement
             .focus_visible(ringed)
             .child(light)
             .child(number)
-            .child(typeset(text(move || name(i)).number_of_lines(2), words))
+            .child(resized(text(move || name(i)).number_of_lines(lines), words))
     };
     let rows = dynamic(move || {
-        let count = props.pads.with(Vec::len);
+        let count = names.with(Vec::len);
         let row = move |r: usize| {
             let spare = (r * ROW + ROW).saturating_sub(count).min(ROW);
-            view().flex_row().gap(space::S2).children((r * ROW..(r * ROW + ROW).min(count)).map(pad)).children((0..spare).map(|_| view().flex_1()))
+            view().flex_row().gap(space::S2).children((r * ROW..(r * ROW + ROW).min(count)).map(|i| when(move || !name(i).is_empty(), move || pad(i)).otherwise(|| view().flex_1()))).children((0..spare).map(|_| view().flex_1()))
         };
         (0..count.div_ceil(ROW)).map(row).collect::<Vec<_>>()
     });
-    let line = move || match last.get().filter(|&(i, _)| i < props.pads.with(Vec::len)) {
-        Some((i, velocity)) => SharedString::from(format!("{} · {}", name(i), word(0).replace("{value}", &velocity.to_string()))),
+    let last_hit = move || match last.get().filter(|&(i, _)| !name(i).is_empty()) {
+        Some((i, velocity)) => dotted([name(i).to_string(), line().replace("{value}", &velocity.to_string())]),
         None => SharedString::default(),
     };
-    let readout = typeset(text(line).number_of_lines(1), text::BODY).tabular_nums().min_h(text::BODY.line_height).text_color(color::muted_foreground);
+    let readout = named(last_hit, move || typeset(text(last_hit).number_of_lines(1), text::BODY).tabular_nums().text_color(color::muted_foreground));
     view()
         .w_full()
         .gap(space::S3)
+        .style_when(move || names.with(|n| !n.iter().any(|n| says(n))), |s| s.hidden())
         .child(view().element_ref(&pads).gap(space::S2).child(rows))
-        .child(view().accessible(true).accessibility_live_region(|| nsh_core::LiveRegion::Polite).child(readout))
+        .child(view().min_h(text::BODY.line_height).accessible(true).accessibility_live_region(|| nsh_core::LiveRegion::Polite).child(readout))
+}
+
+/// A pad fires on touch-down, before the finger lifts; Return, Space and, while a pad has the focus, the keys 1 to 9 fire at a fixed strength.
+#[component]
+pub fn DrumPad(props: DrumPadProps, cx: Scope<DrumPadEvent>) -> impl IntoElement {
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    let spoken = move |name: SharedString| fill(&word(1), &[("name", &name)]);
+    let filled = move || props.variant.get() == DrumPadVariant::Filled;
+    board(props.pads, move || word(0), spoken, filled, props.size, move |pad, velocity| cx.emit(DrumPadEvent::Hit(pad, velocity)))
 }

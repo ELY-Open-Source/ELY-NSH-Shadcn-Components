@@ -8,9 +8,10 @@ use crate::{
     motion::{animate, spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
-        look::ringed,
+        look::{named, nearest, ringed, says, told},
         segment_display::{screen, tones},
-        text::typeset,
+        stat_card::spoken,
+        text::{fill as filled_in, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
 };
@@ -85,20 +86,27 @@ fn percent(share: f32) -> i32 {
 /// A press or Right shows the next parameter, Left the one before.
 #[component]
 pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadoutEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
-    let count = move || props.names.with(Vec::len);
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    let offered = told(props.names);
+    let count = move || offered.with(Vec::len);
     let chosen = linked_signal(move || props.value.get());
-    let at = computed(move || chosen.get().min(count().saturating_sub(1) as u32) as usize);
-    let of = move |list: Prop<Vec<f32>>| list.with(|l| l.get(at.get()).copied().unwrap_or_default().max(0.0).min(1.0));
+    let place = move || offered.with(|o| nearest(o, chosen.get() as usize));
+    let at = computed(move || offered.with(|o| o.get(place()).copied().unwrap_or_default()));
+    let of = move |list: Prop<Vec<f32>>| list.with(|l| l.get(at.get()).copied().filter(|_| count() > 0).unwrap_or_default().max(0.0).min(1.0));
     let (amount, saved) = (move || of(props.values), move || of(props.stored));
     let edited = computed(move || percent(amount()) != percent(saved()));
-    let reading = move || SharedString::from(word(0).replace("{name}", &props.names.with(|n| n.get(at.get()).cloned().unwrap_or_default())).replace("{value}", &percent(amount()).to_string()));
+    let reading = move || {
+        if count() == 0 {
+            return SharedString::default();
+        }
+        filled_in(&word(0), &[("name", &props.names.with(|n| n.get(at.get()).cloned().unwrap_or_default())), ("value", &percent(amount()).to_string())])
+    };
     let slide = animated_value(0.0);
     let step = move |by: i64| {
         if count() < 2 {
             return;
         }
-        let to = (at.get() as i64 + by).rem_euclid(count() as i64) as u32;
+        let to = offered.with(|o| o[(place() as i64 + by).rem_euclid(o.len() as i64) as usize]) as u32;
         if !reduce_motion() {
             slide.set(by as f32);
             animate(&slide, 0.0, motion::BASE, motion::OUT);
@@ -140,7 +148,7 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
     let flag = dynamic(move || {
         edited.get().then(|| {
             let flag = view().flex_row().items_center().gap(space::S1).child(icon().glyph(IconGlyph::Edit).size(Size::Small));
-            if small() { flag } else { flag.child(typeset(text(move || word(1)).number_of_lines(1), caption)) }
+            if small() || word(1).is_empty() { flag } else { flag.child(typeset(text(move || word(1)).number_of_lines(1), caption).flex_shrink(1.0)) }
         })
     });
     let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
@@ -150,18 +158,18 @@ pub fn ParameterReadout(props: ParameterReadoutProps, cx: Scope<ParameterReadout
         .justify_between()
         .gap(space::S2)
         .min_h(text::TITLE.line_height)
-        .child(
+        .child(named(reading, move || {
             typeset(text(reading).number_of_lines(1), text::LABEL)
                 .tabular_nums()
                 .flex_shrink(1.0)
                 .bind_translate_x(&slide.mul(SLIDE))
-                .bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0])),
-        )
-        .child(view().text_color(quiet).child(flag));
+                .bind_opacity(&slide.interpolate(&[-1.0, 0.0, 1.0], &[0.0, 1.0, 0.0]))
+        }))
+        .child(view().max_w(relative(0.5)).text_color(quiet).child(flag));
     let readout = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), reading(), if edited.get() { word(1) } else { SharedString::default() }).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), reading(), if edited.get() { word(1) } else { SharedString::default() }])))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || step(1))

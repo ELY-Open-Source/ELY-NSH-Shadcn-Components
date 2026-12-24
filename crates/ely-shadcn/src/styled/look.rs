@@ -155,6 +155,11 @@ pub(crate) fn told(names: Prop<Vec<SharedString>>) -> Memo<Vec<usize>> {
     computed(move || names.with(|n| (0..n.len()).filter(|i| says(&n[*i])).collect()))
 }
 
+/// Where among the `told` places `at` is, or the last one before it.
+pub(crate) fn nearest(told: &[usize], at: usize) -> usize {
+    told.partition_point(|&i| i <= at).saturating_sub(1)
+}
+
 /// The `names` that say something, each with its place among all.
 pub(crate) fn choices(names: Prop<Vec<SharedString>>) -> Memo<Vec<(usize, SharedString)>> {
     computed(move || names.with(|n| n.iter().cloned().enumerate().filter(|(_, name)| says(name)).collect()))

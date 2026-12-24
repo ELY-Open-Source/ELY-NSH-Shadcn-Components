@@ -10,7 +10,7 @@ use crate::{
     styled::{
         icon::{IconGlyph, icon},
         knob::{cap, face, paint, spot},
-        look::card,
+        look::{card, nearest, says, told},
         text::typeset,
     },
     tokens::{color, dial, motion, radius, shadow, space, stroke, text},
@@ -74,6 +74,9 @@ const MARKS: usize = 16;
 /// The rows kept above and below the ones that show.
 const SPARE: usize = 6;
 
+/// The side of the button in the cap, as a share of the cap.
+const BUTTON: f32 = 0.56;
+
 /// How far the button in the cap sinks as it is pushed.
 const PUSHED: f32 = 0.92;
 
@@ -82,17 +85,21 @@ const PUSHED: f32 = 0.92;
 pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl IntoElement {
     let at = linked_signal(move || props.value.get());
     let loaded = signal(None::<usize>);
-    let count = move || props.options.with(Vec::len);
-    let option = move |i: usize| props.options.with(|o| o.get(i).cloned().unwrap_or_default());
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let offered = told(props.options);
+    let count = move || offered.with(Vec::len);
+    let called = move |i: usize| props.options.with(|o| o.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
+    // The list scrolls over the items with a name; the app hears their places among all.
+    let item = move |k: usize| offered.with(|o| o.get(k).copied().unwrap_or_default());
+    let option = move |k: usize| called(item(k));
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let last = move || count().saturating_sub(1) as f32;
     let span = move || dial::TRAVEL.0.max(last() * DETENT);
-    let dial = Dial::new(Prop::bind(move || at.get() as f32), Prop::from(0.0), Prop::bind(last), Prop::from(1.0), Prop::bind(span), true);
+    let dial = Dial::new(Prop::bind(move || offered.with(|o| nearest(o, at.get() as usize)) as f32), Prop::from(0.0), Prop::bind(last), Prop::from(1.0), Prop::bind(span), true);
     let shown = computed(move || dial.shown() as usize);
     let push = move || {
         if count() > 0 {
-            loaded.set(Some(shown.get()));
-            cx.emit(PushEncoderEvent::Push(shown.get() as u32));
+            loaded.set(Some(item(shown.get())));
+            cx.emit(PushEncoderEvent::Push(item(shown.get()) as u32));
         }
     };
     let focused = signal(false);
@@ -116,7 +123,7 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
         view().absolute().inset(space::S0).items_center().pt(stroke::RING).bind_transform(TransformKind::Rotate, &turn).child(marks.absolute().inset(space::S0)).child(mark)
     });
     let button = view()
-        .size(relative(0.56))
+        .size(relative(BUTTON))
         .rounded(radius::FULL)
         .border(stroke::BORDER)
         .border_color(color::border)
@@ -137,8 +144,9 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
     let spoken = move |v: f32| option(v as usize).to_string();
     let changed = move |v: f32| {
         if count() > 0 {
-            at.set(v as u32);
-            cx.emit(PushEncoderEvent::Change(v as u32));
+            let to = item(v as usize) as u32;
+            at.set(to);
+            cx.emit(PushEncoderEvent::Change(to));
         }
     };
     let knob = dial.control(knob, props.label, Prop::from(false), spoken, changed).on_focus(move || focused.set(true)).on_blur(move || focused.set(false));
@@ -159,7 +167,7 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
             .gap(space::S2)
             .px(space::S3)
             .child(name)
-            .child(dynamic(move || (loaded.get() == Some(i.get())).then(|| view().text_color(color::foreground).child(icon().glyph(IconGlyph::Check).size(Size::Small)))))
+            .child(dynamic(move || (loaded.get() == Some(item(i.get()))).then(|| view().text_color(color::foreground).child(icon().glyph(IconGlyph::Check).size(Size::Small)))))
     };
     let near = move || {
         let end = (shown.get() + SPARE + 1).min(count());
@@ -176,8 +184,8 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
     let band = view().absolute().top(px(ROW)).left(space::S1).right(space::S1).h(px(ROW)).rounded(radius::MD).bg(color::accent);
     let screen = view().h(px(ROW * 3.0)).overflow_hidden().child(band).child(view().absolute().inset(space::S0).mask_linear(deg(180.0), soft).child(list));
     let window = dynamic(move || (props.variant.get() == PushEncoderVariant::Window).then(|| card(view()).absolute().inset(space::S0).rounded(radius::LG)));
-    let line = move || match loaded.get().filter(|&i| i < count()) {
-        Some(i) => SharedString::from(word(1).replace("{value}", &option(i))),
+    let line = move || match loaded.get().map(called).filter(|name| says(name)) {
+        Some(name) => SharedString::from(word(1).replace("{value}", &name)),
         None => word(0),
     };
     let readout = view()
@@ -190,6 +198,7 @@ pub fn PushEncoder(props: PushEncoderProps, cx: Scope<PushEncoderEvent>) -> impl
         .w(px(WINDOW))
         .flex_shrink(1.0)
         .min_w(space::S16)
+        .style_when(move || count() == 0, |s| s.hidden())
         .gap(space::S2)
         .child(view().py(space::S1).accessibility_elements_hidden(true).child(window).child(screen))
         .child(readout);

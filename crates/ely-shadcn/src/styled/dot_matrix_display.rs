@@ -8,7 +8,7 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         knob::paint,
-        look::ringed,
+        look::{nearest, ringed, told},
         segment_display::{screen, tones},
     },
     tokens::{color, motion, opacity, space, stroke},
@@ -141,15 +141,16 @@ pub fn DotMatrixDisplay(props: DotMatrixDisplayProps, cx: Scope<DotMatrixDisplay
         Size::Large => space::S1_5.0,
     };
     let filled = move || props.variant.get() == DotMatrixDisplayVariant::Filled;
-    let count = move || props.messages.with(Vec::len);
+    let offered = told(props.messages);
     let chosen = linked_signal(move || props.value.get());
-    let at = computed(move || chosen.get().min(count().saturating_sub(1) as u32));
-    let message = computed(move || props.messages.with(|m| m.get(at.get() as usize).cloned().unwrap_or_default()));
+    let place = move || offered.with(|o| nearest(o, chosen.get() as usize));
+    let message = computed(move || offered.with(|o| o.get(place()).and_then(|&i| props.messages.with(|m| m.get(i).cloned()))).unwrap_or_default());
     let step = move |by: i64| {
-        if count() < 2 {
+        let count = offered.with(Vec::len);
+        if count < 2 {
             return;
         }
-        let to = (i64::from(at.get()) + by).rem_euclid(count() as i64) as u32;
+        let to = offered.with(|o| o[(place() as i64 + by).rem_euclid(count as i64) as usize]) as u32;
         chosen.set(to);
         cx.emit(DotMatrixDisplayEvent::Change(to));
     };
@@ -202,7 +203,7 @@ pub fn DotMatrixDisplay(props: DotMatrixDisplayProps, cx: Scope<DotMatrixDisplay
     let display = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{}: {}", props.label.get(), message.get())))
+        .label(move || if message.with(|m| m.is_empty()) { props.label.get() } else { format!("{}: {}", props.label.get(), message.get()).into() })
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || step(1))

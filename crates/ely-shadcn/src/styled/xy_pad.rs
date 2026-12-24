@@ -7,7 +7,12 @@ use crate::{
     adaptive::touch_min,
     behavior::dial::follow,
     motion::{spring, state_transition},
-    styled::{knob::paint, look::ringed, text::typeset, touch_strip::hold},
+    styled::{
+        knob::paint,
+        look::{either, named, ringed, says},
+        text::{fill, typeset},
+        touch_strip::hold,
+    },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
 };
 
@@ -72,7 +77,7 @@ fn field(size: Size) -> Points {
 /// A touch or a drag moves the puck, the readout following; the arrow keys nudge it by 5%.
 #[component]
 pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     // The field inside its border.
     let side = move || (field(props.size.get()) - stroke::BORDER * 2.0).0;
     let at = linked_signal(move || {
@@ -145,8 +150,8 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
             .child(hair().right(space::S0).h(stroke::BORDER).bind_transform(TransformKind::TranslateY, &within(y, stroke::BORDER.0 / 2.0)))
             .child(puck)
     });
-    let axis = move |i: usize| typeset(text(move || word(i)).number_of_lines(1), text::CAPTION).absolute().text_color(move || if filled() { tone() } else { color::muted_foreground() });
-    let line = move |v: (f32, f32)| SharedString::from(word(2).replace("{x}", &format!("{:.2}", v.0)).replace("{y}", &format!("{:.2}", v.1)));
+    let axis = move |i: usize| view().absolute().max_w(relative(0.75)).child(named(move || word(i), move || typeset(text(move || word(i)).number_of_lines(1), text::CAPTION).text_color(move || if filled() { tone() } else { color::muted_foreground() })));
+    let line = move |v: (f32, f32)| fill(&word(2), &[("x", &format!("{:.2}", v.0)), ("y", &format!("{:.2}", v.1))]);
     let shown = move || (live_x.get().map_or_else(|| at.get().0, share), live_y.get().map_or_else(|| at.get().1, |to| 1.0 - share(to)));
     let pad = state_transition(view())
         .size(move || field(props.size.get()))
@@ -161,7 +166,7 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(line(at.get()).to_string().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(either(line(at.get()), || format!("{:.2} {:.2}", at.get().0, at.get().1).into()).to_string().into()), ..Default::default() }))
         .focusable(true)
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
@@ -187,8 +192,8 @@ pub fn XYPad(props: XYPadProps, cx: Scope<XYPadEvent>) -> impl IntoElement {
         .child(axis(1).left(space::S2).top(space::S1_5))
         .child(axis(0).right(space::S2).bottom(space::S1_5))
         .child(marks);
-    let readout = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || line(shown())).number_of_lines(1), text::BODY).tabular_nums().text_color(color::foreground)));
-    let foot = view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).child(readout).child(hold(move || word(3), held));
+    let readout = dynamic(move || (!word(2).is_empty()).then(|| typeset(text(move || line(shown())).number_of_lines(1), text::BODY).max_w(relative(1.0)).tabular_nums().text_color(color::foreground)));
+    let foot = view().flex_row().flex_wrap().items_center().justify_between().gap(space::S2).style_when(move || word(2).is_empty() && word(3).is_empty(), |s| s.hidden()).child(readout).child(hold(move || word(3), held));
     // Hugs the field in a column without leaving the middle of a row.
     view().items_start().child(view().w(move || field(props.size.get())).gap(space::S3).child(pad).child(foot))
 }

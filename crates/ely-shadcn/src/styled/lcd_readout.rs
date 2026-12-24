@@ -9,8 +9,9 @@ use crate::{
     styled::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
-        look::ringed,
+        look::{ringed, says},
         segment_display::{screen, tones},
+        stat_card::spoken,
         text::resized,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, space, stroke, text},
@@ -126,7 +127,10 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
     let display = state_transition(screen(filled))
         .role(AccessibilityRole::Button)
         .focusable(true)
-        .label(move || SharedString::from(format!("{}: {} {}", props.label.get(), line(0).trim(), line(1).trim()).trim().to_string()))
+        .label(move || {
+            let lines = spoken([0, 1].map(|row| SharedString::from(line(row).trim().to_string())));
+            if lines.is_empty() { props.label.get() } else { format!("{}: {lines}", props.label.get()).into() }
+        })
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || turn(1))
@@ -141,7 +145,7 @@ pub fn LcdReadout(props: LcdReadoutProps, cx: Scope<LcdReadoutEvent>) -> impl In
         .child(row(0))
         .child(row(1));
     let switch = dynamic(move || {
-        props.labels.with(|l| l.first().is_some_and(|name| !name.is_empty())).then(|| {
+        props.labels.with(|l| l.first().is_some_and(|name| says(name))).then(|| {
             let side = height(Size::Small);
             let toggle = nsh_base::toggle()
                 .pressed(lamp)

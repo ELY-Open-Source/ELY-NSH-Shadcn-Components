@@ -7,9 +7,9 @@ use crate::{
     adaptive::touch_min,
     motion::{spring, state_transition},
     styled::{
-        crossfader::choice,
+        crossfader::{choice, mode},
         knob::{paint, spot},
-        look::ringed,
+        look::{ringed, says},
         text::typeset,
     },
     tokens::{color, motion, opacity, radius, shadow, space, stroke, text},
@@ -105,7 +105,8 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
     let (rest, count) = (stored(0.0_f32), stored(0_i64));
     let (touching, live) = (stored(false), signal(None::<f32>));
     let frame = linked_signal(move || props.value.get());
-    let mode = linked_signal(move || props.mode.get().min(MODES as u32 - 1));
+    let names = move || props.modes.with(|m| m.iter().take(MODES).cloned().collect::<Vec<_>>());
+    let mode = mode(props.mode, names, MODES);
     let notches = move |to: f32| ((to - rest.get()) / NOTCH).round() as i64;
     let held = |frame: i64| frame.clamp(0, u32::MAX.into()) as u32;
     let gain = move || if mode.get() == 1 { SCRUB } else { 1 };
@@ -195,7 +196,7 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), now: Some(frame.get() as f32), text: Some(spoken(frame.get()).to_string().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), now: Some(frame.get() as f32), text: Some(spoken(frame.get()).to_string()).filter(|t| says(t)).map(Into::into), ..Default::default() }))
         .accessibility_actions(vec![action("increment"), action("decrement")])
         .on_accessibility_action(move |name: &str| match name {
             "increment" => nudge(1),
@@ -224,7 +225,7 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
         })
         .child(state_transition(plate));
     let counter = dynamic(move || {
-        (!props.readout.with(|r| r.is_empty())).then(|| {
+        props.readout.with(|r| says(r)).then(|| {
             let line = move || SharedString::from(props.readout.with(|r| r.replace("{value}", &format!("{:06}", shown()))));
             typeset(text(line).number_of_lines(1), text::H2).tabular_nums().text_color(color::foreground)
         })
@@ -233,7 +234,7 @@ pub fn JogWheel(props: JogWheelProps, cx: Scope<JogWheelEvent>) -> impl IntoElem
         mode.set(i as u32);
         cx.emit(JogWheelEvent::Mode(i as u32));
     };
-    let modes = choice(move || props.label.get(), move || props.modes.with(|m| m.iter().take(MODES).cloned().collect()), move || mode.get() as usize, pick);
+    let modes = choice(move || props.label.get(), names, move || mode.get() as usize, pick);
     // Hugs the platter in a column without leaving the middle of a row.
-    view().items_start().child(view().items_center().gap(space::S3).child(wheel).child(counter).child(modes))
+    view().items_start().flex_shrink(1.0).min_h(auto()).child(view().max_w(relative(1.0)).items_center().gap(space::S3).child(wheel).child(counter).child(modes))
 }

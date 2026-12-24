@@ -5,7 +5,10 @@ use nsh_core::{TransformKind, prelude::*};
 use crate::{
     Size,
     motion::spring,
-    styled::text::typeset,
+    styled::{
+        look::says,
+        text::{fill, typeset},
+    },
     tokens::{color, motion, radius, space, text},
 };
 
@@ -57,7 +60,7 @@ fn shape(size: Size) -> (Points, Points, Points) {
 /// Bars grow in as they are gained and shrink as they are lost; screen readers hear the label and the number of bars.
 #[component]
 pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let total = move || props.total.get().clamp(3, 8);
     let lit = move || props.value.get().min(total());
     let tone = move || match (props.variant.get(), lit() as f32 / total() as f32) {
@@ -80,16 +83,19 @@ pub fn SignalBars(props: SignalBarsProps) -> impl IntoElement {
                 .bg(color::input)
                 .child(view().size_full().rounded(radius::FULL).bg(tone).origin_bottom().bind_transform(TransformKind::ScaleY, &grown))
         };
-        view().flex_row().items_end().h(tall).gap(gap).children((0..count).map(bar))
+        view().flex_row().flex_shrink_0().items_end().h(tall).gap(gap).children((0..count).map(bar))
     });
-    let spoken = move || word(1).replace("{bars}", &lit().to_string()).replace("{total}", &total().to_string());
-    let none = dynamic(move || (lit() == 0 && !word(0).is_empty()).then(|| typeset(text(move || word(0)).number_of_lines(1), text::BODY).text_color(color::muted_foreground)));
+    let spoken = move || fill(&word(1), &[("bars", &lit().to_string()), ("total", &total().to_string())]);
+    let none = dynamic(move || (lit() == 0 && !word(0).is_empty()).then(|| typeset(text(move || word(0)).number_of_lines(1), text::BODY).flex_shrink(1.0).text_color(color::muted_foreground)));
     view()
         .accessible(true)
         .role(AccessibilityRole::Image)
         .label(move || SharedString::from(format!("{} {}", props.label.get(), spoken()).trim().to_string()))
         .flex_row()
         .items_center()
+        .max_w(relative(1.0))
+        .flex_shrink(1.0)
+        .min_h(auto())
         .gap(space::S2)
         .child(row)
         .child(none)

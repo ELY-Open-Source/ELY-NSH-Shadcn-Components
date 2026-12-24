@@ -7,7 +7,10 @@ use crate::{
     motion::spring,
     styled::{
         knob::{paint, radians, spot},
+        line_chart::figure as number,
+        look::{named, says},
         segment_display::{screen, tones},
+        stat_card::spoken,
         text::typeset,
     },
     tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
@@ -58,6 +61,9 @@ const SHORT: usize = 2;
 /// The needle's spring: heavy enough to swing past a new reading and come back.
 const NEEDLE: Spring = Spring { damping: motion::GENTLE.damping * 0.7, ..motion::GENTLE };
 
+/// The radius of the scale, as a share of the face's width.
+const RADIUS: f32 = 0.4;
+
 /// The side of the hub the needle turns on.
 const HUB: Points = space::S3;
 
@@ -79,25 +85,29 @@ fn figure(size: Size) -> TypeStyle {
     }
 }
 
+/// Where `value` stands in `min..=max`, 0 to 1.
+fn share(value: f32, min: f32, max: f32) -> f32 {
+    let [value, min, max] = [value, min, max].map(f64::from);
+    if max > min { ((value - min) / (max - min)).max(0.0).min(1.0) as f32 } else { 0.0 }
+}
+
 /// A gauge; screen readers hear the label, the reading and the unit.
 #[component]
 pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
     let filled = move || props.variant.get() == AnalogGaugeVariant::Filled;
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let angle = move || {
-        let (min, max) = (props.min.get(), props.max.get());
-        let share = if max > min { ((props.value.get() - min) / (max - min)).max(0.0).min(1.0) } else { 0.0 };
-        (share * 2.0 - 1.0) * SWING
+        (share(props.value.get(), props.min.get(), props.max.get()) * 2.0 - 1.0) * SWING
     };
     let needle = animated_value(untracked(angle));
     effect(move || spring(&needle, angle(), NEEDLE));
     let quiet = move || if filled() { color::primary_foreground().opacity(opacity::HOVER) } else { color::muted_foreground() };
     let tone = move || tones(filled()).0;
-    let shown = move || format!("{:.1}", props.value.get());
+    let shown = move || number(props.value.get().into(), 1, "");
     let face = dynamic(move || {
         let size = props.size.get();
         let wide = width(size);
-        let (mid, r) = (wide / 2.0, wide * 0.4);
+        let (mid, r) = (wide / 2.0, wide * RADIUS);
         let hub = r + space::S4.0;
         let down = hub - mid;
         let scale = canvas(move || {
@@ -137,8 +147,10 @@ pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
             .shadow(shadow::SM);
         let end = move |i: usize, side: f32| {
             let (x, y) = spot(mid, r - space::S1.0, side * SWING);
-            view().absolute().left(px(x)).top(px(y + down) + space::S3 + space::S0_5).size(space::S0).items_center().justify_center().child(
-                typeset(text(move || word(i)).whitespace_nowrap(), text::CAPTION).tabular_nums().text_color(quiet),
+            // As wide as reaches the face's edge on its side of the pivot.
+            let half = x.min(wide - x);
+            view().absolute().left(px(x - half)).w(px(half * 2.0)).top(px(y + down) + space::S3 + space::S0_5).h(space::S0).items_center().justify_center().child(
+                named(move || word(i), move || typeset(text(move || word(i)).number_of_lines(1), text::CAPTION).max_w(relative(1.0)).tabular_nums().text_color(quiet)),
             )
         };
         let reading = view()
@@ -146,17 +158,29 @@ pub fn AnalogGauge(props: AnalogGaugeProps) -> impl IntoElement {
             .items_baseline()
             .justify_center()
             .gap(space::S1)
-            .child(typeset(text(shown).number_of_lines(1), figure(size)).tabular_nums())
-            .child(typeset(text(move || word(0)).number_of_lines(1), text::CAPTION).text_color(quiet));
+            .child(typeset(text(shown).number_of_lines(1), figure(size)).tabular_nums().flex_shrink_0())
+            .child(named(move || word(0), move || typeset(text(move || word(0)).number_of_lines(1), text::CAPTION).flex_shrink(1.0).text_color(quiet)));
         let dial = view().h(px(hub) + HUB).child(scale.absolute().inset(space::S0)).child(end(1, -1.0)).child(end(2, 1.0)).child(hand).child(pivot);
         view().w(px(wide)).pb(space::S3).child(dial).child(reading)
     });
     let face = screen(filled)
         .accessible(true)
         .role(AccessibilityRole::Image)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), shown(), word(0)).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), shown(), word(0)])))
         .overflow_hidden()
         .child(face);
     // Hugs the gauge in a column without leaving the middle of a row.
     view().items_start().child(face)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::share;
+
+    #[test]
+    fn the_middle_of_any_range_stands_in_the_middle() {
+        for far in [1.0, 50.0, 3e38_f32] {
+            assert_eq!(share(0.0, -far, far), 0.5, "{far}");
+        }
+    }
 }

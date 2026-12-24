@@ -8,7 +8,7 @@ use crate::{
     styled::{
         fader::{channel, throw},
         icon::{IconGlyph, IconVariant, icon},
-        look::card,
+        look::{card, named, says},
         text::typeset,
     },
     tokens::{color, radius, size, space, stroke, text},
@@ -32,7 +32,7 @@ pub struct FaderBankProps {
     /// The channels' names, in order.
     #[prop(default)]
     pub channels: Prop<Vec<SharedString>>,
-    /// The main fader's name, then the line over each fader: `{value}` is its level in dB.
+    /// The main fader's name (empty: no main fader), then the line over each fader: `{value}` is its level in dB.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// Each channel's level in dB, -60 to 6, then the main level; a missing one is -60. The bank keeps where they were moved until the app sets another list.
@@ -63,10 +63,18 @@ const CEILING: f32 = 6.0;
 /// The step of a level, in dB.
 const STEP: f32 = 0.5;
 
-/// `value` with a sign and `places` decimals, a true minus before it and nothing before zero: the one text of a level.
+/// `value` with a sign and `places` decimals, a true minus before it and nothing before zero, a dash where it is no number: the one text of a level.
 pub(crate) fn signed(value: f32, places: usize) -> String {
+    if !value.is_finite() {
+        return "–".to_string();
+    }
     let shown = format!("{value:+.places$}");
     if shown.contains(|c: char| ('1'..='9').contains(&c)) { shown.replace('-', "−") } else { shown[1..].to_string() }
+}
+
+/// The loudest level of a scale from `floor`: held to it, save where there was none.
+pub(crate) fn heard(loudest: f32, floor: f32) -> f32 {
+    if loudest.is_finite() { loudest.max(floor) } else { loudest }
 }
 
 /// The mark of a level: a `quiet` dot, and a warning sign once it goes `over`.
@@ -84,13 +92,14 @@ pub(crate) fn over(over: impl Fn() -> bool + Copy + 'static, quiet: impl Fn() ->
 #[component]
 pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoElement {
     let levels = linked_signal(move || props.values.get());
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let count = move || props.channels.with(Vec::len);
     let strips = move || props.variant.get() == FaderBankVariant::Strips;
+    let title = move |i: usize| props.channels.with(|c| c.get(i).cloned()).unwrap_or_else(|| word(0));
     let strip = move |i: usize| {
         let main = move || i == count();
         let level = Prop::bind(move || levels.with(|l| l.get(i).copied().unwrap_or(FLOOR)));
-        let name = Prop::bind(move || props.channels.with(|c| c.get(i).cloned()).unwrap_or_else(|| word(0)));
+        let name = Prop::bind(move || title(i));
         let dial = Dial::new(level, Prop::from(FLOOR), Prop::from(CEILING), Prop::from(STEP), Prop::bind(move || throw(props.size.get())), true);
         let line = move |v: f32| word(1).replace("{value}", &signed(v, 1));
         let moved = move |v: f32| {
@@ -108,14 +117,14 @@ pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoE
             .w(space::S16)
             .py(space::S4)
             .child(over(move || dial.shown() > 0.0, color::input))
-            .child(caption(text(move || line(dial.shown()))).text_color(color::muted_foreground))
+            .child(caption(text(move || line(dial.shown()))).text_color(color::muted_foreground).style_when(move || word(1).is_empty(), |s| s.hidden()))
             .child(fader)
             .child(caption(text(name)).font_weight(FontWeight(text::LABEL.weight)).text_color(color::foreground));
         if strips() { card(strip) } else { strip.border_l(if untracked(main) { stroke::BORDER } else { space::S0 }).border_color(color::border) }
     };
     let bank = dynamic(move || {
         let frame = view().max_w(relative(1.0)).flex_shrink(1.0);
-        let row = view().flex_row().children((0..=count()).map(strip));
+        let row = view().flex_row().children((0..=count()).map(|i| named(move || title(i), move || strip(i))));
         if strips() {
             // The room for the cards' shadows stands outside the bank.
             frame.child(scroll().horizontal().m(-space::S1).child(row.gap(space::S2).p(space::S1)))
@@ -124,5 +133,27 @@ pub fn FaderBank(props: FaderBankProps, cx: Scope<FaderBankEvent>) -> impl IntoE
         }
     });
     // Hugs the faders in a column without leaving the middle of a row, and narrows to the width given.
-    view().items_start().flex_shrink(1.0).min_h(auto()).role(AccessibilityRole::Group).label(props.label).child(bank)
+    view().items_start().flex_shrink(1.0).min_h(auto()).role(AccessibilityRole::Group).label(props.label).style_when(move || !(0..=count()).any(|i| says(&title(i))), |s| s.hidden()).child(bank)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::signed;
+
+    #[test]
+    fn a_level_is_a_signed_number_or_a_dash() {
+        let numbers = (-2000..2000).map(|i| i as f32 * 0.037).chain([f32::MAX, f32::MIN, f32::MIN_POSITIVE, -0.0]);
+        for value in numbers {
+            for places in 0..4 {
+                let shown = signed(value, places);
+                let plain = shown.replace('−', "-");
+                assert_eq!(plain.parse::<f32>().unwrap(), format!("{value:.places$}").parse::<f32>().unwrap(), "{value}");
+                let zero = plain.parse::<f32>().unwrap() == 0.0;
+                assert_eq!(shown.starts_with(['+', '−']), !zero, "{shown}");
+            }
+        }
+        for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(signed(value, 1), "–");
+        }
+    }
 }

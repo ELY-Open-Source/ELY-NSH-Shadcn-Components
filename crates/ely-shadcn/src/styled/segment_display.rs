@@ -4,7 +4,7 @@ use nsh_core::{canvas::LineJoin, prelude::*};
 
 use crate::{
     Size,
-    styled::{knob::paint, look::card, text::resized},
+    styled::{knob::paint, look::{card, says}, number_display::YIELD, stat_card::spoken, text::resized},
     tokens::{color, opacity, radius, size, space, stroke, text},
 };
 
@@ -106,6 +106,9 @@ const WIDE: f32 = 54.0;
 const ROOM: f32 = 18.0;
 const COLON: f32 = 26.0;
 
+/// The heights of a colon's dots, as shares of a digit's.
+const DOTS: (f32, f32) = (0.32, 0.68);
+
 /// The weight of a segment, the gap where two meet, and how far its corners are rounded.
 const WEIGHT: f32 = 12.0;
 const SEAM: f32 = 1.5;
@@ -164,7 +167,7 @@ pub(crate) fn digits(
                 }
                 Place::Colon => {
                     let mid = x + (COLON - ROOM) / 2.0;
-                    (dot(dot(tone(p, lit).global_alpha(&colon), mid, HIGH * 0.32), mid, HIGH * 0.68).global_alpha(1.0), x + COLON)
+                    (dot(dot(tone(p, lit).global_alpha(&colon), mid, HIGH * DOTS.0), mid, HIGH * DOTS.1).global_alpha(1.0), x + COLON)
                 }
             })
         })
@@ -214,10 +217,10 @@ pub(crate) fn beside(words: Text, size: Prop<Size>, filled: impl Fn() -> bool + 
 pub fn SegmentDisplay(props: SegmentDisplayProps) -> impl IntoElement {
     let filled = move || props.variant.get() == SegmentDisplayVariant::Filled;
     let reading = digits(move || props.value.get().to_string(), move || props.places.get().clamp(1, 16) as usize, move || tall(props.size.get()), move || tones(filled()), animated_value(1.0));
-    let unit = dynamic(move || (!props.unit.with(|u| u.is_empty())).then(|| beside(text(props.unit), props.size, filled)));
+    let unit = dynamic(move || props.unit.with(|u| says(u)).then(|| beside(text(props.unit), props.size, filled).flex_shrink(YIELD).min_w(space::S0)));
     let face = screen(filled)
         .accessible(true)
-        .label(move || SharedString::from(format!("{} {} {}", props.label.get(), props.value.with(|v| v.trim().to_string()), props.unit.get()).trim().to_string()))
+        .label(move || SharedString::from(spoken([props.label.get(), props.value.with(|v| v.trim().to_string()).into(), props.unit.get()])))
         .flex_row()
         .items_end()
         .max_w(relative(1.0))

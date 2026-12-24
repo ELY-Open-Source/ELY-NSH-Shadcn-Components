@@ -7,7 +7,8 @@ use crate::{
     motion::{animate, state_transition},
     styled::{
         knob::{SWING, spot},
-        look::ringed,
+        look::{named, ringed, says},
+        stat_card::spoken,
         text::{resized, typeset},
     },
     tokens::{TypeStyle, color, motion, opacity, radius, shadow, space, stroke, text},
@@ -125,7 +126,7 @@ pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement
             on_key_with(key, KeyOptions { when: When::NotEditing, repeat: true, ..KeyOptions::default() }, move |_| nudge(by));
         }
     });
-    let name = move || props.modes.with(|m| m.get(mode.get() as usize).cloned().unwrap_or_default());
+    let name = move || props.modes.with(|m| m.get(mode.get() as usize).filter(|w| says(w)).cloned().unwrap_or_default());
     let reading = move || SharedString::from(props.readout.with(|r| r.replace("{value}", &format!("{:.0}", at.get() * 100.0))));
     let lights = dynamic(move || {
         let (whole, mode) = (ring(size.get()).0, mode.get());
@@ -153,16 +154,13 @@ pub fn LedRing(props: LedRingProps, cx: Scope<LedRingEvent>) -> impl IntoElement
         .shadow(shadow::SM)
         .group_hover(move |s| s.bg(move || if filled() { color::primary().opacity(opacity::HOVER) } else { color::accent() }))
         .group_focus_visible(ringed)
-        .child(resized(text(reading).number_of_lines(1), move || figure(size.get())).tabular_nums().text_color(move || if filled() { color::primary_foreground() } else { color::card_foreground() }))
+        .child(named(reading, move || resized(text(reading).number_of_lines(1), move || figure(size.get())).tabular_nums().text_color(move || if filled() { color::primary_foreground() } else { color::card_foreground() })))
         .child(words);
     view()
         .group()
         .role(AccessibilityRole::Adjustable)
         .focusable(true)
-        .label(move || {
-            let parts = [props.label.get(), name(), reading()];
-            SharedString::from(parts.iter().filter(|p| !p.is_empty()).map(|p| p.as_ref()).collect::<Vec<&str>>().join(" "))
-        })
+        .label(move || SharedString::from(spoken([props.label.get(), name(), reading()])))
         .on_focus(move || focused.set(true))
         .on_blur(move || focused.set(false))
         .on_press(move || {

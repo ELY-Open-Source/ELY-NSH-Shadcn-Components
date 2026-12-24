@@ -9,7 +9,7 @@ use crate::{
     motion::state_transition,
     styled::{
         knob::{GAP, SWING, cap, face, paint, pointer, radians, spot},
-        look::ringed,
+        look::{named, ringed, says},
         text::{measure, typeset},
     },
     tokens::{TypeStyle, color, dial, radius, space, stroke, text},
@@ -78,16 +78,20 @@ fn degrees(i: usize, count: usize) -> f32 {
     if count > 1 { SWING * (2.0 * i as f32 / (count - 1) as f32 - 1.0) } else { -SWING }
 }
 
-/// The nearest ring, from `r` outwards, on which boxes `widths` wide and `height` tall stand clear of each other; none if they reach too far.
-fn arrange(widths: &[f32], height: f32, r: f32) -> Option<Around> {
+/// The nearest ring, from `r` outwards, on which boxes `widths` wide and `height` tall stand clear of each other and of the square of a knob `half` as wide on each side, as touches see it; none if they reach too far.
+fn arrange(widths: &[f32], height: f32, half: f32, r: f32) -> Option<Around> {
     let place = |r: f32, i: usize| {
         let (y, x) = radians(degrees(i, widths.len())).sin_cos();
         (x * (r + widths[i] / 2.0), y * (r + height / 2.0))
     };
     let apart = |r: f32| {
-        (1..widths.len()).all(|i| {
-            let ((x, y), (to_x, to_y)) = (place(r, i - 1), place(r, i));
-            (to_x - x).abs() >= (widths[i - 1] + widths[i]) / 2.0 || (to_y - y).abs() >= height
+        (0..widths.len()).all(|i| {
+            let (x, y) = place(r, i);
+            let clear = x.abs() - widths[i] / 2.0 >= half || y.abs() - height / 2.0 >= half;
+            clear && (0..i).all(|j| {
+                let (to_x, to_y) = place(r, j);
+                (to_x - x).abs() >= (widths[j] + widths[i]) / 2.0 || (to_y - y).abs() >= height
+            })
         })
     };
     let steps = ((REACH - r) / space::S1.0).max(0.0) as usize;
@@ -105,7 +109,7 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
     let last = Prop::bind(move || count().saturating_sub(1) as f32);
     let dial = Dial::new(Prop::bind(move || at.get() as f32), Prop::from(0.0), last, Prop::from(1.0), dial::TRAVEL.0 / 2.0, true);
     let turn = dial.travel.interpolate(&[0.0, dial::TRAVEL.0 / 2.0], &[SWING, -SWING]);
-    let name = move |i: usize| props.positions.with(|p| p.get(i).cloned().unwrap_or_default());
+    let name = move |i: usize| props.positions.with(|p| p.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let chosen = move || dial.shown() as usize;
     let pick = move |i: usize| {
         if i < count() {
@@ -115,11 +119,9 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
     };
     let side = move || face(props.size.get());
     let height = touch_height(NAME.line_height);
-    let around = computed(move || {
-        let widths: Vec<f32> = props.positions.with(|p| p.iter().map(|n| (measure(n, NAME) + (space::S1 + stroke::BORDER).0 * 2.0).max(touch_min().0)).collect());
-        arrange(&widths, height.0, side().0 / 2.0 + (GAP * 2.0 + TICK).0)
-    });
+    let widths = computed(move || props.positions.with(|p| p.iter().map(|n| (measure(n, NAME) + (space::S1 + stroke::BORDER).0 * 2.0).ceil().max(touch_min().0)).collect::<Vec<_>>()));
     let bare = move || side().0 / 2.0 + (GAP + TICK).0;
+    let around = computed(move || arrange(&widths.get(), height.0, bare().max(touch_min().0 / 2.0), bare() + GAP.0));
     let edge = move |pick: fn(Around) -> f32| around.get().map_or_else(bare, pick);
     let ticks = canvas(move || {
         let (mid, from) = (bare(), side().0 / 2.0 + GAP.0);
@@ -151,36 +153,34 @@ pub fn SteppedKnob(props: SteppedKnobProps, cx: Scope<SteppedKnobEvent>) -> impl
     let legend = move |i: usize| {
         let on = move || chosen() == i;
         let (y, x) = radians(degrees(i, count())).sin_cos();
-        let word = state_transition(nsh_base::button())
-            .accessibility_label(move || Some(name(i)))
-            .selected(move || on())
-            .on_press(move || pick(i))
-            .flex_shrink_0()
-            .min_w(touch_min())
-            .h(height)
-            .justify_center()
-            .px(space::S1)
-            .rounded(radius::SM)
-            .border(stroke::BORDER)
-            .border_color(AdaptiveColor::TRANSPARENT)
-            .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
-            .hover(|s| s.text_color(color::foreground))
-            .focus_visible(ringed)
-            .translate_x(relative(x / 2.0))
-            .translate_y(relative(y / 2.0))
-            .child(typeset(text(move || name(i)).whitespace_nowrap(), text::CAPTION).style_when(on, |s| s.font_weight(FontWeight(NAME.weight))).self_center());
-        let from = move |a: Around, along: f32| px(a.r * along);
+        let word = move || {
+            state_transition(nsh_base::button())
+                .accessibility_label(move || Some(name(i)))
+                .selected(move || on())
+                .on_press(move || pick(i))
+                .w_full()
+                .h(height)
+                .justify_center()
+                .px(space::S1)
+                .rounded(radius::SM)
+                .border(stroke::BORDER)
+                .border_color(AdaptiveColor::TRANSPARENT)
+                .text_color(move || if on() { color::foreground() } else { color::muted_foreground() })
+                .hover(|s| s.text_color(color::foreground))
+                .focus_visible(ringed)
+                .child(typeset(text(move || name(i)).whitespace_nowrap(), text::CAPTION).style_when(on, |s| s.font_weight(FontWeight(NAME.weight))).self_center())
+        };
+        let wide = move || widths.with(|w| w.get(i).copied().unwrap_or_default());
+        // Laid out in place: a touch does not find a view a transform moves out of its parent.
         view()
             .absolute()
-            .left(move || around.get().map_or(space::S0, |a| px(a.sides) + from(a, x)))
-            .top(move || around.get().map_or(space::S0, |a| px(a.up) + from(a, y)))
-            .size(space::S0)
-            .items_center()
-            .justify_center()
-            .child(word)
+            .left(move || around.get().map_or(space::S0, |a| px(a.sides + x * (a.r + wide() / 2.0) - wide() / 2.0)))
+            .top(move || around.get().map_or(space::S0, |a| px(a.up + y * (a.r + height.0 / 2.0) - height.0 / 2.0)))
+            .w(move || px(wide()))
+            .child(named(move || name(i), word))
     };
     let names = dynamic(move || around.with(Option::is_some).then(|| view().absolute().inset(space::S0).children((0..count()).map(legend))));
-    let under = dynamic(move || around.with(Option::is_none).then(|| typeset(text(move || name(chosen())).number_of_lines(1), text::LABEL).text_color(color::foreground)));
+    let under = dynamic(move || around.with(Option::is_none).then(|| named(move || name(chosen()), move || typeset(text(move || name(chosen())).number_of_lines(1), text::LABEL).text_color(color::foreground))));
     // Hugs the knob in a column without leaving the middle of a row.
     view().items_start().child(
         view()

@@ -119,7 +119,7 @@ fn a_time_without_words_is_named_by_the_box() {
         _ => None,
     }).collect();
     assert!(roles.contains(&nsh_core::AccessibilityRole::None), "the time field does not take the name of the box: {roles:?}");
-    let short = short_targets(&seen.lock().unwrap(), true);
+    let short = short_targets(&seen.lock().unwrap());
     assert!(short.is_empty(), "{short:?}");
 }
 

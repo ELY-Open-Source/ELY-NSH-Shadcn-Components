@@ -22,14 +22,14 @@ const KEYS: &[(&str, bool, Nudge)] = &[
 ];
 
 /// Steps between `min` and `max` when a dial takes no step of its own.
-const FINE: f32 = 100.0;
+const FINE: f64 = 100.0;
 
 /// The spring onto a detent after a drag: the finger's speed is not carried over, so that it lands where it was let go.
 const LANDING: Spring = Spring { velocity: Some(0.0), ..timing::SNAP };
 
 #[derive(Debug, Clone, Copy)]
 enum Nudge {
-    Steps(f32),
+    Steps(f64),
     Min,
     Max,
 }
@@ -54,6 +54,49 @@ pub struct Dial {
 /// `number` as the decimal it was written as: 0.05, not 0.05000000074505806.
 fn decimal(number: f32) -> f64 {
     number.to_string().parse().unwrap_or(f64::from(number))
+}
+
+/// The values of a dial, in `f64`: a range and a step may be more than an `f32` holds.
+#[derive(Debug, Clone, Copy)]
+struct Scale {
+    min: f64,
+    max: f64,
+    /// 0: continuous.
+    step: f64,
+}
+
+impl Scale {
+    fn new(min: f32, max: f32, step: f32) -> Scale {
+        Scale { min: decimal(min), max: decimal(max), step: if step > 0.0 && step.is_finite() { decimal(step) } else { 0.0 } }
+    }
+
+    /// The last detent, from 0: the whole number of steps nearest to the range; none without a step.
+    fn last(self) -> Option<f64> {
+        (self.step > 0.0).then(|| ((self.max - self.min) / self.step).round().max(0.0))
+    }
+
+    /// The value of detent `k`, written with no more decimals than the lowest value and the step have, held to the highest.
+    fn detent(self, k: f64) -> f64 {
+        let places = [self.min, self.step].map(|n| n.to_string().split_once('.').map_or(0, |(_, places)| places.len()));
+        let exact = self.min + k * self.step;
+        let value = format!("{exact:.*}", places[0].max(places[1])).parse().unwrap_or(exact);
+        // A negative zero becomes zero.
+        value.min(self.max) + 0.0
+    }
+
+    /// `value` held to the range and moved by `by` steps, onto a detent where there are any; one that is not a number is the lowest.
+    fn moved(self, value: f64, by: f64) -> f64 {
+        let held = value.max(self.min).min(self.max);
+        match self.last() {
+            Some(last) => self.detent((((held - self.min) / self.step).round() + by).max(0.0).min(last)),
+            None => (held + by * (self.max - self.min) / FINE).max(self.min).min(self.max),
+        }
+    }
+
+    /// Where `value` stands in the range, 0 to 1.
+    fn share(self, value: f64) -> f64 {
+        if self.max > self.min { (value - self.min) / (self.max - self.min) } else { 0.0 }
+    }
 }
 
 /// Reads where `travel` is, `from` now, into `live` on every frame until `live` is emptied.
@@ -122,38 +165,35 @@ impl Dial {
         dial
     }
 
-    /// `value` held to the range and snapped to the step; one that is not a number is the lowest.
-    fn snap(self, value: f32) -> f32 {
-        let (min, max, step) = (self.min.get(), self.max.get(), self.step.get());
-        let held = value.max(min).min(max);
-        if step > 0.0 {
-            let steps = f64::from(((held - min) / step).round());
-            ((decimal(min) + steps * decimal(step)) as f32).min(max)
-        } else {
-            held
-        }
+    fn scale(self) -> Scale {
+        Scale::new(self.min.get(), self.max.get(), self.step.get())
+    }
+
+    /// Where each detent stands in the range, 0 to 1, if there are 2 to `most` steps between them.
+    pub(crate) fn detents(self, most: f64) -> Option<Vec<f32>> {
+        let scale = self.scale();
+        scale.last().filter(|last| (2.0..=most).contains(last)).map(|last| (0..=last as u32).map(|k| scale.share(scale.detent(k.into())) as f32).collect())
     }
 
     /// The travel that shows `value`.
     fn place(self, value: f32) -> f32 {
-        let (min, max) = (self.min.get(), self.max.get());
-        let share = if max > min { (value - min) / (max - min) } else { 0.0 };
+        let share = self.scale().share(decimal(value)) as f32;
         (if self.vertical { 1.0 - share } else { share }) * self.span.get()
     }
 
     /// The value a drag at `travel` points to.
     fn at(self, travel: f32) -> f32 {
-        let (min, max, span) = (self.min.get(), self.max.get(), self.span.get());
+        let span = self.span.get();
         if span <= 0.0 {
             return self.value();
         }
-        let along = (travel / span).clamp(0.0, 1.0);
-        self.snap(min + (if self.vertical { 1.0 - along } else { along }) * (max - min))
+        let (scale, along) = (self.scale(), f64::from((travel / span).clamp(0.0, 1.0)));
+        scale.moved(scale.min + (if self.vertical { 1.0 - along } else { along }) * (scale.max - scale.min), 0.0) as f32
     }
 
     /// The value it rests on: as of the last drag end, key or prop change, held to the range as it is now.
     pub fn value(self) -> f32 {
-        self.snap(self.held.get())
+        self.scale().moved(decimal(self.held.get()), 0.0) as f32
     }
 
     /// The value it shows: the one under the finger while a drag it follows lasts, else the one it rests on.
@@ -166,31 +206,36 @@ impl Dial {
         follow(self.travel, self.live, self.place(self.value()));
     }
 
-    /// Settles a drag that ended at `travel` on its value and reports it.
+    /// Rests on `value` and reports it, if it is another.
+    fn rest(self, value: f32, changed: impl Fn(f32)) {
+        if value != self.value() {
+            self.held.set(value);
+            changed(value);
+        }
+    }
+
+    /// Settles a drag that ended at `travel` on its value.
     fn release(self, travel: f32, changed: impl Fn(f32)) {
         let value = self.at(travel);
         let to = self.place(value);
         self.live.set(None);
-        self.held.set(value);
         if self.step.get() > 0.0 && (0.0..=self.span.get()).contains(&travel) {
             motion::spring(&self.travel, to, LANDING);
         } else {
             self.travel.set(to);
         }
-        changed(value);
+        self.rest(value, changed);
     }
 
-    /// Moves by `nudge` and reports the value.
+    /// Moves by `nudge`.
     fn nudge(self, nudge: Nudge, changed: impl Fn(f32)) {
-        let (min, max, step) = (self.min.get(), self.max.get(), self.step.get());
-        let step = if step > 0.0 { step } else { (max - min) / FINE };
-        let value = self.snap(match nudge {
-            Nudge::Steps(n) => self.value() + n * step,
-            Nudge::Min => min,
-            Nudge::Max => max,
-        });
-        self.held.set(value);
-        changed(value);
+        let scale = self.scale();
+        let value = match nudge {
+            Nudge::Steps(n) => scale.moved(decimal(self.value()), n),
+            Nudge::Min => scale.moved(scale.min, 0.0),
+            Nudge::Max => scale.moved(scale.max, 0.0),
+        };
+        self.rest(value as f32, changed);
     }
 
     /// What screen readers say: the range, the value and `text` of it.
@@ -200,7 +245,7 @@ impl Dial {
             min: Some(self.min.get()),
             max: Some(self.max.get()),
             now: Some(now),
-            text: Some(text(now).into()),
+            text: Some(text(now)).filter(|t| !t.trim().is_empty()).map(Into::into),
             ..Default::default()
         }
     }
@@ -237,7 +282,7 @@ impl Dial {
         } else {
             (Some(&self.travel), None)
         };
-        steps(element, move |by| self.nudge(Nudge::Steps(by), changed))
+        steps(element, move |by| self.nudge(Nudge::Steps(by.into()), changed))
             .disabled(disabled)
             .pointer_events(move || {
                 if disabled.get() {
@@ -258,5 +303,46 @@ impl Dial {
                 let ended = if vertical { e.value_y } else { e.value_x };
                 self.release(ended.expect("a dial's pan binds its travel"), changed);
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Scale;
+
+    /// The lowest, the highest and the step of ranges with detents: plain ones, ones no whole number of steps long, huge ones, empty ones.
+    const RANGES: [(f32, f32, f32); 11] = [(0.0, 1.0, 0.01), (-0.3, 0.3, 0.1), (0.0, 1.0, 0.4), (0.0, 1.0, 0.3), (-60.0, 6.0, 0.5), (-3e38, 3e38, 5e37), (-1e8, 1e8, 0.1), (0.0, 1.0, 5.0), (2.0, 2.0, 0.1), (3.0, 1.0, 0.5), (0.1, 0.7, 0.05)];
+
+    #[test]
+    fn detents_stay_and_steps_move_by_whole_ones() {
+        for (min, max, step) in RANGES {
+            let (scale, name) = (Scale::new(min, max, step), format!("{min}..{max} by {step}"));
+            let last = scale.last().unwrap();
+            let middle = (last / 2.0).round();
+            let ks = (0..200).map(f64::from).chain((-100..100).map(|i| middle + f64::from(i))).filter(|k| (0.0..=last).contains(k));
+            for k in ks {
+                let at = |k: f64| scale.detent(k.max(0.0).min(last)) as f32;
+                let value = at(k);
+                // Detents an `f32` cannot tell apart are one.
+                if (k > 0.0 && at(k - 1.0) == value) || (k < last && at(k + 1.0) == value) {
+                    continue;
+                }
+                let moved = |by: f64| scale.moved(super::decimal(value), by) as f32;
+                assert!(value <= max && value.to_bits() != (-0.0_f32).to_bits(), "{name}: {value:?}");
+                for by in [0.0, 1.0, -1.0, 10.0, -10.0] {
+                    assert_eq!(moved(by), at(k + by), "{name}: {by} from {value:?}");
+                }
+            }
+        }
+        assert_eq!(Scale::new(-0.3, 0.3, 0.1).detent(3.0), 0.0);
+        assert_eq!(Scale::new(-3e38, 3e38, 5e37).last(), Some(12.0));
+    }
+
+    #[test]
+    fn a_step_that_is_none_leaves_a_dial_continuous() {
+        for step in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            let scale = Scale::new(0.0, 2.0, step);
+            assert_eq!((scale.last(), scale.moved(0.123, 0.0), scale.moved(1.0, 1.0), scale.moved(f64::NAN, 0.0)), (None, 0.123, 1.02, 0.0), "{step}");
+        }
     }
 }

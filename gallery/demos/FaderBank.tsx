@@ -13,10 +13,13 @@ export function Demo() {
   return (
     <View class="gap-8">
       <Section title={copy.sections.variants}>
-        <FaderBank label={f.label} channels={CHANNELS} labels={LABELS} values={LEVELS} />
+        <View class="gap-6">
+          <FaderBank label={f.label} channels={CHANNELS} labels={LABELS} values={LEVELS} />
+          <FaderBank label={f.label} channels={CHANNELS.slice(0, 4)} labels={LABELS} values={LEVELS} variant="strips" />
+        </View>
       </Section>
       <Section title={copy.sections.sizes}>
-        <FaderBank label={f.label} channels={CHANNELS.slice(0, 4)} labels={LABELS} values={LEVELS} variant="strips" size="small" />
+        <FaderBank label={f.label} channels={CHANNELS.slice(0, 4)} labels={LABELS} values={LEVELS} size="small" />
       </Section>
     </View>
   );

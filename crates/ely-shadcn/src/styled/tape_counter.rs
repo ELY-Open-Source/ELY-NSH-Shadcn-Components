@@ -8,6 +8,7 @@ use crate::{
     styled::{
         button::{ButtonVariant, button},
         knob::paint,
+        look::says,
         segment_display::screen,
         text::typeset,
     },
@@ -75,7 +76,7 @@ fn figure(size: Size) -> TypeStyle {
 /// Four wheels in one window; screen readers hear the label and the count.
 #[component]
 pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let count = linked_signal(move || props.value.get().rem_euclid(COUNTS));
     let filled = move || props.variant.get() == TapeCounterVariant::Filled;
     let digit = move |wheel: u32| (count.get() / 10_i32.pow(WHEELS - 1 - wheel)) % TURN;
@@ -125,5 +126,5 @@ pub fn TapeCounter(props: TapeCounterProps, cx: Scope<TapeCounterEvent>) -> impl
         cx.emit(TapeCounterEvent::Reset);
     };
     let button = dynamic(move || (!word(0).is_empty()).then(|| button().label(word(0)).variant(ButtonVariant::Outline).size(Size::Small).on_press(reset)));
-    view().flex_row().items_center().gap(space::S3).child(window).child(button)
+    view().flex_row().flex_wrap().items_center().gap(space::S3).child(window).child(button)
 }

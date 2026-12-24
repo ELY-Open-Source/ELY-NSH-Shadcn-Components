@@ -7,6 +7,8 @@ use crate::{
     styled::{
         badge::{BadgeVariant, badge},
         button::{ButtonVariant, button},
+        look::{named, says},
+        number_display::YIELD,
         segment_display::{beside, digits, screen, tall, tones},
     },
     tokens::{color, motion, radius, space},
@@ -30,7 +32,7 @@ pub struct BpmDisplayProps {
     /// The tempo in beats per minute, 20 to 300; the display keeps what was tapped until the app sets another.
     #[prop(default = 120.0)]
     pub value: Prop<f32>,
-    /// The tap button's label, the unit, then the badge's word.
+    /// The tap button's label (empty: no button), the unit, then the badge's word.
     #[prop(default)]
     pub labels: Prop<Vec<SharedString>>,
     /// An outside clock sets the tempo: the badge shows and the tap button takes no presses.
@@ -59,8 +61,8 @@ const FASTEST: f32 = 300.0;
 /// The beats averaged into a tempo.
 const BEATS: usize = 4;
 
-/// A pause longer than this, in seconds, starts the taps anew.
-const PAUSE: f32 = 2.0;
+/// A pause longer than this, in seconds, starts the taps anew: a late beat of the slowest tempo is none.
+pub(crate) const PAUSE: f32 = 60.0 / SLOWEST * 1.5;
 
 /// The places of the digits: three and a tenth.
 const PLACES: usize = 4;
@@ -79,7 +81,7 @@ fn tempo(bpm: f32) -> f32 {
 /// Two taps or more set the tempo, the last five counting; Space taps while the button has the focus.
 #[component]
 pub fn BpmDisplay(props: BpmDisplayProps, cx: Scope<BpmDisplayEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let bpm = linked_signal(move || tempo(props.value.get()));
     let taps = stored(Vec::<Instant>::new());
     let tap = move || {
@@ -127,8 +129,8 @@ pub fn BpmDisplay(props: BpmDisplayProps, cx: Scope<BpmDisplayEvent>) -> impl In
         .px(space::S4)
         .py(space::S3)
         .child(digits(shown, || PLACES, move || tall(props.size.get()), move || tones(filled()), animated_value(1.0)))
-        .child(view().justify_between().child(dot).child(beside(text(move || word(1)), props.size, filled)));
-    let tapper = button().label(move || word(0)).variant(ButtonVariant::Outline).size(props.size).disabled(props.connected).on_press(tap);
+        .child(view().justify_between().flex_shrink(YIELD).min_w(space::S0).child(dot).child(named(move || word(1), move || beside(text(move || word(1)), props.size, filled))));
+    let tapper = move || button().label(move || word(0)).variant(ButtonVariant::Outline).size(props.size).disabled(props.connected).on_press(tap);
     let synced = dynamic(move || (props.connected.get() && !word(2).is_empty()).then(|| badge().label(word(2)).variant(BadgeVariant::Live)));
-    view().flex_row().flex_wrap().items_center().gap(space::S3).text_color(color::foreground).child(face).child(tapper).child(synced)
+    view().flex_row().flex_wrap().items_center().gap(space::S3).text_color(color::foreground).child(face).child(named(move || word(0), tapper)).child(synced)
 }

@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use crate::{
     Size,
     motion::animate,
-    styled::text::typeset,
+    styled::{look::says, text::typeset},
     tokens::{color, motion, radius, space, stroke, text},
 };
 
@@ -44,6 +44,9 @@ pub struct LedBarProps {
 /// The shares of the row above which a light is in the high and in the top zone.
 const ZONES: [f32; 2] = [0.7, 0.9];
 
+/// The widest the words after the lights get.
+const READOUT: Points = Points(space::S16.0 * 2.0);
+
 /// The side of a light at `size`.
 fn side(size: Size) -> Points {
     match size {
@@ -71,20 +74,21 @@ pub fn LedBar(props: LedBarProps) -> impl IntoElement {
             let corner = move || if dot() { radius::FULL } else { space::S0_5 };
             // The first light of a louder zone carries its mark.
             let mark = (i > 0 && zone(to) > zone(from)).then(|| view().absolute().bottom(-space::S2).left(space::S0).right(space::S0).h(stroke::LINE).rounded(radius::FULL).bg(tone));
-            view()
-                .w(move || side(props.size.get()))
+            // The gap belongs to the light before it, so that both shrink together.
+            let gap = move || if i + 1 == count { space::S0 } else if dot() { space::S1_5 } else { space::S0_5 };
+            let lamp = view()
+                .w(move || relative(side(props.size.get()).0 / (side(props.size.get()) + gap()).0))
                 .aspect_square()
-                .flex_shrink(1.0)
-                .min_w(space::S0)
                 .child(view().absolute().inset(space::S0).rounded(corner).bg(color::input))
                 .child(view().absolute().inset(space::S0).rounded(corner).bg(tone).bind_opacity(&level.interpolate(&[from, to], &[0.0, 1.0])))
-                .child(mark)
+                .child(mark);
+            view().w(move || side(props.size.get()) + gap()).flex_shrink(1.0).min_w(space::S0).child(lamp)
         };
-        view().flex_row().flex_shrink(1.0).min_w(space::S0).gap(move || if dot() { space::S1_5 } else { space::S0_5 }).children((0..count).map(light))
+        view().flex_row().flex_shrink(1.0).min_w(space::S0).children((0..count).map(light))
     });
     let readout = dynamic(move || {
         let style = text::LABEL;
-        (!props.readout.with(|r| r.is_empty())).then(|| typeset(text(percent).number_of_lines(1), style).tabular_nums().text_color(color::foreground))
+        props.readout.with(|r| says(r)).then(|| typeset(text(percent).number_of_lines(1), style).max_w(READOUT).tabular_nums().text_color(color::foreground))
     });
     view()
         .accessible(true)

@@ -11,7 +11,6 @@ export const copy = {
   },
   encoder: {
     label: "Parameter dial",
-    readout: "VALUE: {value}",
     params: "Cutoff | Resonance | Drive | Attack | Decay | Mix",
   },
   steppedknob: {

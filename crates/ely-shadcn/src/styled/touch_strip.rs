@@ -9,10 +9,10 @@ use crate::{
     motion::{spring, state_transition},
     styled::{
         button::{ButtonVariant, face, height},
-        crossfader::choice,
+        crossfader::{choice, choosable, mode},
         fader_bank::signed,
         icon::{IconGlyph, icon},
-        look::{raised, ringed},
+        look::{named, raised, ringed, says},
         text::{measure, typeset},
     },
     tokens::{color, motion, opacity, radius, shadow, size, space, stroke, text},
@@ -75,8 +75,14 @@ const MIDDLE: f32 = 0.5;
 /// A small toggle that keeps a value when the finger lifts, shaded and outlined while on; nothing without a name.
 pub(crate) fn hold(name: impl Fn() -> SharedString + 'static, held: Signal<bool>) -> impl IntoElement {
     let name = computed(name);
+    // A button that goes takes its hold with it.
+    effect(move || {
+        if name.with(|n| !says(n)) {
+            held.set(false);
+        }
+    });
     dynamic(move || {
-        (!name.with(|n| n.is_empty())).then(|| {
+        name.with(|n| says(n)).then(|| {
             let toggle = nsh_base::toggle()
                 .pressed(held)
                 .accessibility_label(move || Some(name.get()))
@@ -88,13 +94,16 @@ pub(crate) fn hold(name: impl Fn() -> SharedString + 'static, held: Signal<bool>
                 .justify_center()
                 .gap(space::S1_5)
                 .h(height(Size::Small))
+                .max_w(relative(1.0))
                 .px(space::S2_5);
             face(toggle, || ButtonVariant::Outline)
                 .style_when(move || held.get(), |s| s.bg(color::accent).border_color(color::primary))
                 .child(icon().glyph(IconGlyph::Lock).size(Size::Small))
                 .child(
                     typeset(text(name).number_of_lines(1), text::BODY)
-                        .min_w(move || px(name.with(|n| measure(n, text::LABEL))))
+                        .basis(move || px(name.with(|n| measure(n, text::LABEL))))
+                        .flex_shrink(1.0)
+                        .min_w(space::S0)
                         .style_when(move || held.get(), |s| s.font_weight(FontWeight(text::LABEL.weight))),
                 )
         })
@@ -104,10 +113,12 @@ pub(crate) fn hold(name: impl Fn() -> SharedString + 'static, held: Signal<bool>
 /// A touch or a drag moves the position, the readout following; Left and Right nudge it by 2%.
 #[component]
 pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl IntoElement {
-    let word = move |i: usize| props.labels.with(|l| l.get(i).cloned().unwrap_or_default());
+    let word = move |i: usize| props.labels.with(|l| l.get(i).filter(|w| says(w)).cloned().unwrap_or_default());
     let long = signal(0.0_f32);
     let at = linked_signal(move || props.value.get().max(0.0).min(1.0));
-    let mode = linked_signal(move || props.mode.get().min(MODES as u32 - 1));
+    let names = move || props.modes.with(|m| m.iter().take(MODES).cloned().collect::<Vec<_>>());
+    let offered = computed(move || choosable(&names()));
+    let mode = mode(props.mode, names, MODES);
     let bend = move || mode.get() == 0;
     let (held, panned, live) = (signal(false), stored(false), signal(None::<f32>));
     let x = animated_value(0.0);
@@ -192,7 +203,7 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
         .accessible(true)
         .role(AccessibilityRole::Adjustable)
         .label(props.label)
-        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(1.0), now: Some(at.get()), text: Some(shown().into()), ..Default::default() }))
+        .accessibility_value(move || Some(nsh_core::AccessibilityValue { min: Some(0.0), max: Some(1.0), now: Some(at.get()), text: Some(shown()).filter(|t| says(t)).map(Into::into), ..Default::default() }))
         .accessibility_actions(vec![action("increment"), action("decrement")])
         .on_accessibility_action(move |name: &str| match name {
             "increment" => nudge(NUDGE),
@@ -226,15 +237,16 @@ pub fn TouchStrip(props: TouchStripProps, cx: Scope<TouchStripEvent>) -> impl In
             settle(long.get() * MIDDLE);
         }
     };
-    let modes = choice(move || props.label.get(), move || props.modes.with(|m| m.iter().take(MODES).cloned().collect()), move || mode.get() as usize, pick);
-    let readout = dynamic(move || (!word(1).is_empty()).then(|| typeset(text(move || SharedString::from(shown())).number_of_lines(1), text::LABEL).tabular_nums().text_color(color::foreground)));
+    let modes = choice(move || props.label.get(), names, move || mode.get() as usize, pick);
+    let readout = named(move || word(1), move || typeset(text(move || SharedString::from(shown())).number_of_lines(1), text::LABEL).max_w(relative(1.0)).tabular_nums().text_color(color::foreground));
     let head = view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .justify_between()
         .gap(space::S2)
+        .style_when(move || !offered.get() && word(0).is_empty() && word(1).is_empty(), |s| s.hidden())
         .child(modes)
-        .child(view().flex_row().items_center().gap(space::S3).child(readout).child(hold(move || word(0), held)));
+        .child(view().max_w(relative(1.0)).flex_row().flex_wrap().items_center().gap(space::S3).child(readout).child(hold(move || word(0), held)));
     view().w_full().gap(space::S3).child(head).child(strip)
 }
