@@ -6,10 +6,12 @@ A shadcn/ui & Vercel-style component library for [NSH](https://github.com/longbr
 
 Requires NSH CLI 0.11.1 and Rust 1.97+. Any `nsh-*` deps in your own crates must also be 0.11.1.
 
-1. Add the submodule and check out the tag:
+1. Run in the app root to add the submodule and check out the tag (skip `git init` if already a Git repo; `nsh init` does not create one). `git add` records the tag commit in the app:
 ```sh
+git init
 git submodule add https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components vendor/ely
 git -C vendor/ely checkout v0.2.0
+git add vendor/ely
 ```
 2. Add two entries to `nsh.json` (`themes/` has 24 themes; change the filename to switch):
 ```json
