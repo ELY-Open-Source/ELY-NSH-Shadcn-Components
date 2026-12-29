@@ -35,7 +35,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: native-shell/setup-nsh@v1
         with:
-          version: "0.10.1"
+          version: "0.11.1"
       - run: pnpm install --frozen-lockfile
       - name: The tracer as the page runs it
         run: node tools/light.mjs && node --test tools/light.test.mjs
@@ -64,7 +64,7 @@ jobs:
           cache-directories: ~/.cargo/targets
       - uses: native-shell/setup-nsh@v1
         with:
-          version: "0.10.1"
+          version: "0.11.1"
       - run: pnpm install --frozen-lockfile
       - name: What the web runtime is built with
         run: sudo apt-get update && sudo apt-get install -y clang llvm
