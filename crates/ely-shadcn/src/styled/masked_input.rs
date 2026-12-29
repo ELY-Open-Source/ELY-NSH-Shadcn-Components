@@ -167,7 +167,6 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
     let field = nsh_base::input()
         .value(move || held.get())
         .label(props.label)
-        .disabled(props.disabled)
         .keyboard_type(KeyboardType::Number)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
@@ -212,7 +211,7 @@ pub fn MaskedInput(props: MaskedInputProps, cx: Scope<MaskedInputEvent>) -> impl
             field_box(view(), size, invalid, props.disabled)
                 .h(move || touch_height(field_height(size.get())))
                 .bind_transform(TransformKind::TranslateX, &offset)
-                .child(view().flex_1().h_full().justify_center().child(entry(field, size, invalid).w_full().tabular_nums().text_color(|| AdaptiveColor::TRANSPARENT)).child(pattern))
+                .child(view().flex_1().h_full().justify_center().child(entry(field, size, invalid, props.disabled).w_full().tabular_nums().text_color(|| AdaptiveColor::TRANSPARENT)).child(pattern))
                 .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))),
         )
         .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), invalid))))

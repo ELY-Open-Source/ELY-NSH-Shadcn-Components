@@ -144,7 +144,7 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
             .flex_1()
             .min_w(FIELD)
             .h(touch_height(field_height(Size::Small)))
-            .child(entry(input, Prop::from(Size::Small), wrong))
+            .child(entry(input, Prop::from(Size::Small), wrong, Prop::from(false)))
     };
     let switches = view().flex_row().gap(space::S0_5).mr(-space::S1_5).children(FLAGS.iter().enumerate().map(|(i, &(glyph, name))| {
         named(move || word(name), move || {

@@ -156,7 +156,7 @@ pub fn SignupForm(props: SignupFormProps, cx: Scope<SignupFormEvent>) -> impl In
         view()
             .gap(space::S2)
             .child(caption(text(label(CONFIRM)).number_of_lines(1)))
-            .child(field_box(view(), size, mismatch, Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(input, size, mismatch)).child(when(differs, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small))))
+            .child(field_box(view(), size, mismatch, Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(input, size, mismatch, Prop::from(false))).child(when(differs, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small))))
             .child(shown(move || error(MISMATCH, differs()), move || hint_line(text(move || error(MISMATCH, true)), Prop::from(true))))
     };
     frame(view(), move || props.variant.get() == SignupFormVariant::Plain)

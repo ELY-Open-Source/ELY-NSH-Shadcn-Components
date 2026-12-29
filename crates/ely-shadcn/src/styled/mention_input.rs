@@ -349,7 +349,7 @@ pub fn MentionInput(props: MentionInputProps, cx: Scope<MentionInputEvent>) -> i
         .child(
             line.frame(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)))
                 .h(tall)
-                .child(entry(input, Prop::from(Size::Default), Prop::from(false)).line_height(text::INPUT.line_height).py(move || if composer() { space::S2 } else { space::S0 })),
+                .child(entry(input, Prop::from(Size::Default), Prop::from(false), Prop::from(false)).line_height(text::INPUT.line_height).py(move || if composer() { space::S2 } else { space::S0 })),
         )
         .child(view().min_h(space::S6).justify_center().child(dynamic(under)))
         .child(when(move || open.get(), list))

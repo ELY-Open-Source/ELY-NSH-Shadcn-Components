@@ -202,7 +202,7 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
         _ => Some(typeset(text("A"), heavy).absolute().top(space::S0_5).right(space::S1_5).into_element()),
     });
     let lit = move || flash.get() == 1;
-    let lamp = move || round_button(|| IconGlyph::Flash, Prop::bind(flashing), color::stage_foreground)
+    let lamp = move || round_button(|| IconGlyph::Flash, Prop::bind(flashing), color::stage_foreground, Prop::from(false))
         .bg(move || if lit() { color::stage_foreground() } else { color::overlay() })
         .style_when(lit, |s| s.text_color(color::stage))
         .on_press(move || {
@@ -211,7 +211,7 @@ pub fn CameraCapture(props: CameraCaptureProps, cx: Scope<CameraCaptureEvent>) -
             cx.emit(CameraCaptureEvent::Flash(next));
         })
         .child(mode());
-    let other = move || round_button(|| IconGlyph::Turn, Prop::bind(move || name(1)), color::stage_foreground).bg(color::overlay).on_press(move || cx.emit(CameraCaptureEvent::Switch));
+    let other = move || round_button(|| IconGlyph::Turn, Prop::bind(move || name(1)), color::stage_foreground, Prop::from(false)).bg(color::overlay).on_press(move || cx.emit(CameraCaptureEvent::Switch));
     let count = dynamic(move || {
         (shots.get() > 0).then(|| {
             typeset(text(move || shots.get().to_string()), heavy)

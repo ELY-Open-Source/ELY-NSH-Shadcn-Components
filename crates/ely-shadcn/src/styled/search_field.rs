@@ -136,7 +136,6 @@ pub fn SearchField(props: SearchFieldProps, cx: Scope<SearchFieldEvent>) -> impl
             .placeholder(move || props.placeholder.get().to_string())
             .label(props.label)
             .role(AccessibilityRole::Search)
-            .disabled(disabled)
             .return_key_type(ReturnKeyType::Search)
             .auto_capitalize(AutoCapitalize::None)
             .auto_correct(false)
@@ -165,7 +164,7 @@ pub fn SearchField(props: SearchFieldProps, cx: Scope<SearchFieldEvent>) -> impl
         };
         frame
             .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
-            .child(entry(field(), size, Prop::from(false)))
+            .child(entry(field(), size, Prop::from(false), disabled))
             .child(dynamic(move || (!empty.get() && !props.clear.with(|c| c.trim().is_empty())).then(button)))
     }))
 }

@@ -168,11 +168,10 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
                 .value(query)
                 .placeholder(move || props.words.with(|w| w.search.to_string()))
                 .label(move || props.words.with(|w| w.search.clone()))
-                .disabled(disabled)
                 .auto_capitalize(AutoCapitalize::None)
                 .auto_correct(false)
                 .on_change(move |q: &str| query.set(q.to_string()));
-            search_row(view(), size).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(field, size, Prop::from(false)))
+            search_row(view(), size).child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small)).child(entry(field, size, Prop::from(false), disabled))
         };
         let empty = move || (rows.with(Vec::is_empty) && props.words.with(|w| !w.empty.is_empty())).then(|| typeset(text(move || props.words.with(|w| w.empty.clone())), text::BODY).py(space::S6).text_center().text_color(color::muted_foreground));
         view()

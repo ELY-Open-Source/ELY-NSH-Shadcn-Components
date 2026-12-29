@@ -399,7 +399,7 @@ pub fn FormulaInput(props: FormulaInputProps, cx: Scope<FormulaInputEvent>) -> i
         .h(touch_height(field_height(Size::Default)))
         .bind_transform(TransformKind::TranslateX, &offset)
         .child(outline(FUNCTION).text_color(color::muted_foreground))
-        .child(entry(input, Prop::from(Size::Default), Prop::bind(move || wrong.get())).font_family(|| text::CODE.font).text_size(|| text::CODE.size))
+        .child(entry(input, Prop::from(Size::Default), Prop::bind(move || wrong.get()), Prop::from(false)).font_family(|| text::CODE.font).text_size(|| text::CODE.size))
         .child(when(move || wrong.get(), || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))
         .child(when(
             move || inline() && has_result.get(),

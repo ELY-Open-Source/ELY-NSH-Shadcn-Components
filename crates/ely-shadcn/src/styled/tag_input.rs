@@ -6,7 +6,7 @@ use nsh_core::{AutoCapitalize, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{live_slop, touch_slop},
+    adaptive::{live_slop},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
@@ -181,7 +181,6 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
         .value(draft)
         .label(props.label)
         .placeholder(move || props.placeholder.get().to_string())
-        .disabled(disabled)
         .auto_capitalize(AutoCapitalize::None)
         .on_change(move |text: &str| draft.set(text.to_string()))
         .on_submit(move |_: &str| add())
@@ -201,6 +200,6 @@ pub fn TagInput(props: TagInputProps, cx: Scope<TagInputEvent>) -> impl IntoElem
             .p(move || chip_inset(size.get()))
             .px(move || chip_inset(size.get()))
             .child(chips)
-            .child(entry(field, size, Prop::from(false)).h(move || chip_height(size.get())).hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, chip_height(size.get())))).basis(space::S0).min_w(size::CONTROL * 2.5).px(space::S1_5)),
+            .child(entry(field, size, Prop::from(false), disabled).h(move || chip_height(size.get())).hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, chip_height(size.get())))).basis(space::S0).min_w(size::CONTROL * 2.5).px(space::S1_5)),
     )
 }

@@ -185,7 +185,7 @@ pub fn DynamicFieldList(props: DynamicFieldListProps, cx: Scope<DynamicFieldList
                 list.update(|l| l.iter_mut().filter(|i| i.id == id).for_each(|i| i.text = t.to_string()));
                 changed();
             });
-        let field = field_box(view(), size, Prop::from(false), Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(field, size, Prop::from(false)));
+        let field = field_box(view(), size, Prop::from(false), Prop::from(false)).h(touch_height(field_height(Size::Default))).child(entry(field, size, Prop::from(false), Prop::from(false)));
         let press = move |glyph: IconGlyph, which: usize| icon_button().glyph(glyph).label(action(which)).variant(IconButtonVariant::Ghost).size(Size::Small);
         let (up, down) = (element_ref(), element_ref());
         // At an end the button pressed takes no more presses: the focus goes on to the one that leads back.

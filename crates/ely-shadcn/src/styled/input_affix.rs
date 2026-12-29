@@ -60,7 +60,6 @@ pub fn InputAffix(props: InputAffixProps, cx: Scope<InputAffixEvent>) -> impl In
         .value(typed)
         .placeholder(move || props.placeholder.get().to_string())
         .label(props.label)
-        .disabled(props.disabled)
         .auto_capitalize(AutoCapitalize::None)
         .on_change(move |text: &str| {
             typed.set(text.to_string());
@@ -79,7 +78,7 @@ pub fn InputAffix(props: InputAffixProps, cx: Scope<InputAffixEvent>) -> impl In
             field_box(view(), size, Prop::from(false), props.disabled)
                 .h(move || touch_height(field_height(size.get())))
                 .child(affix(props.prefix))
-                .child(entry(field, size, Prop::from(false)))
+                .child(entry(field, size, Prop::from(false), props.disabled))
                 .child(affix(props.suffix)),
         )
         .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), Prop::from(false)))))

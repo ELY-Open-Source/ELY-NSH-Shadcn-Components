@@ -111,7 +111,7 @@ pub fn SlashMenu(props: SlashMenuProps, cx: Scope<SlashMenuEvent>) -> impl IntoE
         .child(
             line.frame(field_box(view(), Prop::from(Size::Default), Prop::from(false), Prop::from(false)))
                 .h(touch_height(field_height(Size::Default)))
-                .child(entry(input, Prop::from(Size::Default), Prop::from(false))),
+                .child(entry(input, Prop::from(Size::Default), Prop::from(false), Prop::from(false))),
         )
         .child(when(move || open.get(), menu))
 }

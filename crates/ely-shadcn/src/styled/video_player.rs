@@ -131,15 +131,15 @@ pub fn VideoPlayer(props: VideoPlayerProps, cx: Scope<VideoPlayerEvent>) -> impl
                 foot.set(0.0);
             }
         });
-        let sound = move || round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(sounding), color::stage_foreground)
+        let sound = move || round_button(move || if muted.get() { IconGlyph::VolumeOff } else { IconGlyph::Volume }, Prop::bind(sounding), color::stage_foreground, Prop::from(false))
             .bg(color::overlay)
             .on_press(move || muted.update(|m| *m = !*m));
         let words = move || {
             // A line under the glyph while they show, for those who do not see a shade.
             let line = view().absolute().bottom(space::S1_5).w(space::S3).h(stroke::LINE).rounded(radius::FULL).bg(color::stage_foreground).style_when(move || !captions.get(), |s| s.hidden());
-            round_button(|| IconGlyph::Captions, Prop::bind(captioned), color::stage_foreground).bg(color::overlay).on_press(move || captions.update(|c| *c = !*c)).child(line)
+            round_button(|| IconGlyph::Captions, Prop::bind(captioned), color::stage_foreground, Prop::from(false)).bg(color::overlay).on_press(move || captions.update(|c| *c = !*c)).child(line)
         };
-        let screen = move || round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || turned(fullscreen, [8, 9])), color::stage_foreground)
+        let screen = move || round_button(move || if fullscreen { IconGlyph::Collapse } else { IconGlyph::Expand }, Prop::bind(move || turned(fullscreen, [8, 9])), color::stage_foreground, Prop::from(false))
             .bg(color::overlay)
             .on_press(move || expand(!fullscreen));
         let corner = view()

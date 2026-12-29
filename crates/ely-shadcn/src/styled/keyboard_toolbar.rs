@@ -98,7 +98,7 @@ pub fn KeyboardToolbar(props: KeyboardToolbarProps, cx: Scope<KeyboardToolbarEve
         });
         let of = move |list: Prop<Vec<SharedString>>| move || list.with(|l| l.get(i).map(ToString::to_string)).unwrap_or_default();
         let medium = Prop::from(Size::Default);
-        let text_input = entry(nsh_base::input(), medium, Prop::from(false))
+        let text_input = entry(nsh_base::input(), medium, Prop::from(false), Prop::from(false))
             .element_ref(&input)
             .input_accessory(accessory.to_string())
             .label(of(props.fields))

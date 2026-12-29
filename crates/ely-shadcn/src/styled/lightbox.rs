@@ -4,7 +4,7 @@ use nsh_core::{ResizeMode, RevealOptions, TransformKind, element::linked_signal,
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, live_slop},
     motion::{animate, duration, state_transition},
     styled::{
         alert_dialog::Passage,
@@ -63,10 +63,11 @@ pub enum LightboxEvent {
 }
 
 /// A round button in the color `ink` that takes a tint of it under a pointer, for a ground of its own.
-pub(crate) fn round_button(glyph: impl Fn() -> IconGlyph + 'static, label: Prop<SharedString>, ink: impl Fn() -> AdaptiveColor + Copy + 'static) -> nsh_base::ButtonElement {
+pub(crate) fn round_button(glyph: impl Fn() -> IconGlyph + 'static, label: Prop<SharedString>, ink: impl Fn() -> AdaptiveColor + Copy + 'static, disabled: Prop<bool>) -> nsh_base::ButtonElement {
     let button = nsh_base::button()
+        .disabled(disabled)
         .accessibility_label(move || Some(label.get()))
-        .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
+        .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::CONTROL, size::CONTROL)))
         .items_center()
         .justify_center()
         .size(size::CONTROL)
@@ -140,7 +141,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
             .pt_safe_area_plus(space::S3)
             .pointer_events(PointerEvents::BoxNone)
             .child(view().flex_1().pointer_events(PointerEvents::None).child(when(move || says(&count(at.get())), move || typeset(text(move || count(at.get())).number_of_lines(1), text::LABEL).tabular_nums().text_color(ink))))
-            .child(named(move || control(2).get(), move || round_button(|| IconGlyph::Close, control(2), ink).on_press(close)));
+            .child(named(move || control(2).get(), move || round_button(|| IconGlyph::Close, control(2), ink, Prop::from(false)).on_press(close)));
         let room = signal((0.0_f32, 0.0_f32));
         let picture = dynamic(move || {
             let i = at.get();
@@ -191,7 +192,7 @@ pub fn Lightbox(props: LightboxProps, cx: Scope<LightboxEvent>) -> impl IntoElem
                 .pointer_events(PointerEvents::BoxNone)
                 .child(named(
                     move || control(usize::from(forward)).get(),
-                    move || round_button(move || glyph, control(usize::from(forward)), ink).disabled(end).on_press(move || if forward { on() } else { back() }),
+                    move || round_button(move || glyph, control(usize::from(forward)), ink, Prop::bind(end)).on_press(move || if forward { on() } else { back() }),
                 ))
         };
         let beside = move || size::CONTROL + space::S4 * 2.0;
