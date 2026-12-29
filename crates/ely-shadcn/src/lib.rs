@@ -1,4 +1,4 @@
-//! ELY NSH Shadcn: the 360 base components in the shadcn/ui and Vercel style, behavior from `nsh_base`, the look from `style/tokens.json`.
+//! ELY NSH Shadcn: the 320 primary components in the shadcn/ui and Vercel style, behavior from `nsh_base`, the look from `style/tokens.json`.
 
 pub mod adaptive;
 pub mod behavior;

@@ -1,3 +1,27 @@
 # ELY NSH Shadcn
 
-Work in progress. See PRD.md and TASKS.md.
+A shadcn/ui & Vercel-style component library for [NSH](https://github.com/longbridge/nsh) (Native Shell), built with a Rust core. Includes 320 primary components (from `"ely/shadcn"`), 40 aliases in `ely/aliases.tsx` (e.g. `LinkButton` is the `link` variant of `Button`), and 24 light/dark themes. Targets NSH 0.11.1. Site: https://elynsh-shadcn.elydora.com (gallery: `/gallery/`).
+
+## Install
+
+Requires NSH CLI 0.11.1 and Rust 1.97+. Any `nsh-*` deps in your own crates must also be 0.11.1.
+
+1. Add the submodule and check out the tag:
+```sh
+git submodule add https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components vendor/ely
+git -C vendor/ely checkout v0.2.0
+```
+2. Add two entries to `nsh.json` (`themes/` has 24 themes; change the filename to switch):
+```json
+"rust": ["vendor/ely/crates/ely-shadcn"],
+"theme": "vendor/ely/crates/ely-shadcn/themes/neutral.json"
+```
+3. Exclude `vendor` in `tsconfig.json`, or `nsh check` checks the submodule website code and fails:
+```json
+"exclude": ["vendor"]
+```
+4. Import components (example assumes `App.tsx` is at the app root):
+```tsx
+import { Button } from "ely/shadcn";
+import { LinkButton } from "./vendor/ely/ely/aliases";
+```
