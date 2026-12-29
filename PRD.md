@@ -15,7 +15,7 @@
 
 1. 上游为同级目录 `ELY-NSH-Components`（v0.3.4），只读。
 2. 组件为上游编号 0001–0360：320 个主组件加 40 个别名。编号、名称、行为与上游一致。
-3. 平台为 NSH 0.10.1，核心用 Rust，TSX 从 `"ely/shadcn"` 导入。
+3. 平台为 NSH 0.11.1，核心用 Rust，TSX 从 `"ely/shadcn"` 导入。
 4. 外观为 shadcn/ui 与 Vercel 风格：中性色、Geist 字体、1px 边框、小圆角、浅阴影、克制的动效。变体名用 shadcn 词汇。
 5. 外观只取自 `style/tokens.json`。主题为 shadcn `cssVars` 格式，取其注册表的 24 套，每套有 light 和 dark。
 

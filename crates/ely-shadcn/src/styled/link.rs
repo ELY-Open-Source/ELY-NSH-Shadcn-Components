@@ -60,7 +60,11 @@ pub fn Link(props: LinkProps, cx: Scope<LinkEvent>) -> impl IntoElement {
         .accessibility_label(move || Some(props.text.get()))
         .disabled(props.disabled)
         .on_press(move || cx.emit(LinkEvent::Press))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(width(), text::LABEL.line_height)))
+        // One that takes no press leaves the touches around it to its neighbors.
+        .hit_slop(move || match props.disabled.get() {
+            true => EdgeInsets::default(),
+            false => touch_slop(nsh_core::Size::new(width(), text::LABEL.line_height)),
+        })
         .group()
         .flex_row()
         .items_center()

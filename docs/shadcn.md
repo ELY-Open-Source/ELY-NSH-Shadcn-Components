@@ -36,7 +36,7 @@
 | sheet、drawer | Drawer | 侧栏宽 85%、最宽 384，官方 `w-3/4 sm:max-w-sm`；底部最高 92%，官方 `max-h-[80vh]`；标题内边距左 16、右 8、上下 12，官方 `p-4`；把手 40×4、`input`，官方 `h-2 w-[100px] bg-muted`；底部标题靠左，官方 `text-center md:text-left` | 窄屏多留内容；关闭按钮的图标离右边 16；标题取 `md:` 的值 |
 | popover | Popover | 标题与正文间距 12，官方 `gap-1` | 正文是 app 给的任意内容，不只是一行说明 |
 | hover-card | HoverCard | 宽 320，官方 `w-64`；`Compact` 为 256 | 默认外观多正文与数字 |
-| tooltip | Tooltip | 没有箭头，官方有 `size-2.5` 的箭头；最宽 256，官方 `w-fit` | NSH 0.10.1 没有箭头接口（A19）；长提示要换行 |
+| tooltip | Tooltip | 没有箭头，官方有 `size-2.5` 的箭头；最宽 256，官方 `w-fit` | NSH 没有箭头接口（A19）；长提示要换行 |
 | dropdown-menu、context-menu、menubar | Menu、DropdownMenu、ContextMenu、MenuBar | 最小宽 224，官方 `min-w-[8rem]`、`min-w-[12rem]`；分组标题 12，官方 `text-sm`；危险项悬停底在深色下为 10%，官方 `dark:data-[variant=destructive]:focus:bg-destructive/20`；菜单栏内边距 3 加 1 的边框，官方 `p-1` 加边框 | 行内有快捷键；标题与 Select、CommandPalette 共用；悬停底明暗共用 `opacity::TINT`；菜单栏总高 36 |
 | navigation-menu | MegaMenu | 按钮左内边距 12、右 8，官方 `px-4` | 右侧有箭头 |
 | command | CommandPalette | 行高 32、图标 16，官方对话框里 `py-3` 加 20 的行高，图标 `h-5`；搜索栏 48，官方对话框 `h-12`、内嵌 `h-9`；输入框 44，官方对话框 `h-12`、内嵌 `h-10`；分组线上下留 4，官方不留 | 行与菜单共用；两种外观共用一条搜索栏 |
