@@ -4,7 +4,7 @@ use nsh_core::{AccessibilityValue, AutoCapitalize, AutoFill, TransformKind, prel
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, live_slop},
     motion::animate,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
@@ -129,7 +129,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
             .accessibility_label(move || Some(word(0)))
             .disabled(props.disabled)
             .on_change(move |next: &bool| shown.set(*next))
-            .hit_slop(move || touch_slop(end_side(size.get())));
+            .hit_slop(move || live_slop(props.disabled.get(), end_side(size.get())));
         end_button(eye, size).child(icon().glyph(move || if shown.get() { IconGlyph::EyeOff } else { IconGlyph::Eye }).size(Size::Small))
     };
     let segment = move |at: usize| {

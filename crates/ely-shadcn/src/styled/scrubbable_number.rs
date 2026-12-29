@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::live_slop,
     behavior::dial::{Dial, Nudge, Scale, decimal},
     motion::state_transition,
     styled::{
@@ -80,7 +80,7 @@ pub fn ScrubbableNumber(props: ScrubbableNumberProps, cx: Scope<ScrubbableNumber
             .focusable(false)
             .disabled(disabled)
             .on_press(move || nudge(Nudge::Steps(if up { 1.0 } else { -1.0 })))
-            .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL_SMALL, size::CONTROL_SMALL)))
+            .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::CONTROL_SMALL, size::CONTROL_SMALL)))
             .size(size::CONTROL_SMALL)
             .items_center()
             .justify_center()

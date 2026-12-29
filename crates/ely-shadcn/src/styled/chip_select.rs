@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
@@ -93,7 +93,7 @@ pub fn ChipSelect(props: ChipSelectProps, cx: Scope<ChipSelectEvent>) -> impl In
             .pressed(move || on())
             .disabled(disabled)
             .accessibility_label(move || Some(name.get()))
-            .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, metrics().0)))
+            .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, metrics().0)))
             .min_w(touch_min())
             .on_change(move |pressed: &bool| {
                 let tag = name.get_untracked();

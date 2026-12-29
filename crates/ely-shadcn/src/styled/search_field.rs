@@ -4,7 +4,7 @@ use nsh_core::{AutoCapitalize, ReturnKeyType, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, live_slop},
     styled::{
         button::{ButtonVariant, face},
         icon::{IconGlyph, IconVariant, icon},
@@ -155,7 +155,7 @@ pub fn SearchField(props: SearchFieldProps, cx: Scope<SearchFieldEvent>) -> impl
             .on_submit(move |text: &str| cx.emit(SearchFieldEvent::Submit(text.to_string())))
     };
     let button = move || {
-        let button = nsh_base::button().accessibility_label(move || Some(props.clear.get())).disabled(disabled).on_press(clear).hit_slop(move || touch_slop(end_side(size.get())));
+        let button = nsh_base::button().accessibility_label(move || Some(props.clear.get())).disabled(disabled).on_press(clear).hit_slop(move || live_slop(disabled.get(), end_side(size.get())));
         appear(view()).child(end_button(button, size).child(icon().glyph(IconGlyph::Close).size(Size::Small)))
     };
     view().child(dynamic(move || {

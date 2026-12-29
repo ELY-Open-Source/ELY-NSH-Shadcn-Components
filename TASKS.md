@@ -142,7 +142,8 @@
 - 扫描 2026-12-29 02:30：无议题、PR。crates.io 的 nsh 系列 0.11.1，本库 0.10.1，落后一个 minor。main 的 CI 51670937117（ddb150bc）红：`browser` 的“a component on the ring is alive”超过 120 秒，其余 91 条过。
 - [ ] T60 跟随 NSH 0.11.1：四个 nsh crate、CI 的 CLI、文档里的版本同升，行为变化随改。
   - 完成标准：锁文件里 nsh 系列只有 0.11.1；`cargo test --workspace`、`nsh check .`、`node tools/reference.mjs --check`、CI 四个任务通过；reviewer 审。
-  - 不改 API 就能编。0.11 按扩大的触控区判定点击，`only_a_link_out_of_the_app_has_an_arrow_and_opens_its_address` 因此失败：下一行不能按的链接，触控区盖住上一行链接的中点。改为不能按的链接不占扩大的触控区，测试不改。两个能按的链接紧挨着上下排仍会相互盖住，靠使用者留间距，与 0.10 相同。
+  - 不改 API 就能编。0.11 的无头测试按扩大的触控区判定点击（真机早已如此），`only_a_link_out_of_the_app_has_an_arrow_and_opens_its_address` 因此失败：下一行不能按的链接，触控区盖住上一行链接的中点。原测试不改。
+  - 审查第 1 轮打回：Checkbox、Switch、小号 ToggleChip 禁用时同样盖住上一行。按同一根因统一改：`adaptive::live_slop`，不能按的控件不占扩大的触控区，凡能禁用又扩大触控区的控件（22 个文件）都用它。新测试 `a_control_that_takes_no_press_leaves_the_link_above_it_alone` 三种组合，改前皆败，改后皆过。两个都能按的控件紧挨着上下排仍会相互盖住，靠使用者留间距。
   - 2026-12-29，`ely-linux`（Debian 12 x86_64，huacnlee/cargo 0.103.0-5）：工具测试 18 过，`tools/ci.py` 全 PASS；单测 70 过；界面测试 1237 过、1 败（即上一条）、4 忽略（原有），改后 link 相关 10 条全过，整套由 CI 再跑。本机 `nsh check .`（CLI 0.11.1）与参考文件核对通过。
 - [ ] T61 `browser` 任务不稳：“a component on the ring is alive”在托管机上超时。先看 T60 的 CI 结果；查明慢在哪一步，修根因，不放宽时限。
 - [ ] T62 发布 0.2.0：首个正式版。工作区版本、标签、GitHub Release、官网；不上传 crates.io。依赖 T60，main 的 CI 全绿。另做约 60 秒更新视频，放 `promo/0.2.0/`。

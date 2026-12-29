@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::live_slop,
     styled::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
@@ -84,7 +84,7 @@ pub fn IconButton(props: IconButtonProps, cx: Scope<IconButtonEvent>) -> impl In
     let button = nsh_base::button()
         .disabled(props.disabled)
         .accessibility_label(move || Some(props.label.get()))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
+        .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(side(), side())))
         .on_press(move || cx.emit(IconButtonEvent::Press))
         .items_center()
         .justify_center()

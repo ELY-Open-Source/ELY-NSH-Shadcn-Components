@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
@@ -100,7 +100,7 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckboxEvent>) -> impl IntoElem
                     on.set(*next);
                     cx.emit(CheckboxEvent::Change(*next));
                 })
-                .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, ring(size.get()).1.line_height)))
+                .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, ring(size.get()).1.line_height)))
                 .min_w(touch_min())
                 .flex_row()
                 .items_start()

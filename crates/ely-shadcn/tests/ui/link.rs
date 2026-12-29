@@ -1,6 +1,6 @@
 //! 0066 Link: a press and Enter report it; screen readers hear a link; touches reach it 44 pt around while its line stays as high as text.
 
-use ely_nsh_shadcn::{LinkVariant, link, tokens::{size, text}};
+use ely_nsh_shadcn::{LinkVariant, Size, checkbox, link, switch, toggle_chip, tokens::{size, text}};
 use nsh_core::{ViewKind, platform::Os, prelude::*};
 
 use crate::{frame, start, touch_target};
@@ -55,4 +55,22 @@ fn only_a_link_out_of_the_app_has_an_arrow_and_opens_its_address() {
     assert!(app.settle(), "the app never settled");
     assert_eq!(app.screen().opened_urls(), ["https://nsh.dev/docs"]);
     assert!(!app.screen().enabled("label:closed").unwrap());
+}
+
+/// Each link with, right under it, a control that takes no press.
+#[component]
+fn Above() -> impl IntoElement {
+    let pair = |name: &'static str| view().items_start().mb(px(40.0)).child(link().text(name));
+    view()
+        .p(px(40.0))
+        .child(pair("checkbox").child(checkbox().label("off").disabled(true)))
+        .child(pair("switch").child(switch().label("off").disabled(true)))
+        .child(pair("chip").child(toggle_chip().label("off").size(Size::Small).disabled(true)))
+}
+
+#[test]
+fn a_control_that_takes_no_press_leaves_the_link_above_it_alone() {
+    let (mut app, _) = start::<Above>();
+    let covered: Vec<_> = ["checkbox", "switch", "chip"].into_iter().filter_map(|name| app.press(&format!("role:link[{name}]")).err()).collect();
+    assert!(covered.is_empty(), "{covered:?}");
 }

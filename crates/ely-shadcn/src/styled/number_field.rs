@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, element::StyleRefinement, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_min, touch_slop},
+    adaptive::{touch_height, touch_min, live_slop},
     motion::{animate, state_transition},
     styled::{
         icon::{IconGlyph, IconVariant, icon},
@@ -137,7 +137,7 @@ pub fn NumberField(props: NumberFieldProps, cx: Scope<NumberFieldEvent>) -> impl
             .accessibility_label(move || Some(SharedString::from(format!("{} {}", props.label.get(), word()))))
             .disabled(disabled)
             .on_press(next)
-            .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, inner())))
+            .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, inner())))
             .min_w(touch_min())
             .h(inner)
             .mr(space::S1)

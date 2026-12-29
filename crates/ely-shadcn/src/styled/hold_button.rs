@@ -6,7 +6,7 @@ use nsh_core::{AccessibilityActionDef, TransformKind, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     motion::{animate, spring, state_transition},
     styled::{
         button::{ButtonVariant, colors, height},
@@ -134,7 +134,7 @@ pub fn HoldButton(props: HoldButtonProps, cx: Scope<HoldButtonEvent>) -> impl In
         .on_press_down(hold)
         .on_press_up(release)
         .on_layout(move |frame: &Bounds<Points>| width.set(frame.size.width))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(props.size.get()))))
+        .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, height(props.size.get()))))
         .min_w(touch_min())
         .items_center()
         .justify_center()

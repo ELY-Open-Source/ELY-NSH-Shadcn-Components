@@ -19,6 +19,11 @@ pub fn touch_slop(size: Size<Points>) -> EdgeInsets {
     }
 }
 
+/// `touch_slop` while a control takes presses; one that takes none leaves the touches around it to its neighbors.
+pub fn live_slop(disabled: bool, size: Size<Points>) -> EdgeInsets {
+    if disabled { EdgeInsets::default() } else { touch_slop(size) }
+}
+
 /// The least length of a touch target on each axis: `TOUCH_MIN` on touch idioms, none on desktop.
 pub fn touch_min() -> Points {
     if is_desktop() { px(0.0) } else { size::TOUCH_MIN }

@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::live_slop,
     motion::{spring, state_transition},
     styled::{
         look::{choices, dimmed, raised, ringed},
@@ -133,7 +133,7 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
             .items_start()
             .gap(space::S2)
             .min_h(tall)
-            .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, tall())))
+            .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, tall())))
             .flex_shrink(1.0)
             .w(move || if card() { Length::Auto } else { Length::from(relative(1.0)) })
             .disabled_style(dimmed)
