@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::live_slop,
     motion::state_transition,
     styled::{
         checkbox::option_label,
@@ -84,7 +84,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<SwitchEvent>) -> impl IntoElement {
         .disabled(disabled)
         .accessibility_label(move || Some(props.label.get()))
         .accessibility_hint(move || props.hint.with(|h| says(h).then(|| h.clone())))
-        .hit_slop(touch_slop(nsh_core::Size::new(wide, high)))
+        .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(wide, high)))
         .on_change(move |next: &bool| {
             on.set(*next);
             cx.emit(SwitchEvent::Change(*next));

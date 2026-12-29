@@ -6,7 +6,7 @@ use nsh_core::{AutoCapitalize, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, live_slop},
     motion::{spring, state_transition},
     styled::{
         button::{ButtonVariant, face},
@@ -212,13 +212,14 @@ pub fn TransferList(props: TransferListProps, cx: Scope<TransferListEvent>) -> i
         let glyph = if to_right { IconGlyph::ChevronRight } else { IconGlyph::ChevronLeft };
         let arrow = move || icon().glyph(glyph).size(Size::Small);
         // Two chevrons, one over the other's edge, move everything.
+        let still = move || disabled.get() || moving(to_right, all).is_empty();
         let press = move || {
             let arrows = view().flex_row().rotate(turned).child(arrow()).child(all.then(|| view().ml(-space::S2_5).child(arrow())));
             let button = nsh_base::button()
                 .accessibility_label(move || Some(props.words.with(word)))
-                .disabled(move || disabled.get() || moving(to_right, all).is_empty())
+                .disabled(still)
                 .on_press(move || shift(to_right, all))
-                .hit_slop(touch_slop(nsh_core::Size::new(size::CONTROL, size::CONTROL)))
+                .hit_slop(move || live_slop(still(), nsh_core::Size::new(size::CONTROL, size::CONTROL)))
                 .size(size::CONTROL)
                 .items_center()
                 .justify_center();

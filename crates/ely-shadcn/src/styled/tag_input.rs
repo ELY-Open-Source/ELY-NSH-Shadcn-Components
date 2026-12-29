@@ -6,7 +6,7 @@ use nsh_core::{AutoCapitalize, keymap::When, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::{live_slop, touch_slop},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, icon},
@@ -89,7 +89,7 @@ pub(crate) fn chip(name: impl Fn() -> SharedString + 'static, outline: impl Fn()
             .accessibility_label(move || Some(remove.get()))
             .disabled(disabled)
             .on_press(move || out())
-            .hit_slop(move || touch_slop(nsh_core::Size::new(height(), height())))
+            .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(height(), height())))
             .size(height)
             .items_center()
             .justify_center()

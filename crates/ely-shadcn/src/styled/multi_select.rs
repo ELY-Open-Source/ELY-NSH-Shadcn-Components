@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_min, touch_slop},
+    adaptive::{touch_height, touch_min, live_slop},
     motion::state_transition,
     styled::{
         combobox::{Finder, chevron, commands, title_row},
@@ -122,7 +122,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
         .h(side)
         .pl(space::S1_5)
         .pr(space::S1)
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, side())))
+        .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, side())))
         .disabled(disabled)
         .child(
             text(move || if empty() { props.placeholder.get() } else { SharedString::default() })
@@ -141,7 +141,7 @@ pub fn MultiSelect(props: MultiSelectProps, cx: Scope<MultiSelectEvent>) -> impl
             .disabled(disabled)
             .on_press(move || report(vec![]))
             .focusable(false)
-            .hit_slop(move || touch_slop(nsh_core::Size::new(room(), side())))
+            .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(room(), side())))
             .absolute()
             .right(space::S6)
             .w(room)

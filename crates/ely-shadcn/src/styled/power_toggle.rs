@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::live_slop,
     motion::{spring, state_transition},
     styled::{
         icon::{IconGlyph, icon},
@@ -68,7 +68,7 @@ pub fn PowerToggle(props: PowerToggleProps, cx: Scope<PowerToggleEvent>) -> impl
             on.set(*next);
             cx.emit(PowerToggleEvent::Change(*next));
         })
-        .hit_slop(move || touch_slop(nsh_core::Size::new(side(), side())))
+        .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(side(), side())))
         .group()
         .size(side)
         .items_center()

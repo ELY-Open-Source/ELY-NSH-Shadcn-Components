@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     styled::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
@@ -72,7 +72,7 @@ pub fn LoadingButton(props: LoadingButtonProps, cx: Scope<LoadingButtonEvent>) -
         .disabled(loading)
         .busy(loading)
         .accessibility_label(move || Some(props.label.get()))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
+        .hit_slop(move || live_slop(loading.get(), nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
         .max_w(relative(1.0))
         .on_press(move || cx.emit(LoadingButtonEvent::Press))

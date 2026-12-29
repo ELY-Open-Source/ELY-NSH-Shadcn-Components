@@ -6,7 +6,7 @@ use nsh_core::{EdgeInsets, TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     motion::{animate, duration, state_transition},
     styled::{
         icon::{IconGlyph, icon},
@@ -107,8 +107,8 @@ pub fn Tag(props: TagProps, cx: Scope<TagEvent>) -> impl IntoElement {
         leaving.replace(Some(set_timeout(Duration::from_millis(untracked(duration(motion::FAST)) as u64), move || cx.emit(TagEvent::Remove))));
     };
     // Touches grow over the tag's own label, not over what stands after it.
-    let reach = || {
-        let around = touch_slop(nsh_core::Size::new(size::ICON_SMALL, size::ICON_SMALL));
+    let reach = move || {
+        let around = live_slop(disabled.get(), nsh_core::Size::new(size::ICON_SMALL, size::ICON_SMALL));
         EdgeInsets { left: around.left + around.right - around.right.min(space::S1), right: around.right.min(space::S1), ..around }
     };
     let remove = move || {

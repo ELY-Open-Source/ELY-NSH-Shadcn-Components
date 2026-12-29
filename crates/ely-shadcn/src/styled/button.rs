@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     motion::control_transition,
     styled::{
         icon::{IconGlyph, icon},
@@ -112,7 +112,7 @@ pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
     let button = nsh_base::button()
         .disabled(props.disabled)
         .accessibility_label(move || Some(props.label.get()))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
+        .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(touch_min())
         .max_w(relative(1.0))
         .on_press(move || cx.emit(ButtonEvent::Press))

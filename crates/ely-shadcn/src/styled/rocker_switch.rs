@@ -4,7 +4,7 @@ use nsh_core::{TransformKind, prelude::*};
 
 use crate::{
     Size,
-    adaptive::touch_slop,
+    adaptive::live_slop,
     motion::{duration, spring, state_transition},
     styled::{
         button::height,
@@ -120,7 +120,7 @@ pub fn RockerSwitch(props: RockerSwitchProps, cx: Scope<RockerSwitchEvent>) -> i
                 on.set(*next);
                 cx.emit(RockerSwitchEvent::Change(*next));
             })
-            .hit_slop(move || touch_slop(nsh_core::Size::new(half() * 2.0, high())))
+            .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(half() * 2.0, high())))
             .group()
             .disabled_style(dimmed)
             .track_style(move |s| {

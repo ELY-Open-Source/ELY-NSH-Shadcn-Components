@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     motion::state_transition,
     styled::{
         checkbox::check_box,
@@ -77,7 +77,7 @@ pub fn ToggleChip(props: ToggleChipProps, cx: Scope<ToggleChipEvent>) -> impl In
         .pressed(move || on.get())
         .disabled(props.disabled)
         .accessibility_label(move || Some(props.label.get()))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, metrics().0)))
+        .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, metrics().0)))
         .min_w(touch_min())
         .on_change(move |next: &bool| {
             on.set(*next);

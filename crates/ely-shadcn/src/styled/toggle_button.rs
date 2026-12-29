@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     Size,
-    adaptive::{touch_min, touch_slop},
+    adaptive::{touch_min, live_slop},
     styled::{
         button::{ButtonVariant, face, height},
         icon::{IconGlyph, icon},
@@ -59,7 +59,7 @@ pub fn ToggleButton(props: ToggleButtonProps, cx: Scope<ToggleButtonEvent>) -> i
         .pressed(on)
         .disabled(props.disabled)
         .accessibility_label(move || Some(props.label.get()))
-        .hit_slop(move || touch_slop(nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
+        .hit_slop(move || live_slop(props.disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, height(size.get()))))
         .min_w(move || touch_min().max(height(size.get())))
         .max_w(relative(1.0))
         .on_change(move |next: &bool| cx.emit(ToggleButtonEvent::Change(*next)))
