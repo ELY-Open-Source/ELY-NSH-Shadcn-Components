@@ -115,7 +115,6 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
         .value(query)
         .placeholder(move || props.search.get().to_string())
         .label(move || if props.search.with(|s| s.trim().is_empty()) { props.label.get() } else { props.search.get() })
-        .disabled(disabled)
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
         .on_change(move |q: &str| query.set(q.to_string()));
@@ -126,7 +125,7 @@ pub fn IconPicker(props: IconPickerProps, cx: Scope<IconPickerEvent>) -> impl In
             field_box(view(), size, Prop::from(false), disabled)
                 .h(side)
                 .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
-                .child(entry(field, size, Prop::from(false))),
+                .child(entry(field, size, Prop::from(false), disabled)),
         )
         .child(
             nsh_base::radio_group()

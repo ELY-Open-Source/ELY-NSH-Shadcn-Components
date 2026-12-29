@@ -120,7 +120,7 @@ pub(crate) fn cell_field(
         .focus_within(|s| ringed(s).bg(raised))
         .bind_transform(TransformKind::TranslateX, &nudge)
         .child(view().absolute().inset(space::S0).rounded(radius::MD).bg(|| color::primary().opacity(opacity::TINT)).bind_opacity(&glow))
-        .child(look(entry(field, Prop::from(Size::Small), Prop::from(false)).px(space::S2).tabular_nums()))
+        .child(look(entry(field, Prop::from(Size::Small), Prop::from(false), Prop::from(false)).px(space::S2).tabular_nums()))
 }
 
 /// A table of fields: a kept text glows once, one refused shakes, goes back and is told why until the next edit.

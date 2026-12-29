@@ -114,7 +114,6 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
         .value(typed)
         .masked(move || !shown.get())
         .label(props.label)
-        .disabled(props.disabled)
         .auto_fill(move || if variant.get() == PasswordFieldVariant::New { AutoFill::NewPassword } else { AutoFill::Password })
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
@@ -167,7 +166,7 @@ pub fn PasswordField(props: PasswordFieldProps, cx: Scope<PasswordFieldEvent>) -
             field_box(view(), size, invalid, props.disabled)
                 .h(move || touch_height(field_height(size.get())))
                 .bind_transform(TransformKind::TranslateX, &offset)
-                .child(entry(field, size, invalid))
+                .child(entry(field, size, invalid, props.disabled))
                 .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small))))
                 .child(named(move || word(0), eye)),
         )

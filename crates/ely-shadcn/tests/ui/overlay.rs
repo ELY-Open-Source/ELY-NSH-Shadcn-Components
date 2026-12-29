@@ -1,6 +1,6 @@
 //! 0198 Overlay: it covers the region while open; its cancel key reports.
 
-use ely_nsh_shadcn::{overlay};
+use ely_nsh_shadcn::{link, overlay};
 use nsh_core::{NodeId, prelude::*};
 
 use crate::start;
@@ -45,4 +45,18 @@ fn the_region_holds_its_card() {
     let top = |id: NodeId| nodes.iter().find(|n| n.id == id).map(|n| n.bounds.origin.y).unwrap();
     let (card, next) = (app.screen().id("role:alert").unwrap(), app.screen().id("text:next").unwrap());
     assert!(bottom(card) <= top(next), "the card ends at {:?}, below the next view at {:?}", bottom(card), top(next));
+}
+
+#[component]
+fn Below() -> impl IntoElement {
+    let said = signal(0);
+    view().p(px(40.0)).items_start().child(link().text("above").on_press(move || said.set(1))).child(overlay().open(true).message("held").child(link().text("covered"))).child(text(move || format!("said:{}", said.get())))
+}
+
+#[test]
+fn what_it_covers_takes_no_touch_from_the_link_above() {
+    let (mut app, _) = start::<Below>();
+    app.press("label:above").unwrap();
+    assert!(app.settle(), "the app never settled");
+    assert!(app.shows("said:1"), "{:?}", app.screen().texts());
 }

@@ -138,7 +138,7 @@ pub fn KeyValueEditor(props: KeyValueEditorProps, cx: Scope<KeyValueEditorEvent>
             .auto_capitalize(AutoCapitalize::None)
             .auto_correct(false)
             .on_change(move |t: &str| edit(id, &|p: &mut Pair| p.value = t.to_string()));
-        let cell = move |input: nsh_base::Input, wrong: Prop<bool>| field_box(view(), size, wrong, Prop::from(false)).h(tall).child(mono(entry(input, size, wrong)));
+        let cell = move |input: nsh_base::Input, wrong: Prop<bool>| field_box(view(), size, wrong, Prop::from(false)).h(tall).child(mono(entry(input, size, wrong, Prop::from(false))));
         let key = boxless(cell(key, wrong), table, bad).child(when(bad, || icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)));
         let value = boxless(cell(value, Prop::from(false)), table, || false);
         let named = move || Some(SharedString::from(pair.get().key)).filter(|k| says(k)).unwrap_or_else(|| props.key_label.get());

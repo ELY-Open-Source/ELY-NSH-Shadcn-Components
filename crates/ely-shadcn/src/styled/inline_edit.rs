@@ -135,7 +135,7 @@ pub fn InlineEdit(props: InlineEditProps, cx: Scope<InlineEditEvent>) -> impl In
             let words = if draft.with(String::is_empty) { props.placeholder.get().to_string() } else { draft.get() };
             (px(measure(&words, style).ceil()) + room + PAD * 2.0).max(size::CONTROL * 4.0)
         };
-        frame(view()).bg(raised).style_with(ringed).w(wide).child(typeset(entry(field, Prop::from(Size::Default), Prop::from(false)), style).text_size(move || style.size))
+        frame(view()).bg(raised).style_with(ringed).w(wide).child(typeset(entry(field, Prop::from(Size::Default), Prop::from(false), Prop::from(false)), style).text_size(move || style.size))
     };
     let words = move |style: TypeStyle| {
         let empty = move || shown.with(String::is_empty);

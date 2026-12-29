@@ -367,7 +367,7 @@ pub fn SpreadsheetGrid(props: SpreadsheetGridProps, cx: Scope<SpreadsheetGridEve
         )
         .child(view().w(stroke::BORDER).h(space::S4).mr(space::S3).bg(color::border))
         .child(outline(FUNCTION).text_color(color::muted_foreground))
-        .child(entry(input, Prop::from(Size::Default), Prop::from(false)).px(space::S2).font_family(|| text::CODE.font).text_size(|| text::CODE.size));
+        .child(entry(input, Prop::from(Size::Default), Prop::from(false), Prop::from(false)).px(space::S2).font_family(|| text::CODE.font).text_size(|| text::CODE.size));
     let total = move |name: usize, of: fn((f64, f64)) -> f64| {
         view()
             .flex_row()

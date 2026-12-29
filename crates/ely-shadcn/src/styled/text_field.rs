@@ -5,7 +5,7 @@ use nsh_core::{AccessibilityState, AutoCapitalize, AutoFill, KeyboardType, Trans
 
 use crate::{
     Size,
-    adaptive::{touch_height, touch_slop},
+    adaptive::{touch_height, live_slop},
     motion::state_transition,
     styled::{
         icon::{IconGlyph, IconVariant, icon},
@@ -109,15 +109,16 @@ pub(crate) fn field_box<E: Styled + Interactive>(element: E, size: Prop<Size>, i
     state_transition(element)
 }
 
-/// The look of the text input in a box at `size`, filling the row, on touch screens with the box's borders too; screen readers hear `invalid`.
-pub(crate) fn entry(input: Input, size: Prop<Size>, invalid: Prop<bool>) -> Input {
+/// The look of the text input in a box at `size`, filling the row, on touch screens with the box's borders too; screen readers hear `invalid`, and a `disabled` one takes neither typing nor the touches around it.
+pub(crate) fn entry(input: Input, size: Prop<Size>, invalid: Prop<bool>, disabled: Prop<bool>) -> Input {
     input
+        .disabled(disabled)
         .accessibility_state(move || AccessibilityState { invalid: invalid.get(), ..AccessibilityState::default() })
         .flex_grow(1.0)
         .flex_shrink(1.0)
         .min_w(space::S0)
         .h_full()
-        .hit_slop(touch_slop(nsh_core::Size::new(size::TOUCH_MIN, size::TOUCH_MIN - stroke::BORDER * 2.0)))
+        .hit_slop(move || live_slop(disabled.get(), nsh_core::Size::new(size::TOUCH_MIN, size::TOUCH_MIN - stroke::BORDER * 2.0)))
         .font_family(move || entry_type(size.get()).font)
         .font_weight(FontWeight(text::INPUT.weight))
         .text_size(move || entry_type(size.get()).size)
@@ -154,7 +155,6 @@ pub fn TextField(props: TextFieldProps, cx: Scope<TextFieldEvent>) -> impl IntoE
         .value(typed)
         .placeholder(move || props.placeholder.get().to_string())
         .label(props.label)
-        .disabled(props.disabled)
         .keyboard_type(move || match variant.get() {
             TextFieldVariant::Text => KeyboardType::Default,
             TextFieldVariant::Email => KeyboardType::Email,
@@ -180,7 +180,7 @@ pub fn TextField(props: TextFieldProps, cx: Scope<TextFieldEvent>) -> impl IntoE
             field_box(view(), props.size, invalid, props.disabled)
                 .h(move || touch_height(field_height(props.size.get())))
                 .bind_transform(TransformKind::TranslateX, &offset)
-                .child(entry(field, props.size, invalid))
+                .child(entry(field, props.size, invalid, props.disabled))
                 .child(dynamic(move || invalid.get().then(|| icon().glyph(IconGlyph::Alert).variant(IconVariant::Destructive).size(Size::Small)))),
         )
         .child(dynamic(move || props.hint.with(|h| says(h)).then(|| hint_line(text(props.hint), invalid))))

@@ -144,7 +144,7 @@ pub fn QueryBuilder(props: QueryBuilderProps, cx: Scope<QueryBuilderEvent>) -> i
             .flex_1()
             .min_w(space::S0)
             .h(tall)
-            .child(entry(value, small, Prop::from(false)));
+            .child(entry(value, small, Prop::from(false), Prop::from(false)));
         let remove = move || {
             view().w(tall).h(tall).items_center().justify_center().child(
                 icon_button()

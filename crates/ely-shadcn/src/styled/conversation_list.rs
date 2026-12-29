@@ -177,7 +177,7 @@ pub fn ConversationList(props: ConversationListProps, cx: Scope<ConversationList
         field_box(view(), plain, Prop::from(false), Prop::from(false))
             .h(touch_height(size::CONTROL))
             .child(icon().glyph(IconGlyph::Search).variant(IconVariant::Muted).size(Size::Small))
-            .child(entry(find, plain, Prop::from(false)))
+            .child(entry(find, plain, Prop::from(false), Prop::from(false)))
     };
     card(view())
         .w_full()

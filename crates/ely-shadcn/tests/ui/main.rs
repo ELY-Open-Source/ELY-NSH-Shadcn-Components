@@ -86,6 +86,7 @@ mod description_list;
 mod device_panel;
 mod dialog;
 mod diff_viewer;
+mod disabled_touch;
 mod divider;
 mod dock_layout;
 mod dot_matrix_display;

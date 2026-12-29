@@ -133,6 +133,14 @@ pub fn Overlay(props: OverlayProps, cx: Scope<OverlayEvent>) -> impl IntoElement
     view()
         .relative()
         .min_h(move || if passage.mounted.get() { card.get() + space::S4 * 2.0 } else { space::S0 })
-        .child(view().element_ref(&part).disabled(props.open).accessibility_elements_hidden(props.open).child(props.children))
+        .child(
+            view()
+                .element_ref(&part)
+                .disabled(props.open)
+                // The scrim takes the presses, and touches around what it covers go to its neighbors.
+                .pointer_events(move || if props.open.get() { PointerEvents::None } else { PointerEvents::Auto })
+                .accessibility_elements_hidden(props.open)
+                .child(props.children),
+        )
         .child(when(move || passage.mounted.get(), veil))
 }
