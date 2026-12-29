@@ -223,31 +223,36 @@ test("the ring stays where it stopped when motion is allowed again", async ({ pa
 
 test("the wheel moves the page smoothly", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "wheel events differ between engines");
+  // The page's time is the test's: how long a frame really takes changes nothing.
+  await page.clock.install();
   await openUnlit(page);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  const place = () => page.evaluate(() => scrollY);
+  const now = () => page.evaluate(() => performance.now());
+  const start = await now();
   await page.mouse.move(640, 400);
-  const places = page.evaluate(
-    () =>
-      new Promise<number[]>((done) => {
-        const seen: number[] = [];
-        const start = performance.now();
-        requestAnimationFrame(function look() {
-          if (seen.at(-1) !== scrollY) seen.push(scrollY);
-          if (performance.now() - start < 2500) requestAnimationFrame(look);
-          else done(seen);
-        });
-      }),
-  );
   await page.mouse.wheel(0, 600);
-  const seen = await places;
+  const seen: number[] = [];
+  await expect.poll(async () => (await page.clock.runFor(16), await place())).toBeGreaterThan(0);
+  for (let frame = 0; frame < 6; frame++) {
+    seen.push(await place());
+    await page.clock.runFor(16);
+  }
   // It passes through places on the way and stops where it was sent.
-  expect(seen.filter((place) => place > 0 && place < 590).length, `${seen}`).toBeGreaterThan(1);
+  expect(seen.filter((place) => place > 0 && place < 590).length, `${seen}`).toBe(seen.length);
+  expect(new Set(seen).size, `${seen}`).toBe(seen.length);
   expect(seen).toEqual(seen.toSorted((a, b) => a - b));
-  expect(Math.abs(seen.at(-1)! - 600)).toBeLessThan(5);
+  // Two and a half seconds after the wheel it is there.
+  await page.clock.fastForward(Math.floor(2484 - ((await now()) - start)));
+  await page.clock.runFor(16);
+  expect(Math.abs((await place()) - 600)).toBeLessThan(5);
   expect(await page.evaluate(() => document.documentElement.classList.contains("lenis"))).toBe(true);
 });
 
 test("a component on the ring is alive: a switch is thrown where it is seen", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "the other engines lay the component over the scene");
+  // Without a graphics card each frame of the ring costs by its pixels.
+  await page.setViewportSize({ width: 640, height: 480 });
   const errors = await openUnlit(page);
   const index = components.findIndex(({ name }) => name === "Switch");
   await page.evaluate(([index, step]) => scrollTo({ top: document.querySelector("#spectrum")!.getBoundingClientRect().top + scrollY + index * step, behavior: "instant" }), [index, STEP]);
