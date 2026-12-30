@@ -9,7 +9,7 @@
 | 1 | 0–6 | 开场：库名、0.2.0、首个正式版 |
 | 2 | 6–15 | 画廊快速翻过各类组件页，数到 320 |
 | 3 | 15–22 | 同一主组件的几个变体，对应 40 个别名里的几个 |
-| 4 | 22–31 | 同一页依次换 24 套主题，再切浅色与深色 |
+| 4 | 22–31 | 同一页先依次换 24 套主题的深色，再依次换浅色；不逐张明暗交替，免得闪 |
 | 5 | 31–39 | `nsh.json` 的两行与一句 `import`，旁边是跑起来的结果 |
 | 6 | 39–47 | 修复：禁用的控件在上，紧挨着的链接在下，点链接生效 |
 | 7 | 47–53 | 网站与画廊，地址 |
@@ -29,3 +29,7 @@ writer 定稿（2026-12-29），原样用。
 6. 修复：禁用控件不再挡住相邻控件点击 / Fix: disabled controls no longer block adjacent clicks.
 7. 访问网站与在线画廊，看示例与 props / Browse examples and props at elynsh-shadcn.elydora.com.
 8. ely-nsh-shadcn v0.2.0 · elynsh-shadcn.elydora.com · MIT（中英同一行）
+
+## 成片
+
+`index.html` 是 HyperFrames 0.10.40 的合成，`npx hyperframes render --fps 60 --quality delivery` 渲染；截图、字体与配乐不进仓库。画面：第 2 场是 320 个主组件各自的截图，第 3、5、7 场是画廊与网站的真实页面，第 6 场是单独打包的小应用，链接紧挨着禁用的复选框，真点两次。配乐沿用首发片的曲子，剪到 60 秒。

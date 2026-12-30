@@ -1,0 +1,38 @@
+1
+00:00:00,000 --> 00:00:06,000
+首个正式版：NSH 组件库 0.2.0
+ELY-NSH-Shadcn-Components v0.2.0: first official release.
+
+2
+00:00:06,000 --> 00:00:15,000
+320 个主组件，Rust 核心实现
+320 primary components, imported from "ely/shadcn".
+
+3
+00:00:15,000 --> 00:00:22,000
+另附 40 个别名，也可直接用主组件变体
+Plus 40 aliases in ely/aliases.tsx, or pass a variant prop.
+
+4
+00:00:22,000 --> 00:00:31,000
+24 套主题，均含浅色与深色模式
+24 shadcn themes, each with light and dark modes.
+
+5
+00:00:31,000 --> 00:00:39,000
+在 nsh.json 配置后即可导入
+Configure nsh.json and import components on NSH 0.11.1.
+
+6
+00:00:39,000 --> 00:00:47,000
+修复：禁用控件不再挡住相邻控件点击
+Fix: disabled controls no longer block adjacent clicks.
+
+7
+00:00:47,000 --> 00:00:53,000
+访问网站与在线画廊，看示例与 props
+Browse examples and props at elynsh-shadcn.elydora.com.
+
+8
+00:00:53,000 --> 00:01:00,000
+ely-nsh-shadcn v0.2.0 · elynsh-shadcn.elydora.com · MIT
