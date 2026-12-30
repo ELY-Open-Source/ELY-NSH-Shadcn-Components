@@ -8,12 +8,12 @@
 | --- | --- | --- |
 | 1 | 0–6 | 开场：库名、0.2.0、首个正式版 |
 | 2 | 6–15 | 320 个主组件各自的截图铺成一面墙，数到 320 |
-| 3 | 15–22 | 三个别名的页面：LinkButton、FloatingActionButton、EmailField，分别是 Button、IconButton、TextField 的变体 |
-| 4 | 22–31 | 同一页先依次换 24 套主题的深色，再依次换浅色；不逐张明暗交替，免得闪 |
-| 5 | 31–39 | 接入步骤中的一段：`nsh.json` 的两行与一句 `import`，旁边是画廊里的 Button |
-| 6 | 39–47 | 修复：链接在上，紧挨着的禁用复选框在下，点链接的下缘仍生效 |
-| 7 | 47–53 | 网站与画廊，地址 |
-| 8 | 53–60 | 片尾：库名、`v0.2.0`、地址、MIT |
+| 3 | 15–21 | 三个别名的页面：LinkButton、FloatingActionButton、EmailField，分别是 Button、IconButton、TextField 的变体 |
+| 4 | 21–30 | 同一页先依次换 24 套主题的深色，再依次换浅色；不逐张明暗交替，免得闪 |
+| 5 | 30–39 | 接入步骤中的一段：`nsh.json` 的两行与一句 `import`，旁边是画廊里的 Button |
+| 6 | 39–48 | 修复：链接在上，紧挨着的禁用复选框在下，点链接的下缘仍生效 |
+| 7 | 48–54 | 网站与画廊，地址 |
+| 8 | 54–60 | 片尾：库名、`v0.2.0`、地址、MIT |
 
 成片：`ely-nsh-shadcn-0.2.0-update.mp4` 与同名 `.srt`，附到 v0.2.0 的 Release。
 
@@ -32,4 +32,4 @@ writer 定稿（2026-12-29），原样用。
 
 ## 成片
 
-`index.html` 是 HyperFrames 0.10.40 的合成，`npx hyperframes render --fps 60 --quality delivery` 渲染；截图、字体与配乐不进仓库。画面：第 2 场是 320 个主组件各自的截图，第 3、5、7 场是画廊与网站的真实页面，第 6 场是单独打包的小应用，链接紧挨着禁用的复选框，真点两次。配乐用姊妹库更新视频的同一段：Kevin MacLeod 的 “Riptide”，CC BY 4.0，剪短并做了母带；署名写在 Release 说明里。
+`index.html` 是 HyperFrames 0.10.40 的合成，`npx hyperframes render --fps 60 --quality delivery` 渲染；截图、字体与配乐不进仓库。画面：第 2 场是 320 个主组件各自的截图，第 3、5、7 场是画廊与网站的真实页面，第 6 场是单独打包的小应用，链接紧挨着禁用的复选框，真点两次。配乐是为这一支单独做的：Suno v6.1，“One Spectrum”，80 BPM，纯音乐，曲子编号 6aba5c9e-f479-4fab-abfe-95f1d95d9b0f，由维护者的 Suno Premier 账号生成；开头裁去 0.17 秒，使小节线落在 0、3、6……秒，加响度母带。各场都在小节线上切换，24 套主题按十六分音符换。
