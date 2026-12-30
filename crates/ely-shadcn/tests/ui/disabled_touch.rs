@@ -22,22 +22,30 @@ fn Off() -> impl IntoElement {
         .child(loading_button().label("loading").loading(true))
         .child(masked_input().label("mask").mask("00").disabled(true))
         .child(multi_select().label("many").value(vec!["a".into()]).words(vec!["c".into(), "o".into(), "n".into(), "e".into()]).disabled(true))
-        .child(number_field().label("number").disabled(true))
-        .child(password_field().label("secret").disabled(true))
-        .child(power_toggle().label("power").disabled(true))
+        .child(number_field().label("number").variant(NumberFieldVariant::Unit).units(vec!["kg".into()]).disabled(true))
+        .child(password_field().label("secret").words(vec!["show".into()]).disabled(true))
+        .child(power_toggle().label("power").size(Size::Small).disabled(true))
         .child(radio_group().label("radio").items(names()).disabled(true))
         .child(rocker_switch().label("rocker").disabled(true))
         .child(scrubbable_number().label("scrub").disabled(true))
         .child(search_field().label("search").value("q").clear("clear").variant(SearchFieldVariant::Ghost).disabled(true))
         .child(split_button().label("split").items(names()).more("more").disabled(true))
         .child(switch().label("switch").disabled(true))
-        .child(tag().label("tag").remove("remove").disabled(true))
+        .child(tag().label("tag").remove("remove").on_remove(|| {}).disabled(true))
         .child(tag_input().label("tags").tags(names()).remove("remove {label}").disabled(true))
         .child(text_field().label("text").invalid(true).disabled(true))
         .child(toggle_button().label("toggle").size(Size::Small).disabled(true))
         .child(toggle_chip().label("chip").size(Size::Small).disabled(true))
-        .child(transfer_list().items(names()).disabled(true))
+        .child(transfer_list().items(names()).words(moves()).disabled(true))
         .child(lightbox().open(true).images(names()).controls(vec!["prev".into(), "next".into(), "close".into()]))
+}
+
+/// Words that bring in a transfer list's filter and four buttons.
+fn moves() -> TransferListWords {
+    let mut words = TransferListWords::default();
+    (words.search, words.add, words.add_all) = ("filter list".into(), "move".into(), "move all".into());
+    (words.remove, words.remove_all) = ("return".into(), "return all".into());
+    words
 }
 
 /// A field that is wrong but takes typing: its two states are not mixed up.
@@ -46,8 +54,8 @@ fn Wrong() -> impl IntoElement {
     view().child(text_field().label("text").invalid(true))
 }
 
-/// How many views last mounted as disabled, and which of them grow their touch area.
-fn disabled(items: &[MountItem]) -> (usize, Vec<String>) {
+/// The names of the views last mounted as disabled, and which of them grow their touch area.
+fn disabled(items: &[MountItem]) -> (Vec<String>, Vec<String>) {
     let mut last = std::collections::HashMap::new();
     for item in items {
         if let MountItem::ViewProps { id, props } = item {
@@ -56,14 +64,18 @@ fn disabled(items: &[MountItem]) -> (usize, Vec<String>) {
     }
     last.retain(|_, props| props.accessibility.state.disabled);
     let grown = last.values().filter(|props| props.hit_slop != nsh_core::EdgeInsets::default());
-    (last.len(), grown.map(|props| format!("{:?} {:?}", props.accessibility.label, props.hit_slop)).collect())
+    let names = last.values().map(|props| props.accessibility.label.as_ref().map(ToString::to_string).unwrap_or_default());
+    (names.collect(), grown.map(|props| format!("{:?} {:?}", props.accessibility.label, props.hit_slop)).collect())
 }
 
 #[test]
 fn no_disabled_view_grows_its_touch_area() {
     let (_app, seen) = start::<Off>();
     let (off, grown) = disabled(&seen.lock().unwrap());
-    assert!(off >= 26, "only {off} disabled views mounted");
+    assert!(off.len() >= 34, "only {} disabled views mounted", off.len());
+    for name in ["number kg", "show", "power", "remove", "filter list", "move", "move all", "return", "return all"] {
+        assert!(off.iter().any(|label| label == name), "{name} is not mounted: {off:?}");
+    }
     assert!(grown.is_empty(), "{grown:#?}");
 }
 
