@@ -20,8 +20,8 @@ Plus 40 aliases in ely/aliases.tsx, or pass a variant prop.
 
 5
 00:00:31,000 --> 00:00:39,000
-在 nsh.json 配置后即可导入
-Configure nsh.json and import components on NSH 0.11.1.
+配置与导入示例，完整步骤见 README
+Part of setup: nsh.json and import; full steps in README.
 
 6
 00:00:39,000 --> 00:00:47,000
