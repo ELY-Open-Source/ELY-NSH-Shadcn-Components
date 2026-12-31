@@ -120,9 +120,9 @@ pub fn MarkdownEditor(props: MarkdownEditorProps, cx: Scope<MarkdownEditorEvent>
             .folding(false)
             .soft_wrap(true)
             .styles(editor_styles(|s| s.px(space::S4).py(space::S3)))
-            .on_change(move |value: &SharedString| {
-                typed.set(value.clone());
-                cx.emit(MarkdownEditorEvent::Change(value.to_string()));
+            .on_change(move |change: &nsh_base::EditorChange| {
+                typed.set(change.value.clone());
+                cx.emit(MarkdownEditorEvent::Change(change.value.to_string()));
             })
             .style_when(move || !stacked(), |s| s.flex_1())
             .min_w(space::S0)

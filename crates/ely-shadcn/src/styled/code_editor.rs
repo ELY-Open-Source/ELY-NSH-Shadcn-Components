@@ -183,9 +183,9 @@ pub fn CodeEditor(props: CodeEditorProps, cx: Scope<CodeEditorEvent>) -> impl In
         .gutter_decorations_width(LEAD)
         .decorations(lead())
         .styles(numbered_styles())
-        .on_change(move |value: &SharedString| {
-            typed.set(value.clone());
-            cx.emit(CodeEditorEvent::Change(value.to_string()));
+        .on_change(move |change: &nsh_base::EditorChange| {
+            typed.set(change.value.clone());
+            cx.emit(CodeEditorEvent::Change(change.value.to_string()));
         })
         .on_selection_change(move |all: &Vec<nsh_base::EditorSelection>| {
             if let Some(last) = all.last() {
