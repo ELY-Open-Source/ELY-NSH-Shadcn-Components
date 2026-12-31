@@ -171,7 +171,12 @@
   - 2026-12-29 查过姊妹库：最近一支更新视频是 v0.2.1 的（60 秒，1920 x 1080，60 fps，HyperFrames，`video/UPDATE.md`），其后各版没有。分镜写在 `promo/0.2.0/BRIEF.md`，字幕交 writer。渲染在本机，不占 Mac。
   - 2026-12-30：字幕定稿，成片渲好（60 秒、3600 帧、1920 x 1080、60 fps、h264 与 aac、−14.0 LUFS、峰值 −2.0 dBFS），逐场看过。审查第 1 轮打回：组件墙是旧图、第 5 场字幕、配乐授权；重拍 320 张、改字幕、换 “Riptide”（CC BY 4.0）后第 2 轮 PASS。成片与 SRT 已附到 v0.2.0 的 Release，说明末尾加了配乐署名，散列与过审的一致（987041ec）。
   - 2026-12-30 用户指出那首是 ELY-NSH 的曲子，要求用 Suno 单独做。换成 “One Spectrum”（Suno，6aba5c9e，80 BPM），各场改切在小节线上，重拍重渲；审查第 1 轮 PASS（50224f2d，依据写在审查回报：Premier 付费档可用于公开宣传，不需署名）。Release 上的 MP4 与 SRT 已换（9b33c535），说明里的 “Riptide” 署名已删。
-- [ ] T66 适配 NSH 0.12.0（crates.io 2026-12-30T13:01Z；本库在 0.11.1）：全部 nsh crate、CLI 与配置。上游 minor 跨档，本库 minor 加一。先读上游变更，再定改动；与 ELY-NSH-Components 的 T76 一组。
+- [x] T66 适配 NSH 0.12.0（crates.io 2026-12-30T13:01Z；本库在 0.11.1）：全部 nsh crate、CLI 与配置。上游 minor 跨档，本库 minor 加一。先读上游变更，再定改动；与 ELY-NSH-Components 的 T76 一组。
   - 完成标准：锁文件里 nsh 系列只有 0.12.0；`cargo test --workspace`、`nsh check .`、`node tools/reference.mjs --check`、CI 四个任务通过；reviewer 审。
   - 改动：`editor().on_change` 改收 `EditorChange`（#8023），代码、查找替换、Markdown 三个编辑器随改，对外事件不变。拖动分隔条的角色由 `adjustable` 改为 `splitter`（#9013），测试工具 `harness.rs` 两种都认，仍要求带动作。
   - 本机（Windows，2026-12-31）：`cargo check` 0 错误 0 警告；测试 70、1242、36 过，0 败，4 忽略；`nsh check`（TypeScript 7.1.2）与 `reference.mjs --check` 通过。
+  - 第 1 轮审查 PASS；PR #2 合并为 a8e906e，main 的 CI（52990964934）四个任务全过。
+  - Apple 中日韩多行（#8946，读 0.12 的 `nsh-platform-macos/src/text.rs` 与 Mac 上的字体数据，没有截图核过）：现在行距恰为 `line_height`，不再加字体自带的行间隙。14 号字的字高，苹方 19.6、冬青黑体 14、Apple SD Gothic Neo 16.8，都不超过正文与输入框的 20，不改 token；苹方与 Neo 没有行间隙，间距不受影响，冬青黑体由 27 收到 20。
+- [ ] T67 发布 0.3.0：版本号、发布说明（writer）、标签、Release、官网；照 T64 的步骤，从标签再装一次。
+  - 完成标准：升版提交的 CI 四项全过并过审；签名标签与 Release；官网与构建逐字节一致；从 v0.3.0 照文案装一次，`nsh check` 与应用测试过。不上传 crates.io。只在 02:30 至 09:00（纽约时间）公开。
+- [ ] T68 0.3.0 的约 60 秒更新视频，放 `promo/0.3.0/`：本版真实画面，配乐用 Suno 单独做。依赖 T67 的画面。
