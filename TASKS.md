@@ -171,3 +171,4 @@
   - 2026-12-29 查过姊妹库：最近一支更新视频是 v0.2.1 的（60 秒，1920 x 1080，60 fps，HyperFrames，`video/UPDATE.md`），其后各版没有。分镜写在 `promo/0.2.0/BRIEF.md`，字幕交 writer。渲染在本机，不占 Mac。
   - 2026-12-30：字幕定稿，成片渲好（60 秒、3600 帧、1920 x 1080、60 fps、h264 与 aac、−14.0 LUFS、峰值 −2.0 dBFS），逐场看过。审查第 1 轮打回：组件墙是旧图、第 5 场字幕、配乐授权；重拍 320 张、改字幕、换 “Riptide”（CC BY 4.0）后第 2 轮 PASS。成片与 SRT 已附到 v0.2.0 的 Release，说明末尾加了配乐署名，散列与过审的一致（987041ec）。
   - 2026-12-30 用户指出那首是 ELY-NSH 的曲子，要求用 Suno 单独做。换成 “One Spectrum”（Suno，6aba5c9e，80 BPM），各场改切在小节线上，重拍重渲；审查第 1 轮 PASS（50224f2d，依据写在审查回报：Premier 付费档可用于公开宣传，不需署名）。Release 上的 MP4 与 SRT 已换（9b33c535），说明里的 “Riptide” 署名已删。
+- [ ] T66 适配 NSH 0.12.0（crates.io 2026-12-30T13:01Z；本库在 0.11.1）：全部 nsh crate、CLI 与配置。上游 minor 跨档，本库 minor 加一。先读上游变更，再定改动；与 ELY-NSH-Components 的 T76 一组。
