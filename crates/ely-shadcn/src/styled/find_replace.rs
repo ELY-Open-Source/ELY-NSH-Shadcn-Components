@@ -219,9 +219,9 @@ pub fn FindReplace(props: FindReplaceProps, cx: Scope<FindReplaceEvent>) -> impl
         .styles(styles())
         .search(search)
         .on_search_change(move |r: &nsh_base::EditorSearchResult| found.set((r.count, r.current)))
-        .on_change(move |value: &SharedString| {
-            typed.set(value.clone());
-            cx.emit(FindReplaceEvent::Change(value.to_string()));
+        .on_change(move |change: &nsh_base::EditorChange| {
+            typed.set(change.value.clone());
+            cx.emit(FindReplaceEvent::Change(change.value.to_string()));
         })
         .h(move || text::CODE.line_height * rows(props.size.get()));
     view()

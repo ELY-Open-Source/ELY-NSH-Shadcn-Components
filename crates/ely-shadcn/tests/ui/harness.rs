@@ -19,7 +19,7 @@ pub(crate) fn short_targets(items: &[MountItem]) -> Vec<(String, Size<Points>)> 
     });
     // A slider's thumb also moves by a touch on the track around it.
     let held = |id: NodeId| match accessibility(id) {
-        Some(a) if a.role == AccessibilityRole::Adjustable => std::iter::successors(parent_of(items, id), |&up| parent_of(items, up)).find(|&up| listens(items, up, EventKind::Touch)).unwrap_or(id),
+        Some(a) if adjusts(a.role) => std::iter::successors(parent_of(items, id), |&up| parent_of(items, up)).find(|&up| listens(items, up, EventKind::Touch)).unwrap_or(id),
         _ => id,
     };
     let min = ely_nsh_shadcn::tokens::size::TOUCH_MIN;
@@ -44,6 +44,11 @@ pub(crate) fn short_targets(items: &[MountItem]) -> Vec<(String, Size<Points>)> 
         .collect()
 }
 
+/// Whether a screen reader steps `role`; a resize handle is a splitter since NSH 0.12.
+fn adjusts(role: AccessibilityRole) -> bool {
+    matches!(role, AccessibilityRole::Adjustable | AccessibilityRole::Splitter)
+}
+
 /// The adjustable views a screen reader cannot read the value of, reads nothing for or cannot step.
 pub(crate) fn stuck_adjustables(items: &[MountItem]) -> Vec<String> {
     let mut last = std::collections::BTreeMap::new();
@@ -52,7 +57,7 @@ pub(crate) fn stuck_adjustables(items: &[MountItem]) -> Vec<String> {
             last.insert(*id, props.accessibility.clone());
         }
     }
-    last.into_values().filter(|a| a.role == AccessibilityRole::Adjustable && (a.actions.is_empty() || a.value.as_ref().is_none_or(|v| v.text.as_ref().is_some_and(|t| t.trim().is_empty())))).map(|a| format!("{:?}", a.label)).collect()
+    last.into_values().filter(|a| adjusts(a.role) && (a.actions.is_empty() || a.value.as_ref().is_none_or(|v| v.text.as_ref().is_some_and(|t| t.trim().is_empty())))).map(|a| format!("{:?}", a.label)).collect()
 }
 
 /// Whether view `id` listens to `kind`.
@@ -174,7 +179,7 @@ pub(crate) fn lacking(app: &Headless, items: &[MountItem]) -> (Vec<String>, Vec<
             }
         }
         // A phone steps an adjustable by its actions.
-        let stepped = access.role == AccessibilityRole::Adjustable && !access.actions.is_empty();
+        let stepped = adjusts(access.role) && !access.actions.is_empty();
         // A long list mounts options before the keys scroll to them.
         let ahead = access.role == AccessibilityRole::Option && around(n.id).filter(|of| items.iter().any(|item| matches!(item, MountItem::ScrollConfig { id, .. } if id == of))).any(|of| node(of).is_some_and(|list| list.bounds.intersect(&n.bounds).size.height.0 <= 0.0));
         if !access.state.disabled && !stepped && !ahead && n.kind != ViewKind::Input && !own.focus_stop(listens(items, n.id, EventKind::Press)) {

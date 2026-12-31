@@ -1,10 +1,10 @@
 # ELY NSH Shadcn
 
-A shadcn/ui & Vercel-style component library for [NSH](https://github.com/longbridge/nsh) (Native Shell), built with a Rust core. Includes 320 primary components (from `"ely/shadcn"`), 40 aliases in `ely/aliases.tsx` (e.g. `LinkButton` is the `link` variant of `Button`), and 24 light/dark themes. Targets NSH 0.11.1. Site: https://elynsh-shadcn.elydora.com (gallery: `/gallery/`).
+A shadcn/ui & Vercel-style component library for [NSH](https://github.com/longbridge/nsh) (Native Shell), built with a Rust core. Includes 320 primary components (from `"ely/shadcn"`), 40 aliases in `ely/aliases.tsx` (e.g. `LinkButton` is the `link` variant of `Button`), and 24 light/dark themes. Targets NSH 0.12.0. Site: https://elynsh-shadcn.elydora.com (gallery: `/gallery/`).
 
 ## Install
 
-Requires NSH CLI 0.11.1 and Rust 1.97+. Any `nsh-*` deps in your own crates must also be 0.11.1.
+Requires NSH CLI 0.12.0 and Rust 1.97+. Any `nsh-*` deps in your own crates must also be 0.12.0.
 
 1. Run in the app root to add the submodule and check out the tag (skip `git init` if already a Git repo; `nsh init` does not create one). `git add` records the tag commit in the app:
 ```sh

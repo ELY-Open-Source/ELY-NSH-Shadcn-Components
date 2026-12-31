@@ -6,7 +6,7 @@
 ## 假设
 
 - A1 「父目录的 ELY NSH 组件库」指同级目录 `ELY-NSH-Components`，提交 868f3cc7，v0.3.4。只读，不改。
-- A2 NSH 钉死，跟随上游稳定版；2026-12-29 由 0.10.1 升到 0.11.1（T60）。
+- A2 NSH 钉死，跟随上游稳定版；2026-12-29 由 0.10.1 升到 0.11.1（T60），2026-12-31 升到 0.12.0（T66）。
 - A3 只建 GitHub 仓库和部署网站，不发布 crates.io：用户未要求。
 - A4 平台验证只跑本机能跑的 web 与 windows。其余平台由 NSH 提供，未实测的在 README 写明。
 - A5 主题取 shadcn v4 注册表现有的全部 24 套（2026-12-23 读取 `apps/v4/registry/themes.ts`；经典 12 套里的 slate、gray 已不在其中）。24 × 15° = 360°，滤光轮直接使用。
@@ -172,3 +172,6 @@
   - 2026-12-30：字幕定稿，成片渲好（60 秒、3600 帧、1920 x 1080、60 fps、h264 与 aac、−14.0 LUFS、峰值 −2.0 dBFS），逐场看过。审查第 1 轮打回：组件墙是旧图、第 5 场字幕、配乐授权；重拍 320 张、改字幕、换 “Riptide”（CC BY 4.0）后第 2 轮 PASS。成片与 SRT 已附到 v0.2.0 的 Release，说明末尾加了配乐署名，散列与过审的一致（987041ec）。
   - 2026-12-30 用户指出那首是 ELY-NSH 的曲子，要求用 Suno 单独做。换成 “One Spectrum”（Suno，6aba5c9e，80 BPM），各场改切在小节线上，重拍重渲；审查第 1 轮 PASS（50224f2d，依据写在审查回报：Premier 付费档可用于公开宣传，不需署名）。Release 上的 MP4 与 SRT 已换（9b33c535），说明里的 “Riptide” 署名已删。
 - [ ] T66 适配 NSH 0.12.0（crates.io 2026-12-30T13:01Z；本库在 0.11.1）：全部 nsh crate、CLI 与配置。上游 minor 跨档，本库 minor 加一。先读上游变更，再定改动；与 ELY-NSH-Components 的 T76 一组。
+  - 完成标准：锁文件里 nsh 系列只有 0.12.0；`cargo test --workspace`、`nsh check .`、`node tools/reference.mjs --check`、CI 四个任务通过；reviewer 审。
+  - 改动：`editor().on_change` 改收 `EditorChange`（#8023），代码、查找替换、Markdown 三个编辑器随改，对外事件不变。拖动分隔条的角色由 `adjustable` 改为 `splitter`（#9013），测试工具 `harness.rs` 两种都认，仍要求带动作。
+  - 本机（Windows，2026-12-31）：`cargo check` 0 错误 0 警告；测试 70、1242、36 过，0 败，4 忽略；`nsh check`（TypeScript 7.1.2）与 `reference.mjs --check` 通过。
