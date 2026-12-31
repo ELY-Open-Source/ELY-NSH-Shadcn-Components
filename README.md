@@ -10,7 +10,7 @@ Requires NSH CLI 0.12.0 and Rust 1.97+. Any `nsh-*` deps in your own crates must
 ```sh
 git init
 git submodule add https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components vendor/ely
-git -C vendor/ely checkout v0.2.0
+git -C vendor/ely checkout v0.3.0
 git add vendor/ely
 ```
 2. Add two entries to `nsh.json` (`themes/` has 24 themes; change the filename to switch):
