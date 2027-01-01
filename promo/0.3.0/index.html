@@ -1,0 +1,431 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>ELY NSH Shadcn 0.3.0</title>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script><style>
+@font-face{font-family:"Geist";font-weight:600;src:url(assets/fonts/Geist-SemiBold.woff2)}
+@font-face{font-family:"Geist";font-weight:400;src:url(assets/fonts/Geist-Regular.woff2)}
+@font-face{font-family:"Geist Mono";font-weight:400;src:url(assets/fonts/GeistMono-Regular.woff2)}
+@font-face{font-family:"Plex SC";font-weight:600;src:url(assets/fonts/IBMPlexSansSC-SemiBold.ttf)}
+*{box-sizing:border-box;margin:0}body{background:#0a0a0a}
+#root{position:relative;width:1920px;height:1080px;overflow:hidden;background:#0a0a0a;color:#fafafa;font-family:"Geist","Plex SC"}
+.scene{position:absolute;left:0;top:0;width:1920px;height:930px}.in{position:absolute;inset:0;background:#0a0a0a;overflow:hidden}
+#bar{position:absolute;left:0;top:0;width:2px;height:930px;background:#e5e5e5;z-index:40;opacity:0}#bar::after{content:"";position:absolute;left:-4px;top:435px;width:10px;height:60px;border-radius:5px;background:#e5e5e5}
+.cap{position:absolute;left:96px;right:96px;top:942px;height:110px;text-align:center;z-index:50}.cap b{display:block;font-weight:600;font-size:44px;line-height:56px}.cap span{display:block;font-size:30px;line-height:42px;color:#a1a1a1}
+.shot{position:absolute;left:184px;top:36px;width:1552px;height:872px;border-radius:16px;border:1px solid #2e2e2e;overflow:hidden}.shot video{display:block;width:100%;height:100%}.shot.low{height:608px}
+.big{position:absolute;left:0;right:0;top:300px;text-align:center}.big h1{font-size:168px;font-weight:600;letter-spacing:-.045em;line-height:1.1}.big h2{font-size:120px;font-weight:400;color:#a1a1a1;letter-spacing:-.04em}
+.wall{position:absolute;left:0;top:0;width:2260px;height:1914px}
+.count{position:absolute;left:0;right:0;top:290px;text-align:center}.count b{display:inline-block;min-width:600px;padding:0 56px;border-radius:36px;background:#0a0a0a;border:1px solid #2e2e2e;font-size:240px;line-height:300px;font-weight:600;letter-spacing:-.045em;font-variant-numeric:tabular-nums}.count p{display:inline-block;margin-top:24px;padding:10px 28px;border-radius:12px;background:#0a0a0a;border:1px solid #2e2e2e;font:400 28px/44px "Geist Mono";color:#d4d4d4}
+.log{position:absolute;inset:0;mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}.col{position:absolute;top:0;width:620px;font:400 20px/36px "Geist Mono";color:#8f8f8f;white-space:pre;overflow:hidden}#t0{left:24px}#t1{left:660px}#t2{left:1296px}
+.code{position:absolute;left:184px;width:1552px;font:400 32px/52px "Geist Mono","Plex SC";background:#171717;border:1px solid #2e2e2e;border-radius:16px;padding:32px 44px;white-space:pre-wrap}.code i{font-style:normal;color:#a1a1a1}.code em{font-style:normal;color:#4ade80}.code u{position:absolute;right:40px;top:24px;text-decoration:none;font:600 64px/64px "Geist";color:#737373}
+#k0{top:712px}#k1{top:60px}#k2{top:268px}#k3{top:528px}#k4{top:60px;min-height:400px;font-size:28px;line-height:46px}#k5{top:560px}#caret{color:#fafafa}
+</style></head><body><div id="root" data-composition-id="main" data-start="0" data-duration="60" data-width="1920" data-height="1080" data-fps="60">
+<section class="clip scene" id="s1" style="z-index:1" data-start="0" data-duration="5.5" data-track-index="0"><div class="in" id="s1i"><div class="big"><h1 id="n1">ELY NSH Shadcn</h1><h2 id="n2">0.3.0</h2></div></div></section>
+<section class="clip scene" id="s2" style="z-index:2" data-start="5" data-duration="10.5" data-track-index="1"><div class="in" id="s2i"><img class="wall" id="wall" src="assets/wall.png"><div class="count"><b id="num">0</b></div></div></section>
+<section class="scene" id="s3" style="z-index:3"><div class="in" id="s3i"><div class="shot" id="v3"><video id="code" muted playsinline src="assets/code.mp4" data-start="15" data-duration="5.5" data-track-index="2"></video></div></div></section>
+<section class="scene" id="s4" style="z-index:4"><div class="in" id="s4i"><div class="shot" id="v4"><video id="find" muted playsinline src="assets/find.mp4" data-start="20" data-duration="5.5" data-track-index="3"></video></div></div></section>
+<section class="scene" id="s5" style="z-index:5"><div class="in" id="s5i"><div class="shot" id="v5"><video id="md" muted playsinline src="assets/md.mp4" data-start="25" data-duration="3" data-track-index="2"></video></div></div></section>
+<section class="scene" id="s6" style="z-index:6"><div class="in" id="s6i"><div class="shot low" id="v6"><video id="split" muted playsinline src="assets/split.mp4" data-start="27.5" data-duration="8" data-track-index="3"></video></div><pre class="code" id="k0"><i>$ nsh test .</i>
+<em>✓</em> App.test.tsx › SplitPane divider reads as splitter</pre></div></section>
+<section class="clip scene" id="s7" style="z-index:7" data-start="35" data-duration="8" data-track-index="0"><div class="in" id="s7i"><div class="log"><div class="col" id="t0" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion>action_sheet::it_works
+activity_log::a_filter_left_out_does_not_move_the_others_and_an_entry_needs_no_kind
+agenda_view::days_group_and_a_press_reports
+alert::keys_report
+alert_dialog::it_works
+analog_gauge::reading_and_ends_show
+agenda_view::the_mark_moves_on_at_midnight
+arpeggiator_panel::without_words_no_control_is_unnamed
+activity_log::filters_keep_their_kind
+attachment_bar::what_has_no_name_is_not_there
+avatar::shows_the_initials
+attachment_bar::the_fold_follows_the_files
+avatar_group::a_shorter_list_that_fits_shows_whole
+avatar_group::a_group_that_spreads_stays_on_screen
+avatar_group::without_a_text_for_the_rest_every_name_is_heard
+badge::announcement_replaces_the_label
+banner::a_long_message_wraps_before_the_close_button
+bar_chart::one_repeated_sample_is_one_range_and_no_sample_none
+barcode::what_cannot_be_encoded_shows_a_mark
+bar_chart::a_histogram_counts_into_ranges_with_exact_ends
+blank::a_date_has_no_button_without_words_for_it_and_no_words_of_its_own
+blank::a_path_through_a_nameless_level_is_none
+blank::a_choice_without_a_name_is_not_in_the_list
+blank::a_way_back_without_words_is_named_by_its_level
+blank_data::a_space_is_no_word_and_long_words_keep_to_a_phone
+blank_media::a_button_at_the_edge_of_a_phone_keeps_its_whole_target
+blank_media::an_empty_part_leaves_no_badge_column_or_alert
+blockquote::a_quotation_without_a_source_leaves_no_empty_line
+box_plot::the_pointer_reads_a_group_and_one_without_samples_shows_dashes
+breadcrumb::folds_opens_and_reports
+button::touch_idiom_widens_a_36pt_button_to_44pt
+button_group::touch_idiom_grows_a_narrow_small_segment_to_44pt
+bare::odd_numbers_stop_nothing_and_are_never_shown
+calendar::a_range_ends_on_the_second_press
+call_controls::toggles_flip_and_end_reports
+camera_capture::flash_cycles_and_the_shutter_counts
+caption::a_word_wider_than_the_column_stays_in_it
+card_grid::a_card_goes_under_the_shortest_column
+carousel::a_parent_as_wide_as_its_content_stays_on_the_screen
+blank_nav::a_space_is_no_word_and_long_words_keep_to_a_phone
+cascader::a_path_is_named_along_its_levels
+cascader::an_open_column_follows_the_items_and_a_way_back_is_named_by_its_level
+cascader::the_way_back_follows_the_name_of_its_level
+cascader::branches_open_columns_and_a_leaf_chooses
+changing_data::a_long_level_keeps_to_a_phone
+cascader::one_press_goes_back_from_a_branch_with_nothing_to_show
+changing_data::a_row_whose_words_are_in_no_column_is_left_out
+changing_data::the_dialog_of_shortcuts_has_its_close_button
+changing_editors::a_block_of_a_nameless_section_is_called_by_its_track
+changing_editors::a_block_follows_the_pointer_where_a_bar_is_less_than_a_point
+changing_editors::a_held_key_sounds_on_though_a_typed_one_of_its_pitch_ends
+changing_editors::a_line_on_many_rows_is_rubbed_out_and_printed_over_whole
+changing_editors::a_line_written_narrow_is_rubbed_out_whole_once_wide
+changing_editors::a_page_without_a_tab_back_gives_way_to_its_source
+changing_editors::a_shape_past_any_board_is_left_out
+changing_editors::a_second_delete_does_not_reach_the_other_board
+changing_editors::delete_reaches_only_the_board_pressed_last
+changing_editors::the_focus_on_a_port_brings_the_keys_to_its_board
+changing_editors::whatever_is_used_on_a_board_brings_the_keys_to_it
+changing_hardware::a_key_moves_a_dial_of_any_range_by_a_step
+changing_hardware::a_mode_goes_back_to_the_apps_once_there_is_no_choice
+changing_hardware::a_pad_whose_line_says_nothing_is_called_by_its_name
+changing_hardware::a_shift_key_that_goes_lets_go
+changing_hardware::levels_that_are_no_numbers_read_as_a_dash
+changing_layers::a_caption_after_one_without_words_seeks_to_its_own_time
+changing_hardware::an_entry_after_a_nameless_one_reports_its_own_index
+changing_layers::a_frame_from_the_app_keeps_to_the_limits
+changing_layers::a_position_without_an_end_reads_as_a_time
+changing_layers::a_locked_corner_follows_the_keys_up_and_down
+changing_layers::a_seek_goes_from_the_time_shown_to_one_there_is
+changing_layers::a_tour_passes_over_a_stop_without_a_name
+changing_layers::opened_they_keep_long_words_to_a_narrow_phone
+changing_layers::the_close_button_keeps_its_corner_without_a_counter
+changing_nav::a_closed_tab_stays_closed_when_another_loses_its_name
+changing_nav::a_nameless_tab_is_not_the_one_opened_again
+changing_nav::a_role_nobody_could_see_is_not_sent
+changing_nav::a_video_without_a_name_is_still_there
+changing_nav::sections_with_short_names_fold_before_they_leave_the_screen
+changing_nav::the_arrow_keys_pass_over_a_nameless_menu
+changing_nav::the_sort_orders_do_not_open_by_themselves
+changing_layers::a_switch_with_one_word_can_always_be_turned_back
+chart_legend::series_with_one_name_stay_apart
+changing_nav::a_touch_lands_on_one_button_alone
+chat_thread::the_log_reads_time_author_and_text
+chord_pad::pads_play_and_strum_toggles
+clear::a_clear_button_leaves_a_finger_of_the_box_beside_it
+clear::delete_and_backspace_clear_a_select_as_its_button_does
+clock_display::press_switches_to_twelve_hour
+code::it_keeps_the_case
+code_block::in_the_bare_look_long_lines_end_before_the_copy_button
+coachmark::it_works
+code_editor::without_words_no_control_is_unnamed
+color_picker::the_badge_reads_the_contrast
+color_picker::a_swatch_reports_its_color_in_the_form_shown
+color_swatch_picker::swatches_without_names_are_not_there
+color_swatch_picker::a_press_chooses_a_swatch
+combobox::a_search_row_without_words_is_named_by_the_box
+command_palette::commands_without_headings_show_and_nothing_found_is_said
+command_palette::tab_and_enter_in_the_open_palette_do_not_close_it
+comment_thread::without_a_word_to_unfold_them_every_reply_shows_and_no_comment_draws_nothing
+comparison::a_recommendation_that_fits_beside_its_name_is_whole
+comparison::marks_are_drawn_and_heard_and_a_missing_cell_is_left_out
+composer::send_reports_the_text_and_empties_the_field
+conventions::reduce_motion_zeroes_durations
+consent_form::accepts_after_the_box
+countdown::a_moment_no_date_holds_is_none_and_one_before_1970_is_over
+countdown::numbers_too_large_for_the_width_step_down
+countdown::without_a_moment_it_stands_at_zero
+crossfader::the_cap_stays_on_its_rail
+counter::caps_the_cells
+curve_editor::points_out_of_order_out_of_range_or_unfinished_make_a_curve
+curve_editor::a_preset_and_the_keys_report_points
+data_table::a_sort_stays_with_its_column_as_others_come_and_go
+data_table::a_header_press_sorts_and_a_second_reverses
+date_picker::a_day_sets_the_value
+data_table::rows_that_go_while_one_of_them_is_chosen_leave_the_rest
+date_picker::delete_empties_it
+description_list::long_term_and_detail_wrap_without_crushing_words
+dialog::a_long_title_ends_before_the_close_button
+date_picker::a_time_without_words_is_named_by_the_box</div><div class="col" id="t1" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion>dialog::it_shows_its_title_and_body_while_open
+disabled_touch::a_wrong_field_keeps_its_touch_area
+diff_viewer::tallies_count_and_the_switch_unifies
+dock_layout::panels_follow_the_app_and_without_words_have_no_close_button
+dropdown_menu::a_choice_that_is_gone_leaves_the_name_of_the_setting
+dropdown_menu::without_a_setting_or_a_choice_the_button_has_the_name_of_the_menu
+dropzone::its_parts_are_reached_one_by_one
+dropzone::a_title_stays_while_files_are_over_it
+dropdown_menu::it_reports_the_choice
+dynamic_field_list::only_a_field_the_button_added_takes_the_focus
+editable_table::a_cell_without_words_is_named_by_its_row_and_column
+editable_table::leaving_an_unchanged_cell_reports_nothing_and_escape_puts_the_text_back
+editable_table::a_number_saves_and_a_word_is_refused
+emptied_forms::a_list_of_nothing_has_no_control
+emptied_forms::a_step_without_a_name_is_a_step
+emptied_forms::a_wheel_reports_an_option_that_goes_once
+empty_state::a_long_label_stays_in_its_column
+endless_encoder::up_steps_to_the_next_item
+fader::a_drag_to_the_top_reaches_the_max
+fader_bank::a_fader_reports_its_channel
+feed::keys_report
+field_set::the_keyboard_is_sent_away_from_a_locked_set
+file_browser::entries_open_and_the_path_climbs
+file_browser::tiles_are_the_cells_of_a_grid_and_rows_a_list
+file_card::a_touch_reaches_one_target_only
+file_card::what_is_not_given_leaves_nothing
+file_list::columns_need_their_room
+file_list::rows_open_and_remove
+file_preview::each_kind_shows_as_it_can
+emoji_picker::return_chooses_the_match_and_keeps_it_recent
+file_upload::the_button_asks_and_a_row_reports
+file_upload::removing_goes_by_the_row_as_it_stands
+filter_panel::a_label_too_long_to_stand_beside_reset_keeps_in_its_button
+filter_panel::without_labels_there_are_no_buttons
+find_replace::escape_in_the_field_asks_to_close
+form::a_form_being_sent_takes_no_second_submit
+form::only_a_failure_carries_a_mark
+form_field::an_inline_label_stands_level_with_its_control_or_over_it_where_there_is_no_room
+form_section::an_open_cards_header_keeps_its_fill_under_the_pointer
+form_wizard::a_step_past_the_last_is_the_last
+formula_input::a_result_of_nothing_is_not_submitted
+formula_input::two_letters_suggest_a_function_and_tab_takes_it
+fullscreen_modal::it_works
+funnel_chart::a_stage_beside_an_endless_one_has_no_change_and_no_share
+gantt_chart::a_task_lasts_a_day_at_least_and_today_takes_the_place_of_its_number
+gantt_chart::bars_report_and_the_scale_counts
+gantt_chart::the_longest_span_there_is_opens
+grid_label_strip::a_bank_has_no_cells_past_the_last_channel
+grid_label_strip::a_bank_without_a_name_is_passed_over
+gauge_chart::reads_value_and_ends
+hamburger_menu::two_destinations_of_one_name_both_show_and_the_open_button_keeps_a_name
+heading::a_word_beside_another_script_does_not_shrink_the_title
+heading::it_reads_as_a_heading
+heatmap::a_press_picks_a_cell_and_its_value_stays
+held_data::a_dialog_whose_close_word_is_a_space_has_no_close_button
+held_data::a_shortcut_lights_the_first_of_the_rows_that_show
+held_data::an_action_of_no_group_does_not_count_as_found
+held_data::the_arrow_keys_go_on_from_where_a_vanished_event_was
+held_data::one_that_takes_the_place_of_a_closed_one_opens
+hidden_forms::a_blank_field_is_not_sorted_by
+hidden_forms::a_network_keeps_its_name
+hidden_forms::a_box_that_goes_is_not_agreed_to
+hidden_forms::a_wheel_steps_over_blank_options
+hidden_forms::sending_moves_no_button_to_another_line
+highlight::text_survives_every_query
+hold_button::a_long_label_stays_inside_the_button
+hover_card::it_works
+icon_button::presses_report_by_label_unless_disabled
+image::a_picture_without_alt_is_hidden_from_screen_readers
+icon_picker::the_search_narrows_and_a_press_chooses
+image_compare::keys_move_the_divider
+image_uploader::a_dropped_picture_reports
+image_uploader::an_upload_reads_100_only_as_it_ends
+indicator::a_button_without_a_label_is_not_there_whatever_it_counts
+image_uploader::what_has_no_name_is_not_there
+infinite_scroll::retry_clears_the_failure
+inline_confirm::it_works
+input_affix::a_blank_affix_takes_no_room
+inspector::counts_past_the_fields_take_those_there_are
+invite_dialog::a_heading_without_roles_is_not_there
+invite_dialog::an_address_that_reads_like_a_placeholder_is_removed_by_its_name
+json_viewer::copying_again_keeps_the_word_its_whole_time
+json_viewer::the_word_goes_with_the_document_it_was_for
+json_viewer::nodes_fold_and_errors_show
+kanban::a_drag_puts_a_card_where_it_is_let_go
+kbd::a_long_label_stays_in_its_column
+key_value_editor::a_new_row_takes_a_key_without_a_join_and_a_value
+key_value_editor::the_headings_stand_over_their_fields
+keyboard::a_typed_note_ends_though_the_focus_left
+keyboard_shortcut_help::a_plus_is_a_key_and_missing_keys_and_names_leave_nothing
+keyboard_shortcut_help::without_a_search_field_the_keyboard_still_comes_to_the_shortcuts
+keyboard_toolbar::next_steps_and_done_reports
+kpi_strip::a_figure_without_a_name_takes_no_width
+kpi_strip::readings_follow_their_values
+knob::keys_step_while_focused
+large_title_header::buttons_and_search_report
+lcd_readout::pages_and_backlight
+led_bar::lights_stay_round_where_they_shrink
+lightbox::it_works
+line_chart::a_series_without_values_is_hidden_and_what_is_no_number_shows_a_dash
+line_chart::rows_that_go_while_one_is_read_leave_no_stale_value
+link::only_a_link_out_of_the_app_has_an_arrow_and_opens_its_address
+line_chart::the_keys_read_a_row_and_escape_lets_go
+list_box::a_rows_check_stands_at_its_right
+loading_button::it_takes_no_presses_while_loading
+log_viewer::a_time_a_level_and_a_message_stand_apart
+log_viewer::it_opens_at_the_newest_line_and_scrolling_back_pauses_it
+log_viewer::filters_narrow_and_follow_pauses
+login_form::without_a_label_there_is_no_submit_button
+logo::mark_look_hides_the_words
+loop_brace::a_finger_finds_the_span_between_the_handles_of_a_narrow_brace
+loop_brace::keys_move_the_loop
+masked_input::a_digit_of_the_pattern_is_not_a_typed_one
+masked_input::an_edit_that_changes_no_digit_is_undone_and_not_reported
+media_controls::every_width_settles_on_a_desktop
+mega_menu::a_press_after_the_pointer_opened_it_leaves_it_open_and_leaving_closes_it
+mention_input::a_mention_reports_and_fills_the_name
+mega_menu::the_note_shows_beside_the_columns_of_the_default_look_only
+menu::groups_without_headings_show_and_a_disabled_action_is_not_chosen
+json_viewer::a_document_of_any_depth_scrolls_to_its_last_level</div><div class="col" id="t2" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion>menu_item::chooses_unless_disabled
+menu_bar::with_a_menu_open_the_pointer_opens_the_next_one
+metronome::start_and_meter_change
+mode_selector::modes_without_any_name_leave_no_button
+mono_readout::a_unit_wider_than_the_window_leaves_the_digits_alone
+mono_readout::screen_readers_hear_the_reading_and_not_the_room_around_it
+month_picker::the_years_end_where_a_date_does_and_months_without_names_are_not_there
+month_picker::without_a_value_nothing_is_picked
+multi_select::rows_toggle_chips_and_a_chip_button_removes
+nav_bar::a_section_past_the_last_marks_none_until_the_app_sets_one
+nav_bar::the_buttons_show_when_named_and_report
+nav_bar::it_reports_the_choice
+navigation_rail::without_an_action_it_has_no_button_for_one
+node_editor::escape_cancels_a_dragged_cable
+blank_editors::a_space_is_no_word_and_long_words_keep_to_a_phone
+notification::it_works
+node_editor::two_sockets_connect
+number_display::values_read_as_they_are_formatted
+number_field::the_unit_button_goes_through_the_units
+onboarding_pager::more_pages_than_dots_fit_are_told_in_words
+oscilloscope::the_largest_fits_the_narrowest_phone
+otp_input::a_rejected_code_shows_its_error_within_a_narrow_phone
+number_display::a_change_shows_its_sign_and_arrow_unless_it_rounds_to_nothing
+overlay::the_region_holds_its_card
+pad_grid::banks_offset_the_pads
+page_dots::press_picks_a_dot
+parameter_readout::a_name_that_reads_like_a_key_stays_as_it_is
+password_field::a_shown_password_is_hidden_again_once_its_eye_is_gone
+patch_bay::an_output_that_goes_takes_its_patch_with_it
+patch_cable::one_jack_has_no_cable_and_reports_nothing
+pattern_grid::without_words_no_control_is_unnamed
+payment_card_form::a_valid_card_pays
+pdf_viewer::a_page_set_before_the_pages_come_is_shown
+pdf_viewer::an_app_that_sets_the_reported_page_leaves_the_scroll_alone
+patch_cable::jack_moves_the_plug
+pdf_viewer::the_rail_goes_to_a_page
+pdf_viewer::switching_the_look_keeps_the_page
+peak_meter::no_reset_button_without_a_name
+piano_roll::the_snap_legend_stays_clear_of_the_beats
+picker_wheel::keys_step_a_column
+pdf_viewer::the_counted_page_is_in_view_at_every_zoom
+pivot_table::numbers_keep_their_decimals_and_a_missing_one_counts_as_none
+pivot_table::a_sort_stays_with_its_column_as_others_come_and_go
+playback_speed::the_ruler_steps_a_quarter
+preferences_window::settings_without_words_have_neither_a_close_nor_a_restore_button
+presence_avatars::the_count_is_a_circle_that_widens_for_three_digits
+progress_bar::a_wait_of_unknown_length_shows_no_number
+progress_ring::a_long_label_stays_in_its_column
+progress_ring::without_a_format_the_ring_is_empty
+property_grid::edits_report_and_reset_restores
+property_grid::search_hides_other_rows
+qr_code::reads_the_label
+property_grid::without_words_a_changed_value_has_no_button_and_the_filter_is_not_there
+query_builder::builds_the_query
+radar_chart::a_missing_value_shows_a_dash
+radio_group::a_card_shows_the_keyboard_focus_after_the_look_changed
+relative_time::a_moment_to_come_reads_as_now_and_missing_words_as_nothing
+relative_time::the_words_keep_up_with_the_clock
+rich_text_editor::a_line_is_a_paragraph_unless_it_is_markdown
+rocker_switch::a_press_rocks_it_off
+sample_slicer::a_marker_shares_no_touch_with_the_modes
+sample_slicer::without_modes_and_a_count_no_line_is_kept_for_them
+sankey_chart::a_flow_to_a_node_that_is_not_there_is_left_out
+sample_slicer::a_snap_keeps_every_marker_in_order_and_reports_what_moved
+scroll_area::a_finger_on_the_thumb_scrolls_the_content
+scroll_area::only_its_own_look_draws_a_thumb
+scrubbable_number::a_number_at_the_end_of_an_uneven_range_stays
+scrubbable_number::keys_step_it
+scrubbable_number::the_readout_follows_a_drag_still_held
+search_bar::a_scope_without_a_name_is_never_searched_and_no_control_is_nameless
+search_field::a_disabled_field_fades_as_one
+search_field::the_search_box_is_the_field_itself
+search_field::clear_and_escape_empty_the_query
+segmented_control::nothing_is_kept_of_a_segment_that_went
+segmented_control::a_press_chooses_a_segment
+segmented_nav::it_reports_the_choice
+select::the_focused_row_is_highlighted_until_the_focus_moves_on
+shift_key::no_key_or_function_without_a_name
+select::the_clear_button_is_there_just_while_the_box_shows_a_choice_and_delete_does_the_same
+side_bar::it_reports_the_choice
+signature_pad::draws_and_undoes
+skeleton::it_has_a_hundred_lines_at_most
+signup_form::return_sends_nothing_until_all_is_right
+slash_menu::a_slash_at_the_end_opens_the_menu_and_escape_takes_it_out
+slider::an_end_off_the_steps_reads_as_reported
+slider::ticks_read_their_exact_value_and_stop_within_the_range
+song_arranger::blocks_past_the_longest_song_or_off_the_tracks_are_left_out
+song_arranger::the_arrows_move_no_block_whose_track_is_gone
+spacer::pushes_neighbours_apart
+sparkline::latest_value_and_change
+spectrum_analyzer::every_band_reads_a_level_it_can_have
+split_pane::panes_show_and_share_evenly
+split_button::touch_idiom_grows_both_small_parts_to_44pt
+spotlight::the_list_shows_every_detail
+spreadsheet_grid::without_words_no_control_is_unnamed
+stack::three_column_grid_folds_on_narrow_phone_for_wide_cards
+spreadsheet_grid::the_totals_of_huge_cells_are_exact
+status_bar::readouts_report_their_index
+status_dot::a_long_label_stays_in_its_column
+step_indicator::steps_are_named_with_state
+step_sequencer::without_words_no_control_is_unnamed
+steps_nav::it_reports_the_choice
+sticky_header::the_index_has_a_button_for_each_section
+survey_question::a_scale_without_words_leaves_no_lines
+survey_question::screen_readers_hear_what_is_chosen
+status_bar::a_long_message_leaves_the_readouts_room
+swipe_actions::a_row_travels_as_far_as_the_actions_it_has_now
+switch::a_press_flips_it
+tab_bar::only_a_tab_with_a_count_says_one
+tabbed_document::closing_every_file_shows_the_empty_words
+tabbed_document::the_arrow_keys_move_between_the_tabs
+table_of_contents::numbers_count_each_depth_again_and_a_heading_needs_no_words_of_its_own
+tabs::closing_another_tab_leaves_the_panel_as_it_is
+table_of_contents::it_reports_the_choice
+tag::remove_key_reports
+tag::the_touch_targets_of_wrapped_tags_do_not_overlap
+tag_input::a_tag_there_is_not_added_again
+tag_input::without_a_name_a_chip_has_no_button
+tempo_tap::taps_set_tempo_and_reset_clears
+tape_counter::reset_zeroes_the_count</div></div><div class="count"><b id="num2">0</b><p id="res">test result: ok. 1242 passed; 0 failed; 4 ignored</p></div></div></section>
+<section class="clip scene" id="s8" style="z-index:8" data-start="42.5" data-duration="5.5" data-track-index="1"><div class="in" id="s8i"><pre class="code step" id="k1"><u>1</u><i>$ nsh --version</i>
+nsh 0.12.0</pre><pre class="code step" id="k2"><u>2</u><i>$ git -C vendor/ely fetch --tags</i>
+<i>$ git -C vendor/ely checkout v0.3.0</i>
+<i>$ git add vendor/ely</i></pre><pre class="code step" id="k3"><u>3</u><i># Cargo.toml</i>
+nsh-core = "0.12.0"</pre></div></section>
+<section class="clip scene" id="s9" style="z-index:9" data-start="47.5" data-duration="5.5" data-track-index="0"><div class="in" id="s9i"><pre class="code" id="k4"><i>$</i> <span id="cmd"></span><span id="caret">▌</span>
+<span id="out">    Updating crates.io index
+   Installed ely-nsh-shadcn v0.3.0
+       Added ely-nsh-shadcn v0.3.0 (crates.io) to dependencies
+      Import from &quot;ely/shadcn&quot;
+        Note ely-nsh-shadcn has Rust, so this app now builds with the Rust toolchain (https://rustup.rs)</span></pre><pre class="code" id="k5"><i>App.tsx</i>
+import { Button, Themes } from "ely/shadcn";
+
+await Themes.set("neutral");</pre></div></section>
+<section class="clip scene" id="s10" style="z-index:10" data-start="52.5" data-duration="7.5" data-track-index="1"><div class="in" id="s10i"><div class="big"><h1 id="e1">ELY NSH Shadcn</h1><h2 id="e2">v0.3.0</h2></div></div></section>
+<div id="bar"></div>
+<div class="clip cap" id="c1" data-start="0" data-duration="5" data-track-index="8"><div id="ci1"><b>0.3.0 发布，适配 NSH 0.12.0</b><span>v0.3.0: updated for NSH 0.12.0.</span></div></div>
+<div class="clip cap" id="c2" data-start="5" data-duration="10" data-track-index="8"><div id="ci2"><b>320 个主组件已在 NSH 0.12.0 重建，用法不变</b><span>320 primary components rebuilt on NSH 0.12.0; same usage.</span></div></div>
+<div class="clip cap" id="c3" data-start="15" data-duration="12.5" data-track-index="8"><div id="ci3"><b>代码、查找替换、Markdown 编辑器换用新事件，对外不变</b><span>Code, Find &amp; Replace, Markdown: new internal change events.</span></div></div>
+<div class="clip cap" id="c4" data-start="27.5" data-duration="7.5" data-track-index="8"><div id="ci4"><b>分栏拖动条现以“分隔条”报给读屏</b><span>SplitPane divider now reports as splitter to screen readers.</span></div></div>
+<div class="clip cap" id="c5" data-start="35" data-duration="7.5" data-track-index="8"><div id="ci5"><b>界面测试 1242 过 0 败（Linux 与 Windows）</b><span>UI tests: 1242 passed, 0 failed on Linux and Windows.</span></div></div>
+<div class="clip cap" id="c6" data-start="42.5" data-duration="5.0" data-track-index="8"><div id="ci6"><b>升级三步：NSH CLI 0.12.0、检出 v0.3.0、对齐 nsh-*</b><span>Upgrade: NSH CLI 0.12.0, checkout v0.3.0, bump nsh-* deps.</span></div></div>
+<div class="clip cap" id="c7" data-start="47.5" data-duration="5.0" data-track-index="8"><div id="ci7"><b>现已上架 crates.io：运行 nsh add ely-nsh-shadcn，无需子模块</b><span>Now on crates.io: run nsh add ely-nsh-shadcn, no submodule.</span></div></div>
+<div class="clip cap" id="c8" data-start="52.5" data-duration="7.5" data-track-index="8"><div id="ci8"><b>ely-nsh-shadcn v0.3.0 · elynsh-shadcn.elydora.com · MIT</b></div></div>
+<audio id="music" src="assets/music.wav" data-start="0" data-duration="60" data-track-index="9"></audio></div>
+<script>
+const tl=gsap.timeline({paused:true}),O="power3.out",IO="power3.inOut";
+const S=[["s1", 0], ["s2", 5], ["s3", 15], ["s4", 20], ["s5", 25], ["s6", 27.5], ["s7", 35], ["s8", 42.5], ["s9", 47.5], ["s10", 52.5]],V=["s3", "s4", "s5", "s6"];
+// A scene comes in behind the divider, on the bar.
+S.forEach(([id,at],k)=>{if(!k)return;
+ if(V.includes(id)){tl.set("#"+id,{opacity:0},0).set("#"+id,{opacity:1},at).set("#"+id,{opacity:0},(S[k+1]?S[k+1][1]:60)+.5)}
+ tl.fromTo("#"+id+"i",{clipPath:"inset(0px 1920px 0px 0px)"},{clipPath:"inset(0px 0px 0px 0px)",duration:.5,ease:IO,immediateRender:true},at);
+ tl.fromTo("#bar",{x:-8,opacity:1},{x:1920,duration:.5,ease:IO,immediateRender:false},at).set("#bar",{opacity:0},at+.5)});
+for(let i=1;i<=8;i++) tl.fromTo("#ci"+i,{y:26,opacity:0},{y:0,opacity:1,duration:.5,ease:O},[0,5,15,27.5,35,42.5,47.5,52.5][i-1]+.12);
+tl.fromTo("#n1",{scale:.93},{scale:1,duration:5.5,ease:"sine.out"},0).fromTo("#n2",{y:70,opacity:0},{y:0,opacity:1,duration:.7,ease:O},2.5);
+const n={v:0},m={v:0},w=(o,id)=>()=>{document.getElementById(id).textContent=Math.round(o.v)};
+tl.fromTo("#wall",{x:0,y:0},{x:-180,y:-1010,duration:10.5,ease:"none"},5).fromTo(n,{v:0},{v:320,duration:5,ease:"power2.out",onUpdate:w(n,"num")},5).fromTo("#num",{scale:1},{scale:1.06,duration:.12,yoyo:true,repeat:1,ease:"power1.out"},10);
+for(const [v,at,d,x,y,z] of [["#v3",15,5,"30%","62%",1.07],["#v4",20,5,"42%","30%",1.07],["#v5",25,2.5,"60%","40%",1.04],["#v6",27.5,7.5,"50%","50%",1.02]]) tl.fromTo(v+" video",{scale:1,transformOrigin:x+" "+y},{scale:z,duration:d+.5,ease:"sine.inOut"},at);
+tl.fromTo("#k0",{y:40,opacity:0},{y:0,opacity:1,duration:.6,ease:O},30);
+for(const [id,y0,y1] of [["#t0",0,-3420],["#t1",-500,-3420],["#t2",-240,-3420]]) tl.fromTo(id,{y:y0},{y:y1,duration:5.2,ease:"power2.out"},35);
+tl.fromTo(m,{v:0},{v:1242,duration:5,ease:"power2.out",onUpdate:w(m,"num2")},35).fromTo("#num2",{scale:1},{scale:1.05,duration:.12,yoyo:true,repeat:1,ease:"power1.out"},40).fromTo("#res",{opacity:0,y:20},{opacity:1,y:0,duration:.5,ease:O},40);
+["#k1","#k2","#k3"].forEach((k,i)=>tl.fromTo(k,{x:-70,opacity:0},{x:0,opacity:1,duration:.55,ease:O},42.7+i*.9375));
+const cmd="nsh add ely-nsh-shadcn",c={v:0};
+tl.fromTo(c,{v:0},{v:cmd.length,duration:1.1,ease:"none",onUpdate(){document.getElementById("cmd").textContent=cmd.slice(0,Math.round(c.v))}},47.9).fromTo("#out",{opacity:0},{opacity:1,duration:.05},49.375).set("#caret",{opacity:0},49.375).fromTo("#k5",{y:60,opacity:0},{y:0,opacity:1,duration:.5,ease:O},49.6875);
+tl.fromTo("#e1",{scale:.96},{scale:1,duration:7.5,ease:"none"},52.5).fromTo("#e2",{y:50,opacity:0},{y:0,opacity:1,duration:.7,ease:O},53.75).to(["#s10i","#c8"],{opacity:0,duration:.5,ease:"power1.in"},59.45);
+window.__timelines=window.__timelines||{};window.__timelines["main"]=tl;
+</script></body></html>

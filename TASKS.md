@@ -177,9 +177,10 @@
   - 本机（Windows，2026-12-31）：`cargo check` 0 错误 0 警告；测试 70、1242、36 过，0 败，4 忽略；`nsh check`（TypeScript 7.1.2）与 `reference.mjs --check` 通过。
   - 第 1 轮审查 PASS；PR #2 合并为 a8e906e，main 的 CI（52990964934）四个任务全过。
   - Apple 中日韩多行（#8946，读 0.12 的 `nsh-platform-macos/src/text.rs` 与 Mac 上的字体数据，没有截图核过）：现在行距恰为 `line_height`，不再加字体自带的行间隙。14 号字的字高，苹方 19.6、冬青黑体 14、Apple SD Gothic Neo 16.8，都不超过正文与输入框的 20，不改 token；苹方与 Neo 没有行间隙，间距不受影响，冬青黑体由 27 收到 20。
-- [ ] T67 发布 0.3.0：版本号、发布说明（writer）、标签、Release、官网；照 T64 的步骤，从标签再装一次。
+- [x] T67 发布 0.3.0：版本号、发布说明（writer）、标签、Release、官网；照 T64 的步骤，从标签再装一次。
   - 完成标准：升版提交的 CI 四项全过并过审；签名标签与 Release；官网与构建逐字节一致；从 v0.3.0 照文案装一次，`nsh check` 与应用测试过；crates.io 的包照 T69。只在 02:30 至 09:00（纽约时间）公开。
   - 2026-12-31：PR #3 第一次 CI 的 gallery 败在 “requests of an embedding page never undo a later one”（运行 53054922093）。测试同时发两条请求，测试驱动用两个线程抢同一把锁（`nsh-testing` 的 `on_app`），先后不定；败时最后停在先发的 0113。改为逐条等待并改名。驱动每条都等应用静下来才放锁，原来也不会重叠，所以“先一条的主题还没换完、后一条就到”这一情形一直没有被测到。
+  - 2027-01-01：PR #3 合并为 def83e0，main 的 CI 53107363861 四项全过；签名标签 v0.3.0 指向它，Release 03:11（纽约）公开。官网从标签构建部署：645 个文件里 642 个逐字节一致，3 个 HTML（首页、画廊、404）只多出 Cloudflare 自动插入的统计脚本（367 字节，随请求头有无），其余字节相同；线上浏览器测试 92 过、12 跳过、0 败。子模块装法从 v0.3.0 在全新应用装一次（Windows）：父仓库记的是 def83e0，`nsh check` 过，应用测试 1 过；不带文件名的 `nsh test .` 连子模块的测试一起跑，1331 过、0 败、4 跳过。
 - [ ] T69 crates.io 的包 `ely-nsh-shadcn`（用户 2026-12-31 定，并要求和 ELY NSH UI、ELY GPUI 的包区分清楚）。先于 T67 发布做完，随 v0.3.0 发。
   - 完成标准：`cargo publish --dry-run` 过；用打好的包在全新应用里 `nsh add`、`nsh check`、`nsh test` 过；包的说明、README、ELY-NSH-Components 的 README 都写明三个库的区别；过审；发布后从 crates.io 再装一次，同样三步过。
   - 名字：用现有的包名 `ely-nsh-shadcn`，与仓库、官网、产品名一致，crates.io 上没有人占用（2026-12-31 查）。ELY NSH UI 是 `ely-nsh-ui`、`ely-nsh-base` 与 20 个 `ely-nsh-<领域>`，GPUI 库是 `ely-gpui-component`；TSX 导入名也分开，`"ely/shadcn"` 对 `"ely/ui"`。
@@ -187,4 +188,6 @@
   - 实测（Windows，2026-12-31）：dry run 过；全新应用从解开的包 `nsh add`、`nsh check`、`nsh test` 都过，不用子模块。同一应用里再加 `ely-nsh-ui`，两库能一起编译、导入名不冲突；但设了本库主题后画 ELY NSH UI 的按钮会崩溃（缺 `ely-disabled`，主题是整个应用共用的），所以写明一个应用只用其中一个。
   - 40 个别名在 `ely/aliases.tsx`，是 TSX，不在包里；要别名仍用子模块。
   - 第 1 轮（3dabde2）没过，两处已改：包里没有 MIT 许可正文，已放进 `crates/ely-shadcn/LICENSE`；安装说明没写必须先有主题，实测新应用不设主题就画 `variant="destructive"` 会崩溃，`Themes.set` 不等完成也崩。改为安装的必做一步，两种做法（`mount` 前 `await Themes.set`，或 `nsh.json` 的 `"theme"`）都在全新应用里测过。
-- [ ] T68 0.3.0 的约 60 秒更新视频，放 `promo/0.3.0/`：本版真实画面，配乐用 Suno 单独做。依赖 T67 的画面。
+  - 2027-01-01：0.3.0 已上架，注册表校验和与本地包一致（2391a421），372 项；从 crates.io 在全新应用 `nsh add`、`nsh check`、`nsh test` 都过。余下一项：ELY-NSH-Components 的 README 已写明区别（641610d4），在其 0.12.0 的 PR #5 分支上还没推，随它合并后勾。
+- [x] T68 0.3.0 的约 60 秒更新视频，放 `promo/0.3.0/`：本版真实画面，配乐用 Suno 单独做。依赖 T67 的画面。
+  - 2027-01-01：配乐 “Clean Divider II”（Suno，2c576dd4，96 BPM）。审查第 1 轮后加了 crates.io 安装一场，用上架后真实的 `nsh add` 输出；第 2 轮 PASS。成片 60 秒、3600 帧、1920 x 1080、60 fps、h264 与 aac、−14.0 LUFS、峰值 −3.2 dBFS。MP4 与 SRT 已附到 v0.3.0 的 Release，散列与过审的一致（71f92f72、da2a0d76）。
