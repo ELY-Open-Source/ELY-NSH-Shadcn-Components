@@ -1,12 +1,15 @@
 [package]
 name = "ely-nsh-shadcn"
-description = "320 shadcn/ui and Vercel style components for NSH (Native Shell)."
+description = "Standalone shadcn/ui and Vercel-style component library for NSH (Native Shell): 320 components and 24 themes, separate from ely-nsh-ui."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 readme = "../../README.md"
+exclude = ["tests/"]
 
 [lints]
 workspace = true

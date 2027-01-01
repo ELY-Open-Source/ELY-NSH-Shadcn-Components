@@ -4,7 +4,25 @@ A shadcn/ui & Vercel-style component library for [NSH](https://github.com/longbr
 
 ## Install
 
-Requires NSH CLI 0.12.0 and Rust 1.97+. Any `nsh-*` deps in your own crates must also be 0.12.0.
+Requires NSH CLI 0.12.0 and Rust 1.97+ (needed on your dev machine and CI even if your app has no Rust crate of its own). Any `nsh-*` deps in your own crates must also be 0.12.0.
+
+### From crates.io
+
+The `ely-nsh-shadcn` crate ships the 320 primary components, 24 themes, and the Geist font. It does not include the 40 aliases (`ely/aliases.tsx`) or the gallery; each alias is a primary component with a `variant` prop (for example, `LinkButton` is `<Button variant="link">`).
+
+1. Run in the app root (adds `ely-nsh-shadcn` to `dependencies` in `nsh.json`; no submodule or `tsconfig.json` change is needed):
+```sh
+nsh add ely-nsh-shadcn
+```
+2. Import components and themes in TSX:
+```tsx
+import { Button, Themes } from "ely/shadcn";
+```
+3. Switch themes at runtime with `Themes.set("neutral")` (`Themes.list()` lists all 24), or copy a theme JSON from `crates/ely-shadcn/themes/` in this repository into your app and point `"theme"` in `nsh.json` at it.
+
+### From Git submodule
+
+Use the submodule setup if you want the 40 aliases in `ely/aliases.tsx` or need to modify the source.
 
 1. Run in the app root to add the submodule and check out the tag (skip `git init` if already a Git repo; `nsh init` does not create one). `git add` records the tag commit in the app:
 ```sh
@@ -27,3 +45,13 @@ git add vendor/ely
 import { Button } from "ely/shadcn";
 import { LinkButton } from "./vendor/ely/ely/aliases";
 ```
+
+## Related ELY Libraries
+
+| Library | Crates | Framework | Style & Scope | TSX Import | Repository |
+| --- | --- | --- | --- | --- | --- |
+| ELY NSH Shadcn | `ely-nsh-shadcn` | NSH | shadcn/ui & Vercel style, 320 primary components | `"ely/shadcn"` | [ELY-NSH-Shadcn-Components](https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components) |
+| ELY NSH UI | `ely-nsh-ui`, `ely-nsh-base`, 20 `ely-nsh-<domain>` | NSH | Orthographic industrial style, 2640 components | `"ely/ui"` | [ELY-NSH-Components](https://github.com/ELY-Open-Source/ELY-NSH-Components) |
+| ELY GPUI | `ely-gpui-component` | GPUI (not NSH) | GPUI desktop components | — | [Ely-GPUI-Components](https://github.com/ELY-Open-Source/Ely-GPUI-Components) |
+
+ELY NSH Shadcn and ELY NSH UI are independent and do not depend on each other. Use only one NSH library per app: themes are app-wide, and rendering an ELY NSH UI button after setting a theme from this library crashes due to missing color tokens.

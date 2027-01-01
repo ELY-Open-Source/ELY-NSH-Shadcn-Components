@@ -7,7 +7,7 @@
 
 - A1 「父目录的 ELY NSH 组件库」指同级目录 `ELY-NSH-Components`，提交 868f3cc7，v0.3.4。只读，不改。
 - A2 NSH 钉死，跟随上游稳定版；2026-12-29 由 0.10.1 升到 0.11.1（T60），2026-12-31 升到 0.12.0（T66）。
-- A3 只建 GitHub 仓库和部署网站，不发布 crates.io：用户未要求。
+- A3 2026-12-31 用户定：本库也发 crates.io，包名 `ely-nsh-shadcn`，从 0.3.0 起随每个版本标签一起发（T69），取代原先“不发布 crates.io”。
 - A4 平台验证只跑本机能跑的 web 与 windows。其余平台由 NSH 提供，未实测的在 README 写明。
 - A5 主题取 shadcn v4 注册表现有的全部 24 套（2026-12-23 读取 `apps/v4/registry/themes.ts`；经典 12 套里的 slate、gray 已不在其中）。24 × 15° = 360°，滤光轮直接使用。
 - A6 `muted-foreground`、`ring` 在 shadcn 原值下不满足 4.5:1 与 3:1，保色相只调明度（中性主题 #737373→#707070；焦点环以 50% 强度绘制，按混合后的颜色算 3:1，浅色 #2a2a2a、深色 #b0b0b0）。`primary` 与输入框边框保持 shadcn 原值，不要求 3:1。图表五色全主题共用，经 dataviz 校验器验证明暗两组。
@@ -178,6 +178,12 @@
   - 第 1 轮审查 PASS；PR #2 合并为 a8e906e，main 的 CI（52990964934）四个任务全过。
   - Apple 中日韩多行（#8946，读 0.12 的 `nsh-platform-macos/src/text.rs` 与 Mac 上的字体数据，没有截图核过）：现在行距恰为 `line_height`，不再加字体自带的行间隙。14 号字的字高，苹方 19.6、冬青黑体 14、Apple SD Gothic Neo 16.8，都不超过正文与输入框的 20，不改 token；苹方与 Neo 没有行间隙，间距不受影响，冬青黑体由 27 收到 20。
 - [ ] T67 发布 0.3.0：版本号、发布说明（writer）、标签、Release、官网；照 T64 的步骤，从标签再装一次。
-  - 完成标准：升版提交的 CI 四项全过并过审；签名标签与 Release；官网与构建逐字节一致；从 v0.3.0 照文案装一次，`nsh check` 与应用测试过。不上传 crates.io。只在 02:30 至 09:00（纽约时间）公开。
+  - 完成标准：升版提交的 CI 四项全过并过审；签名标签与 Release；官网与构建逐字节一致；从 v0.3.0 照文案装一次，`nsh check` 与应用测试过；crates.io 的包照 T69。只在 02:30 至 09:00（纽约时间）公开。
   - 2026-12-31：PR #3 第一次 CI 的 gallery 败在 “requests of an embedding page never undo a later one”（运行 53054922093）。测试同时发两条请求，测试驱动用两个线程抢同一把锁（`nsh-testing` 的 `on_app`），先后不定；败时最后停在先发的 0113。改为逐条等待并改名。驱动每条都等应用静下来才放锁，原来也不会重叠，所以“先一条的主题还没换完、后一条就到”这一情形一直没有被测到。
+- [ ] T69 crates.io 的包 `ely-nsh-shadcn`（用户 2026-12-31 定，并要求和 ELY NSH UI、ELY GPUI 的包区分清楚）。先于 T67 发布做完，随 v0.3.0 发。
+  - 完成标准：`cargo publish --dry-run` 过；用打好的包在全新应用里 `nsh add`、`nsh check`、`nsh test` 过；包的说明、README、ELY-NSH-Components 的 README 都写明三个库的区别；过审；发布后从 crates.io 再装一次，同样三步过。
+  - 名字：用现有的包名 `ely-nsh-shadcn`，与仓库、官网、产品名一致，crates.io 上没有人占用（2026-12-31 查）。ELY NSH UI 是 `ely-nsh-ui`、`ely-nsh-base` 与 20 个 `ely-nsh-<领域>`，GPUI 库是 `ely-gpui-component`；TSX 导入名也分开，`"ely/shadcn"` 对 `"ely/ui"`。
+  - 改动：关键词加 `nshm`（NSH 扩展的惯用标记）等五个，类别 `gui`，测试不进包。包 823 KB：源码、24 套主题、字体与各自的许可。
+  - 实测（Windows，2026-12-31）：dry run 过；全新应用从解开的包 `nsh add`、`nsh check`、`nsh test` 都过，不用子模块。同一应用里再加 `ely-nsh-ui`，两库能一起编译、导入名不冲突；但设了本库主题后画 ELY NSH UI 的按钮会崩溃（缺 `ely-disabled`，主题是整个应用共用的），所以写明一个应用只用其中一个。
+  - 40 个别名在 `ely/aliases.tsx`，是 TSX，不在包里；要别名仍用子模块。
 - [ ] T68 0.3.0 的约 60 秒更新视频，放 `promo/0.3.0/`：本版真实画面，配乐用 Suno 单独做。依赖 T67 的画面。
