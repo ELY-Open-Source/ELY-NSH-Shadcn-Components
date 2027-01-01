@@ -186,4 +186,5 @@
   - 改动：关键词加 `nshm`（NSH 扩展的惯用标记）等五个，类别 `gui`，测试不进包。包 823 KB：源码、24 套主题、字体与各自的许可。
   - 实测（Windows，2026-12-31）：dry run 过；全新应用从解开的包 `nsh add`、`nsh check`、`nsh test` 都过，不用子模块。同一应用里再加 `ely-nsh-ui`，两库能一起编译、导入名不冲突；但设了本库主题后画 ELY NSH UI 的按钮会崩溃（缺 `ely-disabled`，主题是整个应用共用的），所以写明一个应用只用其中一个。
   - 40 个别名在 `ely/aliases.tsx`，是 TSX，不在包里；要别名仍用子模块。
+  - 第 1 轮（3dabde2）没过，两处已改：包里没有 MIT 许可正文，已放进 `crates/ely-shadcn/LICENSE`；安装说明没写必须先有主题，实测新应用不设主题就画 `variant="destructive"` 会崩溃，`Themes.set` 不等完成也崩。改为安装的必做一步，两种做法（`mount` 前 `await Themes.set`，或 `nsh.json` 的 `"theme"`）都在全新应用里测过。
 - [ ] T68 0.3.0 的约 60 秒更新视频，放 `promo/0.3.0/`：本版真实画面，配乐用 Suno 单独做。依赖 T67 的画面。
