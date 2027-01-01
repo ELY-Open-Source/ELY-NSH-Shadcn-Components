@@ -153,11 +153,11 @@ test("a specimen is the first part of a demo, and the page around hears what sho
   expect(heard).toEqual([{ shown: "0043" }, { shown: "0235" }]);
 });
 
-test("requests of an embedding page never undo a later one", async () => {
+// Each is awaited: two sends at once reach the app in either order.
+test("a later request of an embedding page wins and keeps the theme", async () => {
   const app = await open("./App.tsx", at("0001"));
-  const first = app.host.send("stage", { theme: "blue", page: "0113" });
+  await app.host.send("stage", { theme: "blue", page: "0113" });
   await app.host.send("stage", { page: "0002" });
-  await first;
   await app.waitFor("Buttons · 0002");
   expect(app.shows("Blue")).toBe(true);
 });

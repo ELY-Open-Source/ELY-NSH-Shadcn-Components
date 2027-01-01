@@ -3,11 +3,13 @@ resolver = "3"
 members = ["crates/ely-shadcn", "crates/spectra"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/ELY-Open-Source/ELY-NSH-Shadcn-Components"
 homepage = "https://elynsh-shadcn.elydora.com"
+keywords = ["nshm", "nsh", "shadcn", "ui", "components"]
+categories = ["gui"]
 
 [profile.light]
 inherits = "release"

@@ -1,8 +1,8 @@
 {
   "name": "ELY NSH Shadcn",
   "id": "dev.ely.nsh.shadcn",
-  "version": "0.2.0",
-  "build": 2,
+  "version": "0.3.0",
+  "build": 3,
   "rust": ["crates/ely-shadcn"],
   "theme": "crates/ely-shadcn/themes/neutral.json",
   "icon": "gallery/icon.png",
